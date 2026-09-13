@@ -7,10 +7,14 @@ body (a partial body 500s), and DELETE returns 204 with no body.
 
 from __future__ import annotations
 
+import asyncio
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
+LARGE_ASSET = Path(__file__).parent / "assets" / "single_item_single_image.jpg"
 
 
 class _StubHomeboxClient:
@@ -20,14 +24,28 @@ class _StubHomeboxClient:
         self,
         item: dict[str, Any] | None = None,
         delete_error: Exception | None = None,
+        attachment_content: bytes | None = None,
+        attachment_content_type: str = "image/jpeg",
+        get_attachment_error: Exception | None = None,
     ) -> None:
         self.item = item or {"id": "item-1", "attachments": []}
         self.delete_error = delete_error
+        self.attachment_content = attachment_content
+        self.attachment_content_type = attachment_content_type
+        self.get_attachment_error = get_attachment_error
         self.update_attachment_calls: list[dict[str, Any]] = []
         self.delete_attachment_calls: list[tuple[str, str]] = []
+        self.get_attachment_calls: list[tuple[str, str]] = []
 
     async def get_item(self, token: str, item_id: str) -> dict[str, Any]:
         return self.item
+
+    async def get_attachment(self, token: str, item_id: str, attachment_id: str) -> tuple[bytes, str]:
+        self.get_attachment_calls.append((item_id, attachment_id))
+        if self.get_attachment_error is not None:
+            raise self.get_attachment_error
+        assert self.attachment_content is not None, "test must set attachment_content"
+        return self.attachment_content, self.attachment_content_type
 
     async def update_attachment(
         self,
@@ -128,3 +146,100 @@ def test_delete_attachment_maps_not_found_to_404() -> None:
     response = client.delete("/items/item-1/attachments/att-1")
 
     assert response.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# GET /items/{item_id}/attachments/{attachment_id} — caching and downscaling
+# ---------------------------------------------------------------------------
+
+
+def _reset_attachment_cache() -> None:
+    from homebox_companion.core.blob_cache import attachment_cache
+
+    attachment_cache.reset()
+
+
+def test_get_attachment_sets_cache_headers() -> None:
+    _reset_attachment_cache()
+    stub = _StubHomeboxClient(attachment_content=LARGE_ASSET.read_bytes())
+    client = _make_client(stub)
+
+    response = client.get("/items/item-1/attachments/att-1")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "private, max-age=604800, immutable"
+    assert response.headers["etag"] == '"item-1:att-1:orig"'
+
+
+def test_get_attachment_if_none_match_returns_304_without_hitting_client() -> None:
+    _reset_attachment_cache()
+    stub = _StubHomeboxClient(attachment_content=LARGE_ASSET.read_bytes())
+    client = _make_client(stub)
+
+    first = client.get("/items/item-1/attachments/att-1")
+    etag = first.headers["etag"]
+
+    second = client.get("/items/item-1/attachments/att-1", headers={"If-None-Match": etag})
+
+    assert second.status_code == 304
+    assert second.content == b""
+    # The 304 short-circuits before the upstream call; only the first request hit it.
+    assert stub.get_attachment_calls == [("item-1", "att-1")]
+
+
+def test_get_attachment_downscales_and_uses_distinct_etag() -> None:
+    _reset_attachment_cache()
+    original = LARGE_ASSET.read_bytes()
+    stub = _StubHomeboxClient(attachment_content=original)
+    client = _make_client(stub)
+
+    full = client.get("/items/item-1/attachments/att-1")
+    small = client.get("/items/item-1/attachments/att-1?w=256")
+
+    assert small.status_code == 200
+    assert len(small.content) < len(full.content)
+    assert small.headers["etag"] != full.headers["etag"]
+    assert small.headers["etag"] == '"item-1:att-1:256"'
+
+
+def test_get_attachment_rejects_unlisted_width() -> None:
+    _reset_attachment_cache()
+    stub = _StubHomeboxClient(attachment_content=LARGE_ASSET.read_bytes())
+    client = _make_client(stub)
+
+    response = client.get("/items/item-1/attachments/att-1?w=999")
+
+    assert response.status_code == 400
+    assert stub.get_attachment_calls == []
+
+
+def test_get_attachment_maps_not_found_to_404() -> None:
+    _reset_attachment_cache()
+    stub = _StubHomeboxClient(get_attachment_error=FileNotFoundError("gone"))
+    client = _make_client(stub)
+
+    response = client.get("/items/item-1/attachments/att-1")
+
+    assert response.status_code == 404
+
+
+def test_get_attachment_dedupes_concurrent_requests() -> None:
+    """Concurrent requests for the same attachment should hit the upstream client once."""
+    _reset_attachment_cache()
+    from homebox_companion.core.blob_cache import attachment_cache
+
+    call_count = 0
+
+    async def loader() -> tuple[bytes, str]:
+        nonlocal call_count
+        call_count += 1
+        await asyncio.sleep(0.01)
+        return b"stub-bytes", "image/jpeg"
+
+    async def run() -> None:
+        results = await asyncio.gather(*(attachment_cache.get_or_load("shared-key", loader) for _ in range(10)))
+        assert all(r == (b"stub-bytes", "image/jpeg") for r in results)
+
+    asyncio.run(run())
+
+    assert call_count == 1

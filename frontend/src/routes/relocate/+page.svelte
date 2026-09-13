@@ -46,6 +46,8 @@
 	let thumbnailUrls = $state<Record<string, string>>({});
 	/** Track revoke functions to avoid memory leaks */
 	let thumbnailRevokes: Record<string, () => void> = {};
+	/** Which thumbnailId is currently loaded per item, so a changed primary photo reloads */
+	let loadedThumbnailIds: Record<string, string> = {};
 
 	// ---------------------------------------------------------------------------
 	// BLE scanner lifecycle
@@ -151,7 +153,7 @@
 				await relocateWorkflow.processItemScan(parsed.assetId);
 				// Load thumbnail for new log entry if available
 				const entry = relocateWorkflow.moveLog[0];
-				if (entry?.thumbnailId && !(entry.itemId in thumbnailUrls)) {
+				if (entry?.thumbnailId && loadedThumbnailIds[entry.itemId] !== entry.thumbnailId) {
 					loadThumbnail(entry.itemId, entry.thumbnailId);
 				}
 				return;
@@ -172,8 +174,9 @@
 	// ---------------------------------------------------------------------------
 
 	function loadThumbnail(itemId: string, thumbnailId: string): void {
+		loadedThumbnailIds[itemId] = thumbnailId;
 		items
-			.getThumbnail(itemId, thumbnailId)
+			.getThumbnail(itemId, thumbnailId, { width: 256 })
 			.then((result) => {
 				// Revoke previous blob URL if any
 				thumbnailRevokes[itemId]?.();
@@ -190,7 +193,7 @@
 	// Load thumbnails for entries that don't yet have a URL (e.g. after undo-reload)
 	$effect(() => {
 		for (const entry of relocateWorkflow.moveLog) {
-			if (entry.thumbnailId && !(entry.itemId in thumbnailUrls)) {
+			if (entry.thumbnailId && loadedThumbnailIds[entry.itemId] !== entry.thumbnailId) {
 				log.debug(
 					`Loading thumbnail for ${entry.itemName} (${entry.itemId}): ${entry.thumbnailId}`
 				);
@@ -236,6 +239,7 @@
 			delete thumbnailRevokes[itemId];
 		}
 		thumbnailUrls = {};
+		loadedThumbnailIds = {};
 		relocateWorkflow.clearLog();
 	}
 

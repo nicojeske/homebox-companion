@@ -3,12 +3,13 @@
 import asyncio
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from loguru import logger
 
 from homebox_companion import DetectedItem, HomeboxAuthError, HomeboxClient, settings
 from homebox_companion.ai.images import compress_image_for_upload
+from homebox_companion.core.blob_cache import attachment_cache
 from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.homebox import ItemCreate
 
@@ -528,27 +529,66 @@ async def upload_item_attachment(
     return result
 
 
+# Allowed downscale targets for ?w= — kept small so the server-side and browser
+# caches see a bounded set of variants per attachment rather than one per pixel size.
+_ALLOWED_ATTACHMENT_WIDTHS = {256, 512, 1024}
+
+# Attachment bytes never change in place (Homebox's attachment PUT only touches
+# metadata; replacing a photo yields a new attachment ID), so responses can be
+# cached indefinitely on that basis.
+_ATTACHMENT_CACHE_CONTROL = "private, max-age=604800, immutable"
+
+
 @router.get("/items/{item_id}/attachments/{attachment_id}")
 async def get_item_attachment(
     item_id: str,
     attachment_id: str,
+    request: Request,
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
+    w: Annotated[int | None, Query(description="Optional downscaled max dimension")] = None,
 ) -> Response:
-    """Proxy attachment requests to Homebox with proper auth.
+    """Proxy attachment requests to Homebox with proper auth, caching, and optional downscaling.
 
     This allows the frontend to load thumbnails without exposing auth tokens
     to the browser. The browser makes requests to this endpoint, and we
     forward them to Homebox with the proper Authorization header.
+
+    Responses are cached both in the browser (ETag + long max-age) and
+    server-side across all clients (`core/blob_cache.py`), since attachment
+    bytes are immutable per ID. Pass `w` to get a downscaled JPEG variant
+    sized for thumbnail/gallery use instead of the full original.
     """
-    logger.debug(f"Proxying attachment request: item={item_id}, attachment={attachment_id}")
+    if w is not None and w not in _ALLOWED_ATTACHMENT_WIDTHS:
+        raise HTTPException(status_code=400, detail=f"w must be one of {sorted(_ALLOWED_ATTACHMENT_WIDTHS)}")
+
+    cache_key = f"{item_id}:{attachment_id}:{w or 'orig'}"
+    etag = f'"{cache_key}"'
+
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": _ATTACHMENT_CACHE_CONTROL})
+
+    async def _load() -> tuple[bytes, str]:
+        logger.debug(f"Proxying attachment request: item={item_id}, attachment={attachment_id}, w={w}")
+        content, content_type = await client.get_attachment(token, item_id, attachment_id)
+        if w is not None:
+            content, content_type = compress_image_for_upload(content, max_dimension=w)
+        return content, content_type
 
     try:
-        content, content_type = await client.get_attachment(token, item_id, attachment_id)
-        return Response(content=content, media_type=content_type)
+        if settings.attachment_cache_enabled:
+            content, content_type = await attachment_cache.get_or_load(cache_key, _load)
+        else:
+            content, content_type = await _load()
     except FileNotFoundError as e:
         # Route-specific: 404 for missing attachments
         raise HTTPException(status_code=404, detail="Attachment not found") from e
+
+    return Response(
+        content=content,
+        media_type=content_type,
+        headers={"Cache-Control": _ATTACHMENT_CACHE_CONTROL, "ETag": etag},
+    )
 
 
 @router.put("/items/{item_id}/attachments/{attachment_id}")

@@ -159,6 +159,11 @@ class Settings(BaseSettings):
     # Skip companion-side Homebox re-validation — token still required and forwarded to Homebox
     auth_disabled: bool = False  # HBC_AUTH_DISABLED
 
+    # Attachment image cache — avoids re-fetching immutable photo bytes from Homebox
+    attachment_cache_enabled: bool = True  # HBC_ATTACHMENT_CACHE_ENABLED
+    attachment_cache_max_mb: int = 128  # HBC_ATTACHMENT_CACHE_MAX_MB (total cache budget)
+    attachment_cache_ttl: int = 3600  # HBC_ATTACHMENT_CACHE_TTL (default: 1 hour)
+
     # Chat rate limiting (LLM cost / abuse protection)
     chat_rate_limit_rpm: int = 20  # Chat messages per minute per IP (0 = disabled)
 

@@ -1124,6 +1124,7 @@ class HomeboxClient:
         )
         self._ensure_success(response, "Delete item")
 
+    @_rate_limited
     async def get_attachment(
         self,
         token: str,

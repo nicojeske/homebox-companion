@@ -61,7 +61,7 @@
 
 	function loadThumbnail(attachmentId: string): void {
 		itemsApi
-			.getThumbnail(itemId, attachmentId)
+			.getThumbnail(itemId, attachmentId, { width: 512 })
 			.then((result: BlobUrlResult) => {
 				thumbnailRevokes[attachmentId]?.();
 				thumbnailUrls = { ...thumbnailUrls, [attachmentId]: result.url };

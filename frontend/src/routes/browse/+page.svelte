@@ -28,6 +28,9 @@
 	// Thumbnail blob URLs, keyed by item ID (revoked on destroy / when superseded)
 	let thumbnailUrls = $state<Record<string, string>>({});
 	let thumbnailRevokes: Record<string, () => void> = {};
+	// Which thumbnailId is currently loaded per item, so a changed primary photo
+	// (new thumbnailId, same item ID) triggers a reload instead of being skipped.
+	let loadedThumbnailIds: Record<string, string> = {};
 
 	let searchInputEl: HTMLInputElement | undefined = $state();
 	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -98,18 +101,19 @@
 		await browseWorkflow.search();
 	}
 
-	// Load thumbnails for any newly-seen items that have one
+	// Load thumbnails for any newly-seen items, and reload if the primary photo changed
 	$effect(() => {
 		for (const item of browseWorkflow.items) {
-			if (item.thumbnailId && !(item.id in thumbnailUrls)) {
+			if (item.thumbnailId && loadedThumbnailIds[item.id] !== item.thumbnailId) {
 				loadThumbnail(item.id, item.thumbnailId);
 			}
 		}
 	});
 
 	function loadThumbnail(itemId: string, thumbnailId: string): void {
+		loadedThumbnailIds[itemId] = thumbnailId;
 		itemsApi
-			.getThumbnail(itemId, thumbnailId)
+			.getThumbnail(itemId, thumbnailId, { width: 256 })
 			.then((result: BlobUrlResult) => {
 				thumbnailRevokes[itemId]?.();
 				thumbnailUrls = { ...thumbnailUrls, [itemId]: result.url };

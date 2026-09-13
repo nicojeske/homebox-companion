@@ -87,7 +87,7 @@
 		const results = await Promise.all(
 			itemsWithThumbnails.map(async (item) => {
 				try {
-					const result = await itemsApi.getThumbnail(item.id, item.thumbnailId!);
+					const result = await itemsApi.getThumbnail(item.id, item.thumbnailId!, { width: 256 });
 					return { itemId: item.id, result };
 				} catch (error) {
 					// Ignore aborted requests silently

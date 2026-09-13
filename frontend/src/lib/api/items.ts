@@ -148,6 +148,10 @@ export const items = {
 	/**
 	 * Fetch a thumbnail image and return a blob URL with cleanup function.
 	 *
+	 * Pass `width` to request a downscaled variant (256/512/1024) sized for
+	 * thumbnail/gallery display instead of the full original — the server
+	 * caches both the original and each downscaled variant separately.
+	 *
 	 * IMPORTANT: Call `result.revoke()` when done to avoid memory leaks.
 	 *
 	 * @throws {ApiError} When the server returns a non-OK response (e.g., 404 for missing thumbnail)
@@ -156,9 +160,11 @@ export const items = {
 	getThumbnail: (
 		itemId: string,
 		attachmentId: string,
-		signal?: AbortSignal
-	): Promise<BlobUrlResult> =>
-		requestBlobUrl(`/items/${itemId}/attachments/${attachmentId}`, signal),
+		options?: { signal?: AbortSignal; width?: 256 | 512 | 1024 }
+	): Promise<BlobUrlResult> => {
+		const query = options?.width ? `?w=${options.width}` : '';
+		return requestBlobUrl(`/items/${itemId}/attachments/${attachmentId}${query}`, options?.signal);
+	},
 
 	/**
 	 * Fetch a single item by its Homebox asset ID.

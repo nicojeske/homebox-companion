@@ -664,6 +664,19 @@ class HomeboxClient:
         Returns:
             The updated location dictionary.
         """
+        # Homebox's entity update is a full replace (SetAssetID is unconditional,
+        # same as for items — see create_items' comment on this), so an omitted
+        # assetId would silently reset the location back to zero — undoing any
+        # asset ID it was given (e.g. by ensure-asset-ids, or reserved manually)
+        # and re-exposing it to future asset ID sweeps. Fetch it fresh and echo
+        # it back so a plain rename/move never touches it.
+        current = await self.client.get(
+            f"{self.base_url}/entities/{location_id}",
+            headers=self._auth_headers(token),
+        )
+        self._ensure_success(current, "Fetch location before update")
+        current_asset_id = current.json().get("assetId")
+
         payload: dict[str, Any] = {
             "id": location_id,
             "name": name,
@@ -671,6 +684,7 @@ class HomeboxClient:
             # Always include parentId (even as null) so callers can explicitly
             # clear a location's parent, e.g. to undo a move back to top-level.
             "parentId": parent_id,
+            "assetId": current_asset_id,
         }
 
         response = await self.client.put(

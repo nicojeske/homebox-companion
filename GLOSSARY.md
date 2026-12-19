@@ -15,8 +15,12 @@ A manufacturer's code (EAN/UPC/GTIN) printed on packaging that identifies a prod
 _Avoid_: Barcode (unqualified), asset ID
 
 **Asset ID**:
-The number Homebox stores on an item or location. Homebox may assign one on its own, so an item can have an **Asset ID** without being **Tagged**.
+The number Homebox stores on an item or location: either the number of the **Asset tag** stuck on it, or an **Automatic asset ID**.
 _Avoid_: Tag number, asset tag (for the number itself)
+
+**Automatic asset ID**:
+An **Asset ID** that Homebox handed out on its own, always above every number printed on an **Asset tag**, so an item holding one is not **Tagged**.
+_Avoid_: Auto number, system ID
 
 **Unused tag**:
 A pre-printed **Asset tag** whose **Asset ID** is not yet on any item or location, so scanning it offers to start a new item with it or put it on an existing one.
@@ -63,7 +67,7 @@ _Avoid_: Lendee, holder
 ### Data quality
 
 **Data-quality problem**:
-A flaw in the inventory that makes something hard to find or trust: an item with no photo, not **Tagged**, or sitting in a **Catch-all location**; a **Likely duplicate**; a vague name; or a messy tag or location.
+A flaw in the inventory that makes something hard to find or trust: an item with no photo, not **Tagged**, or sitting in a **Catch-all location**; a **Likely duplicate**; two items sharing one **Asset ID**; a vague name; or a messy tag or location.
 _Avoid_: Issue, warning, error
 
 **Catch-all location**:

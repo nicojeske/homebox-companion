@@ -171,3 +171,19 @@ The SvelteKit frontend is built once and copied to `server/static/`. FastAPI ser
 | `/api/mcp` | `server/api/mcp.py` | Model Context Protocol |
 | `/api/qr` | `server/api/qr.py` | QR code scanning |
 | `/api/tools/vision` | `server/api/tools/vision.py` | Image analysis & detection |
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on nicojeske/homebox-companion (a fork; never file to upstream Duelion/homebox-companion), via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

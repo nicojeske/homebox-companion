@@ -12,8 +12,9 @@
  */
 import { browser } from '$app/environment';
 
-export type Variant = 'A' | 'B' | 'C';
+export type Variant = 'W' | 'A' | 'B' | 'C';
 export const VARIANTS: { key: Variant; name: string }[] = [
+	{ key: 'W', name: 'Round 2: A form + B/C item page' },
 	{ key: 'A', name: 'One form' },
 	{ key: 'B', name: 'Camera-led · status-first' },
 	{ key: 'C', name: 'Checklist · ID card' },
@@ -45,10 +46,9 @@ export type FieldKey =
 	| 'notes'
 	| 'barcode';
 
-export const MAIN_FIELDS: FieldKey[] = ['name', 'location', 'assetId', 'quantity'];
+// Revised after round 1: description and tags are visible by default, not under More.
+export const MAIN_FIELDS: FieldKey[] = ['name', 'location', 'assetId', 'quantity', 'description', 'tags'];
 export const MORE_FIELDS: FieldKey[] = [
-	'description',
-	'tags',
 	'manufacturer',
 	'model',
 	'serial',
@@ -94,7 +94,7 @@ let photoSeq = 0;
 let toastSeq = 0;
 
 class ProtoQA {
-	variant = $state<Variant>('A');
+	variant = $state<Variant>('W');
 	device = $state<'auto' | 'touch' | 'mouse'>('auto');
 	coarse = $state(false);
 	wide = $state(false);
@@ -121,6 +121,19 @@ class ProtoQA {
 	lastPrint = $state<string | null>(null);
 	printing = $state(false);
 	editMode = $state(false);
+	tagSuggest = $state<string[]>([]);
+	/** Tags already in Homebox (stub). Two near-duplicates on purpose: Cleanup's "messy tags". */
+	allTags = $state(['Tools', 'Power tools', 'Power-tools', 'Hand tools', 'Electronics', 'Cables', 'Kitchen', 'Garden', 'Camping', 'Christmas', 'Board games', 'Makita batteries', 'Spare parts', 'Documents']);
+	recentTags = ['Tools', 'Electronics', 'Cables', 'Spare parts'];
+
+	get tagList(): string[] {
+		return this.f.tags.value ? this.f.tags.value.split(',').map((t) => t.trim()).filter(Boolean) : [];
+	}
+
+	setTags(list: string[], source: Source = 'you'): void {
+		this.f.tags = { value: list.join(', '), source: list.length ? source : null, alt: null };
+		this.tagSuggest = this.tagSuggest.filter((t) => !list.includes(t));
+	}
 
 	// ---------- item page ----------
 	itemState = $state<'home' | 'lent' | 'overdue' | 'gone'>('home');
@@ -237,7 +250,9 @@ class ProtoQA {
 			this.fill('name', this.preview ? 'Makita DTD153 impact driver' : 'Cordless impact driver', 'ai');
 			this.fill('manufacturer', 'Makita', 'ai');
 			this.fill('description', 'Blue/black 18V cordless impact driver, 1/4" hex chuck, no battery.', 'ai');
-			this.fill('tags', 'Tools, Power tools', 'ai');
+			const aiTags = ['Tools', 'Power tools', 'Makita batteries'];
+			if (!this.f.tags.value) this.fill('tags', aiTags.slice(0, 2).join(', '), 'ai');
+			else this.tagSuggest = aiTags.filter((t) => !this.tagList.includes(t));
 			if (n >= 2) {
 				this.fill('model', 'DTD153', 'ai');
 				this.fill('serial', '0471123Y', 'ai');
@@ -394,6 +409,7 @@ class ProtoQA {
 		this.lookup = 'idle';
 		this.preview = null;
 		this.goneInfo = null;
+		this.tagSuggest = [];
 		this.dup = null;
 		this.dupDismissed = false;
 		this.inUse = null;

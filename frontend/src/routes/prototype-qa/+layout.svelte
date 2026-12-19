@@ -11,7 +11,7 @@
 	let { children }: { children: Snippet } = $props();
 	$effect(() => {
 		const v = page.url.searchParams.get('variant');
-		if (v === 'A' || v === 'B' || v === 'C') qa.variant = v as Variant;
+		if (v === 'W' || v === 'A' || v === 'B' || v === 'C') qa.variant = v as Variant;
 		const d = page.url.searchParams.get('device');
 		if (d === 'touch' || d === 'mouse') qa.device = d;
 	});

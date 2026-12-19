@@ -9,4 +9,5 @@
 	onMount(() => qa.setPreset(page.url.searchParams.get('from'), page.url.searchParams.get('draft') === '1'));
 </script>
 
+<!-- W (round 2) uses A's form, revised -->
 {#if qa.variant === 'B'}<AddB />{:else if qa.variant === 'C'}<AddC />{:else}<AddA />{/if}

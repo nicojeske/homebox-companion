@@ -1,6 +1,7 @@
 <script lang="ts">
 	/**
-	 * PROTOTYPE quick-add variant A, "One form": a plain scrolling form. Photos on top (left column
+	 * PROTOTYPE quick-add variant A, "One form" (won round 1; round 2 moves Description and Tags out
+	 * of More and gives Tags a picker): a plain scrolling form. Photos on top (left column
 	 * when wide), the four main fields, a More fold with a summary line, a sticky Save bar.
 	 * Sources show as small chips; disagreeing values as a dashed "AI: … · use" pill under the field.
 	 * After saving: a full confirmation card with Open item / Add another.
@@ -9,6 +10,7 @@
 	import { Camera, ImagePlus, Printer, ScanLine, MapPin, ChevronDown, Check, Loader2, Minus, Plus, Barcode, Radio, X, RotateCcw } from 'lucide-svelte';
 	import { qa, MORE_FIELDS, FIELD_LABEL } from './state.svelte';
 	import Alt from './Alt.svelte';
+	import TagPicker from './TagPicker.svelte';
 	import Photo from './Photo.svelte';
 	const input = 'w-full rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-2.5 text-neutral-100 placeholder:text-neutral-500';
 </script>
@@ -27,7 +29,7 @@
 			<p class="mt-1 text-caption text-neutral-500">Fix later in Cleanup, or now from the item page.</p>
 		{/if}
 		<div class="mt-6 flex gap-2">
-			<a href="/prototype-qa/item?variant=A" class="flex-1 rounded-xl bg-neutral-800 py-3 text-neutral-100">Open item</a>
+			<a href="/prototype-qa/item?variant={qa.variant}" class="flex-1 rounded-xl bg-neutral-800 py-3 text-neutral-100">Open item</a>
 			<button class="flex-1 rounded-xl bg-primary-600 py-3 font-medium text-white" onclick={() => qa.addAnother()}>Add another</button>
 		</div>
 		<p class="mt-2 text-caption text-neutral-500">Add another keeps {qa.saved.location}{qa.touch ? ' and keeps listening for scans' : ''}.</p>
@@ -133,20 +135,30 @@
 				</div>
 			</div>
 
+			<div>
+				<div class="mb-1 flex items-center justify-between"><span class="text-caption text-neutral-400">Tags</span><Alt k="tags" /></div>
+				<TagPicker tags={qa.tagList} aiSource={qa.f.tags.source === 'ai'} suggestions={qa.tagSuggest} onchange={(t) => qa.setTags(t)} />
+			</div>
+			<div>
+				<div class="mb-1 flex items-center justify-between"><label for="a-desc" class="text-caption text-neutral-400">Description</label><Alt k="description" /></div>
+				<textarea id="a-desc" rows="2" class={input} value={qa.f.description.value} oninput={(e) => qa.type('description', e.currentTarget.value)} placeholder="Anything worth knowing (the AI fills this from photos)"></textarea>
+				<Alt k="description" chip={false} />
+			</div>
+
 			<div class="rounded-xl border border-neutral-800">
 				<button class="flex w-full items-center gap-2 px-4 py-3 text-left" onclick={() => (qa.moreOpen = !qa.moreOpen)}>
 					<span class="font-medium text-neutral-200">More</span>
 					<span class="flex-1 truncate text-caption text-neutral-500">
-						{qa.filledMore.length ? qa.filledMore.map((k) => FIELD_LABEL[k]).join(' · ') : 'Description, tags, maker, serial, price…'}
+						{qa.filledMore.length ? qa.filledMore.map((k) => FIELD_LABEL[k]).join(' · ') : 'Maker, model, serial, price, barcode…'}
 					</span>
 					<ChevronDown size={18} class="text-neutral-500 transition {qa.moreOpen ? 'rotate-180' : ''}" />
 				</button>
 				{#if qa.moreOpen}
 					<div class="grid gap-3 border-t border-neutral-800 p-4 lg:grid-cols-2">
 						{#each MORE_FIELDS as k (k)}
-							<div class={k === 'description' || k === 'notes' ? 'lg:col-span-2' : ''}>
+							<div class={k === 'notes' ? 'lg:col-span-2' : ''}>
 								<div class="mb-1 flex items-center justify-between"><label for="a-{k}" class="text-caption text-neutral-400">{FIELD_LABEL[k]}</label><Alt {k} /></div>
-								{#if k === 'description' || k === 'notes'}
+								{#if k === 'notes'}
 									<textarea id="a-{k}" rows="2" class={input} value={qa.f[k].value} oninput={(e) => qa.type(k, e.currentTarget.value)}></textarea>
 								{:else}
 									<input id="a-{k}" class="{input} {k === 'barcode' || k === 'serial' ? 'font-mono' : ''}" value={qa.f[k].value} oninput={(e) => qa.type(k, e.currentTarget.value)} />
@@ -165,7 +177,7 @@
 	<div class="glass fixed inset-x-0 bottom-16 z-30 border-t border-neutral-800 px-4 py-3 lg:sticky lg:bottom-0 lg:mt-6 lg:rounded-2xl lg:border">
 		<div class="mx-auto flex max-w-5xl items-center gap-3">
 			<span class="flex-1 text-caption text-neutral-500">{qa.editMode ? 'Editing' : 'Draft saved on this device'}</span>
-			{#if qa.editMode}<a href="/prototype-qa/item?variant=A" class="rounded-xl px-4 py-3 text-neutral-300">Cancel</a>{/if}
+			{#if qa.editMode}<a href="/prototype-qa/item?variant={qa.variant}" class="rounded-xl px-4 py-3 text-neutral-300">Cancel</a>{/if}
 			<button class="rounded-xl bg-primary-600 px-8 py-3 font-medium text-white disabled:opacity-40" disabled={!qa.canSave} onclick={() => qa.save()}>Save</button>
 		</div>
 	</div>

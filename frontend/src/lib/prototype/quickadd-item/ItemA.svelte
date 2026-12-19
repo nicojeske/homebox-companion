@@ -72,7 +72,7 @@
 			<button class={btn} onclick={() => (qa.lendOpen = true)}><Handshake size={20} />{lent ? 'Lend to…' : 'Lend…'}</button>
 			<button class="{btn} {s === 'gone' ? 'opacity-40' : ''}" disabled={s === 'gone'} onclick={() => (qa.goneOpen = true)}><Archive size={20} />Gone…</button>
 			<button class={btn} onclick={() => qa.itemPrint()}><Printer size={20} />{qa.itemTagged ? 'Reprint tag' : 'Print tag'}</button>
-			<a class={btn} href="/prototype-qa/add?variant=A&from=edit"><Pencil size={20} />Edit</a>
+			<a class={btn} href="/prototype-qa/add?variant={qa.variant}&from=edit"><Pencil size={20} />Edit</a>
 		</div>
 		{#if !qa.itemTagged && qa.touch}
 			<p class="mt-2 flex items-center gap-1.5 text-caption text-neutral-500"><ScanLine size={14} /> Or Edit and scan a spare asset tag.</p>

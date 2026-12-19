@@ -23,11 +23,15 @@ An **Asset ID** that Homebox handed out on its own, always above every number pr
 _Avoid_: Auto number, system ID
 
 **Unused tag**:
-A pre-printed **Asset tag** whose **Asset ID** is not yet on any item or location, so scanning it offers to start a new item with it or put it on an existing one.
+An **Asset tag** printed ahead whose **Asset ID** is not yet on any item or location, so scanning it offers to start a new item with it or put it on an existing one.
 _Avoid_: Free tag, blank tag, unassigned label
 
+**Next tag number**:
+The **Asset ID** the companion gives the next **Asset tag** it prints; every printed tag takes it and moves it on, so no two printed tags share a number.
+_Avoid_: Counter, sequence, next free ID
+
 **Tagged**:
-Said of an item that has an **Asset tag** physically stuck on it, with its **Asset ID** set from scanning that tag.
+Said of an item that has an **Asset tag** physically stuck on it, with its **Asset ID** set to that tag's number, by scanning the tag or by printing it for the item.
 _Avoid_: Labelled, has an asset ID
 
 **BLE scanner**:

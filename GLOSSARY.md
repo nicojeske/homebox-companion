@@ -18,6 +18,10 @@ _Avoid_: Barcode (unqualified), asset ID
 The number Homebox stores on an item or location. Homebox may assign one on its own, so an item can have an **Asset ID** without being **Tagged**.
 _Avoid_: Tag number, asset tag (for the number itself)
 
+**Unused tag**:
+A pre-printed **Asset tag** whose **Asset ID** is not yet on any item or location, so scanning it offers to start a new item with it or put it on an existing one.
+_Avoid_: Free tag, blank tag, unassigned label
+
 **Tagged**:
 Said of an item that has an **Asset tag** physically stuck on it, with its **Asset ID** set from scanning that tag.
 _Avoid_: Labelled, has an asset ID

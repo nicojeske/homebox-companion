@@ -48,6 +48,18 @@ _Avoid_: Initial import, bulk scan
 Adding one single new thing on one screen, started from a scan, a photo or a typed name.
 _Avoid_: Single add, fast capture
 
+**Gone**:
+Said of an item that has left the household for good (sold, given away, thrown away or lost), kept in the inventory as a record of what it was and where it went.
+_Avoid_: Disposed, archived, deleted, retired
+
+**Lent out**:
+Said of an item that is temporarily with a **Borrower** and still belongs in its usual location.
+_Avoid_: Checked out, borrowed (for your own things)
+
+**Borrower**:
+The person an item is **Lent out** to.
+_Avoid_: Lendee, holder
+
 ### Data quality
 
 **Data-quality problem**:

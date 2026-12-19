@@ -34,6 +34,7 @@
 	// PROTOTYPE: pick the variant up from the URL; it then sticks for the session.
 	$effect(() => {
 		const v = page.url.searchParams.get('variant');
+		if (page.url.pathname.startsWith('/prototype-qa')) return;
 		if (v === 'A' || v === 'B' || v === 'C') protoNav.variant = v as Variant;
 		const d = page.url.searchParams.get('device');
 		if (d === 'touch' || d === 'mouse') protoNav.device = d;
@@ -182,7 +183,11 @@
 	});
 </script>
 
-{#if protoNav.variant}
+{#if page.url.pathname.startsWith('/prototype-qa')}
+	<!-- PROTOTYPE (prototype/quickadd-item): that route brings its own shell -->
+	{@render children()}
+	<SessionExpiredModal />
+{:else if protoNav.variant}
 	{@const Shell = protoNav.variant === 'B' ? ShellB : protoNav.variant === 'C' ? ShellC : ShellA}
 	<Shell>{@render children()}</Shell>
 	<ScanSheet />

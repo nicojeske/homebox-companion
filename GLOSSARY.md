@@ -44,6 +44,10 @@ _Avoid_: Maintenance (Homebox uses that for item service records)
 Cataloguing many existing things at once for the first time, typically a whole shelf, box or room from photos.
 _Avoid_: Initial import, bulk scan
 
+**Quick-add**:
+Adding one single new thing on one screen, started from a scan, a photo or a typed name.
+_Avoid_: Single add, fast capture
+
 ### Data quality
 
 **Data-quality problem**:

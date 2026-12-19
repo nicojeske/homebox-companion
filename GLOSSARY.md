@@ -14,6 +14,14 @@ _Avoid_: Barcode, QR code (as a generic name), label
 A manufacturer's code (EAN/UPC/GTIN) printed on packaging that identifies a product type, shared by every unit of that product.
 _Avoid_: Barcode (unqualified), asset ID
 
+**Asset ID**:
+The number Homebox stores on an item or location. Homebox may assign one on its own, so an item can have an **Asset ID** without being **Tagged**.
+_Avoid_: Tag number, asset tag (for the number itself)
+
+**Tagged**:
+Said of an item that has an **Asset tag** physically stuck on it, with its **Asset ID** set from scanning that tag.
+_Avoid_: Labelled, has an asset ID
+
 **BLE scanner**:
 A dedicated handheld Bluetooth scanner paired with the app, which reads codes and sends them as text.
 _Avoid_: Scanner (unqualified), barcode gun
@@ -31,3 +39,21 @@ _Avoid_: Maintenance (Homebox uses that for item service records)
 **Onboarding**:
 Cataloguing many existing things at once for the first time, typically a whole shelf, box or room from photos.
 _Avoid_: Initial import, bulk scan
+
+### Data quality
+
+**Data-quality problem**:
+A flaw in the inventory that makes something hard to find or trust: an item with no photo, not **Tagged**, or sitting in a **Catch-all location**; a **Likely duplicate**; a vague name; or a messy tag or location.
+_Avoid_: Issue, warning, error
+
+**Catch-all location**:
+A location the user has marked as a temporary dumping ground (an inbox, "unsorted", "garage misc"), so anything in it still needs a real home.
+_Avoid_: Inbox (unqualified), default location
+
+**Likely duplicate**:
+Two items that look like the same physical thing (same **Product barcode**, very similar name, or same serial number) until the user confirms or rejects it.
+_Avoid_: Duplicate (unqualified), match
+
+**Dismissal**:
+The user's decision that one **Data-quality problem** on one item, pair, tag or location is fine as it is and should not be flagged again.
+_Avoid_: Ignore, snooze, mute

@@ -12,9 +12,12 @@
  */
 import { browser } from '$app/environment';
 
-export type Variant = 'W' | 'A' | 'B' | 'C';
+export type Variant = 'W' | 'W1' | 'W2' | 'W3' | 'A' | 'B' | 'C';
 export const VARIANTS: { key: Variant; name: string }[] = [
 	{ key: 'W', name: 'Round 2: A form + B/C item page' },
+	{ key: 'W1', name: 'W · Sentence' },
+	{ key: 'W2', name: 'W · State switch' },
+	{ key: 'W3', name: 'W · Fix-it' },
 	{ key: 'A', name: 'One form' },
 	{ key: 'B', name: 'Camera-led · status-first' },
 	{ key: 'C', name: 'Checklist · ID card' },

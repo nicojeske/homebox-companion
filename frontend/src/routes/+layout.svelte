@@ -20,8 +20,25 @@
 	import { browser } from '$app/environment';
 	import { afterNavigate, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	// PROTOTYPE (branch prototype/nav-home): ?variant=A|B|C swaps the whole shell.
+	import { protoNav, type Variant } from '$lib/prototype/nav-home/state.svelte';
+	import ShellA from '$lib/prototype/nav-home/ShellA.svelte';
+	import ShellB from '$lib/prototype/nav-home/ShellB.svelte';
+	import ShellC from '$lib/prototype/nav-home/ShellC.svelte';
+	import ScanSheet from '$lib/prototype/nav-home/ScanSheet.svelte';
+	import PrototypeSwitcher from '$lib/prototype/nav-home/PrototypeSwitcher.svelte';
 
 	let { children }: { children: Snippet } = $props();
+
+	// PROTOTYPE: pick the variant up from the URL; it then sticks for the session.
+	$effect(() => {
+		const v = page.url.searchParams.get('variant');
+		if (v === 'A' || v === 'B' || v === 'C') protoNav.variant = v as Variant;
+		const d = page.url.searchParams.get('device');
+		if (d === 'touch' || d === 'mouse') protoNav.device = d;
+	});
+	onMount(() => protoNav.init());
 
 	// Derive reactive values from stores for template usage
 	let isAuthenticated = $derived(authStore.isAuthenticated);
@@ -165,6 +182,14 @@
 	});
 </script>
 
+{#if protoNav.variant}
+	{@const Shell = protoNav.variant === 'B' ? ShellB : protoNav.variant === 'C' ? ShellC : ShellA}
+	<Shell>{@render children()}</Shell>
+	<ScanSheet />
+	<PrototypeSwitcher />
+	<Toast />
+	<SessionExpiredModal />
+{:else}
 <div class="flex min-h-dvh min-h-screen flex-col bg-neutral-950">
 	<!-- Header with safe area background - fixed to ensure consistent z-index with pull-to-refresh -->
 	<!-- view-transition-name: header excludes this element from the root page transition, preventing jitter -->
@@ -316,3 +341,4 @@
 	<!-- Session expired re-auth modal -->
 	<SessionExpiredModal />
 </div>
+{/if}

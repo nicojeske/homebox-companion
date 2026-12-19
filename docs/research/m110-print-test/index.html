@@ -78,7 +78,7 @@
   <h2>3. Print</h2>
   <div class="row">
     <label>Job
-      <select id="job">
+      <select id="job" autocomplete="off">
         <option value="ruler">Ruler (find x-offset and gap)</option>
         <option value="frame">Frame (check offset, gap, height)</option>
         <option value="modules">Module test: 4, 5, 6 dots (3 rows)</option>
@@ -561,6 +561,7 @@ $('support').textContent =
 if (!('bluetooth' in navigator)) $('connBle').disabled = true;
 if (!('serial' in navigator)) $('connSerial').disabled = true;
 renderPreview();
+window.addEventListener("pageshow", renderPreview);
 </script>
 </body>
 </html>

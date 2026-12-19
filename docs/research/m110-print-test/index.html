@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M110 asset tag print test</title>
+<!-- Throwaway test page for issue #15. Never merged. -->
+<script src="https://cdn.jsdelivr.net/npm/bwip-js@4.11.4/dist/bwip-js-min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/ponyfill.js"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { margin: 0 auto; max-width: 860px; padding: 12px; line-height: 1.4; }
+  h1 { font-size: 1.25rem; margin: 0 0 4px; }
+  h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  section { border: 1px solid #8884; border-radius: 8px; padding: 12px; margin: 12px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+  button { font: inherit; padding: 8px 12px; border-radius: 6px; border: 1px solid #8886; cursor: pointer; }
+  button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+  button:disabled { opacity: .5; cursor: default; }
+  label { display: inline-flex; gap: 4px; align-items: center; }
+  input[type=number] { width: 4.5em; font: inherit; }
+  input[type=text] { font: inherit; }
+  .muted { opacity: .7; font-size: .9em; }
+  .ok { color: #16a34a; } .bad { color: #dc2626; }
+  #preview { image-rendering: pixelated; width: 100%; max-width: 768px; border: 1px solid #8886; background: #fff; }
+  #log { font: 12px/1.35 ui-monospace, monospace; max-height: 260px; overflow: auto; white-space: pre-wrap; background: #8881; padding: 6px; border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: .92em; }
+  td, th { border-bottom: 1px solid #8884; padding: 4px 6px; text-align: left; }
+  td.n { text-align: center; font-variant-numeric: tabular-nums; }
+  video { width: 100%; max-width: 480px; display: none; border-radius: 6px; }
+  code { font-size: .92em; }
+</style>
+</head>
+<body>
+<h1>M110 asset tag print test</h1>
+<p class="muted">Throwaway page for "Does a browser print of asset tags work on the M110, and at which module size?". Nothing here talks to Homebox.</p>
+
+<section>
+  <h2>1. Printer connection</h2>
+  <div class="row muted" id="support"></div>
+  <div class="row">
+    <button id="connBle">Connect over Web Bluetooth</button>
+    <button id="connSerial">Connect over Web Serial (RFCOMM)</button>
+    <button id="disc" disabled>Disconnect</button>
+  </div>
+  <div class="row">
+    <strong id="connState">Not connected</strong>
+  </div>
+  <div class="row">
+    <button data-status="08">Battery</button>
+    <button data-status="07">Firmware</button>
+    <button data-status="11">Paper</button>
+  </div>
+</section>
+
+<section>
+  <h2>2. Settings</h2>
+  <div class="row">
+    <label>x-offset <input type="number" data-key="offset" min="0" max="224"> dots</label>
+    <label>column gap <input type="number" data-key="gap" min="0" max="64"> dots</label>
+    <label>raster height <input type="number" data-key="height" min="40" max="96"> rows</label>
+  </div>
+  <div class="row">
+    <label>density <input type="number" data-key="density" min="1" max="15"> (1–15)</label>
+    <label>speed <input type="number" data-key="speed" min="1" max="5"> (1–5)</label>
+    <label>margin <input type="number" data-key="margin" min="0" max="24"> dots</label>
+    <label><input type="checkbox" data-key="bold"> bold digits</label>
+  </div>
+  <div class="row muted">
+    <label>BLE chunk <input type="number" data-key="chunk" min="20" max="512"> bytes</label>
+    <label>chunk gap <input type="number" data-key="chunkDelay" min="0" max="200"> ms</label>
+    <label><input type="checkbox" data-key="oneJob"> send multi-row prints as one job (experimental)</label>
+  </div>
+  <p class="muted">8 dots = 1 mm. A label is 160×80 dots. Head is 384 dots wide. Settings are kept in this browser.</p>
+</section>
+
+<section>
+  <h2>3. Print</h2>
+  <div class="row">
+    <label>Job
+      <select id="job">
+        <option value="ruler">Ruler (find x-offset and gap)</option>
+        <option value="frame">Frame (check offset, gap, height)</option>
+        <option value="modules">Module test: 4, 5, 6 dots (3 rows)</option>
+        <option value="pair">One pair, custom numbers</option>
+      </select>
+    </label>
+  </div>
+  <div class="row" id="pairInputs" hidden>
+    <label>left <input type="text" id="tagL" size="8" value="009-990"></label>
+    <label>right <input type="text" id="tagR" size="8" value="998-990"></label>
+    <label>module <input type="number" data-key="module" min="3" max="7"> dots</label>
+  </div>
+  <p class="muted" id="jobHelp"></p>
+  <canvas id="preview" width="384" height="80"></canvas>
+  <p class="muted">Preview: grey = outside the labels, red outline = where the labels should sit (not printed).</p>
+  <div class="row">
+    <button id="print" class="primary" disabled>Print</button>
+    <span id="printState"></span>
+  </div>
+</section>
+
+<section>
+  <h2>4. Scan check</h2>
+  <p class="muted">Scan each printed test tag a few times with the BCST-47 and with the camera. Reads of the test tags are counted below.</p>
+  <div class="row">
+    <button id="connScanner">Connect BCST-47 (BLE)</button>
+    <button id="cam">Start camera scan</button>
+    <label>keyboard mode <input type="text" id="hid" placeholder="focus here, then scan" size="18"></label>
+  </div>
+  <video id="video" playsinline muted></video>
+  <table>
+    <thead><tr><th>Tag</th><th>Payload</th><th>Symbol</th><th>Module</th><th>BCST-47</th><th>Camera</th><th>Keyboard</th></tr></thead>
+    <tbody id="tally"></tbody>
+  </table>
+</section>
+
+<section>
+  <h2>5. Report</h2>
+  <div class="row">
+    <button id="copy">Copy report</button>
+    <button id="clearLog">Clear log</button>
+  </div>
+  <div id="log"></div>
+</section>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const hex = (a) => Array.from(a, (b) => b.toString(16).padStart(2, '0')).join(' ');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const HEAD = 384, LW = 160;
+const SPP = '00001101-0000-1000-8000-00805f9b34fb';
+const report = { jobs: [], statuses: [] };
+
+function log(msg, cls = '') {
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = `${new Date().toLocaleTimeString()}  ${msg}`;
+  $('log').prepend(line);
+}
+
+// ---------- settings
+const DEFAULTS = { offset: 24, gap: 16, height: 80, density: 6, speed: 3, margin: 8, bold: true,
+  chunk: 128, chunkDelay: 20, oneJob: false, module: 5 };
+const S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('m110test') || '{}') };
+document.querySelectorAll('[data-key]').forEach((el) => {
+  const k = el.dataset.key;
+  if (el.type === 'checkbox') el.checked = !!S[k]; else el.value = S[k];
+  el.addEventListener('input', () => {
+    S[k] = el.type === 'checkbox' ? el.checked : Number(el.value);
+    localStorage.setItem('m110test', JSON.stringify(S));
+    renderPreview();
+  });
+});
+
+// ---------- test tags (last digit = module size in dots)
+const TESTS = [];
+for (const m of [4, 5, 6]) for (const hi of ['009', '998']) TESTS.push({ tag: `${hi}-99${m}`, m });
+function payloadFor(tag) {
+  const mm = /^(\d{1,3})-(\d{1,3})$/.exec(tag.trim());
+  if (!mm) throw new Error(`Not a tag number: ${tag}`);
+  return 'a' + (parseInt(mm[1], 10) * 1000 + parseInt(mm[2], 10));
+}
+const tally = {};
+for (const t of TESTS) {
+  t.payload = payloadFor(t.tag);
+  t.size = bwipjs.raw({ bcid: 'datamatrix', text: t.payload })[0].pixx;
+  tally[t.payload] = { ble: 0, cam: 0, hid: 0 };
+}
+function renderTally() {
+  $('tally').innerHTML = TESTS.map((t) => {
+    const c = tally[t.payload];
+    return `<tr><td>${t.tag}</td><td><code>${t.payload}</code></td><td>${t.size}×${t.size}</td><td class="n">${t.m}</td>` +
+      `<td class="n">${c.ble}</td><td class="n">${c.cam}</td><td class="n">${c.hid}</td></tr>`;
+  }).join('');
+}
+renderTally();
+function recordScan(text, via) {
+  const t = TESTS.find((x) => x.payload === text.trim());
+  if (t) { tally[t.payload][via]++; renderTally(); log(`scan via ${via}: ${text} → ${t.tag}, module ${t.m}`, 'ok'); }
+  else log(`scan via ${via}: "${text}" (not a test tag)`);
+}
+
+// ---------- rendering
+function blank(h) {
+  const c = document.createElement('canvas');
+  c.width = HEAD; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, HEAD, h);
+  ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
+  return [c, ctx];
+}
+const labelX = (col) => S.offset + col * (LW + S.gap);
+const fontFor = (px) => `${S.bold ? 'bold ' : ''}${px}px "DejaVu Sans Mono", "Liberation Mono", "Roboto Mono", "Droid Sans Mono", monospace`;
+
+function drawTag(ctx, x0, tag, m, H) {
+  const payload = payloadFor(tag);
+  const r = bwipjs.raw({ bcid: 'datamatrix', text: payload })[0];
+  const size = r.pixx * m;
+  const cx = x0 + Math.max(S.margin, m);
+  const cy = Math.round((H - size) / 2);
+  for (let j = 0; j < r.pixy; j++)
+    for (let i = 0; i < r.pixx; i++)
+      if (r.pixs[j * r.pixx + i]) ctx.fillRect(cx + i * m, cy + j * m, m, m);
+
+  // number: "001" over "281", bottom line underlined
+  const [top, bottom] = tag.trim().split('-').map((s) => s.padStart(3, '0'));
+  const tx0 = cx + size + Math.max(m, 8), tx1 = x0 + LW - S.margin;
+  const boxW = tx1 - tx0, boxH = H - 2 * Math.max(4, S.margin - 2);
+  let fs = 80, w, asc, ul, gapLine;
+  for (; fs > 8; fs--) {
+    ctx.font = fontFor(fs);
+    const mt = ctx.measureText('000');
+    w = mt.width; asc = mt.actualBoundingBoxAscent;
+    ul = Math.max(2, Math.round(fs / 14));
+    gapLine = Math.max(3, Math.round(asc * 0.22));
+    if (w <= boxW && asc * 2 + gapLine + ul + 3 <= boxH) break;
+  }
+  const blockH = asc * 2 + gapLine + ul + 3;
+  const yTop = Math.round((H - blockH) / 2);
+  const tx = Math.round(tx0 + (boxW - w) / 2);
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(top, tx, yTop + asc);
+  const base2 = Math.round(yTop + asc * 2 + gapLine);
+  ctx.fillText(bottom, tx, base2);
+  ctx.fillRect(tx, base2 + 3, Math.round(w), ul);
+  return { payload, symbol: r.pixx, fs };
+}
+
+function renderRuler() {
+  const H = S.height, [c, ctx] = blank(H);
+  ctx.font = 'bold 13px "DejaVu Sans Mono", monospace';
+  ctx.textAlign = 'center';
+  for (let x = 0; x < HEAD; x += 4) {
+    const len = x % 16 === 0 ? 14 : x % 8 === 0 ? 9 : 4;
+    ctx.fillRect(x, H / 2 - len, 1, len * 2);
+  }
+  for (let x = 0; x < HEAD; x += 16) {
+    const up = (x / 16) % 2 === 0;
+    ctx.fillText(String(x), Math.min(Math.max(x, 12), HEAD - 12), up ? 14 : H - 4);
+  }
+  ctx.fillRect(0, 0, HEAD, 1); ctx.fillRect(0, H - 1, HEAD, 1);
+  return [c];
+}
+function renderFrame() {
+  const H = S.height, [c, ctx] = blank(H);
+  for (const col of [0, 1]) {
+    const x = labelX(col);
+    ctx.fillRect(x, 0, LW, 2); ctx.fillRect(x, H - 2, LW, 2);
+    ctx.fillRect(x, 0, 2, H); ctx.fillRect(x + LW - 2, 0, 2, H);
+    ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+    ctx.strokeRect(x + 8.5, 8.5, LW - 17, H - 17); ctx.setLineDash([]);
+    ctx.font = 'bold 14px "DejaVu Sans Mono", monospace'; ctx.textAlign = 'center';
+    ctx.fillText(col ? `gap ${S.gap}` : `off ${S.offset}`, x + LW / 2, H / 2 - 2);
+    ctx.fillText(`h ${H} d ${S.density}`, x + LW / 2, H / 2 + 16);
+  }
+  return [c];
+}
+function renderPair(tagL, tagR, m) {
+  const H = S.height, [c, ctx] = blank(H);
+  drawTag(ctx, labelX(0), tagL, m, H);
+  drawTag(ctx, labelX(1), tagR, m, H);
+  return c;
+}
+function renderJob() {
+  const job = $('job').value;
+  if (job === 'ruler') return renderRuler();
+  if (job === 'frame') return renderFrame();
+  if (job === 'modules') return [4, 5, 6].map((m) => renderPair(`009-99${m}`, `998-99${m}`, m));
+  return [renderPair($('tagL').value, $('tagR').value, S.module)];
+}
+const HELP = {
+  ruler: 'Prints dot numbers across the whole head. Read the number at the left edge of the left label (= x-offset) and at the left edge of the right label (gap = that − x-offset − 160).',
+  frame: 'Prints a 2-dot border at each label edge and a dashed one 1 mm inside. All four solid edges visible on both labels = offset, gap and height are right.',
+  modules: 'Three rows. Row 1 = 4 dots, row 2 = 5, row 3 = 6. Left label 10×10 symbol (tags up to 009-999), right label 12×12 (010-000 and up). The last digit of each number is its module size.',
+  pair: 'Prints one row with the two numbers given, at the module size given.',
+};
+
+function renderPreview() {
+  $('pairInputs').hidden = $('job').value !== 'pair';
+  $('jobHelp').textContent = HELP[$('job').value];
+  let canvases;
+  try { canvases = renderJob(); } catch (e) { log(e.message, 'bad'); return; }
+  const H = S.height, gapRows = 8, pv = $('preview');
+  pv.width = HEAD; pv.height = canvases.length * (H + gapRows) - gapRows;
+  const ctx = pv.getContext('2d');
+  ctx.fillStyle = '#bbb'; ctx.fillRect(0, 0, pv.width, pv.height);
+  canvases.forEach((c, i) => {
+    const y = i * (H + gapRows);
+    const bits = toBits(c);
+    const img = ctx.createImageData(HEAD, H);
+    for (let p = 0; p < HEAD * H; p++) {
+      const black = bits[(p / HEAD | 0) * 48 + ((p % HEAD) >> 3)] & (0x80 >> (p % 8));
+      const inLabel = [0, 1].some((col) => (p % HEAD) >= labelX(col) && (p % HEAD) < labelX(col) + LW);
+      const v = black ? 0 : inLabel ? 255 : 215;
+      img.data.set([v, v, v, 255], p * 4);
+    }
+    ctx.putImageData(img, 0, y);
+    ctx.strokeStyle = '#e11'; ctx.lineWidth = 1;
+    for (const col of [0, 1]) ctx.strokeRect(labelX(col) + 0.5, y + 0.5, LW - 1, H - 1);
+  });
+}
+$('job').addEventListener('change', renderPreview);
+$('tagL').addEventListener('input', renderPreview);
+$('tagR').addEventListener('input', renderPreview);
+
+// 1 bit per dot, MSB = leftmost, set = black, 48 bytes per row
+function toBits(c) {
+  const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+  const out = new Uint8Array(48 * c.height);
+  for (let y = 0; y < c.height; y++)
+    for (let x = 0; x < HEAD; x++) {
+      const i = (y * HEAD + x) * 4;
+      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      if (lum < 128) out[y * 48 + (x >> 3)] |= 0x80 >> (x & 7);
+    }
+  return out;
+}
+
+// ---------- transports
+class Link {
+  constructor() { this.waiters = []; }
+  onData(bytes) {
+    log(`← ${hex(bytes)}${describe(bytes)}`);
+    for (const w of [...this.waiters]) w.check(bytes);
+  }
+  // resolves with the first pattern seen in bytes received after this call, or null on timeout
+  waitFor(patterns, ms) {
+    return new Promise((resolve) => {
+      const seen = [];
+      const w = {
+        check: (bytes) => {
+          seen.push(...bytes);
+          const s = hex(seen);
+          const hit = patterns.find((p) => s.includes(p));
+          if (hit) { done(); resolve(hit); }
+        },
+      };
+      const t = setTimeout(() => { done(); resolve(null); }, ms);
+      const done = () => { clearTimeout(t); this.waiters = this.waiters.filter((x) => x !== w); };
+      this.waiters.push(w);
+    });
+  }
+}
+function describe(b) {
+  if (b[0] !== 0x1a) return '';
+  if (b[1] === 0x04) return `  (battery ${b[2]}%)`;
+  if (b[1] === 0x07) return `  (firmware ${b[2]}.${b[3]}.${b[4]})`;
+  if (b[1] === 0x0f && b[2] === 0x0c) return '  (job done)';
+  if (b[1] === 0x0b && b[2] === 0xb8) return '  (job rejected)';
+  return '';
+}
+
+class BleLink extends Link {
+  name = 'Web Bluetooth';
+  async connect() {
+    this.device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [0xaf30] }, { namePrefix: 'Q' }, { namePrefix: 'M110' }],
+      optionalServices: [0xff00],
+    });
+    this.device.addEventListener('gattserverdisconnected', () => { log('printer GATT disconnected', 'bad'); setLink(null); });
+    const server = await this.device.gatt.connect();
+    const svc = await server.getPrimaryService(0xff00);
+    this.w = await svc.getCharacteristic(0xff02);
+    this.n = await svc.getCharacteristic(0xff03);
+    await this.n.startNotifications();
+    this.n.addEventListener('characteristicvaluechanged', (e) => {
+      const v = e.target.value; this.onData(new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice());
+    });
+    this.label = `${this.name}: ${this.device.name}`;
+  }
+  async send(bytes) {
+    const noResp = this.w.properties.writeWithoutResponse;
+    for (let i = 0; i < bytes.length; i += S.chunk) {
+      const part = bytes.slice(i, i + S.chunk);
+      if (noResp) await this.w.writeValueWithoutResponse(part); else await this.w.writeValue(part);
+      if (bytes.length > S.chunk && S.chunkDelay) await sleep(S.chunkDelay);
+    }
+  }
+  async disconnect() { try { await this.n.stopNotifications(); } catch {} this.device?.gatt?.disconnect(); }
+}
+
+class SerialLink extends Link {
+  name = 'Web Serial';
+  async connect() {
+    this.port = await navigator.serial.requestPort({
+      filters: [{ bluetoothServiceClassId: SPP }], allowedBluetoothServiceClassIds: [SPP],
+    });
+    await this.port.open({ baudRate: 115200 });
+    this.writer = this.port.writable.getWriter();
+    this.reader = this.port.readable.getReader();
+    this.loop = (async () => {
+      try {
+        for (;;) { const { value, done } = await this.reader.read(); if (done) break; if (value) this.onData(value); }
+      } catch (e) { log(`serial read: ${e.message}`, 'bad'); }
+      finally { this.reader.releaseLock(); }
+    })();
+    const info = this.port.getInfo();
+    this.label = `${this.name}: ${info.bluetoothServiceClassId ? 'Bluetooth RFCOMM' : JSON.stringify(info)}`;
+  }
+  async send(bytes) { await this.writer.write(bytes); }
+  async disconnect() {
+    try { await this.reader.cancel(); await this.loop; } catch {}
+    try { this.writer.releaseLock(); } catch {}
+    try { await this.port.close(); } catch (e) { log(`serial close: ${e.message}`, 'bad'); }
+  }
+}
+
+let link = null;
+function setLink(l) {
+  link = l;
+  $('connState').textContent = l ? `Connected (${l.label})` : 'Not connected';
+  $('connState').className = l ? 'ok' : '';
+  $('print').disabled = !l; $('disc').disabled = !l;
+}
+async function connectWith(Cls) {
+  if (link) await disconnect();
+  const l = new Cls();
+  try {
+    await l.connect(); setLink(l); log(`connected: ${l.label}`, 'ok');
+    report.statuses.push(`connected via ${l.name}`);
+  } catch (e) {
+    log(`${l.name} connect failed: ${e.name}: ${e.message}`, 'bad');
+    report.statuses.push(`${l.name} connect failed: ${e.name}: ${e.message}`);
+  }
+}
+async function disconnect() { const l = link; setLink(null); if (l) { await l.disconnect(); log(`disconnected ${l.name}`); } }
+
+$('connBle').onclick = () => connectWith(BleLink);
+$('connSerial').onclick = () => connectWith(SerialLink);
+$('disc').onclick = disconnect;
+document.querySelectorAll('[data-status]').forEach((b) => b.onclick = async () => {
+  if (!link) return log('connect first', 'bad');
+  const q = new Uint8Array([0x1f, 0x11, parseInt(b.dataset.status, 16)]);
+  log(`→ ${hex(q)}`);
+  await link.send(q);
+});
+
+// ---------- print job
+const cmd = (...b) => new Uint8Array(b);
+function rasterHeader(rows) { return cmd(0x1d, 0x76, 0x30, 0x00, 48, 0, rows & 0xff, rows >> 8); }
+async function sendJob(canvases) {
+  await link.send(cmd(0x1b, 0x4e, 0x0d, S.speed)); await sleep(30);
+  await link.send(cmd(0x1b, 0x4e, 0x04, S.density)); await sleep(30);
+  await link.send(cmd(0x1f, 0x11, 0x0a)); await sleep(30);
+  for (const c of canvases) {
+    await link.send(rasterHeader(c.height));
+    await link.send(toBits(c));
+  }
+  await sleep(300);
+  const waiting = link.waitFor(['1a 0f 0c', '1a 0b b8'], 4000 + canvases.length * 3000);
+  await link.send(cmd(0x1f, 0xf0, 0x05, 0x00, 0x1f, 0xf0, 0x03, 0x00));
+  return waiting;
+}
+$('print').onclick = async () => {
+  const job = $('job').value;
+  let canvases;
+  try { canvases = renderJob(); } catch (e) { return log(e.message, 'bad'); }
+  $('print').disabled = true;
+  const groups = S.oneJob ? [canvases] : canvases.map((c) => [c]);
+  const t0 = performance.now();
+  let ok = true;
+  try {
+    for (const [i, g] of groups.entries()) {
+      $('printState').textContent = `sending ${i + 1}/${groups.length}…`;
+      const res = await sendJob(g);
+      if (res === '1a 0f 0c') log(`job ${i + 1}/${groups.length} done`, 'ok');
+      else { ok = false; log(`job ${i + 1}/${groups.length}: ${res ? 'rejected' : 'no "done" reply within timeout'}`, 'bad'); }
+    }
+  } catch (e) { ok = false; log(`print failed: ${e.name}: ${e.message}`, 'bad'); }
+  const ms = Math.round(performance.now() - t0);
+  const entry = { job, via: link?.name, ok, ms, rows: canvases.length, oneJob: S.oneJob,
+    offset: S.offset, gap: S.gap, height: S.height, density: S.density, speed: S.speed, module: job === 'pair' ? S.module : undefined };
+  report.jobs.push(entry);
+  $('printState').textContent = `${ok ? 'done' : 'problem'} in ${ms} ms`;
+  $('printState').className = ok ? 'ok' : 'bad';
+  $('print').disabled = !link;
+};
+
+// ---------- BCST-47 scanner (same protocol as the app's bleScanner)
+let scanBuf = [];
+$('connScanner').onclick = async () => {
+  try {
+    const dev = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'HPRT' }, { namePrefix: 'BCST' }, { namePrefix: 'Inateck' }],
+      optionalServices: ['0000ff00-0000-1000-8000-00805f9b34fb'],
+    });
+    const server = await dev.gatt.connect();
+    const ch = await (await server.getPrimaryService('0000ff00-0000-1000-8000-00805f9b34fb'))
+      .getCharacteristic('0000ff01-0000-1000-8000-00805f9b34fb');
+    await ch.startNotifications();
+    ch.addEventListener('characteristicvaluechanged', (e) => {
+      const v = e.target.value;
+      scanBuf.push(...new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+      const nl = scanBuf.indexOf(0x0a);
+      if (nl === -1 || nl + 1 >= scanBuf.length) return;
+      let s = 1; while (s < nl && scanBuf[s] < 0x20) s++;
+      const text = new TextDecoder().decode(new Uint8Array(scanBuf.slice(s, nl))).trim();
+      scanBuf = [];
+      if (text) recordScan(text, 'ble');
+    });
+    dev.addEventListener('gattserverdisconnected', () => { log('scanner disconnected', 'bad'); $('connScanner').textContent = 'Connect BCST-47 (BLE)'; });
+    $('connScanner').textContent = `Scanner: ${dev.name}`;
+    log(`scanner connected: ${dev.name}`, 'ok');
+  } catch (e) { log(`scanner: ${e.name}: ${e.message}`, 'bad'); }
+};
+$('hid').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.value.trim()) { recordScan(e.target.value, 'hid'); e.target.value = ''; }
+});
+
+// ---------- camera scan (zxing-wasm via barcode-detector ponyfill, as decided in #2)
+let camStream = null;
+$('cam').onclick = async () => {
+  const video = $('video');
+  if (camStream) {
+    camStream.getTracks().forEach((t) => t.stop()); camStream = null;
+    video.style.display = 'none'; $('cam').textContent = 'Start camera scan'; return;
+  }
+  try {
+    const detector = new BarcodeDetectionAPI.BarcodeDetector({ formats: ['data_matrix', 'qr_code'] });
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } } });
+    video.srcObject = camStream; video.style.display = 'block'; await video.play();
+    $('cam').textContent = 'Stop camera scan';
+    let last = '', lastAt = 0;
+    const tick = async () => {
+      if (!camStream) return;
+      try {
+        for (const code of await detector.detect(video)) {
+          const now = Date.now();
+          if (code.rawValue !== last || now - lastAt > 2000) recordScan(code.rawValue, 'cam');
+          last = code.rawValue; lastAt = now;
+        }
+      } catch (e) { log(`camera detect: ${e.message}`, 'bad'); }
+      setTimeout(tick, 150);
+    };
+    tick();
+  } catch (e) { log(`camera: ${e.name}: ${e.message}`, 'bad'); camStream = null; }
+};
+
+// ---------- report
+$('copy').onclick = async () => {
+  const lines = [
+    `UA: ${navigator.userAgent}`,
+    `Web Bluetooth: ${'bluetooth' in navigator}, Web Serial: ${'serial' in navigator}`,
+    `Settings: ${JSON.stringify(S)}`,
+    ...report.statuses.map((s) => `Connect: ${s}`),
+    ...report.jobs.map((j) => `Print: ${JSON.stringify(j)}`),
+    'Scans (BCST-47 / camera / keyboard):',
+    ...TESTS.map((t) => { const c = tally[t.payload]; return `  ${t.tag} ${t.payload} ${t.size}x${t.size} m${t.m}: ${c.ble} / ${c.cam} / ${c.hid}`; }),
+  ];
+  const text = lines.join('\n');
+  try { await navigator.clipboard.writeText(text); log('report copied', 'ok'); }
+  catch { log(text); }
+};
+$('clearLog').onclick = () => { $('log').textContent = ''; };
+
+$('support').textContent =
+  `Web Bluetooth: ${'bluetooth' in navigator ? 'yes' : 'NO'} · Web Serial: ${'serial' in navigator ? 'yes' : 'NO'} · secure context: ${isSecureContext ? 'yes' : 'NO'}`;
+if (!('bluetooth' in navigator)) $('connBle').disabled = true;
+if (!('serial' in navigator)) $('connSerial').disabled = true;
+renderPreview();
+</script>
+</body>
+</html>

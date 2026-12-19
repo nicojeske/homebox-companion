@@ -22,9 +22,9 @@ _Avoid_: Tag number, asset tag (for the number itself)
 An **Asset ID** that Homebox handed out on its own, always above every number printed on an **Asset tag**, so an item holding one is not **Tagged**.
 _Avoid_: Auto number, system ID
 
-**Unused tag**:
+**Spare asset tag**:
 An **Asset tag** printed ahead whose **Asset ID** is not yet on any item or location, so scanning it offers to start a new item with it or put it on an existing one.
-_Avoid_: Free tag, blank tag, unassigned label
+_Avoid_: Unused tag, free tag, blank tag, unassigned label
 
 **Next tag number**:
 The **Asset ID** the companion gives the next **Asset tag** it prints; every printed tag takes it and moves it on, so no two printed tags share a number.
@@ -41,6 +41,12 @@ _Avoid_: Scanner (unqualified), barcode gun
 **Camera scan**:
 Reading a code with the phone's own camera inside the app.
 _Avoid_: QR scan, handy scan
+
+### Grouping things
+
+**Tag**:
+A Homebox category name put on items to group them across locations (Electronics, Camping), unrelated to the **Asset tag** stuck on an item.
+_Avoid_: Label, category, Homebox tag
 
 ### Keeping the inventory current
 
@@ -81,6 +87,10 @@ _Avoid_: Inbox (unqualified), default location
 **Likely duplicate**:
 Two items that look like the same physical thing (same **Product barcode**, very similar name, or same serial number) until the user confirms or rejects it.
 _Avoid_: Duplicate (unqualified), match
+
+**Unused tag**:
+A **Tag** that no item carries any more.
+_Avoid_: Empty tag, orphan tag
 
 **Dismissal**:
 The user's decision that one **Data-quality problem** on one item, pair, tag or location is fine as it is and should not be flagged again.

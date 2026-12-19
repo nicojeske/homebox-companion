@@ -12,13 +12,15 @@
 
 	const title = $derived.by(() => {
 		if (cp.pushed && cp.focus) return cp.focus.kind === 'item' ? (cp.item(cp.focus.id)?.name ?? 'Item') : KIND[cp.problem(cp.focus.key)?.kind ?? 'vague'].one;
+		if (cp.oneByOne) return 'One at a time';
 		if (cp.kindOpen) return KIND[cp.kindOpen].label;
 		if (cp.roomOpen && cp.variant === 'B') return cp.loc(cp.roomOpen)?.name ?? 'Room';
 		if (cp.deskOpen) return 'At the desk';
 		return 'Cleanup';
 	});
-	const canBack = $derived(cp.pushed || !!cp.kindOpen || (cp.variant === 'B' && !!cp.roomOpen) || cp.deskOpen);
+	const canBack = $derived(cp.oneByOne || cp.pushed || !!cp.kindOpen || (cp.variant === 'B' && !!cp.roomOpen) || cp.deskOpen);
 	function back() {
+		if (cp.oneByOne) return cp.stopOneByOne();
 		if (cp.pushed) cp.focus = null;
 		else if (cp.kindOpen) cp.kindOpen = null;
 		else if (cp.variant === 'B' && cp.roomOpen) {

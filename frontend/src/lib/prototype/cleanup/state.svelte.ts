@@ -17,11 +17,12 @@
  */
 import { browser } from '$app/environment';
 
-export type Variant = 'A' | 'B' | 'C';
+export type Variant = 'A' | 'B' | 'C' | 'AC';
 export const VARIANTS: { key: Variant; name: string }[] = [
 	{ key: 'A', name: 'Kinds first' },
 	{ key: 'B', name: 'Rooms first' },
 	{ key: 'C', name: 'One at a time' },
+	{ key: 'AC', name: 'A + one at a time' },
 ];
 
 export type Kind = 'noPhoto' | 'notTagged' | 'catchAll' | 'vague' | 'duplicate' | 'sharedId' | 'tags' | 'locations';
@@ -189,6 +190,7 @@ class ProtoCleanup {
 	queueKinds = $state<Kind[]>([]); // C: kind filter, empty = all
 	queuePos = $state(0); // C: index into the queue
 	skipped = $state<string[]>([]); // C: skipped this session
+	oneByOne = $state(false); // AC: A's lists, with C's one-at-a-time card started from any of them
 
 	// select mode (bulk), one screen's worth
 	selecting = $state(false);
@@ -214,7 +216,7 @@ class ProtoCleanup {
 	/** on phones: does the focus push the detail screen? (B highlights item cards in place, C drives focus from its queue) */
 	get pushed() {
 		if (this.wide || !this.focus) return false;
-		if (this.variant === 'C') return false;
+		if (this.variant === 'C' || this.oneByOne) return false;
 		if (this.variant === 'B') return this.focus.kind === 'problem' && !WALK_KINDS.includes(this.problem(this.focus.key)?.kind ?? 'noPhoto') && this.problem(this.focus.key)?.kind !== 'vague';
 		return true;
 	}
@@ -563,7 +565,7 @@ class ProtoCleanup {
 			this.buzz(n ? 'ok' : 'warn');
 			if (!n) this.toast(`${it.name}: nothing to fix ✓`, 'info');
 			this.focus = { kind: 'item', id: it.id };
-			if (this.variant === 'C') {
+			if (this.variant === 'C' || this.oneByOne) {
 				const i = this.queue.findIndex((p) => p.itemIds.includes(it.id));
 				if (i >= 0) this.queuePos = i;
 			}
@@ -607,7 +609,23 @@ class ProtoCleanup {
 		this.roomOpen = null;
 		this.queuePos = 0;
 		this.skipped = [];
+		this.oneByOne = false;
 		this.clearSel();
+	}
+	/** AC: start the one-at-a-time card over the current list's scope */
+	startOneByOne(kinds: Kind[], room: string | null) {
+		this.queueKinds = kinds;
+		this.roomOpen = room;
+		this.queuePos = 0;
+		this.skipped = [];
+		this.clearSel();
+		this.oneByOne = true;
+	}
+	stopOneByOne() {
+		this.oneByOne = false;
+		this.focus = null;
+		this.queueKinds = [];
+		if (!this.walking) this.roomOpen = null;
 	}
 }
 

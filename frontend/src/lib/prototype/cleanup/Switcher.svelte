@@ -15,6 +15,8 @@
 		cp.roomOpen = null;
 		cp.deskOpen = false;
 		cp.walking = null;
+		cp.oneByOne = false;
+		cp.queueKinds = [];
 		cp.clearSel();
 		const url = new URL(page.url);
 		url.searchParams.set('variant', v);

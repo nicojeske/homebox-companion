@@ -5,13 +5,15 @@
 	 * queue (walk kinds come room by room, desk kinds after). Duplicates, shared IDs, tags and locations
 	 * show their full compare / merge card in the queue. Desktop: the queue on the left, the card right.
 	 */
-	import { SkipForward, ChevronLeft, Footprints, RotateCcw, MapPin } from 'lucide-svelte';
+	import { SkipForward, ChevronLeft, Footprints, RotateCcw, MapPin, List } from 'lucide-svelte';
 	import { cp, KIND, WALK_KINDS, DESK_KINDS, fmtAid, isTagged, type Kind } from './state.svelte';
 	import { KIND_ICON } from './icons';
 	import Thumb from './Thumb.svelte';
 	import ProblemFix from './ProblemFix.svelte';
 	import Detail from './Detail.svelte';
 
+	// embedded (variant AC): started from one of A's lists, scoped to it, with a way back
+	let { embedded = false }: { embedded?: boolean } = $props();
 	const q = $derived(cp.queue);
 	const pos = $derived(Math.min(cp.queuePos, Math.max(q.length - 1, 0)));
 	const cur = $derived(q[pos]);
@@ -31,6 +33,12 @@
 	}
 	const roomName = $derived(cp.roomOpen ? cp.loc(cp.roomOpen)?.name : 'All rooms');
 </script>
+
+{#snippet backBar()}
+	{#if embedded}
+		<button class="flex items-center gap-2 self-start rounded-full border border-neutral-700 px-3 py-1 text-caption text-neutral-300 hover:bg-neutral-800" onclick={() => cp.stopOneByOne()}><List size={14} /> Back to the list</button>
+	{/if}
+{/snippet}
 
 {#snippet filters()}
 	<div class="flex flex-col gap-2">
@@ -98,7 +106,8 @@
 {#if cp.wide}
 	<div class="grid grid-cols-[minmax(0,22rem)_minmax(0,1fr)] gap-6">
 		<div class="flex flex-col gap-3">
-			<div class="text-h3 text-neutral-100">Cleanup</div>
+			<div class="text-h3 text-neutral-100">{embedded ? 'One at a time' : 'Cleanup'}</div>
+			{@render backBar()}
 			{@render filters()}
 			<div class="flex max-h-[70dvh] flex-col overflow-y-auto rounded-2xl border border-neutral-800">
 				{#each q as p, i (p.key)}
@@ -115,6 +124,7 @@
 	</div>
 {:else}
 	<div class="flex flex-col gap-3">
+		{@render backBar()}
 		<div class="flex items-center gap-2">
 			<span class="flex-1 text-body-sm text-neutral-400"><b class="text-neutral-100">{cp.total}</b> to look at</span>
 			{#if cp.touch && cp.roomOpen && cp.walking !== cp.roomOpen}

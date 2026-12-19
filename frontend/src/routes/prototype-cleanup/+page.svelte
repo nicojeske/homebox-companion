@@ -16,14 +16,14 @@
 	onMount(() => {
 		cp.init();
 		const v = page.url.searchParams.get('variant');
-		if (v === 'A' || v === 'B' || v === 'C') cp.variant = v as Variant;
+		if (v === 'A' || v === 'B' || v === 'C' || v === 'AC') cp.variant = v as Variant;
 		const d = page.url.searchParams.get('device');
 		if (d === 'touch' || d === 'mouse') cp.device = d;
 	});
 </script>
 
 <Shell>
-	{#if cp.variant === 'B'}<VariantB />{:else if cp.variant === 'C'}<VariantC />{:else}<VariantA />{/if}
+	{#if cp.variant === 'B'}<VariantB />{:else if cp.variant === 'C'}<VariantC />{:else if cp.variant === 'AC' && cp.oneByOne}<VariantC embedded />{:else}<VariantA />{/if}
 </Shell>
 <Sheets />
 <Switcher />

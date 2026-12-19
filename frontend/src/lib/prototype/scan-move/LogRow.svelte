@@ -11,6 +11,7 @@
 	{:else if r.status === 'queued'}<Loader size={16} class="shrink-0 animate-spin text-neutral-500" />
 	{:else if r.status === 'skipped'}<CircleSlash size={16} class="shrink-0 text-neutral-500" />
 	{:else}<span class="h-2 w-2 shrink-0 rounded-full {r.note?.startsWith('already') ? 'bg-neutral-500' : 'bg-success-500'}"></span>{/if}
+	{#if r.item}<span class="h-10 w-10 shrink-0 rounded-lg bg-gradient-to-br from-neutral-500 to-neutral-800" title="primary photo"></span>{/if}
 	<div class="min-w-0 flex-1">
 		<div class="truncate text-body-sm {r.status === 'undone' ? 'line-through' : ''} text-neutral-100">{r.item?.name ?? r.raw}</div>
 		<div class="truncate text-caption {special ? 'text-warning-400' : 'text-neutral-500'}">

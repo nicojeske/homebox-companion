@@ -53,3 +53,30 @@ export const DEFAULT_ROLL: RollGeometry = rollGeometry(DEFAULT_ROLL_SETTINGS);
 export function labelX(roll: RollGeometry, column: 0 | 1): number {
 	return roll.offset + column * (LABEL_WIDTH + roll.gap);
 }
+
+export type RollKey = keyof RollSettings;
+
+/** What each roll setting is called and how far it may go (the server's `RollSettings` ranges). */
+export const ROLL_FIELDS: Record<
+	RollKey,
+	{ label: string; unit: string; min: number; max: number }
+> = {
+	x_offset: { label: 'X-offset', unit: 'dots', min: 0, max: HEAD_DOTS - 1 },
+	gap: { label: 'Gap', unit: 'dots', min: 0, max: HEAD_DOTS - 1 },
+	row_height: { label: 'Row height', unit: 'dots', min: 30, max: 300 },
+	density: { label: 'Density', unit: 'of 15', min: 1, max: 15 },
+	speed: { label: 'Speed', unit: 'of 5', min: 1, max: 5 },
+};
+
+export const ROLL_KEYS = Object.keys(ROLL_FIELDS) as RollKey[];
+
+/** Why `text` is not a valid value for a roll setting; null when it is. */
+export function rollFieldError(key: RollKey, text: string): string | null {
+	const { label, min, max } = ROLL_FIELDS[key];
+	const trimmed = text.trim();
+	const value = Number(trimmed);
+	if (trimmed === '' || !Number.isInteger(value) || value < min || value > max) {
+		return `${label}: a whole number from ${min} to ${max}`;
+	}
+	return null;
+}

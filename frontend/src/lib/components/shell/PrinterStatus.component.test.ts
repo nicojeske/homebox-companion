@@ -40,10 +40,14 @@ function setup(options: { available?: boolean; paired?: boolean; state?: Printer
 	return { settings, device };
 }
 
+const statusLine = () => screen.getByLabelText('Printer');
+
 describe('PrinterStatus', () => {
-	it('shows M110 and the next tag number when a printer is paired', () => {
+	it('shows M110 and the next tag number, typed, with a green dot when a printer is paired', () => {
 		setup();
-		expect(screen.getByText('M110 · next 001-281')).toBeInTheDocument();
+		expect(statusLine()).toHaveTextContent('M110 · next 001-281');
+		expect(screen.getByText('001-281')).toHaveClass('font-record');
+		expect(statusLine().querySelector('.bg-ok-green')).not.toBeNull();
 		expect(screen.queryByRole('link')).not.toBeInTheDocument();
 	});
 
@@ -51,6 +55,7 @@ describe('PrinterStatus', () => {
 		setup({ paired: false });
 		const link = screen.getByRole('link', { name: 'Set up printer' });
 		expect(link.getAttribute('href')).toMatch(/\/settings#settings-printer$/);
+		expect(statusLine().querySelector('.bg-ok-green')).toBeNull();
 	});
 
 	it('is hidden in a browser without printing support', () => {
@@ -59,20 +64,28 @@ describe('PrinterStatus', () => {
 		expect(settings.printingAvailable).toBe(false);
 	});
 
-	it('uses warning ink when the next tag number is unset', () => {
-		setup({ state: serverState({ next_tag_number: null, is_set: false }) });
-		const line = screen.getByText('M110 · next not set');
-		expect(line).toHaveClass('text-late-red');
+	it.each([
+		['unset', serverState({ next_tag_number: null, is_set: false, reserve_from: null })],
+		['running low', serverState({ next_tag_number: 990_000, running_low: true })],
+	])('needs a look when the number is %s, paired or not, never in failure red', (_, state) => {
+		for (const paired of [true, false]) {
+			document.body.innerHTML = '';
+			setup({ state, paired });
+			expect(statusLine()).toHaveClass('border-dashed');
+			expect(statusLine()).toHaveAccessibleDescription(/needs a look/i);
+			expect(statusLine().querySelector('.text-late-red')).toBeNull();
+			expect(statusLine().querySelector('.bg-ok-green')).toBeNull();
+		}
 	});
 
-	it('uses warning ink when fewer than 10,000 tag numbers remain', () => {
-		setup({ state: serverState({ next_tag_number: 990_000, running_low: true }) });
-		expect(screen.getByText('M110 · next 990-000')).toHaveClass('text-late-red');
+	it('shows the unset number in words', () => {
+		setup({ state: serverState({ next_tag_number: null, is_set: false, reserve_from: null }) });
+		expect(statusLine()).toHaveTextContent(/M110 · next not set$/);
 	});
 
-	it('uses plain ink otherwise', () => {
+	it('needs no look otherwise', () => {
 		setup();
-		expect(screen.getByText('M110 · next 001-281')).not.toHaveClass('text-late-red');
+		expect(statusLine()).not.toHaveClass('border-dashed');
 	});
 
 	it('shows the battery once known and not before', () => {
@@ -88,10 +101,10 @@ describe('PrinterStatus', () => {
 		expect(screen.getByText('Set up printer')).toBeInTheDocument();
 		device.paired = { name: 'M110', transport: 'web-serial' };
 		flushSync();
-		expect(screen.getByText('M110 · next 001-281')).toBeInTheDocument();
+		expect(statusLine()).toHaveTextContent('M110 · next 001-281');
 		settings.state = serverState({ next_tag_number: 1283 });
 		flushSync();
-		expect(screen.getByText('M110 · next 001-283')).toBeInTheDocument();
+		expect(statusLine()).toHaveTextContent('M110 · next 001-283');
 		device.paired = null;
 		flushSync();
 		expect(screen.getByText('Set up printer')).toBeInTheDocument();

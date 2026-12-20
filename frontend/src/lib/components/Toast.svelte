@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { uiStore, dismissToast, TOAST_DURATION_MS } from '$lib/stores/ui.svelte';
 	import { Info, CheckCircle, TriangleAlert, XCircle, Download, X } from 'lucide-svelte';
+	import TagNumberText from './TagNumberText.svelte';
 
 	// Derive toasts from store for reactive template usage
 	let toasts = $derived(uiStore.toasts);
@@ -42,7 +43,7 @@
 						<Download class="shrink-0" size={18} />
 					{/if}
 					<div class="flex flex-1 items-center gap-sm">
-						<p class="text-label font-semibold">{toast.message}</p>
+						<p class="text-label font-semibold"><TagNumberText text={toast.message} /></p>
 						{#if toast.action && 'run' in toast.action}
 							{@const run = toast.action.run}
 							<button

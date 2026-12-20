@@ -35,6 +35,9 @@ const log = createLogger({ prefix: 'ItemDetailWorkflow' });
 
 export type ItemDetailMode = 'view' | 'edit';
 
+/** "· spare " held together (non-breaking spaces), so a wrapped toast never splits it. */
+const SPARE = '·\u00a0spare\u00a0';
+
 /** How long the printed toast stays, so there is time to press Reprint last. */
 const PRINTED_TOAST_MS = 10_000;
 
@@ -268,7 +271,7 @@ export class ItemDetailWorkflow {
 				if (this._item?.id === item.id) {
 					await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
 				}
-				this.toastPrinted(`Printed ${assetId} for this item · spare ${formatAssetId(spare)}`);
+				this.toastPrinted(`Printed ${assetId} for this item ${SPARE}${formatAssetId(spare)}`);
 				return true;
 			}
 		);
@@ -283,7 +286,7 @@ export class ItemDetailWorkflow {
 		return this.runPrint(
 			() => this.#printer.reserve(1).then(([spare]): TagPair[] => [[own, spare]]),
 			async ([, spare]) => {
-				this.toastPrinted(`Printed ${formatAssetId(own)} again · spare ${formatAssetId(spare)}`);
+				this.toastPrinted(`Printed ${formatAssetId(own)} again ${SPARE}${formatAssetId(spare)}`);
 				return true;
 			}
 		);

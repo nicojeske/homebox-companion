@@ -15,6 +15,7 @@
 	import IndexCard from '$lib/components/IndexCard.svelte';
 	import NeedsLookNote from '$lib/components/NeedsLookNote.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
+	import TagNumberText from '$lib/components/TagNumberText.svelte';
 	import TagRowPreview from '$lib/components/printer/TagRowPreview.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { DEFAULT_ROLL_SETTINGS, ROLL_FIELDS, ROLL_KEYS } from '$lib/printer/rollGeometry';
@@ -49,6 +50,9 @@
 	});
 
 	const paired = $derived(printerDevice.paired);
+	const batteryNote = $derived(
+		printerDevice.battery ? ` · battery ${printerDevice.battery.percent}%` : ''
+	);
 
 	async function testPrint() {
 		if (await printerDevice.testPrint()) showToast('Test print sent to the printer', 'success');
@@ -83,8 +87,7 @@
 			{:else}
 				<p class="pt-xs text-label text-ink-faded">
 					{#if paired}
-						Set up in this browser over {printerDevice.transportLabel}{#if printerDevice.battery}
-							· battery {printerDevice.battery.percent}%{/if}.
+						Set up in this browser over {printerDevice.transportLabel}{batteryNote}.
 					{:else if printerDevice.transport === 'web-bluetooth'}
 						No printer is set up in this browser. Turn the M110 on, then choose it here; this
 						browser reaches it over {printerDevice.transportLabel}.
@@ -167,10 +170,10 @@
 						<span class="flex items-start gap-sm">
 							<TriangleAlert
 								size={18}
-								class="mt-[2px] shrink-0 text-ink-faded"
+								class="mt-hairline shrink-0 text-ink-faded"
 								aria-hidden="true"
 							/>
-							<span>{warning.message}</span>
+							<span><TagNumberText text={warning.message} /></span>
 						</span>
 					</NeedsLookNote>
 				</li>
@@ -226,7 +229,7 @@
 			</div>
 			{#if printerSettings.saveError}
 				<p id="next-tag-number-error" class="mt-xs text-label text-late-red" role="alert">
-					{printerSettings.saveError}
+					<TagNumberText text={printerSettings.saveError} />
 				</p>
 			{/if}
 			<p id="next-tag-number-hint" class="mt-xs text-caption font-normal text-ink-pencil">
@@ -235,11 +238,15 @@
 				{:else if settings.hint === null}
 					Homebox couldn't be read, so there is no suggestion.
 				{:else if settings.hint === 1}
-					Homebox holds no tag numbers yet. Suggested: {formatAssetId(settings.hint)}.
+					<TagNumberText
+						text="Homebox holds no tag numbers yet. Suggested: {formatAssetId(settings.hint)}."
+					/>
 				{:else}
-					Homebox's highest tag number is {formatAssetId(settings.hint - 1)}. Suggested: {formatAssetId(
-						settings.hint
-					)}.
+					<TagNumberText
+						text="Homebox's highest tag number is {formatAssetId(
+							settings.hint - 1
+						)}. Suggested: {formatAssetId(settings.hint)}."
+					/>
 				{/if}
 			</p>
 		</form>
@@ -277,7 +284,7 @@
 									disabled={!settings}
 									aria-invalid={error ? 'true' : undefined}
 									aria-describedby="roll-{key}-hint"
-									class="input font-record {error ? 'input-error' : ''}"
+									class="input min-w-0 flex-1 font-interface {error ? 'input-error' : ''}"
 								/>
 								<span class="shrink-0 text-caption text-ink-pencil">{field.unit}</span>
 								<Button
@@ -286,7 +293,9 @@
 									onclick={() => rollForm.useDefault(key)}
 									disabled={!settings || rollForm.isDefault(key)}
 								>
-									Default {DEFAULT_ROLL_SETTINGS[key]}<span class="sr-only">
+									<span class="whitespace-nowrap">Default {DEFAULT_ROLL_SETTINGS[key]}</span><span
+										class="sr-only"
+									>
 										for {field.label}</span
 									>
 								</Button>

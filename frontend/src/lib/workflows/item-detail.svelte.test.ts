@@ -106,7 +106,7 @@ describe('Print tag on an untagged item', () => {
 		expect(itemsApi.update).toHaveBeenCalledWith('i1', { assetId: '001-281' });
 		expect(order).toEqual(['printed', 'written']);
 		const toast = uiStore.toasts.at(-1);
-		expect(toast?.message).toBe('Printed 001-281 for this item · spare 001-282');
+		expect(toast?.message).toBe('Printed 001-281 for this item ·\u00a0spare\u00a0001-282');
 		expect(toast?.action?.label).toBe('Reprint last');
 	});
 
@@ -132,7 +132,7 @@ describe('after Print tag', () => {
 
 		const toast = uiStore.toasts.at(-1);
 		expect(toast?.type).toBe('success');
-		expect(toast?.message).toBe('Printed 001-281 for this item · spare 001-282');
+		expect(toast?.message).toBe('Printed 001-281 for this item ·\u00a0spare\u00a0001-282');
 	});
 
 	it("the failure toast's Reprint last retries this item's print and then writes its number", async () => {
@@ -149,7 +149,9 @@ describe('after Print tag', () => {
 		);
 		expect(drawn).toEqual([[1281, 1282]]);
 		expect(printer.reserve).toHaveBeenCalledTimes(1);
-		expect(uiStore.toasts.at(-1)?.message).toBe('Printed 001-281 for this item · spare 001-282');
+		expect(uiStore.toasts.at(-1)?.message).toBe(
+			'Printed 001-281 for this item ·\u00a0spare\u00a0001-282'
+		);
 	});
 
 	it('a dismissed picker is no failure: no toast, nothing written', async () => {

@@ -15,6 +15,8 @@
 	} from '$lib/navigation/config';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { device } from '$lib/stores/device.svelte';
+	import { formatAssetId } from '$lib/utils/assetId';
+	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import PrinterStatus from './PrinterStatus.svelte';
 
 	interface Props {
@@ -27,9 +29,15 @@
 	const body = $derived(sections.filter((s) => s.group !== 'foot'));
 	const foot = $derived(sections.find((s) => s.group === 'foot'));
 
+	/** Typed detail at the right of an entry: Print tags shows the Next tag number. */
+	const nextTag = $derived(printerSettings.state?.next_tag_number ?? null);
+	const details = $derived<Partial<Record<NavEntry['id'], string>>>({
+		printTags: nextTag !== null ? formatAssetId(nextTag) : undefined,
+	});
+
 	// DESIGN's 40px rows on a mouse; 44px touch targets on a wide touch device
 	const ROW = $derived(
-		`flex ${device.isTouch ? 'min-h-touch' : 'min-h-10'} w-full items-center gap-[10px] rounded-card px-[10px] text-left font-interface text-body transition-colors`
+		`flex ${device.isTouch ? 'min-h-touch' : 'min-h-10'} w-full items-center gap-[10px] rounded-card px-sidebar-inset text-left font-interface text-body transition-colors`
 	);
 </script>
 
@@ -68,6 +76,11 @@
 		>
 			<entry.icon size={18} aria-hidden="true" />
 			<span class="flex-1">{entry.label}</span>
+			{#if details[entry.id]}
+				<span class="shrink-0 font-record text-guide-word font-normal text-ink-faded"
+					>{details[entry.id]}</span
+				>
+			{/if}
 		</a>
 	{/if}
 {/snippet}

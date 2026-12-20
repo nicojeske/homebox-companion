@@ -33,14 +33,20 @@ beforeEach(() => {
 	}));
 });
 
+/** The typed range after "Prints" (its numbers sit in no-wrap spans). */
+const range = (text: string) =>
+	screen.getByText(
+		(_, el) => el?.classList.contains('text-call-number') === true && el.textContent === text
+	);
+
 describe('Print spare tags', () => {
 	it('shows the range for the row count and prints the batch row by row', async () => {
 		render(PrintTags);
-		await waitFor(() => expect(screen.getByText('001-281 to 001-300')).toBeInTheDocument());
+		await waitFor(() => expect(range('001-281 to 001-300')).toBeInTheDocument());
 
 		await fireEvent.click(screen.getByRole('button', { name: 'One row fewer' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'One row fewer' }));
-		expect(screen.getByText('001-281 to 001-296')).toBeInTheDocument();
+		expect(range('001-281 to 001-296')).toBeInTheDocument();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Print 8 rows' }));
 

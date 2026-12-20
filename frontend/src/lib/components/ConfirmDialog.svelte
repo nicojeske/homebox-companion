@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from './Button.svelte';
 	import HeadLine from './HeadLine.svelte';
+	import TagNumberText from './TagNumberText.svelte';
 
 	/**
 	 * A confirm dialog drawn as an index card: the question in the head line above the inset red
@@ -61,7 +62,7 @@
 			class="dialog-in w-full max-w-sm rounded-card border border-card-edge bg-card-stock px-lg pb-lg pt-xs font-interface text-ink shadow-toast-lift"
 		>
 			<HeadLine {title} id={titleId} inset={false} />
-			<p class="mb-section mt-md text-body text-ink-faded">{message}</p>
+			<p class="mb-section mt-md text-body text-ink-faded"><TagNumberText text={message} /></p>
 			<div class="flex gap-md">
 				<Button variant="line" full onclick={onCancel}>{cancelLabel}</Button>
 				<Button variant={danger ? 'danger' : 'primary'} full onclick={onConfirm}

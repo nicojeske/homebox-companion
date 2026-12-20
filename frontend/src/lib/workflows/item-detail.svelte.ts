@@ -20,13 +20,30 @@ import { customFields as customFieldsApi, type CustomFieldDefinition } from '$li
 import { showToast } from '$lib/stores/ui.svelte';
 import { createLogger } from '$lib/utils/logger';
 import { diffItem, type ItemDraft } from '$lib/utils/itemDiff';
+import { assetIdNumber, formatAssetId, isTagged } from '$lib/utils/assetId';
+import { pairUp, tagPrint, TagPrintError, type TagPrintService } from './tagPrint.svelte';
+import { printerSettings, type PrinterSettingsService } from './printerSettings.svelte';
 import type { ItemDetail } from '$lib/types';
 
 const log = createLogger({ prefix: 'ItemDetailWorkflow' });
 
 export type ItemDetailMode = 'view' | 'edit';
 
-class ItemDetailWorkflow {
+/** How long the printed toast stays, so there is time to press Reprint last. */
+const PRINTED_TOAST_MS = 10_000;
+
+export class ItemDetailWorkflow {
+	readonly #tagPrint: Pick<TagPrintService, 'print' | 'reprintLast'>;
+	readonly #printer: Pick<PrinterSettingsService, 'reserve'>;
+
+	constructor(
+		tagPrintService: Pick<TagPrintService, 'print' | 'reprintLast'> = tagPrint,
+		printer: Pick<PrinterSettingsService, 'reserve'> = printerSettings
+	) {
+		this.#tagPrint = tagPrintService;
+		this.#printer = printer;
+	}
+
 	// =========================================================================
 	// STATE
 	// =========================================================================
@@ -37,6 +54,7 @@ class ItemDetailWorkflow {
 
 	private _isLoading = $state(false);
 	private _isSaving = $state(false);
+	private _isPrinting = $state(false);
 	private _error = $state<string | null>(null);
 
 	/** Monotonic token to discard stale responses from superseded loads (e.g. rapid back/forward). */
@@ -64,6 +82,16 @@ class ItemDetailWorkflow {
 
 	get isSaving(): boolean {
 		return this._isSaving;
+	}
+
+	/** A tag is being printed for this item. */
+	get isPrinting(): boolean {
+		return this._isPrinting;
+	}
+
+	/** Tagged is decided by the Asset ID alone (ADR 0002), never by a stored marker. */
+	get isTagged(): boolean {
+		return this._item !== null && isTagged(this._item.assetId);
 	}
 
 	get error(): string | null {
@@ -191,6 +219,104 @@ class ItemDetailWorkflow {
 			showToast('Failed to delete item', 'error');
 			return false;
 		}
+	}
+
+	// =========================================================================
+	// TAG PRINTING
+	// =========================================================================
+
+	/**
+	 * The item page's one-tap tag button: Print tag when the item is untagged, Reprint tag when
+	 * it is tagged. Call it straight from the click (the printer picker needs the user's gesture).
+	 */
+	async printTag(): Promise<boolean> {
+		return this.isTagged ? this.reprintTag() : this.printNewTag();
+	}
+
+	/**
+	 * Print tag: reserve two numbers, print them as one row (the item's tag and a spare), and only
+	 * once the job went out write the first number to the item. A failed print writes nothing.
+	 */
+	private async printNewTag(): Promise<boolean> {
+		const item = this._item;
+		if (!item || this._isPrinting) return false;
+		this._isPrinting = true;
+		try {
+			const pairs = this.#printer.reserve(2).then(pairUp);
+			const {
+				pairs: [[own, spare]],
+			} = await this.#tagPrint.print(pairs);
+			const assetId = formatAssetId(own);
+			const tail = 'Reprint last' as const;
+			try {
+				await itemsApi.update(item.id, { assetId });
+				await this.refresh();
+			} catch (error) {
+				log.error('Failed to write the Asset ID after printing', error);
+				const refused = error instanceof ApiError && error.status === 422;
+				showToast(
+					`Printed ${assetId}, but it was not saved to the item: ${refused ? error.message : 'the update failed'}`,
+					'error',
+					PRINTED_TOAST_MS,
+					{ action: { label: tail, run: () => void this.#tagPrint.reprintLast().catch(() => {}) } }
+				);
+				return false;
+			}
+			showToast(
+				`Printed ${assetId} for this item · spare ${formatAssetId(spare)}`,
+				'success',
+				PRINTED_TOAST_MS,
+				{ action: { label: tail, run: () => void this.#tagPrint.reprintLast().catch(() => {}) } }
+			);
+			return true;
+		} catch (error) {
+			// The pipeline already toasted the failure (numbers and Reprint last).
+			if (!(error instanceof TagPrintError)) this.reportPrintFailure(error);
+			return false;
+		} finally {
+			this._isPrinting = false;
+		}
+	}
+
+	/**
+	 * Reprint tag: reserve one number for the spare partner and print the item's own number beside
+	 * it. Nothing is written to the item.
+	 */
+	private async reprintTag(): Promise<boolean> {
+		const item = this._item;
+		if (!item || this._isPrinting) return false;
+		const own = assetIdNumber(item.assetId);
+		this._isPrinting = true;
+		try {
+			const pairs = this.#printer
+				.reserve(1)
+				.then(([spare]) => [[own, spare]] as [number, number][]);
+			const {
+				pairs: [[, spare]],
+			} = await this.#tagPrint.print(pairs);
+			showToast(
+				`Printed ${formatAssetId(own)} again · spare ${formatAssetId(spare)}`,
+				'success',
+				PRINTED_TOAST_MS,
+				{
+					action: {
+						label: 'Reprint last',
+						run: () => void this.#tagPrint.reprintLast().catch(() => {}),
+					},
+				}
+			);
+			return true;
+		} catch (error) {
+			if (!(error instanceof TagPrintError)) this.reportPrintFailure(error);
+			return false;
+		} finally {
+			this._isPrinting = false;
+		}
+	}
+
+	private reportPrintFailure(error: unknown): void {
+		log.error('Tag printing failed', error);
+		showToast('Printing failed', 'error');
 	}
 
 	// =========================================================================

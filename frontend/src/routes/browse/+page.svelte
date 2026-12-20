@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { Search, X, MapPin, Tag as TagIcon, Package, ScanLine } from 'lucide-svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
@@ -20,6 +21,7 @@
 	import { scanToOpen } from '$lib/services/scanToOpen.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
+	import { registerSearchTarget } from '$lib/navigation/shortcuts';
 	import { createLogger } from '$lib/utils/logger';
 
 	const log = createLogger({ prefix: 'BrowsePage' });
@@ -33,6 +35,22 @@
 
 	let searchInputEl: HTMLInputElement | undefined = $state();
 	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+	let ready = $state(false);
+
+	// `/` focuses this field on the phone (the desktop top bar takes it when it is on screen).
+	$effect(() => (searchInputEl ? registerSearchTarget(searchInputEl) : undefined));
+
+	// A query in the URL (`/browse?q=...`, from the shell's search) runs as the search.
+	$effect(() => {
+		const q = page.url.searchParams.get('q');
+		if (!ready || q === null) return;
+		untrack(() => {
+			if (browseWorkflow.query === q) return;
+			if (debounceTimer) clearTimeout(debounceTimer);
+			browseWorkflow.setQuery(q);
+			void browseWorkflow.search();
+		});
+	});
 
 	// ---------------------------------------------------------------------------
 	// BLE scanner lifecycle - listens live while this page is mounted, so a
@@ -50,6 +68,7 @@
 
 		unsubscribeScan = bleScanner.onScan((text) => void scanToOpen.handle(text));
 
+		ready = true;
 		await browseWorkflow.ensureAuxData();
 	});
 

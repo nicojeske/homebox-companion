@@ -18,6 +18,8 @@ export default defineConfig({
 		}),
 	].filter(Boolean),
 	server: {
+		// PROTOTYPE (prototype/desk-light): node_modules is symlinked from the main checkout
+		fs: { allow: ['..', '/home/njeske/projects/homebox-companion/frontend/node_modules'] },
 		proxy: {
 			'/api': {
 				target: 'http://localhost:8000',

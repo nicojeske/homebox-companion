@@ -1,0 +1,125 @@
+/* PROTOTYPE (branch prototype/desk-light, throwaway): the night-drawer tokens as themes.
+   Every surface reads these variables, never raw colours. A theme sets the ground set on .dl and may
+   re-set the "stock" set on .stock (index cards, drawers, slips): that is how "dark cabinet, light
+   cards" gets dark chrome with cream cards. Contrast of every ink checked at >= 4.5:1 on its surface
+   (see the ticket resolution); --redrule and --ok are not text colours. */
+
+.dl {
+	/* ground: the drawer floor and the chrome */
+	--ground: #15120e; /* screen ground, rod-notch fill */
+	--raised: #1f1a14; /* chips, search, tab bar, slips, pills */
+	--stock: #2b261e; /* card stock */
+	--tab: #3d3529; /* section divider tab and its ledge */
+	--edge: #3d3529; /* 1px borders */
+	--ruled: #37322a; /* lines between entries */
+	--ink: #f2ead9;
+	--ink-2: #c8bca4;
+	--ink-3: #978c77;
+	--tab-ink: #f2ead9;
+	--redrule: #c0503f;
+	--brass: #d9b46c; /* fills: primary button, scan disc, taskbar, task frame */
+	--brass-ink: #d9b46c; /* brass as text or outline on this surface */
+	--on-brass: #15120e;
+	--brass-wash: color-mix(in oklab, #d9b46c 16%, #2b261e); /* destination divider body, selected row */
+	--due: #8fb8e8;
+	--late: #ff6b57;
+	--gone: #a8a090;
+	--ok: #78d49e;
+	--ph-bg: 16% 30%; /* photo stand-in tile: saturation lightness */
+	--ph-fg: 30% 88%;
+	--sh-card: 0 6px 14px rgba(0, 0, 0, 0.4);
+	--sh-pop: 0 10px 24px rgba(0, 0, 0, 0.55);
+	--sh-disc: 0 8px 16px rgba(0, 0, 0, 0.55);
+	--scrim: rgba(8, 6, 4, 0.55);
+	color-scheme: dark;
+}
+
+/* ---------- Day reading room: blond oak ground, cream stock, typewriter-black ink ---------- */
+.dl.th-day {
+	--ground: #e8dcc4;
+	--raised: #f2e9d8;
+	--stock: #fbf6ea;
+	--tab: #d6c6a3;
+	--edge: #d2c3a3;
+	--ruled: #e6dccb;
+	--ink: #1d1913;
+	--ink-2: #4d4334;
+	--ink-3: #665a46;
+	--tab-ink: #1d1913;
+	--redrule: #c0503f;
+	--brass: #c99d48;
+	--brass-ink: #6f4e0e;
+	--on-brass: #1d1913;
+	--brass-wash: color-mix(in oklab, #c99d48 22%, #fbf6ea);
+	--due: #22599c;
+	--late: #a82a17;
+	--gone: #5f594d;
+	--ok: #187040;
+	--ph-bg: 24% 80%;
+	--ph-fg: 32% 30%;
+	--sh-card: 0 1px 0 rgba(70, 50, 20, 0.1), 0 6px 14px rgba(70, 50, 20, 0.14);
+	--sh-pop: 0 10px 24px rgba(50, 35, 10, 0.25);
+	--sh-disc: 0 6px 14px rgba(70, 50, 20, 0.3);
+	--scrim: rgba(40, 30, 15, 0.3);
+	color-scheme: light;
+}
+
+/* ---------- Manila folder: buff folder-board ground, white index cards with blue rules ---------- */
+.dl.th-manila {
+	--ground: #e3cd98;
+	--raised: #ecdcb2;
+	--stock: #fffdf6;
+	--tab: #c9ae72;
+	--edge: #c8b27c;
+	--ruled: #c9d8ea; /* the pale blue lines of a real index card */
+	--ink: #18171a;
+	--ink-2: #433e37;
+	--ink-3: #5c5446;
+	--tab-ink: #18171a;
+	--redrule: #c0503f;
+	--brass: #7f5c1c; /* on manila a pale brass vanishes, so the action metal is bronze with paper text */
+	--brass-ink: #664609;
+	--on-brass: #fffdf6;
+	--brass-wash: color-mix(in oklab, #7f5c1c 14%, #fffdf6);
+	--due: #1f5291;
+	--late: #a42a17;
+	--gone: #5a544a;
+	--ok: #176a3c;
+	--ph-bg: 26% 82%;
+	--ph-fg: 34% 28%;
+	--sh-card: 0 1px 0 rgba(90, 60, 10, 0.12), 0 5px 12px rgba(90, 60, 10, 0.16);
+	--sh-pop: 0 10px 24px rgba(60, 40, 5, 0.28);
+	--sh-disc: 0 6px 14px rgba(90, 60, 10, 0.32);
+	--scrim: rgba(50, 35, 5, 0.3);
+	color-scheme: light;
+}
+.dl.th-manila .stock { --edge: #d9cba6; }
+
+/* ---------- Dark cabinet, light cards: oak chrome stays dark, only card stock turns cream ---------- */
+.dl.th-cabinet {
+	color-scheme: dark;
+}
+.dl.th-cabinet .stock {
+	--brass-wash: color-mix(in oklab, #d9b46c 26%, #f3ead6);
+	--raised: #ece2cc;
+	--stock: #f3ead6;
+	--edge: #d6c7a6;
+	--ruled: #e2d6bd;
+	--ink: #1d1913;
+	--ink-2: #4d4334;
+	--ink-3: #665a46;
+	--brass-ink: #6f4e0e;
+	--due: #22599c;
+	--late: #a82a17;
+	--gone: #5f594d;
+	--ok: #187040;
+	--ph-bg: 24% 78%;
+	--ph-fg: 32% 28%;
+}
+
+/* a .stock surface is card stock in its theme; nested .stock keeps the same set */
+.dl .stock {
+	background: var(--stock);
+	color: var(--ink);
+	border: 1px solid var(--edge);
+}

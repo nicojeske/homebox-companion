@@ -5,10 +5,12 @@
 	 * Allows users to configure multiple LLM providers and switch between them.
 	 */
 	import { onMount, onDestroy } from 'svelte';
-	import { FlaskConical, Plus, Check, Zap, Pencil, Trash2 } from 'lucide-svelte';
+	import { Plus, Check, Zap, Pencil, Trash2 } from 'lucide-svelte';
 	import { llmProfiles, type LLMProfile, type ProfileStatus } from '$lib/api/settings';
 	import Button from '$lib/components/Button.svelte';
 	import Modal from '$lib/components/Modal.svelte';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import SectionTab from '$lib/components/SectionTab.svelte';
 
 	// State
 	let profiles = $state<LLMProfile[]>([]);
@@ -27,6 +29,7 @@
 	let formStatus = $state<ProfileStatus>('off');
 
 	let saving = $state(false);
+	let deletingName = $state<string | null>(null);
 	let testTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
 	onMount(async () => {
@@ -109,8 +112,14 @@
 		}
 	}
 
-	async function handleDelete(name: string) {
-		if (!confirm(`Delete profile "${name}"?`)) return;
+	function handleDelete(name: string) {
+		deletingName = name;
+	}
+
+	async function confirmDelete() {
+		const name = deletingName;
+		deletingName = null;
+		if (!name) return;
 		error = null;
 		try {
 			await llmProfiles.delete(name);
@@ -149,215 +158,226 @@
 		}
 	}
 
-	function getStatusBadgeClass(status: ProfileStatus): string {
+	/** Status in words on a tag pill; Primary is set darker, Off fades (no status ink: none fits). */
+	const STATUS_LABEL: Record<ProfileStatus, string> = {
+		primary: 'Primary',
+		fallback: 'Fallback',
+		off: 'Off',
+	};
+
+	function statusPillClass(status: ProfileStatus): string {
 		switch (status) {
 			case 'primary':
-				return 'bg-success-500/20 text-success-400 border-success-500/30';
+				return 'border-ink-faded text-ink';
 			case 'fallback':
-				return 'bg-warning-500/20 text-warning-400 border-warning-500/30';
+				return 'border-card-edge text-ink-faded';
 			default:
-				return 'bg-neutral-700/50 text-neutral-400 border-neutral-600/50';
+				return 'border-dashed border-ink-pencil text-ink-pencil';
 		}
 	}
+
+	const ICON_BUTTON = 'btn-icon-touch disabled:cursor-not-allowed disabled:opacity-50';
 </script>
 
-<section class="card space-y-4">
-	<div class="flex items-center justify-between">
-		<h2 class="flex items-center gap-2 text-body-lg font-semibold text-neutral-100">
-			<FlaskConical class="text-primary-400" size={20} strokeWidth={1.5} />
-			AI Models
-		</h2>
-		<Button variant="ghost" size="sm" onclick={openCreateModal}>
-			<Plus size={16} strokeWidth={2} />
-			Add
-		</Button>
-	</div>
+<section aria-labelledby="settings-ai-models" class="font-interface">
+	<SectionTab
+		id="settings-ai-models"
+		label="AI models"
+		count={loading ? undefined : profiles.length}
+	/>
 
 	{#if error}
-		<div class="text-error-400 rounded-lg border border-error-500/30 bg-error-500/10 p-3 text-sm">
+		<p
+			class="mb-sm rounded-control border border-late-red bg-oak-raised p-md text-label text-late-red"
+			role="alert"
+		>
 			{error}
-		</div>
+		</p>
 	{/if}
 
 	{#if testResult}
-		<div
-			class="rounded-lg border p-3 text-sm {testResult.success
-				? 'text-success-400 border-success-500/30 bg-success-500/10'
-				: 'text-error-400 border-error-500/30 bg-error-500/10'}"
+		<p
+			class="mb-sm rounded-control border bg-oak-raised p-md text-label {testResult.success
+				? 'border-card-edge text-ink'
+				: 'border-late-red text-late-red'}"
+			role="status"
 		>
 			{testResult.message}
-		</div>
+		</p>
 	{/if}
 
 	{#if loading}
-		<div class="flex items-center justify-center py-8">
-			<div
-				class="h-6 w-6 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"
-			></div>
+		<div
+			class="flex min-h-[92px] items-center justify-center rounded-card border border-card-edge bg-card-stock"
+		>
+			<span
+				class="h-6 w-6 rounded-round border-2 border-card-edge border-t-ink-faded motion-safe:animate-spin"
+				role="status"
+				aria-label="Loading models"
+			></span>
 		</div>
 	{:else if profiles.length === 0}
-		<div class="rounded-xl border border-neutral-700/50 bg-neutral-800/30 p-6 text-center">
-			<p class="text-neutral-400">No AI models configured</p>
-			<p class="mt-1 text-sm text-neutral-500">Add a model to enable AI features</p>
+		<div class="rounded-card border border-dashed border-ink-pencil bg-card-stock p-gutter">
+			<p class="text-body text-ink">No AI models set up yet.</p>
+			<p class="text-label text-ink-faded">Add a model to turn on the AI features.</p>
 		</div>
 	{:else}
-		<div class="space-y-2">
+		<ul
+			class="divide-y divide-ruled-line rounded-card border border-card-edge bg-card-stock px-md py-hairline"
+		>
 			{#each profiles as profile (profile.name)}
-				<div
-					class="flex items-center gap-3 rounded-xl border border-neutral-700/50 bg-neutral-800/30 p-3"
-				>
+				<li class="flex min-h-[64px] items-center gap-sm py-sm">
 					<div class="min-w-0 flex-1">
-						<div class="flex items-center gap-2">
-							<span class="font-medium text-neutral-100">{profile.name}</span>
+						<div class="flex flex-wrap items-center gap-x-sm gap-y-xs">
+							<span class="break-all font-record text-typed-entry text-ink">{profile.name}</span>
 							<span
-								class="rounded-full border px-2 py-0.5 text-xs capitalize {getStatusBadgeClass(
-									profile.status
-								)}"
+								class="rounded-tag border px-[6px] text-caption {statusPillClass(profile.status)}"
 							>
-								{profile.status}
+								{STATUS_LABEL[profile.status]}
 							</span>
 						</div>
-						<p class="mt-0.5 truncate text-sm text-neutral-400">{profile.model}</p>
+						<p class="truncate text-label text-ink-faded">{profile.model}</p>
 						{#if profile.api_base}
-							<p class="truncate text-xs text-neutral-500">{profile.api_base}</p>
+							<p class="truncate text-caption font-normal text-ink-pencil">{profile.api_base}</p>
 						{/if}
 					</div>
-					<div class="flex items-center gap-1">
+					<div class="-mr-sm flex shrink-0 items-center">
 						{#if profile.status !== 'primary'}
 							<button
 								type="button"
-								class="btn-icon-touch hover:text-success-400"
-								title="Set as active profile"
-								aria-label="Set as active profile"
+								class={ICON_BUTTON}
+								title="Make primary"
+								aria-label="Make {profile.name} the primary model"
 								onclick={() => handleActivate(profile.name)}
 							>
-								<Check size={16} strokeWidth={2} />
+								<Check size={18} />
 							</button>
 						{/if}
 						<button
 							type="button"
-							class="btn-icon-touch hover:text-primary-400"
+							class={ICON_BUTTON}
 							title="Test connection"
-							aria-label="Test connection"
+							aria-label="Test connection to {profile.name}"
 							disabled={testingProfile === profile.name}
 							onclick={() => handleTest(profile.name)}
 						>
 							{#if testingProfile === profile.name}
-								<div
-									class="h-4 w-4 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"
-								></div>
+								<span
+									class="h-4 w-4 rounded-round border-2 border-card-edge border-t-ink-faded motion-safe:animate-spin"
+								></span>
 							{:else}
-								<Zap size={16} strokeWidth={2} />
+								<Zap size={18} />
 							{/if}
 						</button>
 						<button
 							type="button"
-							class="btn-icon-touch hover:text-neutral-100"
+							class={ICON_BUTTON}
 							title="Edit"
-							aria-label="Edit profile"
+							aria-label="Edit {profile.name}"
 							onclick={() => openEditModal(profile)}
 						>
-							<Pencil size={16} strokeWidth={2} />
+							<Pencil size={18} />
 						</button>
 						<button
 							type="button"
-							class="btn-icon-touch hover:text-error-400"
+							class="{ICON_BUTTON} hover:text-late-red"
 							title="Delete"
-							aria-label="Delete profile"
+							aria-label="Delete {profile.name}"
 							onclick={() => handleDelete(profile.name)}
 						>
-							<Trash2 size={16} strokeWidth={2} />
+							<Trash2 size={18} />
 						</button>
 					</div>
-				</div>
+				</li>
 			{/each}
-		</div>
+		</ul>
 	{/if}
+
+	<div class="mt-xs">
+		<Button variant="text" onclick={openCreateModal}>
+			<Plus size={16} />
+			Add model
+		</Button>
+	</div>
 </section>
 
 <!-- Modal -->
 <Modal
 	bind:open={showModal}
-	title={editingProfile ? 'Edit Profile' : 'New Profile'}
+	title={editingProfile ? 'Edit model' : 'New model'}
 	onclose={closeModal}
 >
 	<form
-		class="space-y-4"
+		class="space-y-lg font-interface"
 		onsubmit={(e) => {
 			e.preventDefault();
 			handleSave();
 		}}
 	>
 		<div>
-			<label for="profile-name" class="mb-1 block text-sm font-medium text-neutral-300">
-				Name
-			</label>
+			<label for="profile-name" class="label"> Name </label>
 			<input
 				id="profile-name"
 				type="text"
 				bind:value={formName}
 				required
 				placeholder="e.g., openai-prod"
-				class="input-sm"
+				class="input"
 			/>
 		</div>
 
 		<div>
-			<label for="profile-model" class="mb-1 block text-sm font-medium text-neutral-300">
-				Model
-			</label>
+			<label for="profile-model" class="label"> Model </label>
 			<input
 				id="profile-model"
 				type="text"
 				bind:value={formModel}
 				required
 				placeholder="e.g., gpt-4o, ollama/mistral"
-				class="input-sm"
+				class="input"
 			/>
-			<p class="mt-1 text-xs text-neutral-500">
+			<p class="mt-xs text-caption font-normal text-ink-pencil">
 				LiteLLM model format: gpt-4o, claude-3-opus, ollama/mistral
 			</p>
 		</div>
 
 		<div>
-			<label for="profile-api-key" class="mb-1 block text-sm font-medium text-neutral-300">
-				API Key
-			</label>
+			<label for="profile-api-key" class="label"> API Key </label>
 			<input
 				id="profile-api-key"
 				type="password"
 				bind:value={formApiKey}
 				placeholder={editingProfile?.has_api_key ? '••••••••' : 'sk-...'}
-				class="input-sm"
+				class="input"
 			/>
 			{#if editingProfile}
-				<p class="mt-1 text-xs text-neutral-500">Leave blank to keep existing key</p>
+				<p class="mt-xs text-caption font-normal text-ink-pencil">
+					Leave blank to keep existing key
+				</p>
 			{/if}
 		</div>
 
 		<div>
-			<label for="profile-api-base" class="mb-1 block text-sm font-medium text-neutral-300">
-				API Base URL <span class="text-neutral-500">(optional)</span>
+			<label for="profile-api-base" class="label">
+				API Base URL <span class="text-ink-pencil">(optional)</span>
 			</label>
 			<input
 				id="profile-api-base"
 				type="text"
 				bind:value={formApiBase}
 				placeholder="e.g., http://localhost:11434"
-				class="input-sm"
+				class="input"
 			/>
 		</div>
 
 		<div>
-			<label for="profile-status" class="mb-1 block text-sm font-medium text-neutral-300">
-				Status
-			</label>
-			<select id="profile-status" bind:value={formStatus} class="input-sm">
+			<label for="profile-status" class="label"> Status </label>
+			<select id="profile-status" bind:value={formStatus} class="input">
 				<option value="primary">Primary</option>
 				<option value="fallback">Fallback</option>
 				<option value="off">Off</option>
 			</select>
-			<p class="mt-1 text-xs text-neutral-500">
+			<p class="mt-xs text-caption font-normal text-ink-pencil">
 				{#if formStatus === 'primary'}
 					Primary model used for all AI features
 				{:else if formStatus === 'fallback'}
@@ -368,11 +388,21 @@
 			</p>
 		</div>
 
-		<div class="flex gap-3 pt-2">
-			<Button variant="ghost" full onclick={closeModal} type="button">Cancel</Button>
-			<Button variant="primary" full type="submit" disabled={saving}>
-				{saving ? 'Saving...' : 'Save'}
+		<div class="flex items-center justify-end gap-md border-t border-ruled-line pt-md">
+			<Button variant="text" onclick={closeModal} type="button">Cancel</Button>
+			<Button variant="primary" type="submit" disabled={saving} loading={saving}>
+				{saving ? 'Saving…' : 'Save model'}
 			</Button>
 		</div>
 	</form>
 </Modal>
+
+<ConfirmDialog
+	open={deletingName !== null}
+	title="Delete this model?"
+	message={`The profile "${deletingName ?? ''}" is removed from this server.`}
+	confirmLabel="Delete model"
+	danger
+	onConfirm={confirmDelete}
+	onCancel={() => (deletingName = null)}
+/>

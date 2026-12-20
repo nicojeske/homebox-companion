@@ -5,8 +5,9 @@
 	 * This page delegates all state management and business logic to:
 	 * - settingsService: Centralized state and API calls
 	 * - Section components: UI rendering for each settings area
+	 *
+	 * Each section is a divider tab over its card or drawer. The screen title comes from the shell.
 	 */
-	import { AlertTriangle } from 'lucide-svelte';
 	import { applyRouteGuard } from '$lib/utils/routeGuard';
 	import { onMount, onDestroy } from 'svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
@@ -19,6 +20,7 @@
 	import FieldPrefsSection from '$lib/components/settings/FieldPrefsSection.svelte';
 	import LLMProfilesSection from '$lib/components/settings/LLMProfilesSection.svelte';
 	import LogsSection from '$lib/components/settings/LogsSection.svelte';
+	import Button from '$lib/components/Button.svelte';
 
 	onMount(async () => {
 		// Wait for auth initialization to complete to avoid race conditions
@@ -40,39 +42,24 @@
 	<title>Settings - Homebox Companion</title>
 </svelte:head>
 
-<div class="animate-in space-y-6">
-	<div>
-		<h1 class="text-h1 font-bold text-neutral-100">Settings</h1>
-		<p class="mt-1 text-body-sm text-neutral-400">App configuration and information</p>
-	</div>
-
+<div class="animate-in mx-auto max-w-2xl pb-section font-interface text-ink">
 	{#if settingsService.errors.init}
-		<div class="card border-error-500/30 bg-error-500/10">
-			<div class="flex items-start gap-3">
-				<AlertTriangle class="mt-0.5 flex-shrink-0 text-error-500" size={20} strokeWidth={1.5} />
-				<div>
-					<p class="font-medium text-error-500">Failed to load settings</p>
-					<p class="mt-1 text-sm text-neutral-400">{settingsService.errors.init}</p>
-					<button
-						type="button"
-						class="mt-2 text-sm text-primary-400 underline hover:text-primary-300"
-						onclick={() => settingsService.initialize()}
-					>
-						Try again
-					</button>
-				</div>
+		<div class="mb-section rounded-card border border-late-red bg-card-stock p-gutter" role="alert">
+			<p class="text-section-tab font-bold text-late-red">Settings didn't load</p>
+			<p class="mt-xs text-label text-ink-faded">{settingsService.errors.init}</p>
+			<div class="mt-sm">
+				<Button variant="line" size="sm" onclick={() => settingsService.initialize()}>
+					Try again
+				</Button>
 			</div>
 		</div>
 	{/if}
 
 	<AccountSection />
 	<AppearanceSection />
-	<AboutSection />
-	<InstallSection />
 	<LLMProfilesSection />
 	<FieldPrefsSection />
+	<InstallSection />
 	<LogsSection />
-
-	<!-- Bottom spacing for nav -->
-	<div class="h-4"></div>
+	<AboutSection />
 </div>

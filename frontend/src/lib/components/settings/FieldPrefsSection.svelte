@@ -1,18 +1,18 @@
 <script lang="ts">
 	/**
-	 * FieldPrefsSection - AI output configuration and field customizations.
-	 * Organized into three collapsible sections:
-	 *   1. General Settings (Output Language, Default Tag, Naming Examples)
-	 *   2. Default Fields (per-field AI instructions with individual reset)
-	 *   3. Custom Fields (user-defined Homebox fields)
+	 * FieldPrefsSection - AI output configuration and field customizations, as one drawer of
+	 * disclosure rows:
+	 *   1. General (Output Language, Default Tag, Naming Examples)
+	 *   2. Default fields (per-field AI instructions with individual reset)
+	 *   3. Custom fields (user-defined Homebox fields)
+	 *   4. Prompt preview
+	 * and one Save for all of it.
 	 */
 
 	import {
 		SlidersHorizontal,
 		Check,
-		Languages,
-		TriangleAlert,
-		Tag,
+		Info,
 		ChevronDown,
 		RotateCcw,
 		Eye,
@@ -22,12 +22,13 @@
 		Layers,
 		Pencil,
 		Settings2,
-		FileText,
 	} from 'lucide-svelte';
 	import { settingsService, FIELD_META } from '$lib/workflows/settings.svelte';
 
 	import Button from '$lib/components/Button.svelte';
 	import FullscreenPanel from '$lib/components/FullscreenPanel.svelte';
+	import SectionTab from '$lib/components/SectionTab.svelte';
+	import { FOCUS_RING, type PartIcon } from '$lib/components/partStyles';
 
 	const service = settingsService;
 
@@ -48,472 +49,436 @@
 			service.fieldPrefs.naming_examples,
 		].filter((v) => v !== null).length
 	);
+
+	const ICON_BUTTON = 'btn-icon-touch disabled:cursor-not-allowed disabled:opacity-50';
 </script>
 
-<section class="card space-y-4">
-	<h2 class="flex items-center gap-2 text-body-lg font-semibold text-neutral-100">
-		<SlidersHorizontal class="text-primary-400" size={20} strokeWidth={1.5} />
-		Configure AI Output
-	</h2>
+{#snippet disclosure(
+	label: string,
+	Icon: PartIcon,
+	open: boolean,
+	onclick: () => void,
+	count?: number,
+	busy = false
+)}
+	<button
+		type="button"
+		class="flex min-h-[52px] w-full items-center gap-md rounded-control text-left transition-colors disabled:cursor-wait {FOCUS_RING}"
+		{onclick}
+		disabled={busy}
+		aria-expanded={open}
+	>
+		<Icon size={18} class="shrink-0 text-ink-faded" />
+		<span class="flex flex-1 items-baseline gap-sm text-section-tab font-bold text-ink">
+			{label}
+			{#if count}
+				<span class="text-caption font-medium text-ink-faded" title="Changed from the default"
+					>{count}</span
+				>
+			{/if}
+		</span>
+		{#if busy}
+			<span
+				class="h-4 w-4 shrink-0 rounded-round border-2 border-card-edge border-t-ink-faded motion-safe:animate-spin"
+				role="status"
+				aria-label="Loading"
+			></span>
+		{:else}
+			<ChevronDown
+				class="shrink-0 text-ink-pencil transition-transform {open ? 'rotate-180' : ''}"
+				size={18}
+			/>
+		{/if}
+	</button>
+{/snippet}
 
-	<p class="text-body-sm text-neutral-400">
-		Customize how the AI generates item data. Leave fields empty to use default behavior.
+{#snippet resetButton(onclick: () => void)}
+	<Button variant="text" size="sm" {onclick}>
+		<RotateCcw size={14} />
+		Reset
+	</Button>
+{/snippet}
+
+<section aria-labelledby="settings-ai-output" class="font-interface text-ink">
+	<SectionTab id="settings-ai-output" label="AI output" />
+	<p class="mb-sm text-label text-ink-faded">
+		How the AI writes item data. Leave a field empty to use the default.
 	</p>
 
 	{#if service.isLoading.fieldPrefs}
-		<div class="flex items-center gap-2 px-4 py-3 text-neutral-400">
-			<div
-				class="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent"
-			></div>
-			<span>Loading preferences...</span>
+		<div
+			class="flex min-h-[52px] items-center gap-sm rounded-card border border-card-edge bg-card-stock px-gutter text-label text-ink-faded"
+		>
+			<span
+				class="h-4 w-4 rounded-round border-2 border-card-edge border-t-ink-faded motion-safe:animate-spin"
+				aria-hidden="true"
+			></span>
+			<span role="status">Loading preferences…</span>
 		</div>
 	{:else}
 		{#if service.errors.fieldPrefs}
-			<div class="rounded-lg border border-error-500/30 bg-error-500/10 p-3 text-sm text-error-500">
+			<p
+				class="mb-sm rounded-control border border-late-red bg-oak-raised p-md text-label text-late-red"
+				role="alert"
+			>
 				{service.errors.fieldPrefs}
-			</div>
+			</p>
 		{/if}
 
-		<!-- ================================================================= -->
-		<!-- GENERAL SETTINGS (Output Language, Default Tag, Naming Examples)   -->
-		<!-- ================================================================= -->
-		<div class="border-t border-neutral-800 pt-4">
-			<button
-				type="button"
-				class="flex w-full items-center gap-2 rounded-xl border border-neutral-700 bg-neutral-800/50 px-4 py-3 text-neutral-400 transition-all hover:bg-neutral-700 hover:text-neutral-100"
-				onclick={() => service.toggleGeneralSettings()}
-			>
-				<Settings2 class="text-primary-400" size={20} strokeWidth={1.5} />
-				<span>General Settings</span>
-				{#if overriddenGeneralCount > 0}
-					<span class="rounded-full bg-primary-600/30 px-2 py-0.5 text-xs text-primary-400">
-						{overriddenGeneralCount}
-					</span>
-				{/if}
-				<ChevronDown
-					class="ml-auto transition-transform {service.showGeneralSettings ? 'rotate-180' : ''}"
-					size={16}
-				/>
-			</button>
+		<ul
+			class="divide-y divide-ruled-line rounded-card border border-card-edge bg-card-stock px-gutter"
+		>
+			<!-- GENERAL (Output Language, Default Tag, Naming Examples) -->
+			<li>
+				{@render disclosure(
+					'General',
+					Settings2,
+					service.showGeneralSettings,
+					() => service.toggleGeneralSettings(),
+					overriddenGeneralCount
+				)}
 
-			{#if service.showGeneralSettings}
-				<div class="mt-3 space-y-4">
-					<!-- Output Language -->
-					<div class="space-y-3 rounded-xl border border-neutral-700/50 bg-neutral-800/30 p-3">
-						<div class="flex items-center justify-between">
-							<div class="flex items-center gap-2">
-								<Languages class="text-primary-400" size={20} strokeWidth={1.5} />
-								<label for="output_language" class="font-semibold text-neutral-100"
-									>Output Language</label
+				{#if service.showGeneralSettings}
+					<div class="space-y-lg pb-gutter">
+						<!-- Output Language -->
+						<div class="space-y-xs">
+							<div class="flex min-h-touch items-center justify-between gap-sm">
+								<label for="output_language" class="text-section-tab font-bold"
+									>Output language</label
 								>
+								{#if service.fieldPrefs.output_language}
+									{@render resetButton(() => service.resetSingleFieldPref('output_language'))}
+								{/if}
 							</div>
-							{#if service.fieldPrefs.output_language}
-								<button
-									type="button"
-									class="btn-icon-touch text-neutral-400 hover:text-warning-400"
-									title="Reset to default"
-									onclick={() => service.resetSingleFieldPref('output_language')}
-								>
-									<RotateCcw size={14} strokeWidth={2} />
-								</button>
-							{/if}
-						</div>
-						<p class="text-xs text-neutral-400">
-							Choose what language the AI should use for item names, descriptions, and notes.
-						</p>
-						<input
-							type="text"
-							id="output_language"
-							value={service.fieldPrefs.output_language || ''}
-							oninput={(e) => service.updateFieldPref('output_language', e.currentTarget.value)}
-							placeholder={service.effectiveDefaults
-								? service.effectiveDefaults.output_language
-								: 'Loading...'}
-							class="input"
-						/>
-						<div class="rounded-lg border border-warning-500/30 bg-warning-500/10 p-2">
-							<p class="flex items-start gap-2 text-xs text-warning-500">
-								<TriangleAlert class="mt-0.5 flex-shrink-0" size={16} strokeWidth={1.5} />
+							<p class="text-label text-ink-faded">
+								The language the AI uses for item names, descriptions and notes.
+							</p>
+							<input
+								type="text"
+								id="output_language"
+								value={service.fieldPrefs.output_language || ''}
+								oninput={(e) => service.updateFieldPref('output_language', e.currentTarget.value)}
+								placeholder={service.effectiveDefaults
+									? service.effectiveDefaults.output_language
+									: 'Loading...'}
+								class="input"
+							/>
+							<p
+								class="flex items-start gap-sm rounded-control border border-dashed border-ink-pencil p-sm text-label text-ink-faded"
+							>
+								<Info class="mt-px shrink-0" size={16} />
 								<span>
-									<strong>Note:</strong> Field customization instructions below should still be written
-									in English. Only the AI output will be in the configured language.
+									Write the field instructions below in English. Only the AI's output uses this
+									language.
 								</span>
 							</p>
 						</div>
-					</div>
 
-					<!-- Default Tag -->
-					<div class="space-y-3 rounded-xl border border-neutral-700/50 bg-neutral-800/30 p-3">
-						<div class="flex items-center justify-between">
-							<div class="flex items-center gap-2">
-								<Tag class="text-primary-400" size={20} strokeWidth={1.5} />
-								<label for="default_tag" class="font-semibold text-neutral-100">Default Tag</label>
-							</div>
-							{#if service.fieldPrefs.default_tag_id}
-								<button
-									type="button"
-									class="btn-icon-touch text-neutral-400 hover:text-warning-400"
-									title="Reset to default"
-									onclick={() => service.resetSingleFieldPref('default_tag_id')}
-								>
-									<RotateCcw size={14} strokeWidth={2} />
-								</button>
-							{/if}
-						</div>
-						<p class="text-xs text-neutral-400">
-							Automatically tag all items created via Homebox Companion with this tag.
-						</p>
-						<select
-							id="default_tag"
-							value={service.fieldPrefs.default_tag_id || ''}
-							onchange={(e) => service.updateFieldPref('default_tag_id', e.currentTarget.value)}
-							class="input"
-						>
-							<option value="">No default tag</option>
-							{#each service.availableTags as tag (tag.id)}
-								<option value={tag.id}>
-									{tag.name}{service.effectiveDefaults?.default_tag_id === tag.id
-										? ' (env default)'
-										: ''}
-								</option>
-							{/each}
-						</select>
-						<p class="text-xs text-neutral-500">
-							Useful for identifying items added through this app in your Homebox inventory.
-						</p>
-					</div>
-
-					<!-- Naming Examples -->
-					<div class="space-y-3 rounded-xl border border-neutral-700/50 bg-neutral-800/30 p-3">
-						<div class="flex items-center justify-between">
-							<div class="flex items-center gap-2">
-								<FileText class="text-primary-400" size={20} strokeWidth={1.5} />
-								<label for="naming_examples" class="font-semibold text-neutral-100"
-									>Naming Examples</label
-								>
-							</div>
-							{#if service.fieldPrefs.naming_examples}
-								<button
-									type="button"
-									class="btn-icon-touch text-neutral-400 hover:text-warning-400"
-									title="Reset to default"
-									onclick={() => service.resetSingleFieldPref('naming_examples')}
-								>
-									<RotateCcw size={14} strokeWidth={2} />
-								</button>
-							{/if}
-						</div>
-						<p class="text-xs text-neutral-400">
-							Comma-separated examples that show the AI how to format item names.
-						</p>
-						<textarea
-							id="naming_examples"
-							value={service.fieldPrefs.naming_examples || ''}
-							oninput={(e) => service.updateFieldPref('naming_examples', e.currentTarget.value)}
-							placeholder={service.effectiveDefaults?.naming_examples || 'No default'}
-							rows="2"
-							class="input resize-none text-sm"
-						></textarea>
-					</div>
-				</div>
-			{/if}
-		</div>
-
-		<!-- ================================================================= -->
-		<!-- DEFAULT FIELDS (per-field AI instructions)                         -->
-		<!-- ================================================================= -->
-		<div class="border-t border-neutral-800 pt-4">
-			<button
-				type="button"
-				class="flex w-full items-center gap-2 rounded-xl border border-neutral-700 bg-neutral-800/50 px-4 py-3 text-neutral-400 transition-all hover:bg-neutral-700 hover:text-neutral-100"
-				onclick={() => service.toggleDefaultFields()}
-			>
-				<SlidersHorizontal class="text-primary-400" size={20} strokeWidth={1.5} />
-				<span>Default Fields</span>
-				{#if overriddenFieldCount > 0}
-					<span class="rounded-full bg-primary-600/30 px-2 py-0.5 text-xs text-primary-400">
-						{overriddenFieldCount}
-					</span>
-				{/if}
-				<ChevronDown
-					class="ml-auto transition-transform {service.showDefaultFields ? 'rotate-180' : ''}"
-					size={16}
-				/>
-			</button>
-
-			{#if service.showDefaultFields}
-				<div class="mt-3 grid gap-4 sm:grid-cols-2">
-					{#each FIELD_META as field (field.key)}
-						<div class="space-y-2 rounded-xl border border-neutral-700/50 bg-neutral-800/30 p-3">
-							<div class="flex items-center justify-between">
-								<label for={field.key} class="block text-sm font-semibold text-neutral-100">
-									{field.label}
-								</label>
-								{#if service.fieldPrefs[field.key]}
-									<button
-										type="button"
-										class="btn-icon-touch text-neutral-400 hover:text-warning-400"
-										title="Reset to default"
-										onclick={() => service.resetSingleFieldPref(field.key)}
-									>
-										<RotateCcw size={14} strokeWidth={2} />
-									</button>
+						<!-- Default Tag -->
+						<div class="space-y-xs">
+							<div class="flex min-h-touch items-center justify-between gap-sm">
+								<label for="default_tag" class="text-section-tab font-bold">Default tag</label>
+								{#if service.fieldPrefs.default_tag_id}
+									{@render resetButton(() => service.resetSingleFieldPref('default_tag_id'))}
 								{/if}
 							</div>
+							<p class="text-label text-ink-faded">
+								Every item added through Homebox Companion gets this tag, so you can find them in
+								Homebox.
+							</p>
+							<select
+								id="default_tag"
+								value={service.fieldPrefs.default_tag_id || ''}
+								onchange={(e) => service.updateFieldPref('default_tag_id', e.currentTarget.value)}
+								class="input"
+							>
+								<option value="">No default tag</option>
+								{#each service.availableTags as tag (tag.id)}
+									<option value={tag.id}>
+										{tag.name}{service.effectiveDefaults?.default_tag_id === tag.id
+											? ' (env default)'
+											: ''}
+									</option>
+								{/each}
+							</select>
+						</div>
+
+						<!-- Naming Examples -->
+						<div class="space-y-xs">
+							<div class="flex min-h-touch items-center justify-between gap-sm">
+								<label for="naming_examples" class="text-section-tab font-bold"
+									>Naming examples</label
+								>
+								{#if service.fieldPrefs.naming_examples}
+									{@render resetButton(() => service.resetSingleFieldPref('naming_examples'))}
+								{/if}
+							</div>
+							<p class="text-label text-ink-faded">
+								Comma-separated examples that show the AI how to format item names.
+							</p>
 							<textarea
-								id={field.key}
-								value={service.fieldPrefs[field.key] || ''}
-								oninput={(e) => service.updateFieldPref(field.key, e.currentTarget.value)}
-								placeholder={service.effectiveDefaults?.[field.key] || 'No default'}
-								rows="1"
-								class="input resize-none text-sm transition-all duration-200"
-								onfocus={(e) => {
-									e.currentTarget.rows = 3;
-								}}
-								onblur={(e) => {
-									e.currentTarget.rows = 1;
-								}}
+								id="naming_examples"
+								value={service.fieldPrefs.naming_examples || ''}
+								oninput={(e) => service.updateFieldPref('naming_examples', e.currentTarget.value)}
+								placeholder={service.effectiveDefaults?.naming_examples || 'No default'}
+								rows="2"
+								class="input resize-none"
 							></textarea>
 						</div>
-					{/each}
-				</div>
-			{/if}
-		</div>
-
-		<!-- ================================================================= -->
-		<!-- CUSTOM FIELDS                                                      -->
-		<!-- ================================================================= -->
-		<div class="border-t border-neutral-800 pt-4">
-			<button
-				type="button"
-				class="flex w-full items-center gap-2 rounded-xl border border-neutral-700 bg-neutral-800/50 px-4 py-3 text-neutral-400 transition-all hover:bg-neutral-700 hover:text-neutral-100"
-				onclick={() => service.toggleCustomFields()}
-			>
-				<Layers class="text-primary-400" size={20} strokeWidth={1.5} />
-				<span>Custom Fields</span>
-				<ChevronDown
-					class="ml-auto transition-transform {service.showCustomFields ? 'rotate-180' : ''}"
-					size={16}
-				/>
-			</button>
-
-			{#if service.showCustomFields}
-				<div class="mt-3 space-y-3">
-					<p class="text-xs text-neutral-400">
-						Define custom Homebox fields that the AI will populate during detection. Each field
-						needs a name (as shown in Homebox) and an AI instruction.
-					</p>
-
-					{#if service.customFieldDefs.length > 0}
-						<div class="grid gap-4 sm:grid-cols-2">
-							{#each service.customFieldDefs as field, i (i)}
-								{#if editingFieldIndex === i}
-									<!-- Edit mode: inline name + instruction inputs -->
-									<div
-										class="space-y-2 rounded-xl border border-primary-500/40 bg-neutral-800/30 p-3"
-									>
-										<div class="flex items-center justify-between">
-											<span class="text-xs font-medium text-primary-400">Editing</span>
-											<div class="flex items-center gap-1">
-												<button
-													type="button"
-													class="btn-icon-touch text-success-400 hover:text-success-300"
-													title="Done editing"
-													onclick={() => (editingFieldIndex = null)}
-												>
-													<Check size={14} strokeWidth={2} />
-												</button>
-												<button
-													type="button"
-													class="btn-icon-touch text-error-400 hover:text-error-300"
-													title="Remove field"
-													onclick={() => {
-														service.removeCustomField(i);
-														editingFieldIndex = null;
-													}}
-												>
-													<Trash2 size={14} strokeWidth={1.5} />
-												</button>
-											</div>
-										</div>
-										<input
-											type="text"
-											value={field.name}
-											oninput={(e) =>
-												service.updateCustomFieldProp(i, 'name', e.currentTarget.value)}
-											placeholder="Field name (e.g. Storage Location)"
-											class="input text-sm"
-										/>
-										<textarea
-											value={field.ai_instruction}
-											oninput={(e) =>
-												service.updateCustomFieldProp(i, 'ai_instruction', e.currentTarget.value)}
-											placeholder="AI instruction (e.g. Where this item should be stored)"
-											rows="3"
-											class="input resize-none text-sm"
-										></textarea>
-									</div>
-								{:else}
-									<!-- Display mode: matches Default Fields card pattern -->
-									<div
-										class="space-y-2 rounded-xl border border-neutral-700/50 bg-neutral-800/30 p-3"
-									>
-										<div class="flex items-center justify-between">
-											<label
-												for="custom-field-{i}"
-												class="block text-sm font-semibold text-neutral-100"
-											>
-												{field.name || 'Untitled Field'}
-											</label>
-											<div class="flex items-center gap-1">
-												<button
-													type="button"
-													class="btn-icon-touch text-neutral-400 hover:text-primary-400"
-													title="Edit field"
-													onclick={() => (editingFieldIndex = i)}
-												>
-													<Pencil size={14} strokeWidth={2} />
-												</button>
-												<button
-													type="button"
-													class="btn-icon-touch hover:text-error-400 text-neutral-400"
-													title="Remove field"
-													onclick={() => {
-														service.removeCustomField(i);
-														if (editingFieldIndex !== null && i < editingFieldIndex) {
-															editingFieldIndex--;
-														}
-													}}
-												>
-													<Trash2 size={14} strokeWidth={1.5} />
-												</button>
-											</div>
-										</div>
-										<textarea
-											id="custom-field-{i}"
-											value={field.ai_instruction}
-											oninput={(e) =>
-												service.updateCustomFieldProp(i, 'ai_instruction', e.currentTarget.value)}
-											placeholder="AI instruction for this field"
-											rows="1"
-											class="input resize-none text-sm transition-all duration-200"
-											onfocus={(e) => {
-												e.currentTarget.rows = 3;
-											}}
-											onblur={(e) => {
-												e.currentTarget.rows = 1;
-											}}
-										></textarea>
-									</div>
-								{/if}
-							{/each}
-						</div>
-					{/if}
-
-					<Button
-						variant="ghost"
-						size="sm"
-						onclick={() => {
-							service.addCustomField();
-							editingFieldIndex = service.customFieldDefs.length - 1;
-						}}
-					>
-						<Plus size={16} strokeWidth={2} />
-						Add Field
-					</Button>
-				</div>
-			{/if}
-		</div>
-
-		<!-- Prompt Preview Section -->
-		<div class="border-t border-neutral-800 pt-4">
-			<button
-				type="button"
-				class="flex w-full items-center gap-2 rounded-xl border border-neutral-700 bg-neutral-800/50 px-4 py-3 text-neutral-400 transition-all hover:bg-neutral-700 hover:text-neutral-100"
-				onclick={() => service.togglePromptPreview()}
-				disabled={service.isLoading.promptPreview}
-			>
-				{#if service.isLoading.promptPreview}
-					<div
-						class="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent"
-					></div>
-					<span>Generating preview...</span>
-				{:else}
-					<Eye size={20} strokeWidth={1.5} />
-					<span>Preview AI Prompt</span>
-					<ChevronDown
-						class="ml-auto transition-transform {service.showPromptPreview ? 'rotate-180' : ''}"
-						size={16}
-					/>
+					</div>
 				{/if}
-			</button>
+			</li>
 
-			{#if service.showPromptPreview && service.promptPreview}
-				<div class="mt-3 space-y-2">
-					<div class="flex items-center justify-between">
-						<span class="text-xs font-medium text-neutral-400">System Prompt Preview</span>
-						<button
-							type="button"
-							class="btn-icon-touch"
-							onclick={() => (promptFullscreen = true)}
-							title="Expand fullscreen"
-							aria-label="View prompt fullscreen"
+			<!-- DEFAULT FIELDS (per-field AI instructions) -->
+			<li>
+				{@render disclosure(
+					'Default fields',
+					SlidersHorizontal,
+					service.showDefaultFields,
+					() => service.toggleDefaultFields(),
+					overriddenFieldCount
+				)}
+
+				{#if service.showDefaultFields}
+					<div class="grid gap-md pb-gutter sm:grid-cols-2">
+						{#each FIELD_META as field (field.key)}
+							<div class="space-y-xs">
+								<div class="flex min-h-touch items-center justify-between gap-sm">
+									<label for={field.key} class="text-section-tab font-bold">
+										{field.label}
+									</label>
+									{#if service.fieldPrefs[field.key]}
+										{@render resetButton(() => service.resetSingleFieldPref(field.key))}
+									{/if}
+								</div>
+								<textarea
+									id={field.key}
+									value={service.fieldPrefs[field.key] || ''}
+									oninput={(e) => service.updateFieldPref(field.key, e.currentTarget.value)}
+									placeholder={service.effectiveDefaults?.[field.key] || 'No default'}
+									rows="1"
+									class="input resize-none"
+									onfocus={(e) => {
+										e.currentTarget.rows = 3;
+									}}
+									onblur={(e) => {
+										e.currentTarget.rows = 1;
+									}}
+								></textarea>
+							</div>
+						{/each}
+					</div>
+				{/if}
+			</li>
+
+			<!-- CUSTOM FIELDS -->
+			<li>
+				{@render disclosure(
+					'Custom fields',
+					Layers,
+					service.showCustomFields,
+					() => service.toggleCustomFields(),
+					service.customFieldDefs.length
+				)}
+
+				{#if service.showCustomFields}
+					<div class="space-y-md pb-gutter">
+						<p class="text-label text-ink-faded">
+							Custom Homebox fields the AI fills in during detection. Each needs its name as shown
+							in Homebox and an instruction for the AI.
+						</p>
+
+						{#if service.customFieldDefs.length > 0}
+							<div class="grid gap-md sm:grid-cols-2">
+								{#each service.customFieldDefs as field, i (i)}
+									{#if editingFieldIndex === i}
+										<!-- Edit mode: inline name + instruction inputs (the selected wash) -->
+										<div
+											class="space-y-sm rounded-control border border-brass-ink bg-brass-wash p-md"
+										>
+											<div class="flex items-center justify-between">
+												<span class="text-caption text-ink-faded">Editing</span>
+												<div class="-mr-sm flex items-center">
+													<button
+														type="button"
+														class={ICON_BUTTON}
+														title="Done editing"
+														aria-label="Done editing"
+														onclick={() => (editingFieldIndex = null)}
+													>
+														<Check size={18} />
+													</button>
+													<button
+														type="button"
+														class="{ICON_BUTTON} hover:text-late-red"
+														title="Remove field"
+														aria-label="Remove field"
+														onclick={() => {
+															service.removeCustomField(i);
+															editingFieldIndex = null;
+														}}
+													>
+														<Trash2 size={18} />
+													</button>
+												</div>
+											</div>
+											<input
+												type="text"
+												value={field.name}
+												oninput={(e) =>
+													service.updateCustomFieldProp(i, 'name', e.currentTarget.value)}
+												placeholder="Field name (e.g. Storage Location)"
+												aria-label="Field name"
+												class="input"
+											/>
+											<textarea
+												value={field.ai_instruction}
+												oninput={(e) =>
+													service.updateCustomFieldProp(i, 'ai_instruction', e.currentTarget.value)}
+												placeholder="AI instruction (e.g. Where this item should be stored)"
+												aria-label="AI instruction"
+												rows="3"
+												class="input resize-none"
+											></textarea>
+										</div>
+									{:else}
+										<!-- Display mode: matches the Default fields pattern -->
+										<div class="space-y-xs">
+											<div class="flex min-h-touch items-center justify-between gap-sm">
+												<label for="custom-field-{i}" class="text-section-tab font-bold">
+													{field.name || 'Untitled field'}
+												</label>
+												<div class="-mr-sm flex items-center">
+													<button
+														type="button"
+														class={ICON_BUTTON}
+														title="Edit field"
+														aria-label="Edit field"
+														onclick={() => (editingFieldIndex = i)}
+													>
+														<Pencil size={18} />
+													</button>
+													<button
+														type="button"
+														class="{ICON_BUTTON} hover:text-late-red"
+														title="Remove field"
+														aria-label="Remove field"
+														onclick={() => {
+															service.removeCustomField(i);
+															if (editingFieldIndex !== null && i < editingFieldIndex) {
+																editingFieldIndex--;
+															}
+														}}
+													>
+														<Trash2 size={18} />
+													</button>
+												</div>
+											</div>
+											<textarea
+												id="custom-field-{i}"
+												value={field.ai_instruction}
+												oninput={(e) =>
+													service.updateCustomFieldProp(i, 'ai_instruction', e.currentTarget.value)}
+												placeholder="AI instruction for this field"
+												rows="1"
+												class="input resize-none"
+												onfocus={(e) => {
+													e.currentTarget.rows = 3;
+												}}
+												onblur={(e) => {
+													e.currentTarget.rows = 1;
+												}}
+											></textarea>
+										</div>
+									{/if}
+								{/each}
+							</div>
+						{/if}
+
+						<Button
+							variant="text"
+							size="sm"
+							onclick={() => {
+								service.addCustomField();
+								editingFieldIndex = service.customFieldDefs.length - 1;
+							}}
 						>
-							<Maximize2 size={20} strokeWidth={1.5} />
-						</button>
+							<Plus size={16} />
+							Add field
+						</Button>
 					</div>
-					<div class="overflow-hidden rounded-xl border border-neutral-700 bg-neutral-950">
-						<pre
-							class="max-h-80 overflow-x-auto overflow-y-auto whitespace-pre-wrap break-words p-4 font-mono text-xs text-neutral-400">{service.promptPreview}</pre>
-					</div>
-					<p class="text-xs text-neutral-500">
-						This is what the AI will see when analyzing your images. Tags shown are examples; actual
-						tags from your Homebox instance will be used.
-					</p>
-				</div>
-			{/if}
-		</div>
+				{/if}
+			</li>
 
-		<!-- ================================================================= -->
-		<!-- SHARED SAVE BUTTON (persists all settings)                         -->
-		<!-- ================================================================= -->
-		<div class="border-t border-neutral-800 pt-4">
+			<!-- PROMPT PREVIEW -->
+			<li>
+				{@render disclosure(
+					service.isLoading.promptPreview ? 'Writing the preview…' : 'Preview the AI prompt',
+					Eye,
+					service.showPromptPreview,
+					() => service.togglePromptPreview(),
+					undefined,
+					service.isLoading.promptPreview
+				)}
+
+				{#if service.showPromptPreview && service.promptPreview}
+					<div class="space-y-sm pb-gutter">
+						<div class="flex items-center justify-between">
+							<span class="text-label text-ink-faded">System prompt</span>
+							<button
+								type="button"
+								class="btn-icon-touch -mr-sm"
+								onclick={() => (promptFullscreen = true)}
+								title="Full screen"
+								aria-label="View prompt full screen"
+							>
+								<Maximize2 size={20} />
+							</button>
+						</div>
+						<pre
+							class="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-control border border-card-edge bg-oak p-md font-record text-guide-word text-ink-faded">{service.promptPreview}</pre>
+						<p class="text-caption font-normal text-ink-pencil">
+							What the AI sees when it looks at your photos. The tags shown are examples; your
+							Homebox tags are used.
+						</p>
+					</div>
+				{/if}
+			</li>
+		</ul>
+
+		<!-- ONE SAVE (persists all of the above) -->
+		<div class="pt-md">
 			<Button
 				variant="primary"
 				full
 				onclick={() => service.saveFieldPrefs()}
+				loading={service.saveState === 'saving'}
 				disabled={service.saveState === 'saving' || service.saveState === 'success'}
 			>
 				{#if service.saveState === 'saving'}
-					<div
-						class="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white"
-					></div>
-					<span>Saving...</span>
+					<span>Saving…</span>
 				{:else if service.saveState === 'success'}
-					<div class="flex h-8 w-8 items-center justify-center rounded-full bg-success-500/20">
-						<Check class="text-success-500" size={20} strokeWidth={2.5} />
-					</div>
-					<span>Saved!</span>
+					<Check size={18} />
+					<span>Saved</span>
 				{:else}
-					<Check size={16} strokeWidth={2} />
-					<span>Save</span>
+					<span>Save AI output settings</span>
 				{/if}
 			</Button>
 		</div>
 	{/if}
 </section>
 
-<!-- Fullscreen Prompt Preview Modal -->
+<!-- Fullscreen Prompt Preview -->
 <FullscreenPanel
 	bind:open={promptFullscreen}
-	title="AI System Prompt"
-	subtitle="This is what the AI sees when analyzing your images"
+	title="AI system prompt"
+	subtitle="What the AI sees when it looks at your photos"
 	onclose={() => (promptFullscreen = false)}
 >
 	{#snippet icon()}
-		<Eye class="text-primary-400" size={20} strokeWidth={1.5} />
+		<Eye size={20} />
 	{/snippet}
 
 	<pre
-		class="whitespace-pre-wrap break-words font-mono text-sm leading-relaxed text-neutral-400">{service.promptPreview}</pre>
+		class="whitespace-pre-wrap break-words font-record text-[13px] leading-relaxed text-ink-faded">{service.promptPreview}</pre>
 </FullscreenPanel>

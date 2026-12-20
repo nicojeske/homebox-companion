@@ -1,159 +1,128 @@
 <script lang="ts">
 	/**
-	 * AboutSection - Version info, config details, and update checking.
+	 * AboutSection - Version info, config details, and update checking, as a drawer of key and
+	 * value rows.
 	 */
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { settingsService } from '$lib/workflows/settings.svelte';
-	import {
-		Info,
-		Download,
-		Check,
-		RefreshCw,
-		Github,
-		Star,
-		ChevronDown,
-		ExternalLink,
-	} from 'lucide-svelte';
+	import { RefreshCw, Github, ChevronDown, ExternalLink } from 'lucide-svelte';
+	import Button from '$lib/components/Button.svelte';
+	import DrawerList from '$lib/components/DrawerList.svelte';
+	import DrawerField from '$lib/components/DrawerField.svelte';
+	import SectionTab from '$lib/components/SectionTab.svelte';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 
 	const service = settingsService;
+
+	/** A brass text link (tappable, so brass), in the interface face. */
+	const LINK = `inline-flex min-h-touch items-center gap-xs rounded-control font-interface text-label font-semibold text-brass-ink underline-offset-2 hover:underline ${FOCUS_RING}`;
 </script>
 
-<section class="card space-y-4">
-	<h2 class="flex items-center gap-2 text-body-lg font-semibold text-neutral-100">
-		<Info class="text-primary-400" size={20} strokeWidth={1.5} />
-		About
-	</h2>
-
-	<!-- Version - Always visible -->
-	<div class="flex items-center justify-between">
-		<span class="text-neutral-400">Version</span>
-		<div class="flex items-center gap-2">
-			<span class="font-mono text-neutral-100">{uiStore.appVersion || 'Loading...'}</span>
+<section aria-labelledby="settings-about" class="font-interface">
+	<SectionTab id="settings-about" label="About" />
+	<DrawerList>
+		<DrawerField label="Version">
+			<span class="block">{uiStore.appVersion || 'Loading…'}</span>
 			{#if service.updateAvailable && service.latestVersion}
 				<a
 					href="https://github.com/Duelion/homebox-companion/releases/latest"
 					target="_blank"
 					rel="noopener noreferrer"
-					class="inline-flex items-center gap-1 rounded-full bg-warning-500/20 px-2 py-0.5 text-xs text-warning-500 transition-colors hover:bg-warning-500/30"
-					title="Click to view release"
+					class="{LINK} min-h-0"
+					title="View the release"
 				>
-					<Download size={12} strokeWidth={2} />
-					<span>v{service.latestVersion}</span>
+					v{service.latestVersion} available
+					<ExternalLink size={14} />
 				</a>
 			{:else if service.updateCheckDone}
-				<span
-					class="inline-flex items-center gap-1 rounded-full bg-success-500/20 px-2 py-0.5 text-xs text-success-500"
-				>
-					<Check size={12} strokeWidth={2} />
-					<span>Up to date</span>
-				</span>
+				<span class="block font-interface text-label font-normal text-ink-faded">Up to date</span>
 			{/if}
-			<button
-				type="button"
-				class="inline-flex items-center gap-1 rounded-full border border-neutral-700 bg-neutral-800/50 px-2 py-0.5 text-xs text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-neutral-100 disabled:cursor-not-allowed disabled:opacity-50"
-				onclick={() => service.checkForUpdates()}
-				disabled={service.isLoading.updateCheck}
-				title="Check for updates"
+			{#snippet action()}
+				<Button
+					variant="text"
+					size="sm"
+					onclick={() => service.checkForUpdates()}
+					disabled={service.isLoading.updateCheck}
+					loading={service.isLoading.updateCheck}
+				>
+					{#if !service.isLoading.updateCheck}<RefreshCw size={14} />{/if}
+					Check
+				</Button>
+			{/snippet}
+		</DrawerField>
+
+		<DrawerField label="Source">
+			<a
+				href="https://github.com/Duelion/homebox-companion"
+				target="_blank"
+				rel="noopener noreferrer"
+				class={LINK}
 			>
-				{#if service.isLoading.updateCheck}
-					<div
-						class="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
-					></div>
-				{:else}
-					<RefreshCw size={12} strokeWidth={2} />
-				{/if}
-				<span>Check</span>
-			</button>
-		</div>
-	</div>
-	{#if service.errors.updateCheck}
-		<p class="text-xs text-error-500">{service.errors.updateCheck}</p>
-	{/if}
+				<Github size={16} />
+				View on GitHub
+				<ExternalLink size={14} />
+			</a>
+		</DrawerField>
 
-	<!-- GitHub Link -->
-	<div class="space-y-2 border-t border-neutral-800 pt-3">
-		<a
-			href="https://github.com/Duelion/homebox-companion"
-			target="_blank"
-			rel="noopener noreferrer"
-			class="group flex items-center justify-between py-2 text-neutral-400 transition-colors hover:text-neutral-100"
-		>
-			<span class="flex items-center gap-2">
-				<Github size={20} />
-				<span>View on GitHub</span>
-			</span>
-			<ExternalLink class="opacity-50 transition-opacity group-hover:opacity-100" size={16} />
-		</a>
-		<p class="flex items-start gap-1.5 text-xs text-neutral-500">
-			<Star class="mt-0.5 flex-shrink-0 text-warning-500" size={14} fill="currentColor" />
-			<span>Enjoying the app? Consider giving us a star on GitHub!</span>
-		</p>
-	</div>
-
-	<!-- Expandable Details Button -->
-	<button
-		type="button"
-		class="flex w-full items-center gap-2 rounded-xl border border-neutral-700 bg-neutral-800/50 px-4 py-3 text-neutral-400 transition-all hover:bg-neutral-700 hover:text-neutral-100"
-		onclick={() => (service.showAboutDetails = !service.showAboutDetails)}
-	>
-		<Info class="text-primary-400" size={20} strokeWidth={1.5} />
-		<span>Show Details</span>
-		<ChevronDown
-			class="ml-auto transition-transform {service.showAboutDetails ? 'rotate-180' : ''}"
-			size={16}
-		/>
-	</button>
-
-	{#if service.showAboutDetails}
-		<div class="space-y-3">
-			<!-- Configuration Info -->
+		{#if service.showAboutDetails}
 			{#if service.config}
-				<!-- Homebox URL -->
-				<div class="flex items-center justify-between border-t border-neutral-800 py-2">
-					<span class="flex-shrink-0 text-neutral-400">Homebox URL</span>
-					<div class="flex min-w-0 items-center gap-2">
+				<DrawerField label="Homebox URL">
+					<span class="flex min-w-0 flex-wrap items-center gap-sm">
 						<!-- eslint-disable svelte/no-navigation-without-resolve -- External URL, not an app route -->
 						<a
 							href={service.config.homebox_url}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="flex max-w-[200px] items-center gap-1 truncate font-mono text-sm text-neutral-100 transition-colors hover:text-primary-400"
+							class="min-w-0 truncate text-ink underline-offset-2 hover:underline {FOCUS_RING}"
 							title={service.config.homebox_url}
 						>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
-							<span class="truncate">{service.config.homebox_url}</span>
-							<ExternalLink class="flex-shrink-0 opacity-70" size={12} />
+							{service.config.homebox_url}
 						</a>
 						{#if service.config.is_demo_mode}
 							<span
-								class="inline-flex flex-shrink-0 items-center gap-1 rounded-full bg-warning-500/20 px-2 py-0.5 text-xs text-warning-500"
+								class="shrink-0 rounded-tag border border-card-edge bg-oak-raised px-[6px] font-interface text-caption text-ink-faded"
 							>
 								Demo
 							</span>
 						{/if}
-					</div>
-				</div>
-
-				<!-- AI Model -->
-				<div class="flex items-center justify-between border-t border-neutral-800 py-2">
-					<span class="text-neutral-400">AI Model</span>
-					<span class="font-mono text-sm text-neutral-100">{service.config.llm_model}</span>
-				</div>
-
-				<!-- Image Quality -->
-				<div class="flex items-center justify-between border-t border-neutral-800 py-2">
-					<span class="text-neutral-400">Image Quality</span>
-					<span class="font-mono text-sm capitalize text-neutral-100"
-						>{service.config.image_quality}</span
-					>
-				</div>
+					</span>
+				</DrawerField>
+				<DrawerField label="AI model" value={service.config.llm_model} />
+				<DrawerField label="Image quality">
+					<span class="capitalize">{service.config.image_quality}</span>
+				</DrawerField>
 			{:else if service.isLoading.config}
-				<div class="flex items-center justify-center py-4">
-					<div
-						class="h-5 w-5 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"
-					></div>
-				</div>
+				<li class="flex min-h-[46px] items-center justify-center">
+					<span
+						class="h-5 w-5 rounded-round border-2 border-card-edge border-t-ink-faded motion-safe:animate-spin"
+						role="status"
+						aria-label="Loading"
+					></span>
+				</li>
 			{/if}
-		</div>
+		{/if}
+
+		<li>
+			<button
+				type="button"
+				class="flex min-h-[46px] w-full items-center gap-sm rounded-control text-left text-label text-ink-faded transition-colors hover:text-ink {FOCUS_RING}"
+				onclick={() => (service.showAboutDetails = !service.showAboutDetails)}
+				aria-expanded={service.showAboutDetails}
+			>
+				<span class="flex-1">{service.showAboutDetails ? 'Hide details' : 'Show details'}</span>
+				<ChevronDown
+					class="text-ink-pencil transition-transform {service.showAboutDetails
+						? 'rotate-180'
+						: ''}"
+					size={16}
+				/>
+			</button>
+		</li>
+	</DrawerList>
+
+	{#if service.errors.updateCheck}
+		<p class="mt-sm text-label text-late-red">{service.errors.updateCheck}</p>
 	{/if}
+	<p class="mt-sm text-label text-ink-pencil">Enjoying the app? Give it a star on GitHub.</p>
 </section>

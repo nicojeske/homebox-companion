@@ -11,6 +11,9 @@
 	import { authLogger as log } from '$lib/utils/logger';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import Button from '$lib/components/Button.svelte';
+	import IndexCard from '$lib/components/IndexCard.svelte';
+	import Loader from '$lib/components/Loader.svelte';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { onMount } from 'svelte';
 
 	let email = $state('');
@@ -102,88 +105,74 @@
 	<title>Login - Homebox Companion</title>
 </svelte:head>
 
-<div class="animate-in flex flex-col items-center justify-center pb-16 pt-8">
+<div class="animate-in mx-auto w-full max-w-sm pb-isolate pt-section font-interface text-ink">
 	{#if isCheckingAuth}
 		<!-- Loading state during auth check -->
-		<div class="flex flex-col items-center gap-4">
-			<div
-				class="h-12 w-12 animate-spin rounded-full border-4 border-primary-500/30 border-t-primary-500"
-			></div>
-			<p class="text-sm text-neutral-400">Loading...</p>
+		<div class="py-isolate">
+			<Loader message="Loading…" />
 		</div>
 	{:else}
-		<!-- Refined logo icon -->
-		<div
-			class="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-primary-600/20 shadow-lg"
-		>
-			<svg
-				class="h-14 w-14 text-primary-400"
-				fill="none"
-				stroke="currentColor"
-				viewBox="0 0 24 24"
-				stroke-width="1.5"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			>
-				<path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-			</svg>
-		</div>
-
-		<!-- Typography with improved hierarchy -->
-		<h1 class="mb-2 px-4 text-center text-h1 text-neutral-100">Welcome back</h1>
-		<p class="mb-6 max-w-xs px-4 text-center text-body text-neutral-400">
-			Sign in to continue to Homebox Companion
+		<h1 class="text-headline text-ink">Welcome back</h1>
+		<p class="mb-section mt-xs text-body text-ink-faded">
+			Sign in with your Homebox account to open the catalogue.
 		</p>
 
-		<form class="w-full max-w-sm space-y-5 px-4" onsubmit={handleSubmit}>
-			<div>
-				<label for="email" class="label">Email</label>
-				<input
-					type="email"
-					id="email"
-					bind:value={email}
-					placeholder="you@example.com"
-					required
-					autocomplete="email"
-					class="input"
-				/>
-			</div>
+		<!-- The sign-in card: an index card with the form typed below the red rule -->
+		<IndexCard>
+			{#snippet head()}
+				<span class="text-section-tab font-bold">Sign in</span>
+			{/snippet}
+			{#snippet aside()}
+				<span class="text-caption text-ink-pencil">Homebox</span>
+			{/snippet}
 
-			<div>
-				<label for="password" class="label">Password</label>
-				<div class="relative">
+			<form class="space-y-lg pt-sm" onsubmit={handleSubmit}>
+				<div>
+					<label for="email" class="label">Email</label>
 					<input
-						type={showPassword ? 'text' : 'password'}
-						id="password"
-						bind:value={password}
-						placeholder="Enter your password"
+						type="email"
+						id="email"
+						bind:value={email}
+						placeholder="you@example.com"
 						required
-						autocomplete="current-password"
-						class="input pr-12"
+						autocomplete="email"
+						class="input"
 					/>
-					<button
-						type="button"
-						onclick={togglePasswordVisibility}
-						class="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-neutral-500 transition-colors hover:bg-neutral-800 hover:text-neutral-300"
-						aria-label={showPassword ? 'Hide password' : 'Show password'}
-					>
-						{#if showPassword}
-							<!-- Eye off icon -->
-							<EyeOff size={20} strokeWidth={1.5} />
-						{:else}
-							<!-- Eye icon -->
-							<Eye size={20} strokeWidth={1.5} />
-						{/if}
-					</button>
 				</div>
-			</div>
 
-			<div class="pt-2">
+				<div>
+					<label for="password" class="label">Password</label>
+					<div class="relative">
+						<input
+							type={showPassword ? 'text' : 'password'}
+							id="password"
+							bind:value={password}
+							placeholder="Your password"
+							required
+							autocomplete="current-password"
+							class="input pr-isolate"
+						/>
+						<button
+							type="button"
+							onclick={togglePasswordVisibility}
+							class="absolute inset-y-0 right-0 flex w-touch items-center justify-center rounded-control text-ink-faded transition-colors hover:text-ink {FOCUS_RING}"
+							aria-label={showPassword ? 'Hide password' : 'Show password'}
+							aria-pressed={showPassword}
+						>
+							{#if showPassword}
+								<EyeOff size={20} />
+							{:else}
+								<Eye size={20} />
+							{/if}
+						</button>
+					</div>
+				</div>
+
 				<Button type="submit" variant="primary" full loading={isSubmitting}>
-					<span>Sign In</span>
-					<ArrowRight size={20} strokeWidth={2} />
+					<span>Sign in</span>
+					<ArrowRight size={20} />
 				</Button>
-			</div>
-		</form>
+			</form>
+		</IndexCard>
 	{/if}
 </div>

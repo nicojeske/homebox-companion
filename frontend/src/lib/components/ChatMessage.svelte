@@ -2,13 +2,13 @@
 	/**
 	 * ChatMessage - Displays a single chat message bubble
 	 *
-	 * User messages are right-aligned with primary color.
-	 * Assistant messages are left-aligned with surface color.
+	 * Your messages sit right on raised oak; the assistant's replies sit left on card stock.
 	 * Shows approval badge inside the bubble when there are pending actions.
 	 * Groups tools and executed actions with counters (x2, x3, etc.).
 	 */
 	import { onDestroy } from 'svelte';
-	import { TriangleAlert, ChevronRight, Check, Copy } from 'lucide-svelte';
+	import { ChevronRight, Check, Copy, ShieldCheck } from 'lucide-svelte';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from './partStyles';
 	import type { ChatMessage as ChatMessageType, ToolResult } from '../stores/chat.svelte';
 	import { renderMarkdown } from '../markdown';
 
@@ -170,202 +170,184 @@
 		}
 	});
 
-	// Badge style variants for consistent styling across tool and action badges
-	type BadgeVariant = 'success' | 'error' | 'warning' | 'primary';
+	// Tool pills: the words and glyph carry the outcome; only a failure takes an ink (Late Red)
+	type BadgeVariant = 'success' | 'error' | 'rejected' | 'running';
 	const badgeStyles: Record<BadgeVariant, string> = {
-		success: 'border-success-500/30 bg-success-500/15 text-success-500',
-		error: 'border-error-500/30 bg-error-500/15 text-error-500',
-		warning: 'border-warning-500/30 bg-warning-500/15 text-warning-500',
-		primary: 'border-primary-500/30 bg-primary-500/15 text-primary-500',
+		success: '',
+		error: 'border-late-red text-late-red',
+		rejected: '',
+		running: '',
 	};
 
 	/** Get badge style classes for a tool result */
 	function getToolBadgeVariant(group: GroupedTool): BadgeVariant {
-		if (group.isExecuting) return 'primary';
+		if (group.isExecuting) return 'running';
 		return group.success ? 'success' : 'error';
 	}
 </script>
 
-<div
-	class="group flex max-w-[80%] flex-col {isUser ? 'items-end self-end' : 'items-start self-start'}"
->
-	<div class="relative">
-		<div
-			class="chat-bubble {isUser
-				? 'chat-bubble-user rounded-br bg-gradient-to-br from-primary-600 to-primary-500 text-white shadow-primary-glow-sm'
-				: 'rounded-bl border border-neutral-700/50 bg-neutral-800/80 text-neutral-200 backdrop-blur-sm'} {message.isStreaming
-				? 'streaming-glow'
-				: ''}"
-		>
-			{#if message.content}
-				{#if isUser}
-					<p class="m-0 whitespace-pre-wrap">{message.content}</p>
+<div class="flex max-w-[85%] flex-col {isUser ? 'items-end self-end' : 'items-start self-start'}">
+	<div
+		class="chat-bubble {isUser ? 'chat-bubble-user' : 'chat-bubble-assistant'} {message.isStreaming
+			? 'border-ink-pencil'
+			: ''}"
+	>
+		{#if message.content}
+			{#if isUser}
+				<p class="m-0 whitespace-pre-wrap">{message.content}</p>
+			{:else}
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -- Rendered markdown from trusted AI response -->
+				<div class="markdown-content">{@html renderedContent}</div>
+			{/if}
+		{:else if hasExecutedActions && !message.isStreaming}
+			<!-- Fallback summary when no content but has executed actions -->
+			<p class="m-0 text-ink-faded">
+				{#if executedActionStats.allSuccess && executedActionStats.rejected === 0}
+					<span class="font-bold text-ink">✓</span> Completed {executedActionStats.total} action{executedActionStats.total !==
+					1
+						? 's'
+						: ''} successfully
+				{:else if executedActionStats.rejected > 0 && executedActionStats.success === 0}
+					<span class="font-bold text-ink">⊘</span> Rejected {executedActionStats.rejected}
+					action{executedActionStats.rejected !== 1 ? 's' : ''}
 				{:else}
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -- Rendered markdown from trusted AI response -->
-					<div class="markdown-content">{@html renderedContent}</div>
+					{executedActionStats.success} completed{executedActionStats.rejected > 0
+						? `, ${executedActionStats.rejected} rejected`
+						: ''}
 				{/if}
-			{:else if hasExecutedActions && !message.isStreaming}
-				<!-- Fallback summary when no content but has executed actions -->
-				<p class="m-0 text-neutral-300">
-					{#if executedActionStats.allSuccess && executedActionStats.rejected === 0}
-						<span class="font-bold text-success-500">✓</span> Completed {executedActionStats.total} action{executedActionStats.total !==
-						1
-							? 's'
-							: ''} successfully
-					{:else if executedActionStats.rejected > 0 && executedActionStats.success === 0}
-						<span class="font-bold text-warning-500">⊘</span> Rejected {executedActionStats.rejected}
-						action{executedActionStats.rejected !== 1 ? 's' : ''}
-					{:else}
-						{executedActionStats.success} completed{executedActionStats.rejected > 0
-							? `, ${executedActionStats.rejected} rejected`
-							: ''}
-					{/if}
-				</p>
-			{/if}
+			</p>
+		{/if}
 
-			<!-- Approval Required Badge (inside bubble, below text) -->
-			{#if showApprovalBadge}
-				<button
-					type="button"
-					class="chat-approval-badge approval-badge border-warning-500/40 bg-warning-500/15 text-warning-500 hover:border-warning-500/60 hover:bg-warning-500/20"
-					onclick={onOpenApprovals}
-				>
-					<div class="flex h-5 w-5 items-center justify-center rounded-md bg-warning-500/20">
-						<TriangleAlert size={12} />
-					</div>
-					<span class="flex-1">
-						{pendingApprovalCount}
-						{pendingApprovalCount === 1 ? 'action requires' : 'actions require'} approval
-					</span>
-					<ChevronRight class="opacity-70" size={14} />
-				</button>
-			{/if}
+		<!-- Approval needed (inside the reply, below the text): brass, because you act on it -->
+		{#if showApprovalBadge}
+			<button type="button" class="chat-approval-badge" onclick={onOpenApprovals}>
+				<ShieldCheck size={16} class="shrink-0" />
+				<span class="flex-1">
+					{pendingApprovalCount}
+					{pendingApprovalCount === 1 ? 'action needs' : 'actions need'} your approval
+				</span>
+				<ChevronRight size={16} class="shrink-0" />
+			</button>
+		{/if}
 
-			{#if message.isStreaming}
-				<div class="flex justify-center gap-1 px-2 py-1">
-					<span class="typing-dot"></span>
-					<span class="typing-dot delay-160"></span>
-					<span class="typing-dot delay-320"></span>
-				</div>
-			{/if}
+		{#if message.isStreaming}
+			<div class="flex gap-xs py-xs" role="status" aria-label="Assistant is responding">
+				<span class="typing-dot"></span>
+				<span class="typing-dot delay-160"></span>
+				<span class="typing-dot delay-320"></span>
+			</div>
+		{/if}
 
-			{#if hasToolResults || hasExecutedActions}
-				<details class="tool-accordion group/tools chat-tools-section">
-					<summary class="chat-tools-summary">
-						<span class="transform transition-transform group-open/tools:rotate-90">›</span>
-						Used {totalToolCount} tool{totalToolCount > 1 ? 's' : ''}
-					</summary>
-					<div class="chat-tools-grid">
-						<!-- Read-only tool badges -->
-						{#each groupedToolResults as group (group.toolName)}
-							<div class="chat-tool-badge {badgeStyles[getToolBadgeVariant(group)]}">
-								{#if group.isExecuting}
-									<span class="tool-spinner"></span>
-								{:else}
-									<span class="font-bold">{group.success ? '✓' : '✗'}</span>
-								{/if}
-								<span class="font-mono">{group.toolName}</span>
-								{#if group.count > 1}
-									<span class="opacity-70">×{group.count}</span>
+		{#if hasToolResults || hasExecutedActions}
+			<details class="tool-accordion group/tools chat-tools-section">
+				<summary class="chat-tools-summary">
+					<ChevronRight
+						size={14}
+						class="shrink-0 transition-transform group-open/tools:rotate-90"
+					/>
+					Used {totalToolCount} tool{totalToolCount > 1 ? 's' : ''}
+				</summary>
+				<div class="chat-tools-grid pb-xs">
+					<!-- Read-only tool badges -->
+					{#each groupedToolResults as group (group.toolName)}
+						<div class="chat-tool-badge {badgeStyles[getToolBadgeVariant(group)]}">
+							{#if group.isExecuting}
+								<span class="tool-spinner" aria-label="Running"></span>
+							{:else}
+								<span class="font-bold" aria-label={group.success ? 'Done' : 'Failed'}
+									>{group.success ? '✓' : '✗'}</span
+								>
+							{/if}
+							<span>{group.toolName}</span>
+							{#if group.count > 1}
+								<span class="tabular-nums">×{group.count}</span>
+							{/if}
+						</div>
+					{/each}
+					<!-- Executed action badges -->
+					{#each groupedExecutedActions as action (action.toolName + (action.entityName || ''))}
+						{@const hasSuccess = action.successCount > 0}
+						{@const hasFail = action.failCount > 0}
+						{@const hasReject = action.rejectCount > 0}
+						{@const displayText = action.entityName
+							? `${action.toolName}: ${action.entityName}`
+							: action.toolName}
+						<!-- Show success badge if any succeeded -->
+						{#if hasSuccess}
+							<div class="chat-tool-badge {badgeStyles.success}">
+								<span class="font-bold" aria-label="Done">✓</span>
+								<span>{displayText}</span>
+								{#if action.successCount > 1}
+									<span class="tabular-nums">×{action.successCount}</span>
 								{/if}
 							</div>
-						{/each}
-						<!-- Executed action badges -->
-						{#each groupedExecutedActions as action (action.toolName + (action.entityName || ''))}
-							{@const hasSuccess = action.successCount > 0}
-							{@const hasFail = action.failCount > 0}
-							{@const hasReject = action.rejectCount > 0}
-							{@const displayText = action.entityName
-								? `${action.toolName}: ${action.entityName}`
-								: action.toolName}
-							<!-- Show success badge if any succeeded -->
-							{#if hasSuccess}
-								<div class="chat-tool-badge {badgeStyles.success}">
-									<span class="font-bold">✓</span>
-									<span class="font-mono">{displayText}</span>
-									{#if action.successCount > 1}
-										<span class="opacity-70">×{action.successCount}</span>
-									{/if}
-								</div>
-							{/if}
-							<!-- Show fail badge if any failed -->
-							{#if hasFail}
-								<div class="chat-tool-badge {badgeStyles.error}">
-									<span class="font-bold">✗</span>
-									<span class="font-mono">{displayText}</span>
-									{#if action.failCount > 1}
-										<span class="opacity-70">×{action.failCount}</span>
-									{/if}
-								</div>
-							{/if}
-							<!-- Show rejected badge if any rejected -->
-							{#if hasReject}
-								<div class="chat-tool-badge {badgeStyles.warning}">
-									<span class="font-bold">⊘</span>
-									<span class="font-mono">{displayText}</span>
-									{#if action.rejectCount > 1}
-										<span class="opacity-70">×{action.rejectCount}</span>
-									{/if}
-								</div>
-							{/if}
-						{/each}
-					</div>
-				</details>
-			{/if}
-		</div>
-
-		<!-- Copy button (appears on hover for all messages) -->
-		{#if message.content && !message.isStreaming}
-			<button
-				class="copy-btn absolute -top-1 rounded-md p-1.5 opacity-0 backdrop-blur-sm transition-all group-hover:opacity-100 {isUser
-					? '-right-1 bg-primary-700/80 text-primary-200 hover:bg-primary-600 hover:text-white'
-					: '-left-1 bg-neutral-700/80 text-neutral-400 hover:bg-neutral-600 hover:text-neutral-200'}"
-				onclick={handleCopy}
-				aria-label="Copy message"
-			>
-				{#if copySuccess}
-					<Check class="text-success-500" size={14} />
-				{:else}
-					<Copy size={14} />
-				{/if}
-			</button>
+						{/if}
+						<!-- Show fail badge if any failed -->
+						{#if hasFail}
+							<div class="chat-tool-badge {badgeStyles.error}">
+								<span class="font-bold" aria-label="Failed">✗</span>
+								<span>{displayText}</span>
+								{#if action.failCount > 1}
+									<span class="tabular-nums">×{action.failCount}</span>
+								{/if}
+							</div>
+						{/if}
+						<!-- Show rejected badge if any rejected -->
+						{#if hasReject}
+							<div class="chat-tool-badge {badgeStyles.rejected}">
+								<span class="font-bold" aria-label="Rejected">⊘</span>
+								<span>{displayText}</span>
+								{#if action.rejectCount > 1}
+									<span class="tabular-nums">×{action.rejectCount}</span>
+								{/if}
+							</div>
+						{/if}
+					{/each}
+				</div>
+			</details>
 		{/if}
 	</div>
 
-	<div class="chat-meta">
-		<time>
+	<div class="chat-meta {isUser ? 'flex-row-reverse' : ''}">
+		<time class="tabular-nums">
 			{message.timestamp.toLocaleTimeString([], {
 				hour: '2-digit',
 				minute: '2-digit',
 			})}
 		</time>
 		{#if !isUser && message.tokenUsage}
-			<span>{message.tokenUsage.total} tokens</span>
+			<span class="tabular-nums">{message.tokenUsage.total} tokens</span>
+		{/if}
+		<!-- Copy: always shown (no hover on touch), 44px hit area around a small glyph -->
+		{#if message.content && !message.isStreaming}
+			<button
+				type="button"
+				class="relative inline-flex h-7 w-7 items-center justify-center rounded-control text-ink-pencil transition-colors hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+				onclick={handleCopy}
+				aria-label={copySuccess ? 'Copied' : 'Copy message'}
+				title={copySuccess ? 'Copied' : 'Copy message'}
+			>
+				{#if copySuccess}
+					<Check size={14} />
+				{:else}
+					<Copy size={14} />
+				{/if}
+			</button>
 		{/if}
 	</div>
 </div>
 
 <style>
-	/* Component-specific styles only.
-	 * Markdown content styles are now global in app.css
-	 * for reuse across the application.
-	 */
+	/* Component-specific styles only. Markdown and chat block styles live in app.css. */
 
-	/* Typing indicator animation */
+	/* Typing indicator: three Pencil dots; still under reduced motion */
 	.typing-dot {
-		@apply h-1.5 w-1.5 animate-typing-dot rounded-full bg-primary-500;
+		@apply h-1.5 w-1.5 rounded-round bg-ink-pencil motion-safe:animate-typing-dot;
 	}
-
-	/* Note: animation delay classes now use global utilities: delay-160, delay-320 */
 
 	/* Tool execution spinner */
 	.tool-spinner {
-		@apply inline-block h-2.5 w-2.5 animate-spin rounded-full border-[1.5px] border-primary-500 border-t-transparent;
-	}
-
-	/* Streaming glow animation */
-	.streaming-glow {
-		@apply animate-stream-glow border-primary-500;
+		@apply inline-block h-2.5 w-2.5 rounded-round border-[1.5px] border-ink-pencil border-t-transparent motion-safe:animate-spin;
 	}
 
 	/* Tool accordion */
@@ -375,10 +357,5 @@
 
 	.tool-accordion summary {
 		list-style: none;
-	}
-
-	/* Approval badge pulse animation - uses consolidated animation from tailwind.config.js */
-	.approval-badge {
-		@apply animate-approval-pulse;
 	}
 </style>

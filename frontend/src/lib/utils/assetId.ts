@@ -51,3 +51,15 @@ export function formatAssetId(id: number): string {
 export function compactAssetId(id: number): string {
 	return `a${id}`;
 }
+
+/** The server's wording for an Asset ID in the automatic zone. */
+export const ZONE_REFUSAL = '999-000 and up are automatic asset IDs';
+
+/**
+ * Why an Asset ID may not be written without asking the server, or `null`.
+ * Only the automatic zone can be decided locally; whether another item or
+ * location holds the number takes the server's `/items/asset-id-check`.
+ */
+export function zoneRefusal(value: number | string | null | undefined): string | null {
+	return assetIdNumber(value) >= AUTOMATIC_ZONE_START ? ZONE_REFUSAL : null;
+}

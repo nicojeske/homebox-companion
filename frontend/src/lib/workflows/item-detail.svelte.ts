@@ -15,6 +15,7 @@
  * record.
  */
 import { items as itemsApi } from '$lib/api/items';
+import { ApiError } from '$lib/api/client';
 import { customFields as customFieldsApi, type CustomFieldDefinition } from '$lib/api/settings';
 import { showToast } from '$lib/stores/ui.svelte';
 import { createLogger } from '$lib/utils/logger';
@@ -143,8 +144,11 @@ class ItemDetailWorkflow {
 			return true;
 		} catch (error) {
 			log.error('Failed to save item', error);
-			this._error = 'Failed to save item';
-			showToast('Failed to save item', 'error');
+			// A refused Asset ID (422) comes with the server's own wording.
+			const refused = error instanceof ApiError && error.status === 422;
+			const message = refused ? error.message : 'Failed to save item';
+			this._error = message;
+			showToast(message, 'error');
 			return false;
 		} finally {
 			this._isSaving = false;

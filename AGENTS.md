@@ -125,6 +125,8 @@ Design tokens live in `frontend/src/lib/theme/tokens.js` and reach Tailwind thro
 
 ## Pre-Commit Checklist
 
+`.githooks/pre-commit` checks staged files (ruff, prettier, eslint); enable it once per clone with `git config core.hooksPath .githooks`. CI (`.github/workflows/ci.yml`) runs the full set on push and PR. Before calling work done, run:
+
 1. `uv run ruff check .`
 2. `uv run ty check`
 3. `uv run vulture --min-confidence 70 --sort-by-size`

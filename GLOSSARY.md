@@ -1,0 +1,97 @@
+# Homebox Companion
+
+A companion app that keeps a household's Homebox inventory current: adding things, recording what happens to them, and finding them again.
+
+## Language
+
+### Identifying things
+
+**Asset tag**:
+A label stuck on one specific item or location (Data Matrix, QR, or a printed asset ID) that identifies exactly that thing in Homebox.
+_Avoid_: Barcode, QR code (as a generic name), label
+
+**Product barcode**:
+A manufacturer's code (EAN/UPC/GTIN) printed on packaging that identifies a product type, shared by every unit of that product.
+_Avoid_: Barcode (unqualified), asset ID
+
+**Asset ID**:
+The number Homebox stores on an item or location: either the number of the **Asset tag** stuck on it, or an **Automatic asset ID**.
+_Avoid_: Tag number, asset tag (for the number itself)
+
+**Automatic asset ID**:
+An **Asset ID** that Homebox handed out on its own, always above every number printed on an **Asset tag**, so an item holding one is not **Tagged**.
+_Avoid_: Auto number, system ID
+
+**Spare asset tag**:
+An **Asset tag** printed ahead whose **Asset ID** is not yet on any item or location, so scanning it offers to start a new item with it or put it on an existing one.
+_Avoid_: Unused tag, free tag, blank tag, unassigned label
+
+**Next tag number**:
+The **Asset ID** the companion gives the next **Asset tag** it prints; every printed tag takes it and moves it on, so no two printed tags share a number.
+_Avoid_: Counter, sequence, next free ID
+
+**Tagged**:
+Said of an item that has an **Asset tag** physically stuck on it, with its **Asset ID** set to that tag's number, by scanning the tag or by printing it for the item.
+_Avoid_: Labelled, has an asset ID
+
+**BLE scanner**:
+A dedicated handheld Bluetooth scanner paired with the app, which reads codes and sends them as text.
+_Avoid_: Scanner (unqualified), barcode gun
+
+**Camera scan**:
+Reading a code with the phone's own camera inside the app.
+_Avoid_: QR scan, handy scan
+
+### Grouping things
+
+**Tag**:
+A Homebox category name put on items to group them across locations (Electronics, Camping), unrelated to the **Asset tag** stuck on an item.
+_Avoid_: Label, category, Homebox tag
+
+### Keeping the inventory current
+
+**Upkeep**:
+Everything done to keep the inventory true after things are first catalogued: adding single new things, recording changes, finding things, and fixing data quality.
+_Avoid_: Maintenance (Homebox uses that for item service records)
+
+**Onboarding**:
+Cataloguing many existing things at once for the first time, typically a whole shelf, box or room from photos.
+_Avoid_: Initial import, bulk scan
+
+**Quick-add**:
+Adding one single new thing on one screen, started from a scan, a photo or a typed name.
+_Avoid_: Single add, fast capture
+
+**Gone**:
+Said of an item that has left the household for good (sold, given away, thrown away or lost), kept in the inventory as a record of what it was and where it went.
+_Avoid_: Disposed, archived, deleted, retired
+
+**Lent out**:
+Said of an item that is temporarily with a **Borrower** and still belongs in its usual location.
+_Avoid_: Checked out, borrowed (for your own things)
+
+**Borrower**:
+The person an item is **Lent out** to.
+_Avoid_: Lendee, holder
+
+### Data quality
+
+**Data-quality problem**:
+A flaw in the inventory that makes something hard to find or trust: an item with no photo, not **Tagged**, or sitting in a **Catch-all location**; a **Likely duplicate**; two items sharing one **Asset ID**; a vague name; or a messy tag or location.
+_Avoid_: Issue, warning, error
+
+**Catch-all location**:
+A location the user has marked as a temporary dumping ground (an inbox, "unsorted", "garage misc"), so anything in it still needs a real home.
+_Avoid_: Inbox (unqualified), default location
+
+**Likely duplicate**:
+Two items that look like the same physical thing (same **Product barcode**, very similar name, or same serial number) until the user confirms or rejects it.
+_Avoid_: Duplicate (unqualified), match
+
+**Unused tag**:
+A **Tag** that no item carries any more.
+_Avoid_: Empty tag, orphan tag
+
+**Dismissal**:
+The user's decision that one **Data-quality problem** on one item, pair, tag or location is fine as it is and should not be flagged again.
+_Avoid_: Ignore, snooze, mute

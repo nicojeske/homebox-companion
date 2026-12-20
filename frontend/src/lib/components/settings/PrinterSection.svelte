@@ -1,8 +1,10 @@
 <script lang="ts">
 	/**
-	 * PrinterSection - Settings > Printer: the warnings, the Next tag number (with Homebox's
-	 * hint, the server's guards and the backward-move confirm), the shared roll settings and
-	 * the Test print preview. State lives in `printerSettings`; this is only the view.
+	 * PrinterSection - Settings > Printer: this browser's printer (Set up, name and transport,
+	 * Forget, Test print), the warnings, the Next tag number (with Homebox's hint, the server's
+	 * guards and the backward-move confirm), the shared roll settings and the Test print
+	 * preview. State lives in `printerDevice` (per browser) and `printerSettings` (shared);
+	 * this is only the view.
 	 */
 	import { onMount } from 'svelte';
 	import { TriangleAlert } from 'lucide-svelte';
@@ -14,8 +16,10 @@
 	import NeedsLookNote from '$lib/components/NeedsLookNote.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import TagRowPreview from '$lib/components/printer/TagRowPreview.svelte';
+	import { showToast } from '$lib/stores/ui.svelte';
 	import { formatAssetId } from '$lib/utils/assetId';
-	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
+	import { printerDevice } from '$lib/workflows/printerDevice.svelte';
+	import { PRINTING_NEEDS_CHROME, printerSettings } from '$lib/workflows/printerSettings.svelte';
 
 	const settings = $derived(printerSettings.state);
 	const current = $derived(settings?.next_tag_number ?? null);
@@ -39,6 +43,13 @@
 		printerSettings.load();
 	});
 
+	const paired = $derived(printerDevice.paired);
+
+	async function testPrint() {
+		await printerDevice.testPrint();
+		if (!printerDevice.error) showToast('Test print sent to the printer', 'success');
+	}
+
 	async function save() {
 		await printerSettings.setNextTagNumberFromText(text);
 	}
@@ -46,6 +57,65 @@
 
 <section aria-labelledby="settings-printer" class="font-interface">
 	<SectionTab id="settings-printer" label="Printer" />
+
+	<div class="mb-sm">
+		<IndexCard lift={false} title="Printer">
+			{#snippet aside()}
+				{#if paired}
+					<span class="shrink-0 font-record text-call-number text-ink">{paired.name}</span>
+				{:else if printerSettings.printingAvailable}
+					<span class="shrink-0 text-caption text-ink-pencil">Not set up</span>
+				{/if}
+			{/snippet}
+
+			{#if !printerSettings.printingAvailable}
+				<p class="pt-xs text-label text-ink-faded">{PRINTING_NEEDS_CHROME}</p>
+			{:else}
+				<p class="pt-xs text-label text-ink-faded">
+					{#if paired}
+						Set up in this browser over {printerDevice.transportLabel}{#if printerDevice.battery}
+							· battery {printerDevice.battery.percent}%{/if}.
+					{:else}
+						No printer is set up in this browser. Pair the M110 in the system's Bluetooth settings,
+						then choose it here.
+					{/if}
+				</p>
+				<div class="mt-sm flex flex-wrap items-center gap-sm">
+					<Button
+						variant="line"
+						size="sm"
+						onclick={() => printerDevice.setUp()}
+						disabled={printerDevice.busy === 'printing'}
+						loading={printerDevice.busy === 'setting-up'}
+					>
+						{paired ? 'Change printer' : 'Set up'}
+					</Button>
+					<Button
+						variant="line"
+						size="sm"
+						onclick={testPrint}
+						disabled={printerDevice.busy === 'setting-up'}
+						loading={printerDevice.busy === 'printing'}
+					>
+						Test print
+					</Button>
+					{#if paired}
+						<Button
+							variant="text"
+							size="sm"
+							onclick={() => printerDevice.forget()}
+							disabled={printerDevice.busy !== null}
+						>
+							Forget
+						</Button>
+					{/if}
+				</div>
+				{#if printerDevice.error}
+					<p class="mt-xs text-label text-late-red" role="alert">{printerDevice.error}</p>
+				{/if}
+			{/if}
+		</IndexCard>
+	</div>
 
 	{#if printerSettings.loadError}
 		<div class="mb-sm rounded-card border border-late-red bg-card-stock p-gutter" role="alert">

@@ -2,12 +2,12 @@ import { BATTERY_QUERY, readReplies, type M110Job, type M110Replies } from './m1
 
 /**
  * The printer link seam: how print jobs reach the M110. One interface, one implementation per
- * transport (Web Serial now; Web Bluetooth joins it), plus a fake for tests (`fakeLink.ts`).
+ * transport (Web Serial, Web Bluetooth), plus a fake for tests (`fakeLink.ts`).
  * The driver (`driver.ts`) only talks to this interface.
  */
 
 /** The browser API a link runs over. Picked by feature detection (`transport.ts`), no setting. */
-export type PrinterTransport = 'web-serial';
+export type PrinterTransport = 'web-serial' | 'web-bluetooth';
 
 /** The user closed the printer picker without choosing a printer. */
 export class PickerDismissedError extends Error {

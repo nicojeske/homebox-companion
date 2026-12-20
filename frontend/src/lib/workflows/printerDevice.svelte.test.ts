@@ -120,6 +120,16 @@ describe('printer setup, per browser', () => {
 		expect(device().service.paired).toBeNull();
 	});
 
+	it('a printer set up over another transport is not set up over this one', () => {
+		// E.g. set up over Web Bluetooth, then Chrome gained Web Serial: its port was never chosen.
+		storage.setItem(
+			PRINTER_STORAGE_KEY,
+			JSON.stringify({ paired: { name: 'Q199E', transport: 'web-bluetooth' }, battery: null })
+		);
+
+		expect(device().service.paired).toBeNull();
+	});
+
 	it('has no transport label in a browser that cannot print', () => {
 		const { service } = device({ env: { transport: null } });
 

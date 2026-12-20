@@ -91,11 +91,18 @@ export class PrinterDeviceService {
 		this.#env = env;
 		this.#settings = settings;
 		const stored = readStored(env.storage);
-		this.paired = stored.paired;
+		// A printer chosen over another transport (the browser gained Web Serial since) was never
+		// chosen over this one: the next print shows the picker, so it is not set up here.
+		this.paired = stored.paired?.transport === env.transport?.transport ? stored.paired : null;
 		this.battery = stored.battery;
 	}
 
-	/** "Web Serial" (the transport in use); null in a browser that cannot print. */
+	/** The transport in use; null in a browser that cannot print. */
+	get transport(): PrinterTransport | null {
+		return this.#env.transport?.transport ?? null;
+	}
+
+	/** "Web Serial" or "Web Bluetooth" (the transport in use); null in a browser that cannot print. */
 	get transportLabel(): string | null {
 		return this.#env.transport?.label ?? null;
 	}

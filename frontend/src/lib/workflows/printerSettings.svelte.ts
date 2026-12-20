@@ -58,7 +58,7 @@ export interface PrinterSettingsOptions {
 
 export class PrinterSettingsService {
 	/**
-	 * Whether this browser has a way to reach the printer (Web Serial for now). Where it is
+	 * Whether this browser has a way to reach the printer (Web Serial or Web Bluetooth). Where it is
 	 * false every print action hides, rather than showing disabled.
 	 */
 	readonly printingAvailable: boolean;

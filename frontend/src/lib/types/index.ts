@@ -380,6 +380,23 @@ export interface ItemPathSegment {
 	name: string;
 }
 
+/** One entry in Home's Recently added drawer (GET /items/recent) */
+export interface RecentItem {
+	id: string;
+	name: string;
+	/** The call number */
+	assetId: string | null;
+	/** Primary photo's attachment id; null when the item has no photo */
+	thumbnailId: string | null;
+	/** Location from the top-level room down; empty when the item has none */
+	path: ItemPathSegment[];
+}
+
+/** Envelope returned by GET /items/recent: at most 8 items, newest created first */
+export interface RecentItemsResponse {
+	items: RecentItem[];
+}
+
 /** Full item projection returned by GET /items/{id} (the detail/edit page) */
 export interface ItemDetail {
 	id: string;

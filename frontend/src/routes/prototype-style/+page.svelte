@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * PROTOTYPE (branch prototype/visual-language, throwaway): two visual languages on the decided screens.
-	 * ?variant=A|B, ?screen=home|item|move|scan (phone width shows one screen), ?state=home|lent|overdue|gone.
+	 * ?variant=A|B|C|D|E, ?screen=home|item|move|scan (phone width shows one screen), ?state=home|lent|overdue|gone.
 	 * Wide windows show all four phone screens side by side. ←/→ cycles variants.
 	 */
 	import { onMount } from 'svelte';
@@ -12,11 +12,14 @@
 	import { ps, VARIANTS, SCREENS, type Variant, type Screen, type ItemState } from '$lib/prototype/visual-language/state.svelte';
 	import Assembly from '$lib/prototype/visual-language/Assembly.svelte';
 	import Board from '$lib/prototype/visual-language/Board.svelte';
+	import Catalogue from '$lib/prototype/visual-language/Catalogue.svelte';
+	import Cabinet from '$lib/prototype/visual-language/Cabinet.svelte';
+	import Grid from '$lib/prototype/visual-language/Grid.svelte';
 
 	onMount(() => {
 		const q = page.url.searchParams;
 		const v = q.get('variant');
-		if (v === 'A' || v === 'B') ps.variant = v;
+		if (v && VARIANTS.some((x) => x.key === v)) ps.variant = v as Variant;
 		const s = q.get('screen');
 		if (s && SCREENS.some((x) => x.key === s)) ps.screen = s as Screen;
 		const st = q.get('state');
@@ -41,7 +44,8 @@
 		if (e.key === 'ArrowLeft') step(-1);
 		if (e.key === 'ArrowRight') step(1);
 	}
-	const View = $derived(ps.variant === 'B' ? Board : Assembly);
+	const VIEWS = { A: Assembly, B: Board, C: Catalogue, D: Cabinet, E: Grid };
+	const View = $derived(VIEWS[ps.variant]);
 	const current = $derived(VARIANTS.find((x) => x.key === ps.variant));
 	const states: ItemState[] = ['home', 'lent', 'overdue', 'gone'];
 </script>
@@ -52,7 +56,7 @@
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
 	<link
-		href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Red+Hat+Mono:wght@400;500&family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow+Condensed:wght@600;700&family=Martian+Mono:wght@400;500&display=swap"
+		href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Red+Hat+Mono:wght@400;500&family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow+Condensed:wght@600;700&family=Martian+Mono:wght@400;500&family=Libre+Franklin:wght@400;500;600;700;800&family=Courier+Prime:wght@400;700&family=Chivo:wght@400;500;600;700;800;900&family=Chivo+Mono:wght@400;500&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap"
 		rel="stylesheet"
 	/>
 </svelte:head>

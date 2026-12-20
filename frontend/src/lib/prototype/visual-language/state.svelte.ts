@@ -1,19 +1,22 @@
 /**
  * PROTOTYPE (branch prototype/visual-language, throwaway): visual-language variants.
  * Same decided screens (home, item page, move task, scan moment) in two visual worlds.
- * ?variant=A (Assembly sheet) | B (Shadow board), ?screen=home|item|move|scan, ?state=home|lent|overdue|gone.
+ * ?variant=A (Assembly sheet) | B (Shadow board) | C (Card catalogue) | D (Parts cabinet) | E (Grid specimen), ?screen=home|item|move|scan, ?state=home|lent|overdue|gone.
  * All data is synthetic. Photos are stand-ins (an icon on a tinted tile).
  */
 import type { Component } from 'svelte';
 import { Drill, Tent, Cable, Headphones, Plug, LampDesk, Wrench, CookingPot } from 'lucide-svelte';
 
-export type Variant = 'A' | 'B';
+export type Variant = 'A' | 'B' | 'C' | 'D' | 'E';
 export type Screen = 'home' | 'item' | 'move' | 'scan';
 export type ItemState = 'home' | 'lent' | 'overdue' | 'gone';
 
 export const VARIANTS: { key: Variant; name: string }[] = [
 	{ key: 'A', name: 'Assembly sheet' },
-	{ key: 'B', name: 'Shadow board' }
+	{ key: 'B', name: 'Shadow board' },
+	{ key: 'C', name: 'Card catalogue' },
+	{ key: 'D', name: 'Parts cabinet' },
+	{ key: 'E', name: 'Grid specimen' }
 ];
 export const SCREENS: { key: Screen; name: string }[] = [
 	{ key: 'home', name: 'Home' },

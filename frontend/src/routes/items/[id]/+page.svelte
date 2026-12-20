@@ -3,15 +3,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import {
-		ExternalLink,
-		MapPin,
-		Package,
-		Pencil,
-		Printer,
-		Tag as TagIcon,
-		Trash2,
-	} from 'lucide-svelte';
+	import { ExternalLink, MapPin, Package, Pencil, Tag as TagIcon, Trash2 } from 'lucide-svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import Button from '$lib/components/Button.svelte';
@@ -57,10 +49,8 @@
 	let moveLocationId = $state('');
 	let showDeleteConfirm = $state(false);
 	let deleting = $state(false);
-	let printing = $state(false);
 
 	let homeboxUrl = $state<string | null>(null);
-	let printEnabled = $state(false);
 
 	const item = $derived(itemDetailWorkflow.item);
 	const isEditing = $derived(itemDetailWorkflow.mode === 'edit');
@@ -153,14 +143,12 @@
 
 		if (settingsService.config) {
 			homeboxUrl = settingsService.config.homebox_url;
-			printEnabled = settingsService.config.print_enabled;
 		} else {
 			try {
 				const config = await getConfig();
 				homeboxUrl = config.homebox_url;
-				printEnabled = config.print_enabled;
 			} catch (err) {
-				log.debug('Failed to load config (Homebox deep link/print disabled):', err);
+				log.debug('Failed to load config (Homebox deep link disabled):', err);
 			}
 		}
 	});
@@ -223,15 +211,6 @@
 		} finally {
 			deleting = false;
 			showDeleteConfirm = false;
-		}
-	}
-
-	async function handlePrintLabel(): Promise<void> {
-		printing = true;
-		try {
-			await itemDetailWorkflow.printLabel();
-		} finally {
-			printing = false;
 		}
 	}
 
@@ -408,12 +387,6 @@
 						</div>
 
 						<div class="flex flex-wrap gap-sm border-t border-ruled-line pt-lg">
-							{#if printEnabled}
-								<Button variant="line" size="sm" onclick={handlePrintLabel} loading={printing}>
-									<Printer size={16} />
-									Print Label
-								</Button>
-							{/if}
 							{#if homeboxUrl}
 								<Button variant="line" size="sm" onclick={openInHomebox}>
 									<ExternalLink size={16} />

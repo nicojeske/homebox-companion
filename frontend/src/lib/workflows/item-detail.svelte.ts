@@ -175,19 +175,6 @@ class ItemDetailWorkflow {
 		}
 	}
 
-	async printLabel(): Promise<boolean> {
-		if (!this._item) return false;
-		try {
-			await itemsApi.printLabel(this._item.id);
-			showToast('Label sent to printer', 'success');
-			return true;
-		} catch (error) {
-			log.error('Failed to print label', error);
-			showToast('Failed to print label', 'error');
-			return false;
-		}
-	}
-
 	/** Delete the item permanently. Caller is responsible for navigating away on success. */
 	async deleteItemPermanently(): Promise<boolean> {
 		if (!this._item) return false;

@@ -329,12 +329,6 @@ async def create_items(
 
     created: list[dict[str, Any]] = []
     errors: list[str] = []
-    # Homebox's ensure-asset-ids action is group-wide and unconditionally burns a
-    # sequence number per item it touches, so it should only run when this batch
-    # actually left something without an asset ID (a custom one was supplied and
-    # applied above, or the Homebox instance doesn't auto-increment on create).
-    needs_ensure_asset_ids = False
-
     # Fetch valid tag IDs once for the batch to validate against
     valid_tag_ids = await get_valid_tag_ids(token, client)
 
@@ -440,8 +434,6 @@ async def create_items(
                         raise update_err
 
             created.append(result)
-            if not result.get("assetId"):
-                needs_ensure_asset_ids = True
         except HomeboxAuthError:
             # Auth failure means all subsequent items will also fail - abort early
             logger.error(f"Authentication failed while creating '{item_input.name}'")
@@ -462,17 +454,6 @@ async def create_items(
             errors.append(f"Failed to create '{item_input.name}': [{error_type}] {error_msg}")
 
     logger.info(f"Item creation complete: {len(created)} created, {len(errors)} failed")
-
-    # After all items created, ensure asset IDs are assigned — only if something
-    # still needs one (see `needs_ensure_asset_ids` above).
-    if created and needs_ensure_asset_ids:
-        try:
-            assigned = await client.ensure_asset_ids(token)
-            if assigned > 0:
-                logger.info(f"Assigned asset IDs to {assigned} item(s)")
-        except Exception as e:
-            # Non-fatal - log but don't fail the request
-            logger.warning(f"Failed to ensure asset IDs: {e}")
 
     return JSONResponse(
         content={
@@ -757,34 +738,3 @@ async def delete_item(
     return {"message": "Item deleted"}
 
 
-@router.post("/items/{item_id}/print-label")
-async def print_item_label(
-    item_id: str,
-    token: Annotated[str, Depends(get_token)],
-    client: Annotated[HomeboxClient, Depends(get_client)],
-) -> dict[str, str]:
-    """Trigger server-side label printing for an item.
-
-    Proxies to Homebox's undocumented labelmaker endpoint with ?print=true.
-    Requires HBOX_LABEL_MAKER_PRINT_COMMAND to be configured on the Homebox server.
-    """
-    if not settings.print_enabled:
-        raise HTTPException(
-            status_code=403,
-            detail="Label printing is not enabled on this server (HBC_PRINT_ENABLED=false).",
-        )
-
-    logger.info(f"Printing label for item: {item_id}")
-
-    try:
-        result = await client.print_label(token, item_id)
-        logger.info(f"Label printed for item {item_id}: {result}")
-        return {"message": result}
-    except HomeboxAuthError:
-        raise
-    except Exception as e:
-        logger.error(f"Failed to print label for item {item_id}: {e}")
-        raise HTTPException(
-            status_code=502,
-            detail="Failed to print label. Ensure HBOX_LABEL_MAKER_PRINT_COMMAND is configured on the Homebox server.",
-        ) from e

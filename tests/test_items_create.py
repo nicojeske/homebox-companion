@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 
 
 class _StubHomeboxClient:
-    """Minimal stand-in for HomeboxClient recording create/update/ensure calls."""
+    """Minimal stand-in for HomeboxClient recording create/update calls."""
 
     def __init__(self, *, created_asset_id: str = "") -> None:
         self._next_id = 1
@@ -33,7 +33,6 @@ class _StubHomeboxClient:
         self._items: dict[str, dict[str, Any]] = {}
         self.create_calls: list[Any] = []
         self.update_calls: list[dict[str, Any]] = []
-        self.ensure_asset_ids_calls = 0
 
     async def create_item(self, token: str, item: Any) -> dict[str, Any]:
         self.create_calls.append(item)
@@ -62,10 +61,6 @@ class _StubHomeboxClient:
     async def delete_item(self, token: str, item_id: str) -> None:
         del self._items[item_id]
 
-    async def ensure_asset_ids(self, token: str) -> int:
-        self.ensure_asset_ids_calls += 1
-        return 0
-
     async def list_tags(self, token: str) -> list[dict[str, Any]]:
         return []
 
@@ -82,10 +77,9 @@ def _make_client(**stub_kwargs: Any) -> tuple[TestClient, _StubHomeboxClient]:
     return TestClient(app), stub
 
 
-def test_create_with_custom_asset_id_applies_it_and_skips_ensure() -> None:
-    """The headline bug: a user-supplied asset ID must reach the follow-up PUT
-    (overriding whatever Homebox auto-assigned at create time), and since the
-    item now has an asset ID, the group-wide ensure-asset-ids sweep must not run."""
+def test_create_with_custom_asset_id_applies_it() -> None:
+    """A user-supplied asset ID must reach the follow-up PUT, overriding whatever
+    Homebox auto-assigned at create time."""
     client, stub = _make_client(created_asset_id="000-005")
 
     response = client.post(
@@ -96,7 +90,6 @@ def test_create_with_custom_asset_id_applies_it_and_skips_ensure() -> None:
     assert response.status_code == 200
     assert len(stub.update_calls) == 1
     assert stub.update_calls[0]["assetId"] == "001-110"
-    assert stub.ensure_asset_ids_calls == 0
     assert response.json()["created"][0]["assetId"] == "001-110"
 
 
@@ -113,7 +106,6 @@ def test_create_without_custom_asset_id_preserves_auto_assigned_one() -> None:
     assert response.status_code == 200
     assert len(stub.update_calls) == 1
     assert stub.update_calls[0]["assetId"] == "000-007"
-    assert stub.ensure_asset_ids_calls == 0
 
 
 def test_create_with_no_extended_fields_and_no_asset_id_skips_the_update() -> None:
@@ -124,20 +116,19 @@ def test_create_with_no_extended_fields_and_no_asset_id_skips_the_update() -> No
 
     assert response.status_code == 200
     assert stub.update_calls == []
-    assert stub.ensure_asset_ids_calls == 0
 
 
-def test_create_calls_ensure_asset_ids_when_created_item_still_lacks_one() -> None:
-    """If the Homebox instance doesn't auto-increment (assetId comes back empty)
-    and nothing set a custom one, the batch-wide ensure-asset-ids sweep must still
-    run - unlike the unconditional call this replaces, it should only fire when
-    something in the batch actually needs it."""
+def test_create_leaves_item_with_whatever_homebox_assigned() -> None:
+    """Item create no longer asks Homebox to assign asset IDs. An item that comes
+    back without an asset ID (and with no custom one supplied) is simply created
+    as-is, with no follow-up PUT."""
     client, stub = _make_client(created_asset_id="")
 
     response = client.post("/items", json={"items": [{"name": "Drill"}]})
 
     assert response.status_code == 200
-    assert stub.ensure_asset_ids_calls == 1
+    assert response.json()["created"][0]["assetId"] == ""
+    assert stub.update_calls == []
 
 
 def test_create_rejects_malformed_asset_id() -> None:

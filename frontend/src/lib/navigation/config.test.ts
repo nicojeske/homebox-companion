@@ -6,9 +6,9 @@ vi.mock('$lib/utils/routeGuard', () => ({ STATUS_TO_ROUTE: { idle: '/location' }
 
 import {
 	activePhoneSlot,
-	getNavItems,
 	headerTitle,
 	phoneNav,
+	sidebarNav,
 	type NavContext,
 	type TabSlot,
 } from './config';
@@ -128,18 +128,32 @@ describe('headerTitle', () => {
 	});
 });
 
-describe('getNavItems', () => {
-	it('keeps Scan and Move on a touch device', () => {
-		expect(ids(getNavItems('/location', false, 'touch'))).toEqual(
-			expect.arrayContaining(['scan', 'move', 'browse', 'chat', 'settings'])
-		);
+describe('sidebarNav', () => {
+	const shape = (ctx: NavContext) =>
+		sidebarNav(ctx).map((s) => `${s.group}:${s.entries.map((e) => e.id).join(',')}`);
+
+	it('lists only Home, Search, Chat and Settings for a mouse, hiding empty groups', () => {
+		expect(shape(mouse)).toEqual(['top:home', 'find:search', 'ask:chat', 'foot:settings']);
 	});
 
-	it('hides Scan and Move on a mouse device', () => {
-		expect(ids(getNavItems('/location', false, 'mouse')).sort()).toEqual([
-			'browse',
-			'chat',
-			'settings',
+	it('adds the Do group with Scan last on a touch device', () => {
+		expect(shape(touch)).toEqual([
+			'top:home',
+			'do:move,scanShelf,scan',
+			'find:search',
+			'ask:chat',
+			'foot:settings',
 		]);
+	});
+
+	it('labels groups with divider tabs, except Home and the foot', () => {
+		expect(sidebarNav(touch).map((s) => s.label)).toEqual([null, 'Do', 'Find', 'Ask', null]);
+	});
+
+	it('marks Chat disabled in demo mode', () => {
+		const chat = sidebarNav({ ...mouse, demo: true })
+			.flatMap((s) => s.entries)
+			.find((e) => e.id === 'chat');
+		expect(chat?.disabled).toBe(true);
 	});
 });

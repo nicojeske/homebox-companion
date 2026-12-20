@@ -1,0 +1,30 @@
+{
+	"isTagged": [
+		{ "assetId": 1, "tagged": true },
+		{ "assetId": 1281, "tagged": true },
+		{ "assetId": 998999, "tagged": true },
+		{ "assetId": 0, "tagged": false },
+		{ "assetId": -1, "tagged": false },
+		{ "assetId": 999000, "tagged": false },
+		{ "assetId": 999234, "tagged": false },
+		{ "assetId": 1000000, "tagged": false },
+		{ "assetId": null, "tagged": false },
+		{ "assetId": "", "tagged": false },
+		{ "assetId": "000-001", "tagged": true },
+		{ "assetId": "001-281", "tagged": true },
+		{ "assetId": "998-999", "tagged": true },
+		{ "assetId": "a1281", "tagged": true },
+		{ "assetId": "000-000", "tagged": false },
+		{ "assetId": "999-000", "tagged": false },
+		{ "assetId": "999-234", "tagged": false },
+		{ "assetId": "not-an-id", "tagged": false }
+	],
+	"format": [
+		{ "assetId": 0, "dashed": "000-000", "compact": "a0" },
+		{ "assetId": 1, "dashed": "000-001", "compact": "a1" },
+		{ "assetId": 85, "dashed": "000-085", "compact": "a85" },
+		{ "assetId": 1281, "dashed": "001-281", "compact": "a1281" },
+		{ "assetId": 10000, "dashed": "010-000", "compact": "a10000" },
+		{ "assetId": 998999, "dashed": "998-999", "compact": "a998999" }
+	]
+}

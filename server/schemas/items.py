@@ -21,10 +21,9 @@ _ASSET_ID_DASHED_RE = re.compile(r"^(\d{1,3})\s*-\s*(\d{1,3})$")
 _ASSET_ID_PLAIN_RE = re.compile(r"^(\d+)$")
 
 
-def _format_asset_id(digits: str) -> str:
-    """Format digits the same way Homebox does: `%03d-%03d` on id/1000 and id%1000."""
-    asset_id_int = int(digits)
-    high, low = divmod(asset_id_int, 1000)
+def format_asset_id(number: int) -> str:
+    """Format an asset ID the same way Homebox does: `%03d-%03d` on id/1000 and id%1000."""
+    high, low = divmod(number, 1000)
     return f"{high:03d}-{low:03d}"
 
 
@@ -48,15 +47,15 @@ def normalize_asset_id(value: str | None) -> str | None:
 
     tag_match = _ASSET_ID_TAG_RE.match(trimmed)
     if tag_match:
-        return _format_asset_id(tag_match.group(1).replace("-", ""))
+        return format_asset_id(int(tag_match.group(1).replace("-", "")))
 
     dashed_match = _ASSET_ID_DASHED_RE.match(trimmed)
     if dashed_match:
-        return _format_asset_id(dashed_match.group(1) + dashed_match.group(2))
+        return format_asset_id(int(dashed_match.group(1) + dashed_match.group(2)))
 
     plain_match = _ASSET_ID_PLAIN_RE.match(trimmed)
     if plain_match:
-        return _format_asset_id(plain_match.group(1))
+        return format_asset_id(int(plain_match.group(1)))
 
     raise ValueError(f"Invalid asset ID: {value!r}")
 

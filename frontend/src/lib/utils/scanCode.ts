@@ -14,6 +14,8 @@
  * non-URL codes) is what this module expects.
  */
 
+import { formatAssetId } from './assetId';
+
 export type ScannedCode =
 	| { kind: 'location'; locationId: string }
 	| { kind: 'asset'; assetId: string }
@@ -30,18 +32,6 @@ const COMPACT_ASSET_RE = /^a[-\s]?(\d[\d-]*)$/i;
 // as a plain text search - only the dash (or the "a" prefix above) signals
 // "this is an asset ID".
 const DASHED_ASSET_RE = /^(\d{1,3})\s*-\s*(\d{1,3})$/;
-
-/**
- * Format a numeric asset ID the same way Homebox does: `%03d-%03d` on
- * `id / 1000` and `id % 1000` (e.g. 85 -> "000-085", 123123 -> "123-123").
- */
-function formatAssetId(digits: string): string {
-	const id = parseInt(digits, 10);
-	if (Number.isNaN(id)) return digits;
-	const high = Math.floor(id / 1000);
-	const low = id % 1000;
-	return `${String(high).padStart(3, '0')}-${String(low).padStart(3, '0')}`;
-}
 
 /**
  * Parse scanned text (a resolved QR URL, a compact tag, or raw text from a
@@ -68,12 +58,12 @@ export function parseScannedCode(text: string): ScannedCode {
 	const compactAsset = COMPACT_ASSET_RE.exec(trimmed);
 	if (compactAsset) {
 		const digits = compactAsset[1].replace(/-/g, '');
-		return { kind: 'asset', assetId: formatAssetId(digits) };
+		return { kind: 'asset', assetId: formatAssetId(parseInt(digits, 10)) };
 	}
 
 	const dashedAsset = DASHED_ASSET_RE.exec(trimmed);
 	if (dashedAsset) {
-		return { kind: 'asset', assetId: formatAssetId(dashedAsset[1] + dashedAsset[2]) };
+		return { kind: 'asset', assetId: formatAssetId(parseInt(dashedAsset[1] + dashedAsset[2], 10)) };
 	}
 
 	return { kind: 'unknown', raw: trimmed };

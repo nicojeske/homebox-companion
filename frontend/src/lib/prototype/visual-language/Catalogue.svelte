@@ -1,13 +1,13 @@
 <script lang="ts">
 	/**
 	 * PROTOTYPE variant C, "Card catalogue" (dark): a library card catalogue at night. Oak-black drawer,
-	 * dark card stock with the red top rule and the rod hole, typed entries, the asset tag as the call number.
+	 * dark card stock with the red rule under the head line and a rod notch on full cards, typed entries, the asset tag as the call number.
 	 * Locations are tab dividers. Lending is a due-date rubber stamp, gone is stamped WITHDRAWN.
 	 * Scans pull the card up out of the drawer. Lists carry guide words. Flat colour, no gradients.
 	 */
 	import {
 		House, Search, ScanLine, ListChecks, Ellipsis, Bluetooth, Plus, ChevronLeft, ChevronRight,
-		Printer, Layers, Truck, Undo2, Sparkles, Camera, Flashlight, X, Loader, GitCompare
+		Printer, Layers, Truck, Undo2, ScanText, Camera, Flashlight, X, Loader, GitCompare
 	} from 'lucide-svelte';
 	import { ps, ITEMS, item, NEXT_TAG, type Screen } from './state.svelte';
 	import DataMatrix from './DataMatrix.svelte';
@@ -127,7 +127,7 @@
 				<button class="chip">Move</button>
 				{#if !lentish}<button class="chip">Lend…</button>{/if}
 				{#if st !== 'gone'}<button class="chip">Gone…</button>{/if}
-				<button class="chip faint"><Sparkles size={14} strokeWidth={SW} /> Fill empty fields from photos</button>
+				<button class="chip faint"><ScanText size={15} strokeWidth={SW} /> Fill empty fields from photos</button>
 			</div>
 
 			{#if lentish}
@@ -257,7 +257,7 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.cat ::selection { background: var(--brass); color: var(--oak); }
-	.cat.task { box-shadow: inset 0 0 0 3px var(--due); }
+	.cat.task { box-shadow: inset 0 0 0 3px var(--brass); }
 	.typed, .callno, .e-name, .name, .ln b, .tagnum, .dd-path { font-family: 'Courier Prime', ui-monospace, monospace; }
 	button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 	button:focus-visible, a:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
@@ -269,12 +269,12 @@
 	.ble i { position: absolute; right: -3px; top: -2px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 	main { flex: 1; overflow-y: auto; padding: 14px 14px 28px; scrollbar-width: thin; scrollbar-color: var(--card-edge) transparent; }
 	.tabs { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; padding: 6px 4px 10px; background: var(--oak-2); border-top: 1px solid var(--card-edge); }
-	.tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 48px; justify-content: center; color: var(--ink-3); font-size: 11px; font-weight: 600; }
+	.tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 48px; justify-content: center; color: var(--ink-3); font-size: 12px; font-weight: 600; }
 	.tabs button.on { color: var(--brass); }
 	.tabs .disc { display: grid; place-items: center; width: 62px; height: 62px; margin-top: -30px; border-radius: 50%; background: var(--brass); color: var(--oak); box-shadow: 0 0 0 5px var(--oak-2), 0 8px 16px rgba(0, 0, 0, 0.55); }
 	.badge-wrap { position: relative; display: inline-flex; }
-	.count { position: absolute; top: -7px; right: -15px; min-width: 20px; padding: 0 5px; border-radius: 3px; background: var(--ink); color: var(--oak); font-size: 11px; line-height: 17px; font-weight: 800; }
-	.dot { position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--late); }
+	.count { position: absolute; top: -7px; right: -15px; min-width: 20px; padding: 0 5px; border-radius: 3px; background: var(--ink); color: var(--oak); font-size: 12px; line-height: 18px; font-weight: 800; }
+	.dot { position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--brass); box-shadow: 0 0 0 2px var(--oak-2); }
 
 	/* section headers: a filled divider tab, always flush left, on a full-width ledge */
 	h2.sec { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 24px 0 8px; border-bottom: 3px solid var(--card-edge); font-size: 14px; font-weight: 800; color: var(--ink); }
@@ -284,16 +284,16 @@
 	.num { font-size: 46px; line-height: 0.95; font-weight: 800; letter-spacing: -0.03em; }
 	.num small { font-size: 20px; font-weight: 600; color: var(--ink-2); letter-spacing: 0; }
 	.num.late { color: var(--late); }
-	.qty { margin-left: 8px; font-family: 'Libre Franklin', sans-serif; font-size: 11px; font-weight: 700; color: var(--oak); background: var(--ink-2); padding: 1px 6px; border-radius: 3px; vertical-align: 2px; }
+	.qty { margin-left: 8px; font-family: 'Libre Franklin', sans-serif; font-size: 12px; font-weight: 700; color: var(--oak); background: var(--ink-2); padding: 1px 6px; border-radius: 3px; vertical-align: 2px; }
 
 	/* index card: dark stock, red top rule, rod hole */
-	.icard, .bigcard, .pulled { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 14px 22px; background: var(--card); border: 1px solid var(--card-edge); border-radius: 4px; text-align: left; box-shadow: 0 2px 0 var(--oak-2), 0 6px 14px rgba(0, 0, 0, 0.4); }
-	.icard { padding-top: 10px; }
+	.icard, .bigcard, .pulled { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 14px 22px; background: var(--card); border: 1px solid var(--card-edge); border-radius: 4px; text-align: left; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
+	.icard { padding-top: 10px; padding-bottom: 14px; }
 	.icard .num { margin: 14px 0 6px; }
-	.icard::after, .rod { content: ''; position: absolute; left: 50%; bottom: 7px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--oak); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6); }
+	.rod { position: absolute; left: 50%; bottom: -1px; width: 18px; height: 9px; margin-left: -9px; border-radius: 9px 9px 0 0; background: var(--oak); border: 1px solid var(--card-edge); border-bottom: 0; }
 	.c-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; align-self: stretch; min-height: 28px; padding-bottom: 6px; border-bottom: 1.5px solid var(--redrule); font-weight: 700; line-height: 1.2; white-space: nowrap; }
 	.c-sub { color: var(--ink-2); font-size: 13px; line-height: 1.3; }
-	.mini-stamp { padding: 1px 6px; border: 2px solid var(--late); border-radius: 3px; color: var(--late); font-family: 'Courier Prime', monospace; font-weight: 700; font-size: 11px; text-transform: uppercase; transform: rotate(6deg); }
+	.mini-stamp { padding: 1px 6px; border: 2px solid var(--late); border-radius: 3px; color: var(--late); font-family: 'Courier Prime', monospace; font-weight: 700; font-size: 12px; text-transform: uppercase; transform: rotate(6deg); }
 
 	.btn-brass { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 52px; padding: 0 22px; border-radius: 6px; background: var(--brass); color: var(--oak); font-weight: 800; font-size: 16px; }
 	.btn-brass.sm { min-height: 36px; padding: 0 12px; font-size: 14px; }
@@ -312,12 +312,12 @@
 	.divider { position: relative; display: flex; flex-direction: column; text-align: left; color: var(--ink); }
 	.divider .tab { position: absolute; top: -22px; left: 0; display: inline-flex; align-items: center; gap: 5px; height: 23px; padding: 0 9px; background: var(--card); border: 1px solid var(--card-edge); border-bottom: 0; border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 700; color: var(--ink-2); }
 	.divider .d-body { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; flex: 1; min-height: 64px; padding: 10px 12px; background: var(--card); border: 1px solid var(--card-edge); border-radius: 0 4px 4px 4px; font-weight: 700; font-size: 14px; line-height: 1.2; }
-	.d-body em { font-style: normal; font-family: 'Courier Prime', monospace; font-weight: 400; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
+	.d-body em { font-style: normal; font-family: 'Courier Prime', monospace; font-weight: 400; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
 	.drawer { padding: 2px 12px; background: var(--card); border: 1px solid var(--card-edge); border-radius: 4px; }
 	.entry { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
 	.entry + .entry { border-top: 1px solid var(--ruled); }
 	.e-text { flex: 1; min-width: 0; }
-	.e-name { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.e-name { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 700; font-size: 15px; line-height: 1.25; }
 	.e-sub { display: flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.callno { font-size: 13px; font-weight: 700; color: var(--ink); }
 	.callno.auto { color: var(--ink-3); font-weight: 400; }
@@ -341,7 +341,7 @@
 	.ln b { font-size: 15px; color: var(--ink); }
 	.strip { display: flex; gap: 8px; margin-top: 14px; }
 	.add-photo { display: grid; place-items: center; width: 36px; height: 36px; border: 1.5px dashed var(--ink-3); border-radius: 3px; color: var(--ink-2); }
-	.stamp { position: absolute; right: 14px; top: 284px; padding: 4px 10px; border: 3px double; border-radius: 4px; font-family: 'Courier Prime', monospace; font-weight: 700; font-size: 15px; text-transform: uppercase; letter-spacing: 0.04em; transform: rotate(-8deg); mix-blend-mode: screen; opacity: 0.92; }
+	.stamp { position: absolute; right: 14px; bottom: 30px; padding: 4px 10px; border: 3px double; border-radius: 4px; font-family: 'Courier Prime', monospace; font-weight: 700; font-size: 15px; text-transform: uppercase; letter-spacing: 0.04em; transform: rotate(-8deg); }
 	.stamp.due { color: var(--due); }
 	.stamp.late { color: var(--late); }
 	.stamp.gone { color: var(--gone); }
@@ -367,7 +367,7 @@
 	.danger { min-height: 44px; color: var(--late); font-weight: 700; }
 
 	/* move */
-	.taskbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; background: var(--due); color: var(--oak); font-weight: 800; font-size: 14px; }
+	.taskbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; background: var(--brass); color: var(--oak); font-weight: 800; font-size: 14px; }
 	.taskbar button { min-height: 32px; padding: 0 12px; border: 2px solid var(--oak); border-radius: 6px; }
 	.dest-lead { margin: 4px 2px 30px; color: var(--ink-2); font-size: 14px; }
 	.dest-divider { position: relative; display: block; width: 100%; text-align: left; }

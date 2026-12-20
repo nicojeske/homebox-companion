@@ -92,19 +92,19 @@
 	<div class="flex gap-2">
 		<button
 			type="button"
-			class="flex flex-1 items-center justify-center gap-2 rounded-lg border border-dashed border-neutral-700/40 px-3 py-2.5 transition-all hover:border-primary-500/40 hover:bg-primary-500/5"
+			class="flex min-h-touch flex-1 items-center justify-center gap-2 rounded-control border border-dashed border-ink-pencil px-md py-sm transition-colors hover:border-ink-faded hover:bg-oak-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 			onclick={() => cameraInput.click()}
 		>
-			<Camera class="text-neutral-400" size={16} strokeWidth={1.5} />
-			<span class="text-xs font-medium text-neutral-400">Camera</span>
+			<Camera class="text-ink-faded" size={16} />
+			<span class="font-interface text-label font-medium text-ink-faded">Camera</span>
 		</button>
 		<button
 			type="button"
-			class="flex flex-1 items-center justify-center gap-2 rounded-lg border border-dashed border-neutral-700/40 px-3 py-2.5 transition-all hover:border-primary-500/40 hover:bg-primary-500/5"
+			class="flex min-h-touch flex-1 items-center justify-center gap-2 rounded-control border border-dashed border-ink-pencil px-md py-sm transition-colors hover:border-ink-faded hover:bg-oak-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 			onclick={() => fileInput.click()}
 		>
-			<Upload class="text-neutral-400" size={16} strokeWidth={1.5} />
-			<span class="text-xs font-medium text-neutral-400">Upload</span>
+			<Upload class="text-ink-faded" size={16} />
+			<span class="font-interface text-label font-medium text-ink-faded">Upload</span>
 		</button>
 	</div>
 {/snippet}
@@ -127,20 +127,19 @@
 	class="hidden"
 />
 
-<div class="border-t border-neutral-700 pt-4">
+<div class="border-t border-card-edge pt-lg">
 	<button
 		type="button"
-		class="mb-3 flex w-full items-center gap-2 text-sm text-neutral-400 transition-colors hover:text-neutral-100"
+		class="mb-md flex min-h-touch w-full items-center gap-sm font-interface text-label text-ink-faded transition-colors hover:text-ink"
 		onclick={onToggle}
 	>
-		<ChevronDown
-			class="transition-transform {expanded ? 'rotate-180' : ''}"
-			size={16}
-			strokeWidth={1.5}
-		/>
+		<ChevronDown class="transition-transform {expanded ? 'rotate-180' : ''}" size={16} />
 		<span class="font-medium">Attached Photos</span>
 		{#if images.length > 0}
-			<span class="ml-auto rounded-full bg-neutral-800 px-2 py-0.5 text-xs">{images.length}</span>
+			<span
+				class="ml-auto rounded-tag bg-oak-raised px-sm py-hairline font-record text-caption tabular-nums text-ink-faded"
+				>{images.length}</span
+			>
 		{/if}
 	</button>
 
@@ -148,18 +147,18 @@
 		<div transition:slide={{ duration: 200 }}>
 			{#if images.length > 0}
 				<!-- Has images: show gallery strip -->
-				<div class="mb-3 flex items-center gap-2">
-					<ImageIcon class="text-primary-300" size={16} />
-					<span class="text-sm font-medium text-neutral-200">
+				<div class="mb-md flex items-center gap-sm">
+					<ImageIcon class="text-ink-faded" size={16} />
+					<span class="font-interface text-label font-medium text-ink">
 						{images.length} photo{images.length !== 1 ? 's' : ''}
 					</span>
 				</div>
 
 				<!-- Thumbnail gallery -->
-				<div class="scrollbar-thin -mx-1 flex gap-2 overflow-x-auto px-1 pb-2">
+				<div class="scrollbar-thin -mx-1 flex gap-sm overflow-x-auto px-xs pb-sm">
 					{#each images as img, index (`${img.name}-${img.size}-${index}`)}
 						<div
-							class="group relative h-20 w-20 flex-shrink-0 overflow-hidden rounded-xl bg-neutral-700 ring-1 ring-white/10"
+							class="group relative h-20 w-20 flex-shrink-0 overflow-hidden rounded-tag bg-tab-ledge"
 						>
 							<img
 								src={getThumbnailUrl(img, index)}
@@ -168,14 +167,14 @@
 							/>
 							<button
 								type="button"
-								class="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 opacity-0 transition-all hover:bg-error-500 group-hover:opacity-100"
+								class="absolute right-xs top-xs flex h-6 w-6 items-center justify-center rounded-round bg-black/70 opacity-0 transition-all after:absolute after:-inset-[10px] after:content-[''] hover:bg-late-red focus-visible:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100"
 								aria-label="Remove image"
 								onclick={() => removeImage(index)}
 							>
 								<X class="text-white" size={14} strokeWidth={2.5} />
 							</button>
 							<div
-								class="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-xxs font-medium text-white"
+								class="absolute bottom-xs left-xs rounded-tag bg-black/60 px-[6px] py-hairline font-interface text-caption font-medium text-white"
 							>
 								{#if index === 0}
 									{#if customThumbnail}
@@ -195,12 +194,14 @@
 				</div>
 
 				<!-- Add more buttons below gallery -->
-				<div class="mt-2">
+				<div class="mt-sm">
 					{@render addPhotoButtons()}
 				</div>
 			{:else}
 				<!-- Empty state: compact add buttons (same style as when photos exist) -->
-				<p class="mb-2 text-xs text-neutral-500">Add labels, serial numbers, different angles</p>
+				<p class="mb-sm font-interface text-caption text-ink-faded">
+					Add labels, serial numbers, different angles
+				</p>
 				{@render addPhotoButtons()}
 			{/if}
 		</div>

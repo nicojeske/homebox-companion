@@ -3,7 +3,15 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { ExternalLink, MapPin, Package, Pencil, Tag as TagIcon, Trash2 } from 'lucide-svelte';
+	import {
+		ExternalLink,
+		MapPin,
+		Package,
+		Pencil,
+		Printer,
+		Tag as TagIcon,
+		Trash2,
+	} from 'lucide-svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import Button from '$lib/components/Button.svelte';
@@ -30,6 +38,7 @@
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { tagStore } from '$lib/stores/tags.svelte';
+	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { settingsService } from '$lib/workflows/settings.svelte';
 	import { getConfig } from '$lib/api/settings';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
@@ -135,6 +144,7 @@
 		});
 
 		ready = true;
+		if (printerSettings.printingAvailable) void printerSettings.load();
 
 		await Promise.all([
 			locationStore.flatList.length > 0 ? Promise.resolve() : locationNavigator.loadTree(),
@@ -396,11 +406,28 @@
 									Open in Homebox
 								</Button>
 							{/if}
+							{#if printerSettings.printingAvailable}
+								<Button
+									variant="line"
+									size="sm"
+									onclick={() => void itemDetailWorkflow.printTag()}
+									disabled={printerSettings.printDisabledReason !== null}
+									loading={itemDetailWorkflow.isPrinting}
+								>
+									<Printer size={16} />
+									{itemDetailWorkflow.isTagged ? 'Reprint tag' : 'Print tag'}
+								</Button>
+							{/if}
 							<Button variant="danger" size="sm" onclick={() => (showDeleteConfirm = true)}>
 								<Trash2 size={16} />
 								Delete
 							</Button>
 						</div>
+						{#if printerSettings.printingAvailable && printerSettings.printDisabledReason}
+							<p class="-mt-sm text-caption text-ink-faded">
+								{printerSettings.printDisabledReason}
+							</p>
+						{/if}
 					</div>
 				{:else if draft}
 					<!-- EDIT MODE -->

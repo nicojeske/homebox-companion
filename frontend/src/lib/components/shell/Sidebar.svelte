@@ -3,7 +3,7 @@
 	 * The desktop sidebar (DESIGN.md, Desk layout): 252px of raised oak down the left edge with the
 	 * brand line, Home, then the groups under small divider tabs. Sections come from `sidebarNav()`
 	 * in `$lib/navigation/config`, which already drops empty groups; this component only draws them.
-	 * The foot section (Settings) sits at the bottom.
+	 * The foot sits at the bottom: the printer status line, then the foot section (Settings).
 	 */
 	import { resolve } from '$app/paths';
 	import {
@@ -15,6 +15,7 @@
 	} from '$lib/navigation/config';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { device } from '$lib/stores/device.svelte';
+	import PrinterStatus from './PrinterStatus.svelte';
 
 	interface Props {
 		sections: SidebarSection[];
@@ -106,8 +107,12 @@
 		{/each}
 	</nav>
 
+	<div class="border-t border-card-edge pt-sm">
+		<PrinterStatus />
+	</div>
+
 	{#if foot}
-		<ul class="border-t border-card-edge pt-sm" aria-label="Settings">
+		<ul aria-label="Settings">
 			{#each foot.entries as entry (entry.id)}
 				<li>{@render row(entry)}</li>
 			{/each}

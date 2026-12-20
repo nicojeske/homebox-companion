@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/printer', () => ({
 	CONFIRM_REQUIRED_STATUS: 428,
-	printer: { get: vi.fn(), setNextTagNumber: vi.fn(), reserve: vi.fn() },
+	printer: { get: vi.fn(), setNextTagNumber: vi.fn(), setRoll: vi.fn(), reserve: vi.fn() },
 }));
 
 import { ApiError } from '$lib/api/client';
@@ -220,5 +220,50 @@ describe('ensureLoaded', () => {
 
 		expect(printer.get).toHaveBeenCalledTimes(1);
 		expect(service.canPrint).toBe(true);
+	});
+});
+
+describe('roll settings', () => {
+	const edited = { x_offset: 40, gap: 20, row_height: 80, density: 9, speed: 3 };
+
+	it('saves on the server and the next print geometry follows', async () => {
+		vi.mocked(printer.get).mockResolvedValue(serverState());
+		await service.load();
+		vi.mocked(printer.setRoll).mockResolvedValue(serverState({ roll: edited }));
+
+		expect(await service.setRoll(edited)).toBe(true);
+
+		expect(printer.setRoll).toHaveBeenCalledWith(edited);
+		expect(service.roll).toEqual(edited);
+		expect(service.rollGeometry).toEqual({ offset: 40, gap: 20, height: 80 });
+		expect(service.state?.next_tag_number).toBe(1281);
+	});
+
+	it('keeps the old values and says why when the server refuses', async () => {
+		vi.mocked(printer.get).mockResolvedValue(serverState());
+		await service.load();
+		vi.mocked(printer.setRoll).mockRejectedValue(new Error('Density: out of range'));
+
+		expect(await service.setRoll(edited)).toBe(false);
+
+		expect(service.roll).toEqual(roll);
+		expect(service.rollError).toBe('Density: out of range');
+	});
+
+	it('resets to 58 / 16 / 75 / 6 / 1', async () => {
+		vi.mocked(printer.get).mockResolvedValue(serverState({ roll: edited }));
+		await service.load();
+		vi.mocked(printer.setRoll).mockResolvedValue(serverState());
+
+		await service.resetRoll();
+
+		expect(printer.setRoll).toHaveBeenCalledWith({
+			x_offset: 58,
+			gap: 16,
+			row_height: 75,
+			density: 6,
+			speed: 1,
+		});
+		expect(service.roll).toEqual(DEFAULT_ROLL_SETTINGS);
 	});
 });

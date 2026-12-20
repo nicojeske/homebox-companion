@@ -49,6 +49,8 @@ export interface PrinterDeviceEnv {
 	transport: PrinterTransportAdapter | null;
 	/** Draws the Test print row (the renderer is loaded on demand: it is large). */
 	renderTestRow: (roll: RollGeometry) => Promise<Bitmap>;
+	/** Draws the Ruler print row (dot ruler across the head, no tag). */
+	renderRulerRow: (roll: RollGeometry) => Promise<Bitmap>;
 	doneTimeoutMs?: number;
 	batteryTimeoutMs?: number;
 }
@@ -169,15 +171,27 @@ export class PrinterDeviceService {
 	}
 
 	/** Test print: the label frames and the 000-000 sample tag. Never touches the Next tag number. */
-	async testPrint(): Promise<void> {
+	testPrint(): Promise<void> {
+		return this.#printSample(this.#env.renderTestRow, 'The Test print failed');
+	}
+
+	/**
+	 * Ruler print: one row with a dot ruler across the whole head and no tag, to find a new
+	 * x-offset. Never reserves a number, so it works before the Next tag number is set.
+	 */
+	rulerPrint(): Promise<void> {
+		return this.#printSample(this.#env.renderRulerRow, 'The Ruler print failed');
+	}
+
+	async #printSample(render: (roll: RollGeometry) => Promise<Bitmap>, fallback: string) {
 		if (this.busy) return;
 		this.error = null;
 		try {
-			const row = this.#env.renderTestRow(this.#settings.rollGeometry);
+			const row = render(this.#settings.rollGeometry);
 			await this.print(row.then((r) => [r]));
 		} catch (error) {
-			if (!(error instanceof PrintError)) log.error('Test print failed:', error);
-			this.error = message(error, 'The Test print failed');
+			if (!(error instanceof PrintError)) log.error(`${fallback}:`, error);
+			this.error = message(error, fallback);
 		}
 	}
 
@@ -209,6 +223,7 @@ export const printerDevice = new PrinterDeviceService(
 		storage: browserStorage(),
 		transport: printerTransport(),
 		renderTestRow: async (roll) => (await import('$lib/printer/tagRow')).renderTestRow(roll),
+		renderRulerRow: async (roll) => (await import('$lib/printer/tagRow')).renderRulerRow(roll),
 	},
 	printerSettings
 );

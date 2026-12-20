@@ -23,6 +23,7 @@ from server.services.printer_settings import (
     read_state,
     reserve,
     set_next_tag_number,
+    set_roll,
 )
 
 from ..dependencies import get_asset_id_reader, get_token
@@ -84,6 +85,15 @@ async def put_next_tag_number(
     except ConfirmRequired as e:
         raise HTTPException(status_code=428, detail=str(e)) from e
     return _response(state)
+
+
+@router.put("/printer/roll")
+async def put_roll(roll: RollSettings, token: Token, reader: Reader, ceiling: Ceiling) -> PrinterStateResponse:
+    """Replace the shared roll settings; 422 for a value outside its range.
+
+    Every device's next print and Test print use them.
+    """
+    return _response(await set_roll(roll, reader, token, ceiling))
 
 
 class ReserveRequest(BaseModel):

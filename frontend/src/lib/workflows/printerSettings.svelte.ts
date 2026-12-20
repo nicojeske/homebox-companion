@@ -71,6 +71,9 @@ export class PrinterSettingsService {
 	saving = $state(false);
 	/** Why the last change to the Next tag number was refused. */
 	saveError = $state<string | null>(null);
+	rollSaving = $state(false);
+	/** Why the last save of the roll settings failed. */
+	rollError = $state<string | null>(null);
 	/** A backward move waiting for its confirm. */
 	pendingBackward = $state<number | null>(null);
 
@@ -195,6 +198,26 @@ export class PrinterSettingsService {
 
 	cancelBackward(): void {
 		this.pendingBackward = null;
+	}
+
+	/** Save the shared roll settings: the next print and Test print on every device use them. */
+	async setRoll(roll: RollSettings): Promise<boolean> {
+		this.rollSaving = true;
+		this.rollError = null;
+		try {
+			this.state = await printer.setRoll(roll);
+			return true;
+		} catch (error) {
+			this.rollError = errorMessage(error, "The roll settings didn't save");
+			return false;
+		} finally {
+			this.rollSaving = false;
+		}
+	}
+
+	/** Back to the defaults (58 / 16 / 75 / 6 / 1), saved for every device. */
+	resetRoll(): Promise<boolean> {
+		return this.setRoll({ ...DEFAULT_ROLL_SETTINGS });
 	}
 
 	/**

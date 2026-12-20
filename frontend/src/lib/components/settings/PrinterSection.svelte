@@ -17,6 +17,14 @@
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import TagRowPreview from '$lib/components/printer/TagRowPreview.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
+	import {
+		DEFAULT_ROLL_SETTINGS,
+		ROLL_FIELDS,
+		ROLL_KEYS,
+		rollFieldError,
+		type RollKey,
+		type RollSettings,
+	} from '$lib/printer/rollGeometry';
 	import { formatAssetId } from '$lib/utils/assetId';
 	import { printerDevice } from '$lib/workflows/printerDevice.svelte';
 	import { PRINTING_NEEDS_CHROME, printerSettings } from '$lib/workflows/printerSettings.svelte';
@@ -48,6 +56,35 @@
 	async function testPrint() {
 		await printerDevice.testPrint();
 		if (!printerDevice.error) showToast('Test print sent to the printer', 'success');
+	}
+
+	/** What is typed in the roll fields; a field not touched shows the saved value. */
+	let edits = $state<Partial<Record<RollKey, string>>>({});
+	const rollText = (key: RollKey) => edits[key] ?? String(roll[key]);
+	const rollErrors = $derived(
+		ROLL_KEYS.flatMap((key) => {
+			const error = rollFieldError(key, rollText(key));
+			return error ? [{ key, error }] : [];
+		})
+	);
+	const rollDirty = $derived(ROLL_KEYS.some((key) => rollText(key).trim() !== String(roll[key])));
+	const atDefaults = $derived(ROLL_KEYS.every((key) => roll[key] === DEFAULT_ROLL_SETTINGS[key]));
+
+	async function saveRoll() {
+		if (rollErrors.length > 0) return;
+		const values = Object.fromEntries(
+			ROLL_KEYS.map((key) => [key, Number(rollText(key))])
+		) as unknown as RollSettings;
+		if (await printerSettings.setRoll(values)) edits = {};
+	}
+
+	async function resetRoll() {
+		if (await printerSettings.resetRoll()) edits = {};
+	}
+
+	async function rulerPrint() {
+		await printerDevice.rulerPrint();
+		if (!printerDevice.error) showToast('Ruler print sent to the printer', 'success');
 	}
 
 	async function save() {
@@ -101,6 +138,15 @@
 						loading={printerDevice.busy === 'printing'}
 					>
 						Test print
+					</Button>
+					<Button
+						variant="line"
+						size="sm"
+						onclick={rulerPrint}
+						disabled={printerDevice.busy !== null}
+						loading={printerDevice.busy === 'printing'}
+					>
+						Ruler print
 					</Button>
 					{#if paired}
 						<Button
@@ -217,12 +263,88 @@
 	</IndexCard>
 
 	<div class="mt-sm">
-		<DrawerList ariaLabel="Roll settings">
-			<DrawerField label="X-offset" value="{roll.x_offset} dots" />
-			<DrawerField label="Gap" value="{roll.gap} dots" />
-			<DrawerField label="Row height" value="{roll.row_height} dots" />
-			<DrawerField label="Density" value="{roll.density} of 15" />
-			<DrawerField label="Speed" value={String(roll.speed)} />
+		<IndexCard lift={false} title="Roll settings">
+			<form
+				class="pt-xs"
+				aria-label="Roll settings"
+				onsubmit={(e) => {
+					e.preventDefault();
+					saveRoll();
+				}}
+			>
+				<p class="text-label text-ink-faded">
+					Shared by every device: the next print and Test print use them. After a new roll or
+					printer, Ruler print shows where the labels sit on the head.
+				</p>
+				<ul class="mt-sm space-y-sm">
+					{#each ROLL_KEYS as key (key)}
+						{@const field = ROLL_FIELDS[key]}
+						{@const error = rollErrors.find((e) => e.key === key)}
+						<li>
+							<label for="roll-{key}" class="label">{field.label}</label>
+							<div class="flex items-center gap-sm">
+								<input
+									id="roll-{key}"
+									type="text"
+									inputmode="numeric"
+									autocomplete="off"
+									spellcheck="false"
+									value={rollText(key)}
+									oninput={(e) => (edits[key] = e.currentTarget.value)}
+									disabled={!settings}
+									aria-invalid={error ? 'true' : undefined}
+									aria-describedby="roll-{key}-hint"
+									class="input font-record {error ? 'input-error' : ''}"
+								/>
+								<span class="shrink-0 text-caption text-ink-pencil">{field.unit}</span>
+								<Button
+									variant="text"
+									size="sm"
+									onclick={() => (edits[key] = String(DEFAULT_ROLL_SETTINGS[key]))}
+									disabled={!settings ||
+										rollText(key).trim() === String(DEFAULT_ROLL_SETTINGS[key])}
+								>
+									Default {DEFAULT_ROLL_SETTINGS[key]}<span class="sr-only">
+										for {field.label}</span
+									>
+								</Button>
+							</div>
+							<p
+								id="roll-{key}-hint"
+								class="mt-xs text-caption font-normal {error ? 'text-late-red' : 'text-ink-pencil'}"
+								role={error ? 'alert' : undefined}
+							>
+								{error ? error.error : `${field.min} to ${field.max}`}
+							</p>
+						</li>
+					{/each}
+				</ul>
+				{#if printerSettings.rollError}
+					<p class="mt-xs text-label text-late-red" role="alert">{printerSettings.rollError}</p>
+				{/if}
+				<div class="mt-sm flex flex-wrap items-center gap-sm">
+					<Button
+						type="submit"
+						variant="line"
+						disabled={!settings || !rollDirty || rollErrors.length > 0}
+						loading={printerSettings.rollSaving}
+					>
+						Save roll settings
+					</Button>
+					<Button
+						variant="text"
+						onclick={resetRoll}
+						disabled={!settings || (atDefaults && !rollDirty) || printerSettings.rollSaving}
+					>
+						Reset to defaults
+					</Button>
+				</div>
+			</form>
+		</IndexCard>
+	</div>
+
+	<div class="mt-sm">
+		<DrawerList ariaLabel="Test print preview">
 			<DrawerField label="Test print preview">
 				<TagRowPreview roll={printerSettings.rollGeometry} />
 				<span class="mt-xs block font-interface text-label font-normal text-ink-faded">

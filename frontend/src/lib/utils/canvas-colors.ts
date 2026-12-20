@@ -1,23 +1,23 @@
 /**
- * Canvas drawing color constants synchronized with the Tailwind design system.
+ * Canvas drawing color constants synchronized with the Night theme tokens.
  *
- * These values must be kept in sync with tailwind.config.js color definitions.
- * Canvas 2D context doesn't support CSS classes, so we use hex values here.
+ * Canvas 2D context doesn't support CSS classes, and the photo editors stay dark in both
+ * themes (`data-theme="night"`), so these are the Night values from theme/tokens.js.
  */
 
 /**
- * Design system color tokens for canvas operations.
- * @see tailwind.config.js for the source of truth
+ * Night token values for canvas operations.
+ * @see theme/tokens.js for the source of truth
  */
 export const CANVAS_COLORS = {
-	/** neutral-950 - App background */
-	background: '#0a0a0f',
+	/** oak (Night) - editor ground behind the photo */
+	background: '#15120e',
 
-	/** primary-500 - Primary color for strokes and highlights */
-	primary: '#6366f1',
+	/** brass-fill (Night) - strokes and highlights */
+	primary: '#d9b46c',
 
-	/** primary-500 with 80% opacity for overlays */
-	primaryOverlay: 'rgba(99, 102, 241, 0.8)',
+	/** brass-fill with 80% opacity for overlays */
+	primaryOverlay: 'rgba(217, 180, 108, 0.8)',
 
 	/** Black overlay for dimming areas */
 	dimOverlay: 'rgba(0, 0, 0, 0.6)',

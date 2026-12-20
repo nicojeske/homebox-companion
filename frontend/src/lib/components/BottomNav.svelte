@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
+	import { device } from '$lib/stores/device.svelte';
 	import { getIsDemoModeExplicit } from '$lib/api/settings';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import NavIcon from '$lib/components/NavIcon.svelte';
@@ -22,7 +23,7 @@
 	let scanHref = $derived(getScanHref(scanWorkflow.state.status));
 
 	// Navigation items from shared config
-	let navItems = $derived(getNavItems(scanHref, isDemoModeExplicit));
+	let navItems = $derived(getNavItems(scanHref, isDemoModeExplicit, device.kind));
 </script>
 
 <!-- Mobile only - hidden on tablet/desktop -->

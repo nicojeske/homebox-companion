@@ -15,6 +15,7 @@
 	 * connecting from either surface is reflected on the other immediately.
 	 */
 	import { Bluetooth, BluetoothConnected } from 'lucide-svelte';
+	import { device } from '$lib/stores/device.svelte';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 
@@ -44,7 +45,7 @@
 	);
 </script>
 
-{#if bleScanner.isSupported}
+{#if device.isTouch && bleScanner.isSupported}
 	<button
 		type="button"
 		onclick={toggle}

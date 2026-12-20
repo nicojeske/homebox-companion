@@ -10,6 +10,7 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { authStore } from '$lib/stores/auth.svelte';
+import { device } from '$lib/stores/device.svelte';
 import { scanWorkflow } from '$lib/workflows/scan.svelte';
 import { resolveNavHref } from '$lib/navigation/config';
 import { loginQuery } from '$lib/navigation/returnTo';
@@ -25,6 +26,8 @@ export interface RouteRequirements {
 	requireLocation?: boolean;
 	/** Require specific workflow status(es) - if not met, redirects based on current status */
 	allowedStatuses?: ScanStatus[];
+	/** Touch devices only: a mouse device is redirected to Home (spec #37) */
+	touchOnly?: boolean;
 }
 
 /**
@@ -67,7 +70,12 @@ function currentPath(): string {
  * @returns GuardResult indicating if access is allowed and where to redirect if not
  */
 export function checkRouteAccess(requirements: RouteRequirements): GuardResult {
-	const { auth = true, requireLocation = false, allowedStatuses } = requirements;
+	const { auth = true, requireLocation = false, allowedStatuses, touchOnly = false } = requirements;
+
+	// Scan-driven flows don't exist on a mouse device - send it Home
+	if (touchOnly && device.isMouse) {
+		return { allowed: false, redirectTo: '/' };
+	}
 
 	// Check authentication
 	if (auth && !authStore.isAuthenticated) {
@@ -131,11 +139,11 @@ export function applyRouteGuard(requirements: RouteRequirements): boolean {
 export const routeGuards = {
 	/**
 	 * Guard for the location selection page
-	 * - Requires authentication
+	 * - Requires authentication, touch devices only
 	 * - If workflow is in capturing/analyzing/partial_analysis, redirect to capture
 	 */
 	location: (): boolean => {
-		const result = checkRouteAccess({ auth: true });
+		const result = checkRouteAccess({ auth: true, touchOnly: true });
 		if (!result.allowed && result.redirectTo) {
 			goto(resolveNavHref(result.redirectTo));
 			return false;
@@ -177,6 +185,7 @@ export const routeGuards = {
 		const result = checkRouteAccess({
 			auth: true,
 			requireLocation: true,
+			touchOnly: true,
 		});
 
 		if (!result.allowed && result.redirectTo) {
@@ -204,6 +213,7 @@ export const routeGuards = {
 		const result = checkRouteAccess({
 			auth: true,
 			requireLocation: true,
+			touchOnly: true,
 			allowedStatuses: ['reviewing'],
 		});
 
@@ -225,6 +235,7 @@ export const routeGuards = {
 		const result = checkRouteAccess({
 			auth: true,
 			requireLocation: true,
+			touchOnly: true,
 			allowedStatuses: ['confirming', 'submitting'],
 		});
 
@@ -256,7 +267,7 @@ export const routeGuards = {
 	 * - Requires authentication only - it's independent of the scan workflow status
 	 */
 	relocate: (): boolean => {
-		const result = checkRouteAccess({ auth: true });
+		const result = checkRouteAccess({ auth: true, touchOnly: true });
 
 		if (!result.allowed && result.redirectTo) {
 			goto(resolveNavHref(result.redirectTo));
@@ -302,7 +313,7 @@ export const routeGuards = {
 	 * - Requires authentication only - it's independent of the scan workflow status,
 	 *   same as Browse, Move Items, and the item detail page.
 	 */
-	scan: (): boolean => applyRouteGuard({ auth: true }),
+	scan: (): boolean => applyRouteGuard({ auth: true, touchOnly: true }),
 
 	/** Guard for Home - requires authentication only */
 	home: (): boolean => applyRouteGuard({ auth: true }),

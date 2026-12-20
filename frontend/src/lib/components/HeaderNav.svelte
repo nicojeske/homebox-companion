@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
+	import { device } from '$lib/stores/device.svelte';
 	import { getIsDemoModeExplicit } from '$lib/api/settings';
 	import NavIcon from '$lib/components/NavIcon.svelte';
 	import {
@@ -21,7 +22,7 @@
 	let isDemoModeExplicit = $derived(getIsDemoModeExplicit());
 
 	// Navigation items from shared config
-	let navItems = $derived(getNavItems(scanHref, isDemoModeExplicit));
+	let navItems = $derived(getNavItems(scanHref, isDemoModeExplicit, device.kind));
 </script>
 
 <!-- Desktop/Tablet header navigation - icons with labels -->

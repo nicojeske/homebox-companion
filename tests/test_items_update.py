@@ -14,6 +14,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from server.services.asset_id_reader import AssetIdHolder
+
 
 class _StubHomeboxClient:
     """Minimal stand-in for HomeboxClient recording get_item/update_item/list_tags calls."""
@@ -34,17 +36,32 @@ class _StubHomeboxClient:
         return self.tags
 
 
+class _StubAssetIdReader:
+    """Stand-in for AssetIdReader: ``holders`` maps an asset ID number to who holds it."""
+
+    def __init__(self, holders: dict[int, AssetIdHolder] | None = None) -> None:
+        self.holders = holders or {}
+
+    async def holder(self, token: str, asset_id: int, *, exclude_id: str | None = None) -> AssetIdHolder | None:
+        found = self.holders.get(asset_id)
+        return None if found is None or found.id == exclude_id else found
+
+
 def _make_client(
-    item: dict[str, Any], tags: list[dict[str, Any]] | None = None
+    item: dict[str, Any],
+    tags: list[dict[str, Any]] | None = None,
+    holders: dict[int, AssetIdHolder] | None = None,
 ) -> tuple[TestClient, _StubHomeboxClient]:
     from server.api import items as items_module
-    from server.dependencies import get_client, get_token
+    from server.dependencies import get_asset_id_reader, get_client, get_token
 
     stub = _StubHomeboxClient(item, tags)
+    reader = _StubAssetIdReader(holders)
     app = FastAPI()
     app.include_router(items_module.router)
     app.dependency_overrides[get_client] = lambda: stub
     app.dependency_overrides[get_token] = lambda: "fake-token"
+    app.dependency_overrides[get_asset_id_reader] = lambda: reader
     return TestClient(app), stub
 
 
@@ -248,3 +265,58 @@ def test_update_handles_null_parent_and_tags_without_crashing(bad_value: str) ->
         assert payload["parentId"] is None
     else:
         assert payload["tagIds"] == []
+
+
+def test_update_refuses_automatic_zone_asset_id() -> None:
+    client, stub = _make_client(FULL_ITEM)
+
+    response = client.put("/items/item-1", json={"assetId": "999-000"})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "999-000 and up are automatic asset IDs"
+    assert stub.update_calls == []
+
+
+def test_update_refuses_asset_id_held_by_another_item_naming_the_holder() -> None:
+    holders = {1110: AssetIdHolder(id="other", name="Saw", is_location=False)}
+    client, stub = _make_client(FULL_ITEM, holders=holders)
+
+    response = client.put("/items/item-1", json={"assetId": "001-110"})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Asset ID 001-110 is already on item 'Saw'"
+    assert stub.update_calls == []
+
+
+def test_update_refuses_asset_id_held_by_a_location() -> None:
+    holders = {1110: AssetIdHolder(id="loc", name="Garage", is_location=True)}
+    client, _ = _make_client(FULL_ITEM, holders=holders)
+
+    response = client.put("/items/item-1", json={"assetId": "a1110"})
+
+    assert response.status_code == 422
+    assert "location 'Garage'" in response.json()["detail"]
+
+
+def test_update_with_the_items_own_asset_id_is_not_refused() -> None:
+    holders = {1: AssetIdHolder(id="item-1", name="Cordless Drill", is_location=False)}
+    client, stub = _make_client(FULL_ITEM, holders=holders)
+
+    response = client.put("/items/item-1", json={"assetId": "000-001", "name": "Drill 2"})
+
+    assert response.status_code == 200
+    assert stub.update_calls[0]["assetId"] == "000-001"
+
+
+def test_asset_id_check_endpoint_reports_each_refusal_and_ok() -> None:
+    holders = {1110: AssetIdHolder(id="other", name="Saw", is_location=False)}
+    client, _ = _make_client(FULL_ITEM, holders=holders)
+
+    assert client.get("/items/asset-id-check", params={"assetId": "000-002"}).json() == {"ok": True}
+    zone = client.get("/items/asset-id-check", params={"assetId": "999-000"}).json()
+    assert zone["code"] == "automatic_zone"
+    held = client.get("/items/asset-id-check", params={"assetId": "a1110", "excludeId": "item-1"}).json()
+    assert held["code"] == "held"
+    assert held["holder"] == {"id": "other", "name": "Saw", "isLocation": False}
+    own = client.get("/items/asset-id-check", params={"assetId": "a1110", "excludeId": "other"}).json()
+    assert own == {"ok": True}

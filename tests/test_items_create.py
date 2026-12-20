@@ -23,6 +23,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from server.services.asset_id_reader import AssetIdHolder
+
 
 class _StubHomeboxClient:
     """Minimal stand-in for HomeboxClient recording create/update calls."""
@@ -65,15 +67,30 @@ class _StubHomeboxClient:
         return []
 
 
-def _make_client(**stub_kwargs: Any) -> tuple[TestClient, _StubHomeboxClient]:
+class _StubAssetIdReader:
+    """Stand-in for AssetIdReader: ``holders`` maps an asset ID number to who holds it."""
+
+    def __init__(self, holders: dict[int, AssetIdHolder] | None = None) -> None:
+        self.holders = holders or {}
+
+    async def holder(self, token: str, asset_id: int, *, exclude_id: str | None = None) -> AssetIdHolder | None:
+        found = self.holders.get(asset_id)
+        return None if found is None or found.id == exclude_id else found
+
+
+def _make_client(
+    holders: dict[int, AssetIdHolder] | None = None, **stub_kwargs: Any
+) -> tuple[TestClient, _StubHomeboxClient]:
     from server.api import items as items_module
-    from server.dependencies import get_client, get_token
+    from server.dependencies import get_asset_id_reader, get_client, get_token
 
     stub = _StubHomeboxClient(**stub_kwargs)
+    reader = _StubAssetIdReader(holders)
     app = FastAPI()
     app.include_router(items_module.router)
     app.dependency_overrides[get_client] = lambda: stub
     app.dependency_overrides[get_token] = lambda: "fake-token"
+    app.dependency_overrides[get_asset_id_reader] = lambda: reader
     return TestClient(app), stub
 
 
@@ -157,3 +174,46 @@ def test_create_normalizes_various_asset_id_shapes(raw: str, expected: str) -> N
 
     assert response.status_code == 200
     assert stub.update_calls[0]["assetId"] == expected
+
+
+def test_create_refuses_automatic_zone_asset_id_before_creating_anything() -> None:
+    client, stub = _make_client()
+
+    response = client.post("/items", json={"items": [{"name": "Drill", "asset_id": "999-000"}]})
+
+    assert response.status_code == 207
+    assert response.json()["created"] == []
+    assert response.json()["errors"] == ["Failed to create 'Drill': 999-000 and up are automatic asset IDs"]
+    assert stub.create_calls == []
+
+
+def test_create_refuses_asset_id_held_by_another_item_naming_the_holder() -> None:
+    holders = {1110: AssetIdHolder(id="other", name="Saw", is_location=False)}
+    client, stub = _make_client(holders)
+
+    response = client.post("/items", json={"items": [{"name": "Drill", "asset_id": "001-110"}]})
+
+    assert response.status_code == 207
+    assert response.json()["errors"] == ["Failed to create 'Drill': Asset ID 001-110 is already on item 'Saw'"]
+    assert stub.create_calls == []
+
+
+def test_create_refuses_asset_id_held_by_a_location() -> None:
+    holders = {1110: AssetIdHolder(id="loc", name="Garage", is_location=True)}
+    client, _ = _make_client(holders)
+
+    response = client.post("/items", json={"items": [{"name": "Drill", "asset_id": "a1110"}]})
+
+    assert "already on location 'Garage'" in response.json()["errors"][0]
+
+
+def test_create_refusal_does_not_stop_the_rest_of_the_batch() -> None:
+    client, stub = _make_client()
+
+    response = client.post(
+        "/items",
+        json={"items": [{"name": "Bad", "asset_id": "999-001"}, {"name": "Good", "asset_id": "000-050"}]},
+    )
+
+    assert [i["name"] for i in response.json()["created"]] == ["Good"]
+    assert len(response.json()["errors"]) == 1

@@ -10,6 +10,7 @@
 
 import { ApiError } from '$lib/api/client';
 import { CONFIRM_REQUIRED_STATUS, printer, type PrinterState } from '$lib/api/printer';
+import { printerTransport } from '$lib/printer/transport';
 import {
 	DEFAULT_ROLL_SETTINGS,
 	rollGeometry,
@@ -26,6 +27,10 @@ import { settingsLogger as log } from '$lib/utils/logger';
 
 /** Why every print action is disabled until the Next tag number is set. */
 export const PRINT_DISABLED_NOT_SET = 'Set the Next tag number in Settings → Printer';
+
+/** Why every print action is hidden in a browser without Web Serial (or Web Bluetooth). */
+export const PRINTING_NEEDS_CHROME =
+	'Printing needs Chrome or Edge: this browser cannot reach the printer.';
 
 /** Warn once fewer than this many tag numbers remain (the server's RUNNING_LOW_BELOW). */
 const RUNNING_LOW_BELOW = 10_000;
@@ -46,7 +51,18 @@ function errorMessage(error: unknown, fallback: string): string {
 	return error instanceof Error && error.message ? error.message : fallback;
 }
 
+export interface PrinterSettingsOptions {
+	/** Whether this browser can reach the printer; detected from the browser by default. */
+	printingAvailable?: boolean;
+}
+
 export class PrinterSettingsService {
+	/**
+	 * Whether this browser has a way to reach the printer (Web Serial for now). Where it is
+	 * false every print action hides, rather than showing disabled.
+	 */
+	readonly printingAvailable: boolean;
+
 	/** The server's printer settings; null until loaded. */
 	state = $state<PrinterState | null>(null);
 	loading = $state(false);
@@ -58,13 +74,18 @@ export class PrinterSettingsService {
 	/** A backward move waiting for its confirm. */
 	pendingBackward = $state<number | null>(null);
 
-	/** Printing works only once the Next tag number is set. */
+	constructor(options: PrinterSettingsOptions = {}) {
+		this.printingAvailable = options.printingAvailable ?? printerTransport() !== null;
+	}
+
+	/** Printing works in a browser that can reach the printer, once the Next tag number is set. */
 	get canPrint(): boolean {
-		return this.state?.is_set === true;
+		return this.printingAvailable && this.state?.is_set === true;
 	}
 
 	/** What a disabled print action says; null when printing works. */
 	get printDisabledReason(): string | null {
+		if (!this.printingAvailable) return PRINTING_NEEDS_CHROME;
 		return this.canPrint ? null : PRINT_DISABLED_NOT_SET;
 	}
 

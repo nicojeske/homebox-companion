@@ -929,8 +929,9 @@ class HomeboxClient:
         query: str | None = None,
         page: int | None = None,
         page_size: int | None = None,
+        order_by: str | None = None,
     ) -> dict[str, Any]:
-        """List items with optional filtering, search, and pagination.
+        """List items with optional filtering, search, pagination and ordering.
 
         Args:
             token: The bearer token from login.
@@ -939,6 +940,9 @@ class HomeboxClient:
             query: Optional search query string.
             page: Optional page number (1-indexed).
             page_size: Optional number of items per page.
+            order_by: Optional sort key. ``"createdAt"`` returns newest-created first
+                (confirmed live against Homebox 0.26.1, though absent from its swagger);
+                without it Homebox sorts by name.
 
         Returns:
             Full paginated response: {items: [...], page, pageSize, total}
@@ -955,6 +959,8 @@ class HomeboxClient:
             params["page"] = page
         if page_size is not None:
             params["pageSize"] = page_size
+        if order_by:
+            params["orderBy"] = order_by
 
         response = await self.client.get(
             f"{self.base_url}/entities",

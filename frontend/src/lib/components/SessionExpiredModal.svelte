@@ -52,7 +52,7 @@
 		scanWorkflow.reset();
 		resetLocationState();
 		authStore.logout();
-		goto(resolve('/'));
+		goto(resolve('/login'));
 	}
 
 	// Prevent closing the modal (session expired is non-dismissable)

@@ -261,6 +261,26 @@ class ItemPathSegment(BaseModel):
     name: str
 
 
+class RecentItem(BaseModel):
+    """One entry in Home's Recently added drawer.
+
+    ``assetId`` is the call number; ``thumbnailId`` the primary photo's attachment id;
+    ``path`` the item's location from the top-level room down (empty when it has none).
+    """
+
+    id: str
+    name: str
+    assetId: str | None = None
+    thumbnailId: str | None = None
+    path: list[ItemPathSegment] = []
+
+
+class RecentItemsResponse(BaseModel):
+    """Envelope for GET /items/recent: at most ``RECENT_ITEMS_LIMIT`` items, newest created first."""
+
+    items: list[RecentItem]
+
+
 class ItemDetailResponse(BaseModel):
     """Full item projection for the detail/edit page (`GET /api/items/{item_id}`).
 

@@ -25,7 +25,7 @@
 		resetLocationState();
 		settingsService.reset();
 		authStore.logout();
-		goto(resolve('/'));
+		goto(resolve('/login'));
 	}
 </script>
 

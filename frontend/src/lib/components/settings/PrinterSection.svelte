@@ -19,6 +19,7 @@
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { formatAssetId } from '$lib/utils/assetId';
 	import { printerDevice } from '$lib/workflows/printerDevice.svelte';
+	import { tagPrint } from '$lib/workflows/tagPrint.svelte';
 	import { PRINTING_NEEDS_CHROME, printerSettings } from '$lib/workflows/printerSettings.svelte';
 
 	const settings = $derived(printerSettings.state);
@@ -99,6 +100,16 @@
 					>
 						Test print
 					</Button>
+					{#if tagPrint.lastPrint}
+						<Button
+							variant="line"
+							size="sm"
+							onclick={() => tagPrint.reprintLast().catch(() => {})}
+							disabled={printerDevice.busy !== null}
+						>
+							Reprint last
+						</Button>
+					{/if}
 					{#if paired}
 						<Button
 							variant="text"

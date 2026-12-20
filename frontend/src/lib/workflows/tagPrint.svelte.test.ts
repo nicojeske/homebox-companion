@@ -136,6 +136,7 @@ describe('Reprint last', () => {
 
 		expect(drawn).toEqual([[1281, 1282]]);
 		expect(transport.links).toHaveLength(2);
+		expect(uiStore.toasts.at(-1)?.message).toBe('Reprinted 001-281 and 001-282');
 		expect(printer.reserve).not.toHaveBeenCalled();
 		expect(settings.state?.next_tag_number).toBe(1281);
 	});
@@ -244,7 +245,7 @@ describe('a failed print', () => {
 	it('Resume prints from the failed row with the same numbers', async () => {
 		// The first print stops at row 2; the printer works again for the resume.
 		const { service, transport } = setup((n) => (n === 0 ? { replies: ['done', 'silent'] } : {}));
-		const failed = await service.print(batch).catch((e: TagPrintError) => e);
+		const failed = (await service.print(batch).catch((e) => e)) as TagPrintError;
 		drawn = [];
 		const printed: number[] = [];
 

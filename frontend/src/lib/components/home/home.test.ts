@@ -3,10 +3,11 @@ import type { NavContext } from '$lib/navigation/config';
 import type { RecentItem } from '$lib/types';
 import { guideWords, homeShortcuts, recentEntry } from './home';
 
-const ctx = (deviceKind: 'touch' | 'mouse'): NavContext => ({
+const ctx = (deviceKind: 'touch' | 'mouse', printing = false): NavContext => ({
 	deviceKind,
 	demo: false,
 	scanShelfHref: '/location',
+	printing,
 });
 
 describe('homeShortcuts', () => {
@@ -23,8 +24,19 @@ describe('homeShortcuts', () => {
 		expect(rows[1].href).toBe('/capture');
 	});
 
-	it('is empty on a mouse device, so the row is hidden', () => {
+	it('is empty on a mouse device that cannot print, so the row is hidden', () => {
 		expect(homeShortcuts(ctx('mouse'))).toEqual([]);
+	});
+
+	it('adds Print tags where the browser can print, on touch and mouse alike', () => {
+		expect(homeShortcuts(ctx('touch', true)).map((r) => r.id)).toEqual([
+			'move',
+			'scanShelf',
+			'printTags',
+		]);
+		expect(homeShortcuts(ctx('mouse', true)).map((r) => [r.id, r.href])).toEqual([
+			['printTags', '/print-tags'],
+		]);
 	});
 });
 

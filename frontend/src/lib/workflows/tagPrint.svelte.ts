@@ -150,11 +150,14 @@ export class TagPrintService {
 		}
 		const fromRow = options.fromRow ?? 0;
 		let known: TagPair[] | null = null;
-		const rows = Promise.resolve(pairs).then((resolved) => {
+		const rows = Promise.resolve(pairs).then(async (resolved) => {
 			known = [...resolved];
 			this.#remember(known);
 			const roll = this.#settings.rollGeometry;
-			return Promise.all(known.slice(fromRow).map((pair) => this.#env.renderRow(pair, roll)));
+			// One at a time: drawing is quick, and the renderer loads its font only once.
+			const drawn: Bitmap[] = [];
+			for (const pair of known.slice(fromRow)) drawn.push(await this.#env.renderRow(pair, roll));
+			return drawn;
 		});
 		try {
 			const outcome = await this.#device.print(rows, {
@@ -170,13 +173,16 @@ export class TagPrintService {
 	}
 
 	/**
-	 * Reprint last: print the last print's numbers again. Reserves nothing and writes nothing
-	 * to Homebox. Resolves with null when this browser has not printed yet.
+	 * Reprint last: print the last print's numbers again, then toast that it did. Reserves
+	 * nothing and writes nothing to Homebox. Resolves with null when this browser has not
+	 * printed yet.
 	 */
 	async reprintLast(options: Omit<TagPrintOptions, 'fromRow'> = {}): Promise<TagPrintRun | null> {
 		const last = this.lastPrint;
 		if (!last) return null;
-		return this.print(last, options);
+		const run = await this.print(last, options);
+		showToast(`Reprinted ${describeTags(run.pairs)}`, 'success');
+		return run;
 	}
 
 	#failure(error: unknown, pairs: TagPair[] | null, fromRow: number): TagPrintError {

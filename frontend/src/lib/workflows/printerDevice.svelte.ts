@@ -18,6 +18,8 @@ import {
 } from '$lib/printer/link';
 import type { RollGeometry } from '$lib/printer/rollGeometry';
 import { printerTransport } from '$lib/printer/transport';
+import { browserStorage } from '$lib/utils/browserStorage';
+import { errorMessage } from '$lib/utils/errorMessage';
 import { createLogger } from '$lib/utils/logger';
 import { printerSettings, type PrinterSettingsService } from './printerSettings.svelte';
 
@@ -65,10 +67,6 @@ function readStored(storage: PrinterDeviceEnv['storage']): StoredPrinter {
 	} catch {
 		return { paired: null, battery: null };
 	}
-}
-
-function message(error: unknown, fallback: string): string {
-	return error instanceof Error && error.message ? error.message : fallback;
 }
 
 export class PrinterDeviceService {
@@ -119,7 +117,7 @@ export class PrinterDeviceService {
 		} catch (error) {
 			if (!(error instanceof PickerDismissedError)) {
 				log.error('Printer set up failed:', error);
-				this.error = message(error, "The printer couldn't be set up");
+				this.error = errorMessage(error, "The printer couldn't be set up");
 			}
 		} finally {
 			this.busy = null;
@@ -191,7 +189,7 @@ export class PrinterDeviceService {
 			await this.print(row.then((r) => [r]));
 		} catch (error) {
 			if (!(error instanceof PrintError)) log.error(`${fallback}:`, error);
-			this.error = message(error, fallback);
+			this.error = errorMessage(error, fallback);
 		}
 	}
 
@@ -207,14 +205,6 @@ export class PrinterDeviceService {
 		} catch {
 			// Private mode or full storage: the printer is just not remembered.
 		}
-	}
-}
-
-function browserStorage(): PrinterDeviceEnv['storage'] {
-	try {
-		return typeof localStorage === 'undefined' ? null : localStorage;
-	} catch {
-		return null;
 	}
 }
 

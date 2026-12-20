@@ -8,6 +8,7 @@ vi.mock('$lib/api/printer', () => ({
 import { printer, type PrinterState } from '$lib/api/printer';
 import { Bitmap } from '$lib/printer/bitmap';
 import { fakePrinterTransport, type FakePrinterOptions } from '$lib/printer/fakeLink';
+import { PickerDismissedError } from '$lib/printer/link';
 import { uiStore } from '$lib/stores/ui.svelte';
 import { PrinterDeviceService } from './printerDevice.svelte';
 import { PrinterSettingsService } from './printerSettings.svelte';
@@ -106,6 +107,7 @@ describe('row count and range', () => {
 			...serverState,
 			next_tag_number: null,
 			is_set: false,
+			reserve_from: null,
 		});
 		await settings.load();
 		const { screen } = setup();
@@ -114,14 +116,43 @@ describe('row count and range', () => {
 		expect(screen.disabledReason).toBe('Set the Next tag number in Settings → Printer');
 	});
 
-	it('cannot print a batch that would reach 999-000', async () => {
-		vi.mocked(printer.get).mockResolvedValue({ ...serverState, next_tag_number: 998_990 });
+	it('cannot print a batch that would reach 999-000, and shows no range for it', async () => {
+		vi.mocked(printer.get).mockResolvedValue({
+			...serverState,
+			next_tag_number: 998_990,
+			reserve_from: 998_990,
+		});
 		await settings.load();
 		const { screen } = setup();
 
 		expect(screen.disabledReason).toBe('Only 10 tag numbers are left before 999-000.');
+		expect(screen.range).toBeNull();
 		screen.setRowCount(5);
 		expect(screen.disabledReason).toBeNull();
+		expect(screen.range).toBe('998-990 to 998-999');
+	});
+
+	it('says none are left at 999-000', async () => {
+		vi.mocked(printer.get).mockResolvedValue({
+			...serverState,
+			next_tag_number: 999_000,
+			reserve_from: 999_000,
+		});
+		await settings.load();
+		const { screen } = setup();
+		screen.setRowCount(1);
+
+		expect(screen.disabledReason).toBe('No tag numbers are left before 999-000.');
+		expect(screen.range).toBeNull();
+	});
+
+	it("starts the range past Homebox's highest tag number, as the reservation will", async () => {
+		vi.mocked(printer.get).mockResolvedValue({ ...serverState, reserve_from: 2001 });
+		await settings.load();
+		const { screen } = setup();
+		screen.setRowCount(2);
+
+		expect(screen.range).toBe('002-001 to 002-004');
 	});
 });
 
@@ -206,6 +237,60 @@ describe('a failed batch', () => {
 		expect(screen.rows.map((r) => r.status)).toEqual(['printed', 'printed', 'skipped', 'skipped']);
 		expect(transport.links).toHaveLength(1);
 		expect(settings.state?.next_tag_number).toBe(1289);
+	});
+
+	it('Stop here makes only the printed rows the last print', async () => {
+		const { screen, tagPrint } = await failAtRow3();
+
+		screen.stopHere();
+
+		expect(tagPrint.lastPrint).toEqual([
+			[1281, 1282],
+			[1283, 1284],
+		]);
+	});
+
+	it('a new batch waits until the failed one is resumed or stopped', async () => {
+		const { screen } = await failAtRow3();
+
+		expect(screen.disabledReason).toBe('Resume or Stop here first.');
+		await screen.print();
+		expect(printer.reserve).toHaveBeenCalledTimes(1);
+
+		screen.stopHere();
+		expect(screen.disabledReason).toBeNull();
+	});
+
+	it('a connect failure before the numbers are in still shows the reserved batch to resume', async () => {
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		vi.mocked(printer.reserve).mockImplementation(async (count) => {
+			await held;
+			const numbers = Array.from({ length: count }, (_, i) => 1281 + i);
+			return { numbers, state: { ...serverState, next_tag_number: 1281 + count } };
+		});
+		const { screen } = setup((n) => (n === 0 ? { connectError: new Error('Port busy') } : {}));
+		screen.setRowCount(2);
+
+		const printing = screen.print();
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		release();
+		await printing;
+
+		expect(screen.batch?.phase).toBe('failed');
+		expect(screen.canResume).toBe(true);
+		expect(screen.rows.map((r) => r.status)).toEqual(['failed', 'waiting']);
+		expect(uiStore.toasts.at(-1)?.message).toMatch(/001-281 to 001-284/);
+	});
+
+	it('a dismissed picker leaves the screen as it was, the reserved numbers as gaps', async () => {
+		const { screen } = setup({ connectError: new PickerDismissedError() });
+
+		await screen.print();
+
+		expect(screen.batch).toBeNull();
+		expect(uiStore.toasts).toHaveLength(0);
+		expect(settings.state?.next_tag_number).toBe(1301);
 	});
 
 	it('a refused reservation ends the batch with the reason and nothing printed', async () => {

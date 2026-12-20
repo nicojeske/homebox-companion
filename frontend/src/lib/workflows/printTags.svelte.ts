@@ -4,12 +4,14 @@
  * Choose a row count (one row is two tags), see the range, print the batch: all its numbers are
  * reserved at once, then each row prints as one job with progress. On a failure the batch stops
  * at the failed row: Resume prints the rest with the same numbers, Stop here leaves them as
- * gaps. Reprint last prints the last print again with the same progress. Printing itself goes
+ * gaps (and only the printed rows stay the last print); a new batch waits until one of the two.
+ * Reprint last prints the last print again with the same progress. Printing itself goes
  * through the shared pipeline (`tagPrint`); this only keeps the screen's state.
  */
 
 import { showToast } from '$lib/stores/ui.svelte';
 import { AUTOMATIC_ZONE_START, formatAssetId } from '$lib/utils/assetId';
+import { errorMessage } from '$lib/utils/errorMessage';
 import { printerDevice, type PrinterDeviceService } from './printerDevice.svelte';
 import { printerSettings, type PrinterSettingsService } from './printerSettings.svelte';
 import {
@@ -44,8 +46,10 @@ export interface Batch {
 	error: string | null;
 }
 
-function reason(error: unknown): string {
-	return error instanceof Error && error.message ? error.message : 'Printing failed';
+/** How many tag numbers are left before 999-000, in words (the server says it the same way). */
+export function numbersLeft(left: number): string {
+	if (left <= 0) return 'No tag numbers are left before 999-000';
+	return `Only ${left.toLocaleString('en-US')} tag ${left === 1 ? 'number is' : 'numbers are'} left before 999-000`;
 }
 
 export class PrintTagsService {
@@ -53,12 +57,12 @@ export class PrintTagsService {
 	/** The batch printing or last printed on this screen; null before the first. */
 	batch = $state<Batch | null>(null);
 
-	readonly #tagPrint: Pick<TagPrintService, 'print' | 'lastPrint'>;
+	readonly #tagPrint: Pick<TagPrintService, 'print' | 'lastPrint' | 'rememberLastPrint'>;
 	readonly #settings: Pick<PrinterSettingsService, 'state' | 'printDisabledReason' | 'reserve'>;
 	readonly #device: Pick<PrinterDeviceService, 'busy'>;
 
 	constructor(
-		tagPrint: Pick<TagPrintService, 'print' | 'lastPrint'>,
+		tagPrint: Pick<TagPrintService, 'print' | 'lastPrint' | 'rememberLastPrint'>,
 		settings: Pick<PrinterSettingsService, 'state' | 'printDisabledReason' | 'reserve'>,
 		device: Pick<PrinterDeviceService, 'busy'>
 	) {
@@ -77,22 +81,34 @@ export class PrintTagsService {
 		return this.rowCount * 2;
 	}
 
-	/** The numbers the next batch takes ("001-281 to 001-300"); null until the number is set. */
+	/** Where the next batch starts: past Homebox's highest tag number, as the reservation does. */
+	get #first(): number | null {
+		return this.#settings.state?.reserve_from ?? null;
+	}
+
+	/** The batch fits below 999-000. */
+	get #fits(): boolean {
+		const first = this.#first;
+		return first !== null && first + this.tagCount <= AUTOMATIC_ZONE_START;
+	}
+
+	/**
+	 * The numbers the next batch takes ("001-281 to 001-300"); null until the number is set and
+	 * when the batch would reach 999-000.
+	 */
 	get range(): string | null {
-		const next = this.#settings.state?.next_tag_number ?? null;
-		if (next === null) return null;
-		return `${formatAssetId(next)} to ${formatAssetId(next + this.tagCount - 1)}`;
+		const first = this.#first;
+		if (first === null || !this.#fits) return null;
+		return `${formatAssetId(first)} to ${formatAssetId(first + this.tagCount - 1)}`;
 	}
 
 	/** Why Print is disabled; null when the batch can print. */
 	get disabledReason(): string | null {
 		const reason = this.#settings.printDisabledReason;
 		if (reason) return reason;
-		const next = this.#settings.state?.next_tag_number ?? null;
-		if (next !== null && next + this.tagCount > AUTOMATIC_ZONE_START) {
-			const left = AUTOMATIC_ZONE_START - next;
-			return `Only ${left.toLocaleString('en-US')} tag numbers are left before 999-000.`;
-		}
+		if (this.batch?.phase === 'failed' && this.canResume) return 'Resume or Stop here first.';
+		const first = this.#first;
+		if (first !== null && !this.#fits) return `${numbersLeft(AUTOMATIC_ZONE_START - first)}.`;
 		return null;
 	}
 
@@ -129,9 +145,12 @@ export class PrintTagsService {
 
 	/** Stop a failed batch here: the rows not printed stay gaps. */
 	stopHere(): void {
-		if (this.batch?.phase !== 'failed') return;
-		this.batch.phase = 'stopped';
-		this.batch.error = null;
+		const batch = this.batch;
+		if (batch?.phase !== 'failed') return;
+		batch.phase = 'stopped';
+		batch.error = null;
+		// Reprint last now means what actually printed, not the gaps.
+		if (batch.pairs) this.#tagPrint.rememberLastPrint(batch.pairs.slice(0, batch.printed));
 	}
 
 	/** Reprint last: the last print's numbers again, with progress. Reserves nothing. */
@@ -146,6 +165,7 @@ export class PrintTagsService {
 		pairs: TagPair[] | Promise<TagPair[]>,
 		fromRow: number
 	): Promise<void> {
+		const before = this.batch === null ? null : { ...this.batch };
 		this.batch = {
 			kind,
 			pairs: Array.isArray(pairs) ? pairs : null,
@@ -169,8 +189,13 @@ export class PrintTagsService {
 			const verb = kind === 'reprint' ? 'Reprinted' : 'Printed';
 			showToast(`${verb} ${tags} tags: ${describeTags(run.pairs)}`, 'success');
 		} catch (error) {
+			if (error instanceof TagPrintError && error.failure === 'dismissed') {
+				// No printer chosen: nothing was tried, so the screen stays as it was.
+				this.batch = before;
+				return;
+			}
 			batch.phase = 'failed';
-			batch.error = reason(error);
+			batch.error = errorMessage(error, 'Printing failed');
 			if (error instanceof TagPrintError) {
 				batch.pairs = error.pairs;
 				batch.printed = error.failedRow;

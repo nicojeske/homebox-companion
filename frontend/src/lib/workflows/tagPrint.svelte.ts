@@ -4,10 +4,11 @@
  * Every print spot (Print tags, the item page, and later quick-add, Cleanup and onboarding)
  * prints tag numbers through `print`: it takes the numbers as pairs (one pair is one row of two
  * labels), draws each row, sends it as one job on this browser's printer, reports progress per
- * row, remembers the numbers for Reprint last, and turns a failure into a toast that names the
- * numbers and offers Reprint last. Reserving numbers is the caller's job
- * (`printerSettings.reserve`): pass the reservation as a promise so the printer connects first,
- * inside the user's click.
+ * row, remembers the numbers of the last attempted print for Reprint last, and turns a failure
+ * into a toast that names the numbers and offers Reprint last. Reserving numbers is the caller's
+ * job (`printerSettings.reserve`): pass the reservation as a promise so the printer connects
+ * first, inside the user's click. A picker closed without a choice is no print attempt: no
+ * toast, and the last print stays; numbers reserved for it are harmless gaps.
  *
  * ```ts
  * // Print tag on the item page: one row, the first number goes to the item once it printed.
@@ -20,8 +21,10 @@
 import type { Bitmap } from '$lib/printer/bitmap';
 import { PrintError, type PrintFailure } from '$lib/printer/driver';
 import type { RollGeometry } from '$lib/printer/rollGeometry';
-import { showToast } from '$lib/stores/ui.svelte';
+import { showToast, type ToastAction } from '$lib/stores/ui.svelte';
 import { formatAssetId } from '$lib/utils/assetId';
+import { browserStorage } from '$lib/utils/browserStorage';
+import { errorMessage } from '$lib/utils/errorMessage';
 import { createLogger } from '$lib/utils/logger';
 import { printerDevice, type PrinterDeviceService } from './printerDevice.svelte';
 import { printerSettings, type PrinterSettingsService } from './printerSettings.svelte';
@@ -62,7 +65,10 @@ export function describeTags(pairs: readonly TagPair[]): string {
 export class TagPrintError extends Error {
 	constructor(
 		message: string,
-		/** Where it stopped: the driver's failure kind, or 'prepare' (reserving or drawing). */
+		/**
+		 * Where it stopped: the driver's failure kind ('dismissed': the picker was closed, nothing
+		 * was tried), or 'prepare' (reserving or drawing).
+		 */
 		readonly failure: PrintFailure | 'prepare',
 		/** The numbers of the print; null when they never came (the reservation failed). */
 		readonly pairs: TagPair[] | null,
@@ -80,6 +86,11 @@ export interface TagPrintOptions {
 	fromRow?: number;
 	/** Called once a row is confirmed printed, with its index in `pairs`. */
 	onRowPrinted?: (row: number) => void;
+	/**
+	 * What the failure toast's Reprint last does, with the print's numbers. Default: Reprint last.
+	 * The item page passes its own, so a retry also writes the item's number once it printed.
+	 */
+	retry?: (pairs: TagPair[]) => void;
 }
 
 export interface TagPrintRun {
@@ -109,10 +120,6 @@ function readLastPrint(storage: TagPrintEnv['storage']): TagPair[] | null {
 	}
 }
 
-function reason(error: unknown): string {
-	return error instanceof Error && error.message ? error.message : String(error);
-}
-
 export class TagPrintService {
 	/** The numbers of this browser's last print, for Reprint last; null before any print. */
 	lastPrint = $state<TagPair[] | null>(null);
@@ -134,40 +141,46 @@ export class TagPrintService {
 
 	/**
 	 * Print `pairs`, one row each. Call it straight from the user's click and pass numbers that
-	 * are still being reserved as a promise. The numbers are remembered for Reprint last as soon
-	 * as they are known. On a failure a toast names them and offers Reprint last, and the
-	 * returned promise rejects with a TagPrintError.
+	 * are still being reserved as a promise. Once the attempt ends its numbers are the last print
+	 * (Reprint last). On a failure a toast names them and offers Reprint last (or `retry`), and
+	 * the returned promise rejects with a TagPrintError; it waits for the reservation first, so
+	 * the numbers are known whenever they were reserved.
 	 */
 	async print(
 		pairs: readonly TagPair[] | Promise<readonly TagPair[]>,
 		options: TagPrintOptions = {}
 	): Promise<TagPrintRun> {
+		const fromRow = options.fromRow ?? 0;
+		const reservation = Promise.resolve(pairs).then((resolved) => [...resolved]);
+		// Awaited below on every path; keep a rejection meanwhile from counting as unhandled.
+		reservation.catch(() => {});
 		if (this.#device.busy) {
-			// Buttons are disabled meanwhile; this guards a toast's Reprint last.
+			// Buttons are disabled meanwhile; this guards a toast's Reprint last. Not an attempt.
 			const busy = new TagPrintError('The printer is busy with another print.', 'prepare', null, 0);
-			this.#toast(busy);
+			this.#toast(busy, undefined);
 			throw busy;
 		}
-		const fromRow = options.fromRow ?? 0;
-		let known: TagPair[] | null = null;
-		const rows = Promise.resolve(pairs).then(async (resolved) => {
-			known = [...resolved];
-			this.#remember(known);
-			const roll = this.#settings.rollGeometry;
-			// One at a time: drawing is quick, and the renderer loads its font only once.
-			const drawn: Bitmap[] = [];
-			for (const pair of known.slice(fromRow)) drawn.push(await this.#env.renderRow(pair, roll));
-			return drawn;
-		});
 		try {
+			const roll = this.#settings.rollGeometry;
+			const rows = reservation.then(async (known) => {
+				// One at a time: drawing is quick, and the renderer loads its font only once.
+				const drawn: Bitmap[] = [];
+				for (const pair of known.slice(fromRow)) drawn.push(await this.#env.renderRow(pair, roll));
+				return drawn;
+			});
 			const outcome = await this.#device.print(rows, {
 				firstRow: fromRow,
 				onRowPrinted: options.onRowPrinted,
 			});
-			return { pairs: known ?? [], printerName: outcome.printerName };
+			const printed = await reservation;
+			this.rememberLastPrint(printed);
+			return { pairs: printed, printerName: outcome.printerName };
 		} catch (error) {
+			const known = await reservation.catch(() => null);
 			const failure = this.#failure(error, known, fromRow);
-			this.#toast(failure);
+			if (failure.failure === 'dismissed') throw failure;
+			if (known) this.rememberLastPrint(known);
+			this.#toast(failure, options.retry);
 			throw failure;
 		}
 	}
@@ -185,6 +198,24 @@ export class TagPrintService {
 		return run;
 	}
 
+	/** A toast's Reprint last button: prints the last print again (its own failure toasts again). */
+	reprintLastAction(): ToastAction {
+		return { label: 'Reprint last', run: () => void this.reprintLast().catch(() => {}) };
+	}
+
+	/**
+	 * Make `pairs` the last print, e.g. only the rows that printed when a batch stops part way;
+	 * none clears it.
+	 */
+	rememberLastPrint(pairs: readonly TagPair[]): void {
+		this.lastPrint = pairs.length > 0 ? [...pairs] : null;
+		try {
+			this.#env.storage?.setItem(LAST_PRINT_STORAGE_KEY, JSON.stringify(this.lastPrint));
+		} catch {
+			// Private mode or full storage: Reprint last just isn't remembered across reloads.
+		}
+	}
+
 	#failure(error: unknown, pairs: TagPair[] | null, fromRow: number): TagPrintError {
 		if (error instanceof PrintError) {
 			return new TagPrintError(error.message, error.failure, pairs, error.printedRows, {
@@ -192,39 +223,21 @@ export class TagPrintService {
 			});
 		}
 		log.error('Preparing the print failed:', error);
-		return new TagPrintError(reason(error), 'prepare', pairs, fromRow, { cause: error });
-	}
-
-	#toast(failure: TagPrintError): void {
-		const what = failure.pairs
-			? `Printing ${describeTags(failure.pairs)} failed`
-			: 'Printing failed';
-		showToast(`${what}: ${failure.message}`, 'error', FAILURE_TOAST_MS, {
-			action: failure.pairs
-				? {
-						label: 'Reprint last',
-						// Its own failure toasts again, so nothing is left to catch here.
-						run: () => void this.reprintLast().catch(() => {}),
-					}
-				: undefined,
+		return new TagPrintError(errorMessage(error, String(error)), 'prepare', pairs, fromRow, {
+			cause: error,
 		});
 	}
 
-	#remember(pairs: TagPair[]): void {
-		this.lastPrint = pairs;
-		try {
-			this.#env.storage?.setItem(LAST_PRINT_STORAGE_KEY, JSON.stringify(pairs));
-		} catch {
-			// Private mode or full storage: Reprint last just isn't remembered across reloads.
+	#toast(failure: TagPrintError, retry: TagPrintOptions['retry']): void {
+		const pairs = failure.pairs;
+		const what = pairs ? `Printing ${describeTags(pairs)} failed` : 'Printing failed';
+		let action: ToastAction | undefined;
+		if (pairs) {
+			action = retry
+				? { label: 'Reprint last', run: () => retry(pairs) }
+				: this.reprintLastAction();
 		}
-	}
-}
-
-function browserStorage(): TagPrintEnv['storage'] {
-	try {
-		return typeof localStorage === 'undefined' ? null : localStorage;
-	} catch {
-		return null;
+		showToast(`${what}: ${failure.message}`, 'error', FAILURE_TOAST_MS, { action });
 	}
 }
 

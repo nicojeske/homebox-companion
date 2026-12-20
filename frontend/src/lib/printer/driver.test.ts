@@ -96,7 +96,7 @@ describe('printRows', () => {
 
 		const error = await printRows(link, rows(1), roll, fast).catch((e) => e);
 
-		expect(error.failure).toBe('connect');
+		expect(error.failure).toBe('dismissed');
 		expect(error.message).toBe('No printer was chosen.');
 	});
 

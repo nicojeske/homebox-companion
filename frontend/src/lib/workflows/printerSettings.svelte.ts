@@ -23,6 +23,7 @@ import {
 	assetIdNumber,
 	formatAssetId,
 } from '$lib/utils/assetId';
+import { errorMessage } from '$lib/utils/errorMessage';
 import { settingsLogger as log } from '$lib/utils/logger';
 
 /** Why every print action is disabled until the Next tag number is set. */
@@ -43,10 +44,6 @@ export interface PrinterWarning {
 
 /** How a change to the Next tag number ended. */
 export type SetOutcome = 'saved' | 'needs-confirm' | 'refused';
-
-function errorMessage(error: unknown, fallback: string): string {
-	return error instanceof Error && error.message ? error.message : fallback;
-}
 
 export interface PrinterSettingsOptions {
 	/** Whether this browser can reach the printer; detected from the browser by default. */

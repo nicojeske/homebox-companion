@@ -29,7 +29,7 @@ beforeEach(() => {
 	mocks.get.mockReset().mockResolvedValue(printerStateFixture);
 	mocks.reserve.mockReset().mockImplementation(async (count: number) => ({
 		numbers: Array.from({ length: count }, (_, i) => 1281 + i),
-		next_tag_number: 1281 + count,
+		state: { ...printerStateFixture, next_tag_number: 1281 + count, reserve_from: 1281 + count },
 	}));
 });
 
@@ -50,7 +50,7 @@ describe('Print spare tags', () => {
 		});
 		expect(mocks.reserve).toHaveBeenCalledWith(16);
 		expect(screen.getByText('8 of 8')).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Reprint last' })).toBeInTheDocument();
+		expect(await screen.findByRole('button', { name: 'Reprint last' })).toBeInTheDocument();
 	});
 
 	it('disables printing with the Settings hint until the Next tag number is set', async () => {

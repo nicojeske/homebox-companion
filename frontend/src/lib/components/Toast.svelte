@@ -43,7 +43,7 @@
 					{/if}
 					<div class="flex flex-1 items-center gap-sm">
 						<p class="text-label font-semibold">{toast.message}</p>
-						{#if toast.action?.run}
+						{#if toast.action && 'run' in toast.action}
 							{@const run = toast.action.run}
 							<button
 								type="button"
@@ -55,7 +55,7 @@
 							>
 								{toast.action.label}
 							</button>
-						{:else if toast.action?.href}
+						{:else if toast.action}
 							<!-- eslint-disable svelte/no-navigation-without-resolve -->
 							<a
 								href={toast.action.href}

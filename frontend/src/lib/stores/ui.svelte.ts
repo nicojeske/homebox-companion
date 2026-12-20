@@ -19,11 +19,7 @@ export interface Toast {
 }
 
 /** A toast's one action: a link (`href`, opens in a new tab) or a button (`run`, then dismiss). */
-export interface ToastAction {
-	label: string;
-	href?: string;
-	run?: () => void;
-}
+export type ToastAction = { label: string; href: string } | { label: string; run: () => void };
 
 // =============================================================================
 // CONSTANTS

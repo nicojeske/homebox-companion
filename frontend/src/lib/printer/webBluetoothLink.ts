@@ -1,3 +1,4 @@
+import { browserStorage } from '$lib/utils/browserStorage';
 import { ByteStreamLink, PickerDismissedError, type PrinterTransportAdapter } from './link';
 import type { M110Job } from './m110';
 
@@ -115,14 +116,6 @@ export function browserBluetooth(): BluetoothLike | null {
 }
 
 const timerWait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-function browserStorage(): DeviceStorage | null {
-	try {
-		return typeof localStorage === 'undefined' ? null : localStorage;
-	} catch {
-		return null;
-	}
-}
 
 /** The printer's device id, kept per browser; the device itself Chrome keeps per origin. */
 class DeviceMemory {

@@ -1,6 +1,7 @@
 import type { Bitmap } from './bitmap';
 import { PickerDismissedError, type PrinterLink } from './link';
 import { buildM110Job } from './m110';
+import { errorMessage } from '$lib/utils/errorMessage';
 import type { RollSettings } from './rollGeometry';
 
 /**
@@ -12,8 +13,8 @@ import type { RollSettings } from './rollGeometry';
 const DONE_TIMEOUT_MS = 8000;
 const BATTERY_TIMEOUT_MS = 2000;
 
-/** Where a print stopped. */
-export type PrintFailure = 'connect' | 'write' | 'no-reply' | 'rejected';
+/** Where a print stopped. 'dismissed': the picker was closed without a choice, nothing was tried. */
+export type PrintFailure = 'dismissed' | 'connect' | 'write' | 'no-reply' | 'rejected';
 
 export class PrintError extends Error {
 	constructor(
@@ -50,10 +51,6 @@ export interface PrintOutcome {
 	battery: number | null;
 }
 
-function reason(error: unknown): string {
-	return error instanceof Error && error.message ? error.message : String(error);
-}
-
 /**
  * Print `rows`, one job each, waiting for the printer's done reply after every row.
  *
@@ -76,12 +73,13 @@ export async function printRows(
 		printerName = await link.connect();
 	} catch (error) {
 		await link.close();
+		if (error instanceof PickerDismissedError) {
+			throw new PrintError('dismissed', 0, 'No printer was chosen.');
+		}
 		throw new PrintError(
 			'connect',
 			0,
-			error instanceof PickerDismissedError
-				? 'No printer was chosen.'
-				: `Couldn't connect to the printer (${reason(error)}). Check it is on and in range.`
+			`Couldn't connect to the printer (${errorMessage(error, String(error))}). Check it is on and in range.`
 		);
 	}
 	options.onConnected?.(printerName);
@@ -97,7 +95,7 @@ export async function printRows(
 				throw new PrintError(
 					'write',
 					index,
-					`Sending ${label} to the printer failed (${reason(error)}).`
+					`Sending ${label} to the printer failed (${errorMessage(error, String(error))}).`
 				);
 			}
 			const reply = await link.waitForDone(options.doneTimeoutMs ?? DONE_TIMEOUT_MS);

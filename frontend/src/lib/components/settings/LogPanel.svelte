@@ -1,9 +1,10 @@
 <script lang="ts">
 	/**
-	 * LogPanel - Reusable collapsible log viewer panel.
+	 * LogPanel - One row of the Logs drawer: a disclosure row (title, sentence, chevron) that
+	 * opens onto the log viewer.
 	 *
 	 * Provides a consistent UI for all log sections:
-	 * - Collapsible toggle with loading state
+	 * - Disclosure row with loading state
 	 * - Action buttons (refresh, export, download, clear, fullscreen)
 	 * - Error/empty state handling
 	 * - Fullscreen modal support
@@ -11,12 +12,11 @@
 	import type { Snippet } from 'svelte';
 	import { RefreshCw, Download, Share, Trash2, Maximize2, ChevronDown } from 'lucide-svelte';
 	import FullscreenPanel from '$lib/components/FullscreenPanel.svelte';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 
 	interface Props {
 		/** Panel title */
 		title: string;
-		/** Toggle button text (e.g., "Show Server Logs") */
-		toggleLabel: string;
 		/** Optional description below the title */
 		description?: string;
 		/** Icon snippet for the title */
@@ -64,7 +64,6 @@
 
 	let {
 		title,
-		toggleLabel,
 		description,
 		icon,
 		isExpanded,
@@ -94,6 +93,8 @@
 
 	// Show action buttons when expanded and has content (not empty, no error)
 	const showActions = $derived(isExpanded && !isEmpty && !error);
+
+	const panelId = `log-panel-${Math.random().toString(36).slice(2, 9)}`;
 </script>
 
 <!-- Reusable action buttons snippet -->
@@ -101,129 +102,127 @@
 	{#if onRefresh}
 		<button
 			type="button"
-			class="btn-icon-touch"
+			class="btn-icon-touch disabled:cursor-not-allowed disabled:opacity-50"
 			onclick={onRefresh}
 			disabled={refreshDisabled || refreshLoading}
 			title="Refresh"
 			aria-label="Refresh"
 		>
-			<RefreshCw class={refreshLoading ? 'animate-spin' : ''} size={20} strokeWidth={1.5} />
+			<RefreshCw class={refreshLoading ? 'motion-safe:animate-spin' : ''} size={20} />
 		</button>
 	{/if}
 	{#if onDownload}
 		<button
 			type="button"
-			class="btn-icon-touch"
+			class="btn-icon-touch disabled:cursor-not-allowed disabled:opacity-50"
 			onclick={onDownload}
 			disabled={downloadDisabled}
 			title="Download"
 			aria-label="Download"
 		>
-			<Download size={20} strokeWidth={1.5} />
+			<Download size={20} />
 		</button>
 	{/if}
 	{#if onExport}
 		<button
 			type="button"
-			class="btn-icon-touch"
+			class="btn-icon-touch disabled:cursor-not-allowed disabled:opacity-50"
 			onclick={onExport}
 			disabled={exportDisabled}
 			title="Export"
 			aria-label="Export"
 		>
-			<Share size={20} strokeWidth={1.5} />
+			<Share size={20} />
 		</button>
 	{/if}
 	{#if onClear}
 		<button
 			type="button"
-			class="btn-icon-touch"
+			class="btn-icon-touch disabled:cursor-not-allowed disabled:opacity-50"
 			onclick={onClear}
 			disabled={clearDisabled}
 			title="Clear"
 			aria-label="Clear"
 		>
-			<Trash2 size={20} strokeWidth={1.5} />
+			<Trash2 size={20} />
 		</button>
 	{/if}
 {/snippet}
 
-<div class="space-y-3 rounded-xl border border-neutral-700/50 bg-neutral-800/30 p-4">
-	<!-- Header row -->
-	<div class="flex items-center justify-between">
-		<h3 class="flex items-center gap-2 text-sm font-semibold text-neutral-200">
-			{@render icon()}
-			{title}
-		</h3>
-		{#if showActions}
-			<div class="flex items-center gap-1.5">
-				{@render actionButtons()}
-				{#if hasFullscreen}
-					<button
-						type="button"
-						class="btn-icon-touch"
-						onclick={() => (isFullscreen = true)}
-						title="Expand fullscreen"
-						aria-label="View fullscreen"
-					>
-						<Maximize2 size={20} strokeWidth={1.5} />
-					</button>
-				{/if}
-			</div>
-		{/if}
-	</div>
-
-	<!-- Description -->
-	{#if description}
-		<p class="text-xs text-neutral-500">{description}</p>
-	{/if}
-
-	<!-- Toggle button -->
+<li class="font-interface">
+	<!-- Disclosure row -->
 	<button
 		type="button"
-		class="flex w-full items-center gap-2 rounded-lg border border-neutral-700 bg-neutral-800/50 px-3 py-2.5 text-sm text-neutral-400 transition-all hover:bg-neutral-700 hover:text-neutral-100"
+		class="flex min-h-[56px] w-full items-center gap-md rounded-control py-sm text-left transition-colors hover:text-ink disabled:cursor-wait {FOCUS_RING}"
 		onclick={onToggle}
 		disabled={isLoading}
+		aria-expanded={isExpanded}
+		aria-controls={panelId}
 	>
+		<span class="shrink-0 text-ink-faded" aria-hidden="true">{@render icon()}</span>
+		<span class="min-w-0 flex-1">
+			<span class="block text-section-tab font-bold text-ink">{title}</span>
+			{#if description}
+				<span class="block text-label text-ink-faded">{description}</span>
+			{/if}
+		</span>
 		{#if isLoading}
-			<div
-				class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-			></div>
-			<span>Loading...</span>
+			<span
+				class="h-4 w-4 shrink-0 rounded-round border-2 border-card-edge border-t-ink-faded motion-safe:animate-spin"
+				role="status"
+				aria-label="Loading"
+			></span>
 		{:else}
-			<span>{toggleLabel}</span>
 			<ChevronDown
-				class="ml-auto transition-transform {isExpanded ? 'rotate-180' : ''}"
-				size={16}
+				class="shrink-0 text-ink-pencil transition-transform {isExpanded ? 'rotate-180' : ''}"
+				size={18}
 			/>
 		{/if}
 	</button>
 
 	<!-- Content area (when expanded) -->
 	{#if isExpanded}
-		{#if error}
-			<div class="rounded-lg border border-error-500/30 bg-error-500/10 p-3 text-sm text-error-500">
-				{error}
-			</div>
-		{:else if isEmpty}
-			<div
-				class="rounded-lg border border-neutral-700 bg-neutral-800/50 p-3 text-center text-sm text-neutral-400"
-			>
-				{emptyMessage}
-			</div>
-		{:else}
-			<div class="space-y-2">
-				{#if subtitleLeft || subtitleRight}
-					<div class="flex items-center justify-between text-xs text-neutral-500">
-						<span>{subtitleLeft ?? ''}</span>
-						<span>{subtitleRight ?? ''}</span>
+		<div id={panelId} class="space-y-sm pb-md">
+			{#if error}
+				<p
+					class="rounded-control border border-late-red bg-oak-raised p-md text-label text-late-red"
+				>
+					{error}
+				</p>
+			{:else if isEmpty}
+				<p
+					class="rounded-control border border-dashed border-ink-pencil p-md text-center text-label text-ink-faded"
+				>
+					{emptyMessage}
+				</p>
+			{:else}
+				<div class="flex items-center justify-between gap-sm">
+					<div class="min-w-0 text-label text-ink-faded">
+						{#if subtitleLeft}<p class="truncate">{subtitleLeft}</p>{/if}
+						{#if subtitleRight}<p class="tabular-nums text-ink-pencil">{subtitleRight}</p>{/if}
 					</div>
-				{/if}
+					{#if showActions}
+						<div class="-mr-sm flex shrink-0 items-center">
+							{@render actionButtons()}
+							{#if hasFullscreen}
+								<button
+									type="button"
+									class="btn-icon-touch disabled:cursor-not-allowed disabled:opacity-50"
+									onclick={() => (isFullscreen = true)}
+									title="Full screen"
+									aria-label="View full screen"
+								>
+									<Maximize2 size={20} />
+								</button>
+							{/if}
+						</div>
+					{/if}
+				</div>
 				{@render children()}
-			</div>
-		{/if}
+			{/if}
+		</div>
 	{/if}
-</div>
+</li>
 
 <!-- Fullscreen Modal -->
 {#if hasFullscreen}

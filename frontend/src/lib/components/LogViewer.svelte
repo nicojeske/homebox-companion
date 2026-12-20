@@ -48,11 +48,11 @@
 	});
 </script>
 
-<div class="overflow-hidden rounded-lg border border-neutral-700 bg-neutral-950">
+<div class="overflow-hidden rounded-control border border-card-edge bg-oak">
 	{#if source.type === 'json'}
 		<pre
 			bind:this={containerRef}
-			class="overflow-x-auto overflow-y-auto whitespace-pre-wrap break-all p-3 font-mono text-xs text-neutral-400 {maxHeight}">{JSON.stringify(
+			class="overflow-x-auto overflow-y-auto whitespace-pre-wrap break-all p-md font-record text-guide-word text-ink-faded {maxHeight}">{JSON.stringify(
 				source.data,
 				null,
 				2
@@ -61,7 +61,7 @@
 		<!-- eslint-disable svelte/no-at-html-tags -- Colorized log output with escaped content -->
 		<pre
 			bind:this={containerRef}
-			class="overflow-x-auto overflow-y-auto whitespace-pre-wrap break-all p-3 font-mono text-xs text-neutral-400 {maxHeight}">{@html colorizedContent}</pre>
+			class="overflow-x-auto overflow-y-auto whitespace-pre-wrap break-all p-md font-record text-guide-word text-ink-faded {maxHeight}">{@html colorizedContent}</pre>
 		<!-- eslint-enable svelte/no-at-html-tags -->
 	{/if}
 </div>

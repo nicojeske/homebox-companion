@@ -1,19 +1,18 @@
 <script lang="ts">
 	/**
-	 * LogsSection - Application logs, frontend logs, chat transcript, and LLM debug log.
+	 * LogsSection - Application logs, frontend logs, chat transcript, and LLM debug log, as the
+	 * four rows of one drawer. Nothing loads until a row is opened.
 	 *
 	 * Uses the reusable LogPanel component for consistent UI across all sections.
 	 */
-	import { FileText, Monitor, MessageSquare, Code, ChevronDown } from 'lucide-svelte';
+	import { FileText, Monitor, MessageSquare, Code } from 'lucide-svelte';
 	import { settingsService } from '$lib/workflows/settings.svelte';
 	import { chatStore } from '$lib/stores/chat.svelte';
 	import LogViewer from '$lib/components/LogViewer.svelte';
 	import LogPanel from '$lib/components/settings/LogPanel.svelte';
+	import SectionTab from '$lib/components/SectionTab.svelte';
 
 	const service = settingsService;
-
-	// Main section expansion state
-	let showLogsSection = $state(false);
 
 	// Chat transcript state (local to this component)
 	let showChatTranscript = $state(false);
@@ -44,38 +43,19 @@
 	});
 </script>
 
-{#snippet logsIcon(className: string)}
-	<FileText class={className} strokeWidth={1.5} />
-{/snippet}
-
-<section class="card space-y-4">
-	<h2 class="flex items-center gap-2 text-body-lg font-semibold text-neutral-100">
-		{@render logsIcon('h-5 w-5 text-primary-400')}
-		Logs & Debugging
-	</h2>
-
-	<p class="text-body-sm text-neutral-400">
-		View application logs, frontend console output, and AI interaction history for debugging.
+<section aria-labelledby="settings-logs" class="font-interface">
+	<SectionTab id="settings-logs" label="Logs" />
+	<p class="mb-sm text-label text-ink-faded">
+		Server and browser logs, the chat transcript and raw AI traffic, for debugging.
 	</p>
 
-	<button
-		type="button"
-		class="flex w-full items-center gap-2 rounded-xl border border-neutral-700 bg-neutral-800/50 px-4 py-3 text-neutral-400 transition-all hover:bg-neutral-700 hover:text-neutral-100"
-		onclick={() => (showLogsSection = !showLogsSection)}
+	<ul
+		class="divide-y divide-ruled-line rounded-card border border-card-edge bg-card-stock px-gutter"
 	>
-		{@render logsIcon('h-5 w-5 text-primary-400')}
-		<span>View Logs</span>
-		<ChevronDown
-			class="ml-auto transition-transform {showLogsSection ? 'rotate-180' : ''}"
-			size={16}
-		/>
-	</button>
-
-	{#if showLogsSection}
 		<!-- Application Logs -->
 		<LogPanel
-			title="Application Logs"
-			toggleLabel="Show Server Logs"
+			title="Application logs"
+			description="The server log file."
 			isExpanded={service.showServerLogs}
 			onToggle={() => service.toggleServerLogs()}
 			isLoading={service.isLoading.serverLogs}
@@ -93,7 +73,7 @@
 			hasFullscreen={true}
 		>
 			{#snippet icon()}
-				{@render logsIcon('h-4 w-4 text-neutral-400')}
+				<FileText size={18} />
 			{/snippet}
 			{#if service.serverLogs}
 				<LogViewer source={{ type: 'backend', logs: service.serverLogs.logs }} />
@@ -107,9 +87,8 @@
 
 		<!-- Frontend Logs -->
 		<LogPanel
-			title="Frontend Logs"
-			toggleLabel="Show Frontend Logs"
-			description="Browser console logs stored in memory. Cleared on page refresh."
+			title="Frontend logs"
+			description="Browser console output, kept in memory until you reload."
 			isExpanded={service.showFrontendLogs}
 			onToggle={() => service.toggleFrontendLogs()}
 			isEmpty={service.frontendLogs.length === 0}
@@ -123,7 +102,7 @@
 			hasFullscreen={true}
 		>
 			{#snippet icon()}
-				<Monitor class="h-4 w-4 text-neutral-400" size={16} strokeWidth={1.5} />
+				<Monitor size={18} />
 			{/snippet}
 			<LogViewer source={{ type: 'frontend', entries: service.frontendLogs }} />
 			{#snippet fullscreenContent()}
@@ -133,9 +112,8 @@
 
 		<!-- Chat Transcript -->
 		<LogPanel
-			title="Chat Transcript"
-			toggleLabel="Show Chat Transcript"
-			description="Export your conversation history. Clear chat from the chat window."
+			title="Chat transcript"
+			description="Export the conversation. Clear it from the Chat screen."
 			isExpanded={showChatTranscript}
 			onToggle={() => (showChatTranscript = !showChatTranscript)}
 			isEmpty={chatStore.messageCount === 0}
@@ -148,7 +126,7 @@
 			hasFullscreen={true}
 		>
 			{#snippet icon()}
-				<MessageSquare class="h-4 w-4 text-neutral-400" size={16} strokeWidth={1.5} />
+				<MessageSquare size={18} />
 			{/snippet}
 			<LogViewer source={{ type: 'json', data: chatStore.messages }} />
 			{#snippet fullscreenContent()}
@@ -158,9 +136,8 @@
 
 		<!-- LLM Debug Log -->
 		<LogPanel
-			title="LLM Debug Log"
-			toggleLabel="Show LLM Debug Log"
-			description="Raw LLM request/response pairs. Technical debugging data for developers."
+			title="LLM debug log"
+			description="Raw request and response pairs, for developers."
 			isExpanded={service.showLLMDebugLog}
 			onToggle={() => service.toggleLLMDebugLog()}
 			isLoading={service.isLoading.llmDebugLog}
@@ -178,7 +155,7 @@
 			hasFullscreen={true}
 		>
 			{#snippet icon()}
-				<Code class="h-4 w-4 text-neutral-400" size={16} strokeWidth={1.5} />
+				<Code size={18} />
 			{/snippet}
 			{#if service.llmDebugLog}
 				<LogViewer source={{ type: 'backend', logs: service.llmDebugLog.logs }} />
@@ -189,5 +166,5 @@
 				{/if}
 			{/snippet}
 		</LogPanel>
-	{/if}
+	</ul>
 </section>

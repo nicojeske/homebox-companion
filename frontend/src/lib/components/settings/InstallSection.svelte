@@ -2,10 +2,12 @@
 	/**
 	 * InstallSection - Home screen install prompt and status.
 	 */
-	import { Smartphone, Check } from 'lucide-svelte';
+	import { Check } from 'lucide-svelte';
 	import { pwaInstallStore } from '$lib/stores/pwaInstall.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import Button from '$lib/components/Button.svelte';
+	import IndexCard from '$lib/components/IndexCard.svelte';
+	import SectionTab from '$lib/components/SectionTab.svelte';
 
 	let installing = $state(false);
 
@@ -22,31 +24,31 @@
 	}
 </script>
 
-<section class="card space-y-4">
-	<h2 class="flex items-center gap-2 text-body-lg font-semibold text-neutral-100">
-		<Smartphone class="text-primary-400" size={20} strokeWidth={1.5} />
-		Install
-	</h2>
-
-	{#if pwaInstallStore.isStandalone}
-		<div class="flex items-center justify-between">
-			<span class="text-neutral-400">Home screen app</span>
-			<span
-				class="inline-flex items-center gap-1 rounded-full bg-success-500/20 px-2 py-0.5 text-caption text-success-500"
-			>
-				<Check size={12} strokeWidth={2} />
-				<span>Installed</span>
-			</span>
-		</div>
-	{:else if pwaInstallStore.isInstallable}
-		<p class="text-body-sm text-neutral-400">
-			Install Homebox Companion on this device for a full-screen, app-like experience.
-		</p>
-		<Button variant="primary" full onclick={handleInstall} loading={installing}>Install app</Button>
-	{:else}
-		<p class="text-body-sm text-neutral-400">
-			Not available for install in this browser. On Android Chrome, use the ⋮ menu and choose
-			"Install app". On iOS Safari, use Share &rarr; Add to Home Screen.
-		</p>
-	{/if}
+<section aria-labelledby="settings-install" class="font-interface">
+	<SectionTab id="settings-install" label="Install" />
+	<IndexCard lift={false}>
+		{#if pwaInstallStore.isStandalone}
+			<div class="flex min-h-touch items-center justify-between gap-md">
+				<span class="text-body text-ink">Home screen app</span>
+				<span class="inline-flex items-center gap-xs text-label font-semibold text-ink">
+					<Check size={16} />
+					Installed
+				</span>
+			</div>
+		{:else if pwaInstallStore.isInstallable}
+			<p class="text-body text-ink">
+				Install Homebox Companion on this device for a full-screen, app-like experience.
+			</p>
+			<div class="pt-xs">
+				<Button variant="primary" full onclick={handleInstall} loading={installing}>
+					Install app
+				</Button>
+			</div>
+		{:else}
+			<p class="text-label text-ink-faded">
+				Not available for install in this browser. On Android Chrome, use the ⋮ menu and choose
+				"Install app". On iOS Safari, use Share &rarr; Add to Home Screen.
+			</p>
+		{/if}
+	</IndexCard>
 </section>

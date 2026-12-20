@@ -73,6 +73,7 @@
 	const cardItemId = $derived(item?.id ?? null);
 	let cardPhotoUrl = $state<string | null>(null);
 	let photosSection = $state<HTMLElement | null>(null);
+	let gallery = $state<AttachmentGallery | null>(null);
 
 	$effect(() => {
 		const id = cardItemId;
@@ -95,8 +96,15 @@
 		};
 	});
 
-	/** The card photo opens the gallery: the Photos section further down the card. */
+	/**
+	 * The card photo opens the gallery's viewer on the primary photo. With no photo, the stand-in
+	 * tile takes you to the Photos section instead (where photos are added).
+	 */
 	function openGallery(): void {
+		if (item && item.attachments.length > 0) {
+			gallery?.openViewer(cardPhotoId);
+			return;
+		}
 		photosSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 		photosSection?.focus({ preventScroll: true });
 	}
@@ -289,7 +297,7 @@
 									alt={item.name}
 									size="card"
 									onclick={openGallery}
-									label="Open photos"
+									label={item.attachments.length > 0 ? 'Open photo gallery' : 'Go to photos'}
 								/>
 								<button
 									type="button"
@@ -389,6 +397,7 @@
 							class="border-t border-ruled-line pt-lg outline-none"
 						>
 							<AttachmentGallery
+								bind:this={gallery}
 								itemId={item.id}
 								attachments={item.attachments}
 								disabled={true}

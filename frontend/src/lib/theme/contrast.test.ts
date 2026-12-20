@@ -46,6 +46,8 @@ const PAIRS: [text: string, background: string, why: string][] = [
 	['oak', 'ink-faded', 'quantity pill on a drawer entry'],
 	['brass-ink', 'brass-wash', 'line or text button on a selected row or the destination divider'],
 	['due-blue', 'brass-wash', 'a lent count on the active sidebar entry'],
+	// Guide words sit on the ground at the right end of the ledge (SectionTab), not on its fill.
+	['ink-pencil', 'oak', 'guide words beside a section ledge'],
 ];
 
 /**
@@ -60,10 +62,6 @@ const KNOWN_GAPS: [text: string, background: string, theme: string, why: string]
 	['late-red', 'brass-wash', 'night', '"1 late" on the active sidebar entry'],
 	// 4.11:1. A withdrawn entry's grey on a selected (brass-wash) drawer row.
 	['withdrawn-grey', 'brass-wash', 'night', 'withdrawn mark on a selected row'],
-	// 3.64:1 and 4.00:1. DESIGN puts the guide words "at the right end of the ledge"; today
-	// SectionTab sets them on the ground just above the 3px ledge, so this only bites if they move.
-	['ink-pencil', 'tab-ledge', 'night', 'guide words on the ledge fill'],
-	['ink-pencil', 'tab-ledge', 'day', 'guide words on the ledge fill'],
 	// 4.497:1. Brass text on a section-tab fill (no screen does this yet).
 	['brass-ink', 'tab-ledge', 'day', 'brass text on a tab fill'],
 ];

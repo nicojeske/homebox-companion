@@ -184,6 +184,9 @@
 			: [...current, tagId];
 	}
 
+	// Whether the Asset ID field currently shows a refusal; blocks saving the field.
+	let assetIdRefused = $state(false);
+
 	function handleAssetIdChange(value: string | null): void {
 		if (!draft) return;
 		draft.assetId = value;
@@ -409,7 +412,12 @@
 							idPrefix="item-detail"
 						/>
 
-						<AssetIdInput value={draft.assetId} onChange={handleAssetIdChange} />
+						<AssetIdInput
+							value={draft.assetId}
+							onChange={handleAssetIdChange}
+							excludeItemId={item.id}
+							onRefusalChange={(refused) => (assetIdRefused = refused)}
+						/>
 
 						<LocationSelector bind:value={draft.locationId} idPrefix="item-detail" />
 
@@ -477,6 +485,7 @@
 								variant="primary"
 								full
 								onclick={saveEdit}
+								disabled={assetIdRefused}
 								loading={itemDetailWorkflow.isSaving}
 							>
 								Save

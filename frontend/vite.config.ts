@@ -2,6 +2,7 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 import { visualizer } from 'rollup-plugin-visualizer';
+import { svelteTesting } from '@testing-library/svelte/vite';
 
 const isAnalyze = process.env.ANALYZE === 'true';
 
@@ -26,7 +27,29 @@ export default defineConfig({
 		},
 	},
 	test: {
-		environment: 'node',
-		include: ['src/**/*.test.ts'],
+		projects: [
+			{
+				// Pure logic and stores: node, fast.
+				extends: true,
+				test: {
+					name: 'unit',
+					environment: 'node',
+					include: ['src/**/*.test.ts'],
+					exclude: ['src/**/*.component.test.ts'],
+				},
+			},
+			{
+				// Component tests render Svelte 5 components in jsdom: `*.component.test.ts`.
+				extends: true,
+				plugins: [svelteTesting()],
+				resolve: { conditions: ['browser'] },
+				test: {
+					name: 'component',
+					environment: 'jsdom',
+					include: ['src/**/*.component.test.ts'],
+					setupFiles: ['./vitest.component-setup.ts'],
+				},
+			},
+		],
 	},
 });

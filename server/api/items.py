@@ -12,8 +12,10 @@ from homebox_companion.ai.images import compress_image_for_upload
 from homebox_companion.core.blob_cache import attachment_cache
 from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.homebox import ItemCreate
+from server.services.asset_id_reader import AssetIdReader
+from server.services.asset_id_refusal import check_asset_id
 
-from ..dependencies import get_client, get_token, get_valid_tag_ids, validate_file_size
+from ..dependencies import get_asset_id_reader, get_client, get_token, get_valid_tag_ids, validate_file_size
 from ..schemas.items import (
     AttachmentUpdateRequest,
     BatchCreateRequest,
@@ -317,6 +319,7 @@ async def create_items(
     request: BatchCreateRequest,
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
+    asset_ids: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
 ) -> JSONResponse:
     """Create multiple items in Homebox.
 
@@ -364,6 +367,14 @@ async def create_items(
         )
 
         try:
+            # Refuse an Asset ID that is automatic or already held *before* creating
+            # anything, so a refused item leaves nothing behind to clean up.
+            if item_input.asset_id:
+                refusal = await check_asset_id(asset_ids, token, item_input.asset_id)
+                if refusal:
+                    errors.append(f"Failed to create '{item_input.name}': {refusal.message}")
+                    continue
+
             # Step 1: Create item with basic fields
             item_create = ItemCreate(
                 name=detected_item.name,
@@ -463,6 +474,34 @@ async def create_items(
         },
         status_code=200 if not errors else 207,  # 207 Multi-Status if partial success
     )
+
+
+@router.get("/items/asset-id-check")
+async def check_item_asset_id(
+    token: Annotated[str, Depends(get_token)],
+    asset_ids: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
+    asset_id: Annotated[str, Query(alias="assetId")],
+    exclude_id: Annotated[str | None, Query(alias="excludeId")] = None,
+) -> dict[str, Any]:
+    """Say whether an Asset ID may be written, for the inline check on the Asset ID field.
+
+    ``excludeId`` is the item being edited, so its own Asset ID is not refused. The
+    answer is the same rule item create and update enforce.
+    """
+    try:
+        normalized = normalize_asset_id(asset_id)
+    except ValueError:
+        normalized = None
+    refusal = await check_asset_id(asset_ids, token, normalized, exclude_id=exclude_id)
+    if refusal is None:
+        return {"ok": True}
+    holder = refusal.holder
+    return {
+        "ok": False,
+        "code": refusal.code,
+        "message": refusal.message,
+        "holder": {"id": holder.id, "name": holder.name, "isLocation": holder.is_location} if holder else None,
+    }
 
 
 @router.get("/items/by-asset-id/{asset_id}")
@@ -693,6 +732,7 @@ async def update_item(
     request: ItemUpdateRequest,
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
+    asset_ids: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
 ) -> dict[str, Any]:
     """Update an existing item in Homebox.
 
@@ -706,6 +746,10 @@ async def update_item(
     logger.debug(f"Update data: {request.model_dump(by_alias=True, exclude_unset=True)}")
 
     full_item = await _get_item_or_404(client, token, item_id)
+    if request.asset_id:
+        refusal = await check_asset_id(asset_ids, token, request.asset_id, exclude_id=item_id)
+        if refusal:
+            raise HTTPException(status_code=422, detail=refusal.message)
     update_data = _build_item_update_payload(full_item, request)
 
     if request.tag_ids is not None:

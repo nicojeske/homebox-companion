@@ -8,9 +8,11 @@
 /* eslint-disable svelte/no-navigation-without-resolve -- all goto() calls use resolveNavHref() which wraps resolve() */
 
 import { goto } from '$app/navigation';
+import { page } from '$app/state';
 import { authStore } from '$lib/stores/auth.svelte';
 import { scanWorkflow } from '$lib/workflows/scan.svelte';
 import { resolveNavHref } from '$lib/navigation/config';
+import { loginQuery } from '$lib/navigation/returnTo';
 import type { ScanStatus } from '$lib/types';
 
 /**
@@ -53,6 +55,11 @@ export const STATUS_TO_ROUTE: Record<ScanStatus, string> = {
 	complete: '/success',
 };
 
+/** The in-app path (with query) of the page being visited. */
+function currentPath(): string {
+	return `${page.url.pathname}${page.url.search}`;
+}
+
 /**
  * Check route requirements and return whether access is allowed
  *
@@ -64,7 +71,8 @@ export function checkRouteAccess(requirements: RouteRequirements): GuardResult {
 
 	// Check authentication
 	if (auth && !authStore.isAuthenticated) {
-		return { allowed: false, redirectTo: '/' };
+		// Send the user to login, remembering the page they were going to
+		return { allowed: false, redirectTo: `/login${loginQuery(currentPath())}` };
 	}
 
 	const workflow = scanWorkflow;
@@ -295,4 +303,7 @@ export const routeGuards = {
 	 *   same as Browse, Move Items, and the item detail page.
 	 */
 	scan: (): boolean => applyRouteGuard({ auth: true }),
+
+	/** Guard for Home - requires authentication only */
+	home: (): boolean => applyRouteGuard({ auth: true }),
 } as const;

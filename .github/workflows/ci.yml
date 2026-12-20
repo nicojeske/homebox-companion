@@ -23,6 +23,7 @@ jobs:
           enable-cache: true
       - run: uv sync --frozen
       - run: uv run --frozen ruff check .
+      - run: uv run --frozen ruff format --check .
       - run: uv run --frozen ty check
       # Live tests need Docker and a Homebox container; pyproject's addopts already excludes them.
       - run: uv run --frozen pytest -q

@@ -9,6 +9,7 @@ mapfile -d '' fe < <(git diff --cached --name-only --diff-filter=ACMR -z -- 'fro
 
 if ((${#py[@]})); then
 	uv run --frozen ruff check "${py[@]}"
+	uv run --frozen ruff format --check "${py[@]}"
 fi
 
 if ((${#fe[@]})); then

@@ -22,6 +22,7 @@ uv run <command>         # Run in virtual env
 
 # Linting & Type Checking
 uv run ruff check .
+uv run ruff format .     # CI fails on unformatted Python
 uv run ty check
 uv run vulture --min-confidence 70 --sort-by-size
 
@@ -128,12 +129,12 @@ Design tokens live in `frontend/src/lib/theme/tokens.js` and reach Tailwind thro
 
 `.githooks/pre-commit` checks staged files (ruff, prettier, eslint); enable it once per clone with `git config core.hooksPath .githooks`. CI (`.github/workflows/ci.yml`) runs the full set on push and PR. Before calling work done, run:
 
-1. `uv run ruff check .`
+1. `uv run ruff check .` and `uv run ruff format --check .`
 2. `uv run ty check`
 3. `uv run vulture --min-confidence 70 --sort-by-size`
 4. `cd frontend`
 5. `npm run check`
-6. `npm run lint`
+6. `npm run lint` (fails on a new arbitrary size such as `gap-[6px]`: use a token)
 7. `npm run format:check`
 8. `npm audit`
 

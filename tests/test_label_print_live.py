@@ -44,9 +44,7 @@ pytestmark = pytest.mark.live
 
 
 @pytest_asyncio.fixture(scope="module")
-async def _test_item(
-    homebox_api_url: str, homebox_credentials: tuple[str, str]
-) -> AsyncGenerator[str]:
+async def _test_item(homebox_api_url: str, homebox_credentials: tuple[str, str]) -> AsyncGenerator[str]:
     """Create a test item and return its ID. Cleaned up after module."""
     username, password = homebox_credentials
     async with HomeboxClient(base_url=homebox_api_url) as client:
@@ -169,9 +167,7 @@ class TestMockPrinterReceivesLabel:
         last_request = mock_label_printer.requests[-1]
 
         # Verify the body is a valid PNG (starts with PNG magic bytes)
-        assert last_request.body[:4] == b"\x89PNG", (
-            f"Expected PNG magic bytes, got: {last_request.body[:4]!r}"
-        )
+        assert last_request.body[:4] == b"\x89PNG", f"Expected PNG magic bytes, got: {last_request.body[:4]!r}"
         # A real label image should be at least a few hundred bytes
         assert len(last_request.body) > 100, (
             f"PNG body too small ({len(last_request.body)} bytes), probably not a real label"
@@ -199,6 +195,4 @@ class TestMockPrinterReceivesLabel:
         last_request = mock_label_printer.requests[-1]
 
         assert last_request.method == "POST"
-        assert last_request.path == "/print", (
-            f"Expected POST to /print, got {last_request.path}"
-        )
+        assert last_request.path == "/print", f"Expected POST to /print, got {last_request.path}"

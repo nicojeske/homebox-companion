@@ -32,6 +32,4 @@ async def create_tag(
     client: Annotated[HomeboxClient, Depends(get_client)],
 ) -> dict[str, Any]:
     """Create a new tag in Homebox."""
-    return await client.create_tag(
-        token, name=body.name, description=body.description, color=body.color
-    )
+    return await client.create_tag(token, name=body.name, description=body.description, color=body.color)

@@ -244,3 +244,107 @@ def test_moving_backward_above_homebox_highest_needs_a_confirm(api: TestClient, 
 def test_only_tag_numbers_can_be_set(api: TestClient, value: int) -> None:
     assert _put(api, value).status_code == 422
     assert persistent_settings.get_settings().printer.next_tag_number is None
+
+
+# ---------------------------------------------------------------------------
+# Reserving tag numbers
+# ---------------------------------------------------------------------------
+
+
+def _reserve(api: TestClient, count: int):
+    return api.post("/printer/reserve", json={"count": count})
+
+
+def test_reserve_returns_consecutive_numbers_and_moves_on_by_exactly_n(api: TestClient) -> None:
+    _set_stored(1281)
+
+    first = _reserve(api, 2)
+    second = _reserve(api, 3)
+
+    assert first.status_code == 200
+    assert first.json() == {"numbers": [1281, 1282], "next_tag_number": 1283}
+    assert second.json() == {"numbers": [1283, 1284, 1285], "next_tag_number": 1286}
+    _restart()
+    assert persistent_settings.get_settings().printer.next_tag_number == 1286
+
+
+def test_reserve_bumps_past_homebox_highest_tag_number_when_behind(api: TestClient, reader: _StubReader) -> None:
+    reader.highs = HighestAssetIds(highest=999_234, highest_tag_number=1300)
+    _set_stored(1281)
+
+    response = _reserve(api, 2)
+
+    assert response.json() == {"numbers": [1301, 1302], "next_tag_number": 1303}
+
+
+def test_reserve_does_not_bump_when_ahead(api: TestClient, reader: _StubReader) -> None:
+    reader.highs = HighestAssetIds(highest=999_234, highest_tag_number=1200)
+    _set_stored(1281)
+
+    assert _reserve(api, 1).json()["numbers"] == [1281]
+
+
+def test_reserve_refuses_while_the_next_tag_number_is_unset(api: TestClient) -> None:
+    response = _reserve(api, 2)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Set the Next tag number in Settings → Printer"
+    assert persistent_settings.get_settings().printer.next_tag_number is None
+
+
+def test_reserve_refuses_when_a_number_would_reach_999_000(api: TestClient) -> None:
+    _set_stored(998_998)
+
+    refused = _reserve(api, 3)  # 998-998, 998-999, 999-000
+    assert refused.status_code == 409
+    assert "999-000" in refused.json()["detail"]
+    assert persistent_settings.get_settings().printer.next_tag_number == 998_998
+
+    assert _reserve(api, 2).json()["numbers"] == [998_998, 998_999]
+    assert _reserve(api, 1).status_code == 409
+
+
+def test_reserve_refuses_when_the_bump_would_reach_999_000(api: TestClient, reader: _StubReader) -> None:
+    reader.highs = HighestAssetIds(highest=999_234, highest_tag_number=998_999)
+    _set_stored(1281)
+
+    assert _reserve(api, 1).status_code == 409
+
+
+@pytest.mark.parametrize("count", [0, -1, 101])
+def test_reserve_takes_1_to_100_numbers(api: TestClient, count: int) -> None:
+    _set_stored(1281)
+    assert _reserve(api, count).status_code == 422
+
+
+def test_concurrent_reservations_never_overlap(settings_file: Path, reader: _StubReader) -> None:
+    from server.services.printer_settings import CeilingCheck, reserve
+
+    _set_stored(1281)
+    ceiling = CeilingCheck()
+
+    async def run() -> list[list[int]]:
+        return await asyncio.gather(
+            *(reserve(reader, "token", ceiling, 2) for _ in range(20))  # ty: ignore[invalid-argument-type]
+        )
+
+    batches = asyncio.run(run())
+
+    numbers = [n for batch in batches for n in batch]
+    assert sorted(numbers) == list(range(1281, 1281 + 40))
+    for batch in batches:
+        assert batch == [batch[0], batch[0] + 1]
+    assert persistent_settings.get_settings().printer.next_tag_number == 1281 + 40
+
+
+def test_concurrent_reservations_from_threads_never_overlap(api: TestClient) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    _set_stored(1281)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        responses = list(pool.map(lambda _: _reserve(api, 2), range(16)))
+
+    numbers = [n for r in responses for n in r.json()["numbers"]]
+    assert sorted(numbers) == list(range(1281, 1281 + 32))
+    assert persistent_settings.get_settings().printer.next_tag_number == 1281 + 32

@@ -178,3 +178,44 @@ async def set_next_tag_number(
 
 def _formatted(number: int | None) -> str:
     return format_asset_id(number) if number is not None else "unset"
+
+
+async def reserve(reader: AssetIdReader, token: str, ceiling: CeilingCheck, count: int) -> list[int]:
+    """Reserve ``count`` consecutive tag numbers and move the Next tag number past them.
+
+    Bumps the Next tag number past Homebox's highest tag-range asset ID first if it is
+    behind. The reserved numbers count as used from here on.
+
+    Raises:
+        PrinterSettingsRefused: the Next tag number is unset, or a reserved number would
+            reach 999-000.
+    """
+    if not 1 <= count <= MAX_RESERVE:
+        raise ValueError(f"Reserve 1 to {MAX_RESERVE} tag numbers at a time")
+
+    if get_settings().printer.next_tag_number is None:
+        raise PrinterSettingsRefused(NOT_SET_MESSAGE)
+    highs = await _read_highest(reader, token, ceiling)
+
+    with _next_tag_number_lock:
+        settings = get_settings()
+        current = settings.printer.next_tag_number
+        if current is None:
+            raise PrinterSettingsRefused(NOT_SET_MESSAGE)
+        first = max(current, highs.highest_tag_number + 1)
+        after = first + count
+        if after - 1 >= AUTOMATIC_ZONE_START:
+            raise PrinterSettingsRefused(
+                f"Only {max(AUTOMATIC_ZONE_START - first, 0)} tag numbers are left before 999-000, "
+                f"{count} were asked for: 999-000 and up are automatic asset IDs"
+            )
+        settings.printer.next_tag_number = after
+        save_settings(settings)
+
+    if first != current:
+        logger.info(
+            f"Next tag number {format_asset_id(current)} was behind Homebox's highest tag number "
+            f"{format_asset_id(highs.highest_tag_number)}: moved past it"
+        )
+    logger.info(f"Reserved tag numbers {format_asset_id(first)} to {format_asset_id(after - 1)}")
+    return list(range(first, after))

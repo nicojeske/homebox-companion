@@ -46,9 +46,14 @@ does **not** build anything. Creating the GitHub release is the trigger.
 3. **Bump `pyproject.toml`.** Edit the `version = "..."` line to the new
    version. Nothing else in the file changes.
 
+   Then run `uv lock`. `uv.lock` records the project's own version, so
+   skipping this leaves the lock stale and the next `uv sync` dirties it.
+   `git diff uv.lock` should show only the `homebox-companion` version line
+   changing; if dependencies moved too, stop and show the user.
+
 4. **Commit.**
    ```
-   git add pyproject.toml
+   git add pyproject.toml uv.lock
    git commit -m "chore: bump version to X.Y.Z"
    ```
    Follow this session's normal commit message/attribution conventions.

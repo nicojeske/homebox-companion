@@ -1,0 +1,17 @@
+/* Night drawer fonts, self-hosted from @fontsource (bundled by Vite, no font CDN at runtime).
+   Libre Franklin is the interface font, Courier Prime the record font (see tokens.js).
+   Latin and Latin Extended only. */
+@import '@fontsource/libre-franklin/latin-400.css';
+@import '@fontsource/libre-franklin/latin-ext-400.css';
+@import '@fontsource/libre-franklin/latin-500.css';
+@import '@fontsource/libre-franklin/latin-ext-500.css';
+@import '@fontsource/libre-franklin/latin-600.css';
+@import '@fontsource/libre-franklin/latin-ext-600.css';
+@import '@fontsource/libre-franklin/latin-700.css';
+@import '@fontsource/libre-franklin/latin-ext-700.css';
+@import '@fontsource/libre-franklin/latin-800.css';
+@import '@fontsource/libre-franklin/latin-ext-800.css';
+@import '@fontsource/courier-prime/latin-400.css';
+@import '@fontsource/courier-prime/latin-ext-400.css';
+@import '@fontsource/courier-prime/latin-700.css';
+@import '@fontsource/courier-prime/latin-ext-700.css';

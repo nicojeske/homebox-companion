@@ -1,4 +1,11 @@
-/** @type {import('tailwindcss').Config} */
+import nightDrawer from './src/lib/theme/tailwind-plugin.js';
+
+/**
+ * The old indigo palette below stays during the night-drawer reskin (expand step); the night drawer
+ * tokens (colour roles, type, radius, spacing, shadows, motion) come from the nightDrawer plugin,
+ * built from src/lib/theme/tokens.js. `text-body` and `text-caption` now carry the DESIGN.md values.
+ * @type {import('tailwindcss').Config}
+ */
 export default {
   content: ['./src/**/*.{html,js,svelte,ts}'],
   theme: {
@@ -85,9 +92,7 @@ export default {
         'h3': ['1.25rem', { lineHeight: '1.4', fontWeight: '600' }],
         'h4': ['1.125rem', { lineHeight: '1.4', fontWeight: '600' }],
         'body-lg': ['1.125rem', { lineHeight: '1.6' }],
-        'body': ['1rem', { lineHeight: '1.6' }],
         'body-sm': ['0.875rem', { lineHeight: '1.5' }],
-        'caption': ['0.75rem', { lineHeight: '1.4', letterSpacing: '0.01em' }],
         'xs-tight': ['0.6875rem', { lineHeight: '1.4' }],  // 11px
         'sm-tight': ['0.8125rem', { lineHeight: '1.4' }],  // 13px
         'md-tight': ['0.9375rem', { lineHeight: '1.5' }],  // 15px
@@ -259,5 +264,5 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [nightDrawer],
 }

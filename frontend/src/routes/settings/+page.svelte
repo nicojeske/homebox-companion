@@ -15,6 +15,7 @@
 	import { settingsService } from '$lib/workflows/settings.svelte';
 
 	import AccountSection from '$lib/components/settings/AccountSection.svelte';
+	import AppearanceSection from '$lib/components/settings/AppearanceSection.svelte';
 	import AboutSection from '$lib/components/settings/AboutSection.svelte';
 	import InstallSection from '$lib/components/settings/InstallSection.svelte';
 	import FieldPrefsSection from '$lib/components/settings/FieldPrefsSection.svelte';
@@ -70,6 +71,7 @@
 	{/if}
 
 	<AccountSection />
+	<AppearanceSection />
 	<AboutSection />
 	<InstallSection />
 	<LLMProfilesSection />

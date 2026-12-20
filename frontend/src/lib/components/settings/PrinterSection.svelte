@@ -75,9 +75,12 @@
 					{#if paired}
 						Set up in this browser over {printerDevice.transportLabel}{#if printerDevice.battery}
 							· battery {printerDevice.battery.percent}%{/if}.
+					{:else if printerDevice.transport === 'web-bluetooth'}
+						No printer is set up in this browser. Turn the M110 on, then choose it here; this
+						browser reaches it over {printerDevice.transportLabel}.
 					{:else}
 						No printer is set up in this browser. Pair the M110 in the system's Bluetooth settings,
-						then choose it here.
+						then choose it here; this browser reaches it over {printerDevice.transportLabel}.
 					{/if}
 				</p>
 				<div class="mt-sm flex flex-wrap items-center gap-sm">

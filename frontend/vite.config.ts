@@ -27,6 +27,9 @@ export default defineConfig({
 		},
 	},
 	test: {
+		// Keep transformed modules on disk (node_modules/.vitest-cache) so reruns skip the
+		// transform step, which dominates a run.
+		fsModuleCache: true,
 		projects: [
 			{
 				// Pure logic and stores: node, fast.

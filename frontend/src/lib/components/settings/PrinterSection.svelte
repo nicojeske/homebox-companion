@@ -59,7 +59,7 @@
 	<SectionTab id="settings-printer" label="Printer" />
 
 	<div class="mb-sm">
-		<IndexCard lift={false} title="Printer">
+		<IndexCard lift={false} title="This browser's printer">
 			{#snippet aside()}
 				{#if paired}
 					<span class="shrink-0 font-record text-call-number text-ink">{paired.name}</span>

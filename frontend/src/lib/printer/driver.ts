@@ -1,0 +1,101 @@
+import type { Bitmap } from './bitmap';
+import type { PrinterLink } from './link';
+import { buildM110Job } from './m110';
+import type { RollSettings } from './rollGeometry';
+
+/**
+ * The M110 driver: prints rows over a printer link. Connect per print: the link opens here
+ * and is closed after the last job (or the failure), so another device can print next.
+ */
+
+/** A 75-row job takes well under a second; the printer answers done once the label has fed. */
+const DONE_TIMEOUT_MS = 8000;
+const BATTERY_TIMEOUT_MS = 2000;
+
+/** Where a print stopped. */
+export type PrintFailure = 'connect' | 'write' | 'no-reply' | 'rejected';
+
+export class PrintError extends Error {
+	constructor(
+		readonly failure: PrintFailure,
+		/** Rows that printed (confirmed done) before the failure; the failed row is this index. */
+		readonly printedRows: number,
+		message: string
+	) {
+		super(message);
+		this.name = 'PrintError';
+	}
+}
+
+export interface PrintOptions {
+	/** Called once a row is confirmed printed, with its index. */
+	onRowPrinted?: (index: number) => void;
+	/** Called once the link is open, with the printer's name. */
+	onConnected?: (printerName: string) => void;
+	doneTimeoutMs?: number;
+	batteryTimeoutMs?: number;
+}
+
+export interface PrintOutcome {
+	printerName: string;
+	/** The battery reading taken after the print; null when the printer gave none. */
+	battery: number | null;
+}
+
+function reason(error: unknown): string {
+	return error instanceof Error && error.message ? error.message : String(error);
+}
+
+/** Print `rows`, one job each, waiting for the printer's done reply after every row. */
+export async function printRows(
+	link: PrinterLink,
+	rows: Bitmap[],
+	roll: Pick<RollSettings, 'speed' | 'density'>,
+	options: PrintOptions = {}
+): Promise<PrintOutcome> {
+	let printerName: string;
+	try {
+		printerName = await link.connect();
+	} catch (error) {
+		await link.close();
+		throw new PrintError(
+			'connect',
+			0,
+			`Couldn't connect to the printer (${reason(error)}). Check it is on and in range.`
+		);
+	}
+	options.onConnected?.(printerName);
+
+	try {
+		for (const [index, row] of rows.entries()) {
+			const label = `row ${index + 1}`;
+			try {
+				await link.writeJob(buildM110Job(row, roll));
+			} catch (error) {
+				throw new PrintError(
+					'write',
+					index,
+					`Sending ${label} to the printer failed (${reason(error)}).`
+				);
+			}
+			const reply = await link.waitForDone(options.doneTimeoutMs ?? DONE_TIMEOUT_MS);
+			if (reply === 'rejected') {
+				throw new PrintError('rejected', index, `The printer rejected ${label}.`);
+			}
+			if (reply === 'timeout') {
+				throw new PrintError(
+					'no-reply',
+					index,
+					`The printer didn't confirm ${label}. Check it is on and has labels.`
+				);
+			}
+			options.onRowPrinted?.(index);
+		}
+		const battery = link.isOpen
+			? await link.queryBattery(options.batteryTimeoutMs ?? BATTERY_TIMEOUT_MS)
+			: null;
+		return { printerName, battery };
+	} finally {
+		await link.close();
+	}
+}

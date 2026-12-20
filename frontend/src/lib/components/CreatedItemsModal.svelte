@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { Package, ExternalLink, ScanLine, Printer, Check, LoaderCircle } from 'lucide-svelte';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { ExternalLink, ScanLine, Printer, Check, LoaderCircle } from 'lucide-svelte';
 	import { onMount } from 'svelte';
 	import Modal from './Modal.svelte';
+	import ItemPhoto from './ItemPhoto.svelte';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from './partStyles';
 	import { tagStore } from '$lib/stores/tags.svelte';
 	import { settingsService } from '$lib/workflows/settings.svelte';
 	import { getConfig } from '$lib/api/settings';
@@ -24,9 +25,6 @@
 	}
 
 	let { items, open = $bindable(), onclose, onScanSubItems }: Props = $props();
-
-	/** Track IDs of items whose thumbnails failed to load */
-	let failedThumbnails = new SvelteSet<string>();
 
 	/** Homebox base URL for constructing item links */
 	let homeboxUrl = $state<string | null>(null);
@@ -61,16 +59,6 @@
 		});
 		printStatus = initial;
 	});
-
-	/** Handle image load error by marking it as failed so fallback icon is shown */
-	function handleImageError(itemId: string) {
-		failedThumbnails.add(itemId);
-	}
-
-	/** Check if an item should show its thumbnail */
-	function shouldShowThumbnail(item: CreatedItem): boolean {
-		return !!item.thumbnail && !failedThumbnails.has(item.id);
-	}
 
 	/** Get the Homebox URL for an item */
 	function getItemUrl(itemId: string): string | null {
@@ -108,65 +96,56 @@
 	}
 </script>
 
-<Modal bind:open title="Created Items" {onclose}>
-	<div class="space-y-2">
+<Modal bind:open title="Created items" {onclose}>
+	<div class="font-interface">
 		{#if items.length === 0}
-			<p class="py-8 text-center text-neutral-500">No items created</p>
+			<p class="py-isolate text-center text-body text-ink-faded">No items created</p>
 		{:else}
-			<div class="max-h-80 space-y-2 overflow-y-auto">
+			<ul class="-mx-md max-h-80 divide-y divide-ruled-line overflow-y-auto">
 				{#each items as item (item.id)}
 					{@const itemUrl = getItemUrl(item.id)}
-					<div class="rounded-xl border border-neutral-700 bg-neutral-800 p-3 transition-all">
-						<div class="flex items-center gap-3">
-							<!-- Thumbnail or fallback icon -->
-							{#if shouldShowThumbnail(item)}
-								<img
-									src={item.thumbnail}
-									alt={item.name}
-									class="h-10 w-10 shrink-0 rounded-lg object-cover"
-									onerror={() => handleImageError(item.id)}
-								/>
-							{:else}
-								<div
-									class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-neutral-700"
-								>
-									<Package class="text-neutral-400" size={20} strokeWidth={1.5} />
-								</div>
-							{/if}
+					<li class="px-md py-[10px]">
+						<div class="flex items-center gap-md">
+							<ItemPhoto src={item.thumbnail} alt={item.name} size="entry" />
 
 							<!-- Name -->
 							<div class="min-w-0 flex-1">
-								<span class="block truncate text-sm font-medium text-neutral-100">{item.name}</span>
+								<span class="line-clamp-2 font-record text-typed-entry text-ink">{item.name}</span>
 							</div>
 
 							<!-- Actions -->
-							<div class="flex shrink-0 items-center gap-1">
+							<div class="flex shrink-0 items-center">
 								{#if printEnabled}
 									<!-- Print Label -->
 									<button
 										type="button"
-										class="flex min-h-touch min-w-touch items-center justify-center rounded-lg p-2 transition-colors
+										class="flex min-h-touch min-w-touch items-center justify-center rounded-control transition-colors {FOCUS_RING}
 										{printStatus[item.id] === 'success'
-											? 'text-success-500'
+											? 'text-ok-green'
 											: printStatus[item.id] === 'error'
-												? 'text-error-500'
+												? 'text-late-red'
 												: printStatus[item.id] === 'printing'
-													? 'text-neutral-500'
-													: 'text-neutral-400 hover:bg-neutral-700 hover:text-primary-400'}"
+													? 'text-ink-pencil'
+													: 'text-ink-faded hover:text-brass-ink'}"
 										title={printStatus[item.id] === 'success'
 											? 'Printed!'
 											: printStatus[item.id] === 'error'
 												? 'Print failed'
-												: 'Print Label'}
+												: 'Print label'}
+										aria-label={printStatus[item.id] === 'success'
+											? 'Printed'
+											: printStatus[item.id] === 'error'
+												? 'Print failed'
+												: 'Print label'}
 										onclick={() => handlePrintLabel(item.id)}
 										disabled={printStatus[item.id] === 'printing'}
 									>
 										{#if printStatus[item.id] === 'printing'}
-											<LoaderCircle size={18} strokeWidth={1.5} class="animate-spin" />
+											<LoaderCircle size={18} class="animate-spin" />
 										{:else if printStatus[item.id] === 'success'}
-											<Check size={18} strokeWidth={2} />
+											<Check size={18} />
 										{:else}
-											<Printer size={18} strokeWidth={1.5} />
+											<Printer size={18} />
 										{/if}
 									</button>
 								{/if}
@@ -177,26 +156,27 @@
 										href={itemUrl}
 										target="_blank"
 										rel="noopener noreferrer"
-										class="flex min-h-touch min-w-touch items-center justify-center rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-primary-400"
+										class="flex min-h-touch min-w-touch items-center justify-center rounded-control text-ink-faded transition-colors hover:text-brass-ink {FOCUS_RING}"
 										title="Open in Homebox"
+										aria-label="Open in Homebox"
 									>
 										<!-- eslint-enable svelte/no-navigation-without-resolve -->
-										<ExternalLink size={18} strokeWidth={1.5} />
+										<ExternalLink size={18} />
 									</a>
 								{/if}
 							</div>
 						</div>
 
 						<!-- Bottom row: tags + scan action -->
-						<!-- pl-[52px] = 40px thumbnail + 12px gap, aligns with item name -->
+						<!-- pl-[54px] = 42px photo + 12px gap, aligns with item name -->
 						{#if (item.tag_ids && item.tag_ids.length > 0) || onScanSubItems}
-							<div class="mt-2 flex flex-wrap items-center gap-1.5 pl-[52px]">
+							<div class="mt-sm flex flex-wrap items-center gap-sm pl-[54px]">
 								{#if item.tag_ids}
 									{#each item.tag_ids as tagId (tagId)}
 										{@const tagName = getTagName(tagId)}
 										{#if tagName}
 											<span
-												class="rounded-lg border border-neutral-700 bg-neutral-900 px-2 py-0.5 text-xs text-neutral-300"
+												class="rounded-tag border border-card-edge bg-oak-raised px-sm py-hairline text-label text-ink-faded"
 											>
 												{tagName}
 											</span>
@@ -206,18 +186,18 @@
 								{#if onScanSubItems}
 									<button
 										type="button"
-										class="ml-auto flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs text-primary-400 transition-colors hover:bg-primary-500/10 hover:text-primary-300"
+										class="relative ml-auto flex items-center gap-xs rounded-control px-sm py-xs text-label font-bold text-brass-ink transition-colors hover:bg-brass-ink/10 {FOCUS_RING} {TOUCH_HIT_AREA}"
 										onclick={() => onScanSubItems(item.id, item.name)}
 									>
-										<ScanLine size={12} strokeWidth={2} />
-										<span>Scan Sub-Items</span>
+										<ScanLine size={14} />
+										<span>Scan sub-items</span>
 									</button>
 								{/if}
 							</div>
 						{/if}
-					</div>
+					</li>
 				{/each}
-			</div>
+			</ul>
 		{/if}
 	</div>
 </Modal>

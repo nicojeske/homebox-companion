@@ -1,3 +1,5 @@
+import rollDefaults from './rollDefaults.json';
+
 /** Print head width: 384 dots = 48 bytes (M110 at 203 dpi). */
 export const HEAD_DOTS = 384;
 
@@ -16,7 +18,36 @@ export interface RollGeometry {
 	height: number;
 }
 
-export const DEFAULT_ROLL: RollGeometry = { offset: 58, gap: 16, height: 75 };
+/**
+ * The shared roll settings, as the server stores them (`printer.roll` in settings.yaml) and
+ * `/api/printer` returns them. Read the live values from `printerSettings.roll`
+ * (`$lib/workflows/printerSettings.svelte`); these are only the defaults.
+ */
+export interface RollSettings {
+	/** Dots from the head's left edge to the left label. */
+	x_offset: number;
+	/** Dots between the two labels. */
+	gap: number;
+	/** Dot rows per printed row. */
+	row_height: number;
+	/** Print density, 1 to 15. */
+	density: number;
+	/** Print speed. */
+	speed: number;
+}
+
+/**
+ * The defaults, from `rollDefaults.json`: the server's `RollSettings` defaults are checked
+ * against the same file (`tests/test_printer_settings.py`), so the two cannot drift.
+ */
+export const DEFAULT_ROLL_SETTINGS: RollSettings = { ...rollDefaults };
+
+/** The renderer's geometry for a set of roll settings. */
+export function rollGeometry(settings: RollSettings): RollGeometry {
+	return { offset: settings.x_offset, gap: settings.gap, height: settings.row_height };
+}
+
+export const DEFAULT_ROLL: RollGeometry = rollGeometry(DEFAULT_ROLL_SETTINGS);
 
 /** Left edge of label 0 or 1 on the head. */
 export function labelX(roll: RollGeometry, column: 0 | 1): number {

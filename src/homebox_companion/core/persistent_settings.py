@@ -11,6 +11,7 @@ Settings flow:
 
 from __future__ import annotations
 
+import os
 import re
 import threading
 from enum import StrEnum
@@ -109,6 +110,33 @@ class CustomFieldDefinition(BaseModel):
         return to_camel(self.field_key)
 
 
+class RollSettings(BaseModel):
+    """Where the labels sit on the M110's roll and how it prints, shared by every device.
+
+    The defaults are the frontend renderer's (``frontend/src/lib/printer/rollDefaults.json``);
+    ``tests/test_printer_settings.py`` checks the two agree.
+    """
+
+    x_offset: int = Field(default=58, ge=0, le=383, description="Dots from the head's left edge to the left label.")
+    gap: int = Field(default=16, ge=0, le=383, description="Dots between the two labels.")
+    row_height: int = Field(default=75, ge=1, le=1000, description="Dot rows per printed row.")
+    density: int = Field(default=6, ge=1, le=15, description="Print density, 1 to 15.")
+    speed: int = Field(default=1, ge=1, le=5, description="Print speed.")
+
+
+class PrinterSettings(BaseModel):
+    """The printer section of settings.yaml (spec #38).
+
+    Attributes:
+        next_tag_number: The asset ID the next printed asset tag takes; ``None`` until
+            someone sets it in Settings > Printer (printing is off until then).
+        roll: The shared roll settings.
+    """
+
+    next_tag_number: int | None = None
+    roll: RollSettings = Field(default_factory=RollSettings)
+
+
 class PersistentSettings(BaseModel):
     """Unified application settings stored in YAML.
 
@@ -119,18 +147,21 @@ class PersistentSettings(BaseModel):
     - LLM profiles (multi-provider support)
     - Field preferences (AI output customization)
     - Custom fields (user-defined Homebox fields with AI instructions)
+    - Printer (Next tag number and roll settings)
 
     Attributes:
         version: Schema version for migrations
         llm_profiles: List of configured LLM providers
         field_preferences: AI output field customizations
         custom_fields: User-defined Homebox custom fields
+        printer: Next tag number and roll settings
     """
 
     version: int = CURRENT_VERSION
     llm_profiles: list[ModelProfile] = Field(default_factory=list)
     field_preferences: FieldPreferences = Field(default_factory=FieldPreferences)
     custom_fields: list[CustomFieldDefinition] = Field(default_factory=list)
+    printer: PrinterSettings = Field(default_factory=PrinterSettings)
 
     @model_validator(mode="after")
     def validate_profile_constraints(self) -> Self:
@@ -169,6 +200,7 @@ def _settings_to_yaml_dict(settings: PersistentSettings) -> dict:
         "llm_profiles": profiles,
         "field_preferences": settings.field_preferences.model_dump(),
         "custom_fields": [{"name": cf.name, "ai_instruction": cf.ai_instruction} for cf in settings.custom_fields],
+        "printer": settings.printer.model_dump(),
     }
 
 
@@ -198,6 +230,7 @@ def _yaml_dict_to_settings(data: dict) -> PersistentSettings:
         llm_profiles=profiles,
         field_preferences=FieldPreferences.model_validate(field_prefs),
         custom_fields=custom_fields,
+        printer=PrinterSettings.model_validate(data.get("printer") or {}),
     )
 
 
@@ -321,7 +354,11 @@ def save_settings(settings: PersistentSettings) -> None:
         # Use default_flow_style=False for readable multi-line output
         yaml_content = yaml.dump(yaml_dict, default_flow_style=False, allow_unicode=True)
 
-        SETTINGS_FILE.write_text(yaml_content, encoding="utf-8")
+        # Write a temporary file and swap it in, so a concurrent load never reads a
+        # half-written settings.yaml (and falls back to bootstrapped settings).
+        temp_file = SETTINGS_FILE.with_name(f"{SETTINGS_FILE.name}.tmp")
+        temp_file.write_text(yaml_content, encoding="utf-8")
+        os.replace(temp_file, SETTINGS_FILE)
         logger.debug("Settings saved to settings.yaml")
 
         # Clear cache inside lock to prevent race conditions

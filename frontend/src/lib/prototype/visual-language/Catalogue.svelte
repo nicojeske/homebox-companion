@@ -12,7 +12,7 @@
 	import { ps, ITEMS, item, NEXT_TAG, type Screen } from './state.svelte';
 	import DataMatrix from './DataMatrix.svelte';
 
-	let { screen, flavor = 'night' }: { screen: Screen; flavor?: 'night' | 'cream' | 'quiet' | 'reading' } = $props();
+	let { screen }: { screen: Screen } = $props();
 	const drill = item('drill');
 	const st = $derived(ps.itemState);
 	const lentish = $derived(st === 'lent' || st === 'overdue');
@@ -55,7 +55,7 @@
 	</div>
 {/snippet}
 
-<div class="cat {flavor}" class:task={screen === 'move'}>
+<div class="cat" class:task={screen === 'move'}>
 	{#key ps.flashKey}{#if ps.flash}<div class="flash {ps.flash}"></div>{/if}{/key}
 
 	{#if screen === 'home'}
@@ -63,7 +63,7 @@
 		<main>
 			<label class="search"><Search size={18} strokeWidth={SW} /><span>Search the catalogue</span><kbd>/</kbd></label>
 
-			<h2>Needs attention</h2>
+			<h2 class="sec"><span class="t">Needs attention</span></h2>
 			<div class="pair">
 				<button class="icard">
 					<span class="c-title">Cleanup</span>
@@ -71,28 +71,27 @@
 					<span class="c-sub">to fix · Basement 5 · Office 4 · 3 more</span>
 				</button>
 				<button class="icard">
-					<span class="c-title">Loans</span>
+					<span class="c-title">Loans<span class="mini-stamp">Overdue</span></span>
 					<span class="num late">1 <small>of 3</small></span>
 					<span class="c-sub">overdue · Drill · Jonas · 19 days</span>
-					<span class="mini-stamp">Overdue</span>
 				</button>
 			</div>
 
-			<h2>Shortcuts</h2>
+			<h2 class="sec"><span class="t">Shortcuts</span></h2>
 			<div class="dividers">
 				<button class="divider"><span class="tab"><Truck size={14} strokeWidth={SW} /> Move</span><span class="d-body">Move things</span></button>
 				<button class="divider"><span class="tab"><Layers size={14} strokeWidth={SW} /> Shelf</span><span class="d-body">Scan a shelf</span></button>
 				<button class="divider"><span class="tab"><Printer size={14} strokeWidth={SW} /> Print</span><span class="d-body">Print tags <em>next {NEXT_TAG}</em></span></button>
 			</div>
 
-			<h2 class="guide">Recently added <span>Cable box — Desk drawer</span></h2>
+			<h2 class="sec"><span class="t">Recently added</span><span class="gw">Cable box — Desk drawer</span></h2>
 			<div class="drawer">
 				{@render entry(item('hdmi'), 'Office › Cable box')}
 				{@render entry(item('tent'), 'Basement › Shelf B › Top')}
 				{@render entry(item('phones'), 'Office › Desk drawer')}
 			</div>
 
-			<h2>Recent places</h2>
+			<h2 class="sec"><span class="t">Recent places</span></h2>
 			<div class="places">
 				{#each [['Basement', 'Shelf B'], ['Office', 'Cable box'], ['Garage', 'Wall rack']] as p (p.join())}
 					<button class="place-tab"><span>{p[0]}</span><b>{p[1]}</b></button>
@@ -144,7 +143,7 @@
 			{/if}
 
 			{#if st !== 'gone'}
-				<h2>Needs a look · 1</h2>
+				<h2 class="sec"><span class="t">Needs a look<em>1</em></span></h2>
 				<div class="note">
 					<p>Likely duplicate of <b>Cordless drill 18V</b> in Garage › Toolbox</p>
 					<div class="note-act">
@@ -154,7 +153,7 @@
 				</div>
 			{/if}
 
-			<h2>Details</h2>
+			<h2 class="sec"><span class="t">Details</span></h2>
 			<div class="drawer">
 				<div class="kv"><span>Asset tag</span><b class="typed">{drill.tag}</b><button class="btn-text">Reprint</button></div>
 				<div class="kv"><span>Tags</span><span class="tags"><em>Tools</em><em>Power tools</em></span></div>
@@ -277,22 +276,24 @@
 	.count { position: absolute; top: -7px; right: -15px; min-width: 20px; padding: 0 5px; border-radius: 3px; background: var(--ink); color: var(--oak); font-size: 11px; line-height: 17px; font-weight: 800; }
 	.dot { position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--late); }
 
-	h2 { margin: 24px 2px 8px; font-size: 15px; font-weight: 800; color: var(--ink); }
-	h2.guide { display: flex; justify-content: space-between; align-items: baseline; }
-	h2.guide span { font-family: 'Courier Prime', monospace; font-size: 12px; font-weight: 400; color: var(--ink-3); }
+	/* section headers: a filled divider tab, always flush left, on a full-width ledge */
+	h2.sec { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 24px 0 8px; border-bottom: 3px solid var(--card-edge); font-size: 14px; font-weight: 800; color: var(--ink); }
+	h2.sec .t { display: inline-flex; align-items: baseline; gap: 8px; height: 30px; margin-bottom: -3px; padding: 6px 12px 0; background: var(--card-edge); border-radius: 7px 7px 0 0; white-space: nowrap; }
+	h2.sec .t em { font-style: normal; font-weight: 500; font-size: 12px; color: var(--ink-2); }
+	h2.sec .gw { padding-bottom: 5px; font-family: 'Courier Prime', monospace; font-size: 12px; font-weight: 400; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.num { font-size: 46px; line-height: 0.95; font-weight: 800; letter-spacing: -0.03em; }
 	.num small { font-size: 20px; font-weight: 600; color: var(--ink-2); letter-spacing: 0; }
 	.num.late { color: var(--late); }
 	.qty { margin-left: 8px; font-family: 'Libre Franklin', sans-serif; font-size: 11px; font-weight: 700; color: var(--oak); background: var(--ink-2); padding: 1px 6px; border-radius: 3px; vertical-align: 2px; }
 
 	/* index card: dark stock, red top rule, rod hole */
-	.icard, .bigcard, .pulled { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 14px 22px; background: var(--card); border: 1px solid var(--card-edge); border-radius: 4px; text-align: left; box-shadow: 0 2px 0 var(--oak-2), 0 6px 14px rgba(0, 0, 0, 0.4); background-image: linear-gradient(var(--redrule), var(--redrule)); background-size: 100% 1.5px; background-position: 0 34px; background-repeat: no-repeat; }
-	.icard { padding-top: 10px; background-position: 0 38px; }
+	.icard, .bigcard, .pulled { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px 14px 22px; background: var(--card); border: 1px solid var(--card-edge); border-radius: 4px; text-align: left; box-shadow: 0 2px 0 var(--oak-2), 0 6px 14px rgba(0, 0, 0, 0.4); }
+	.icard { padding-top: 10px; }
 	.icard .num { margin: 14px 0 6px; }
 	.icard::after, .rod { content: ''; position: absolute; left: 50%; bottom: 7px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--oak); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6); }
-	.c-title { font-weight: 700; min-height: 24px; line-height: 1.2; white-space: nowrap; }
+	.c-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; align-self: stretch; min-height: 28px; padding-bottom: 6px; border-bottom: 1.5px solid var(--redrule); font-weight: 700; line-height: 1.2; white-space: nowrap; }
 	.c-sub { color: var(--ink-2); font-size: 13px; line-height: 1.3; }
-	.mini-stamp { position: absolute; top: 50px; right: 8px; padding: 1px 6px; border: 2px solid var(--late); border-radius: 3px; color: var(--late); font-family: 'Courier Prime', monospace; font-weight: 700; font-size: 11px; text-transform: uppercase; transform: rotate(6deg); }
+	.mini-stamp { padding: 1px 6px; border: 2px solid var(--late); border-radius: 3px; color: var(--late); font-family: 'Courier Prime', monospace; font-weight: 700; font-size: 11px; text-transform: uppercase; transform: rotate(6deg); }
 
 	.btn-brass { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 52px; padding: 0 22px; border-radius: 6px; background: var(--brass); color: var(--oak); font-weight: 800; font-size: 16px; }
 	.btn-brass.sm { min-height: 36px; padding: 0 12px; font-size: 14px; }
@@ -326,8 +327,8 @@
 	.place-tab b { color: var(--ink); font-size: 14px; }
 
 	/* item */
-	.bigcard { align-items: stretch; padding: 12px 16px 30px; background-position: 0 44px; }
-	.bc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 30px; }
+	.bigcard { align-items: stretch; padding: 12px 16px 30px; }
+	.bc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 30px; padding-bottom: 6px; border-bottom: 1.5px solid var(--redrule); }
 	.bc-kind { font-size: 12px; color: var(--ink-3); }
 	.bc-main { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 12px; }
 	.name { margin: 0; font-size: 22px; line-height: 1.15; font-weight: 700; }
@@ -404,7 +405,7 @@
 	.bl { left: 0; bottom: 0; border-left-width: 4px; border-bottom-width: 4px; }
 	.br { right: 0; bottom: 0; border-right-width: 4px; border-bottom-width: 4px; }
 	.finder.read .c { border-color: var(--ok); }
-	.pulled { position: absolute; left: 14px; right: 14px; bottom: -8px; align-items: stretch; padding: 12px 16px 30px; background-position: 0 44px; animation: pull 520ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+	.pulled { position: absolute; left: 14px; right: 14px; bottom: -8px; align-items: stretch; padding: 12px 16px 30px; animation: pull 520ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 	@keyframes pull { from { transform: translateY(100%); } }
 	.cam-bottom { padding: 18px 16px 30px; min-height: 90px; }
 	.cam-hint { margin: 0; text-align: center; color: var(--ink-2); }
@@ -416,29 +417,6 @@
 	@keyframes frame { from { opacity: 1; } to { opacity: 0; } }
 	@keyframes frame-fail { 0%, 30%, 60% { opacity: 1; } 15%, 45% { opacity: 0.2; } 100% { opacity: 0; } }
 
-	/* ---- flavours (round 3: variations of C) ---- */
-	/* C2 cream: real cream card stock on the dark oak; ink is redefined on every card surface */
-	.cream { --card: #ebe2cd; --card-edge: #c9bb99; --ruled: #d8cbae; --redrule: #c4402f; }
-	.cream :is(.icard, .bigcard, .pulled, .drawer, .divider .tab, .d-body, .dd-body, .fcard, .note, .place-tab, .tags em) {
-		--ink: #1f1a13; --ink-2: #554a39; --ink-3: #7a6d57; --brass: #7d5a17; --late: #c8321f; --due: #9a6408; --gone: #6f6757; --oak: #b8aa88;
-		color: var(--ink);
-	}
-	.cream .stamp { mix-blend-mode: multiply; }
-	.cream .photo { background: hsl(var(--h) 18% 40%); }
-	.cream .tags em { background: #ddd2b9; }
-
-	/* C3 quiet: sans for names, the typewriter only for catalogue numbers, no rod holes or rules on list cards */
-	.quiet :is(.e-name, .name, .ln b, .dd-path) { font-family: 'Libre Franklin', sans-serif; letter-spacing: -0.01em; }
-	.quiet .name { font-size: 25px; font-weight: 800; }
-	.quiet .dd-path { font-weight: 800; }
-	.quiet .icard { background-image: none; padding-top: 14px; }
-	.quiet .icard::after { display: none; }
-	.quiet .icard .num { margin: 8px 0 4px; }
-	.quiet .stamp { font-size: 13px; border-width: 2px; border-style: solid; }
-
-	/* C4 reading room: banker's-lamp green instead of oak */
-	.reading { --oak: #0d1d17; --oak-2: #132a21; --card: #1b3229; --card-edge: #2b4a3c; --ruled: #284237; --ink: #eef0e2; --ink-2: #b7c3b1; --ink-3: #889a8b; --redrule: #c2563f; }
-	.reading .photo { background: hsl(var(--h) 14% 30%); }
 	@media (prefers-reduced-motion: reduce) {
 		.fcard.fresh, .pulled { animation: none; }
 		.flash { animation-duration: 1ms; }

@@ -34,7 +34,7 @@
 	>
 		{count}
 		{#if of !== undefined}
-			<small class="text-[20px] font-semibold tracking-normal text-ink-faded">of {of}</small>
+			<small class="text-count-of tracking-normal text-ink-faded">of {of}</small>
 		{/if}
 	</span>
 	{#if breakdown}

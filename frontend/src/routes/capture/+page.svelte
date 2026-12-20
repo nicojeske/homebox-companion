@@ -511,7 +511,7 @@
 					<MapPin class="shrink-0" size={16} />
 					<span>Items will be added to:</span>
 				</div>
-				<span class="pl-6 font-record font-bold text-ink">{locationPath}</span>
+				<span class="pl-6 font-interface font-bold text-ink">{locationPath}</span>
 				{#if parentItemName}
 					<div class="flex items-center gap-sm pl-6">
 						<span class="text-ink-faded">Inside:</span>
@@ -892,7 +892,7 @@
 		</div>
 	{:else}
 		<!-- Enhanced empty state -->
-		<div class="mb-section flex flex-col items-center px-lg py-12">
+		<div class="mb-section flex flex-col items-center px-lg py-isolate">
 			<!-- Capture buttons -->
 			<div class="mb-section flex gap-lg">
 				<button
@@ -928,7 +928,7 @@
 				Take photos or upload images of items you want to add to your inventory
 			</p>
 
-			<p class="font-record text-caption tabular-nums text-ink-faded">
+			<p class="font-interface text-caption tabular-nums text-ink-faded">
 				{totalImageCount} / {maxImages} images &middot; {maxFileSizeMb}MB per file
 			</p>
 		</div>

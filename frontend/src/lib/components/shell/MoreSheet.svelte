@@ -5,7 +5,6 @@
 	 * close button or picking an entry closes it; focus returns to the More tab.
 	 */
 	import { tick } from 'svelte';
-	import { X } from 'lucide-svelte';
 	import { afterNavigate } from '$app/navigation';
 	import {
 		handleDisabledNavClick,
@@ -15,6 +14,7 @@
 	} from '$lib/navigation/config';
 	import { shell } from '$lib/stores/shell.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
+	import HeadLine from '$lib/components/HeadLine.svelte';
 
 	interface Props {
 		entries: NavEntry[];
@@ -68,19 +68,7 @@
 			aria-labelledby="more-sheet-title"
 			class="sheet-in pb-safe absolute inset-x-0 bottom-0 mx-auto max-w-xl rounded-section-tab border border-b-0 border-card-edge bg-card-stock text-ink shadow-toast-lift"
 		>
-			<div
-				class="mx-lg mt-xs flex min-h-touch items-center justify-between gap-sm border-b-[1.5px] border-red-rule"
-			>
-				<h2 id="more-sheet-title" class="font-interface text-section-tab">More</h2>
-				<button
-					type="button"
-					class="-mr-md flex min-h-touch min-w-touch items-center justify-center rounded-control text-ink-faded transition-colors hover:text-ink {FOCUS_RING}"
-					onclick={() => shell.closeMore()}
-					aria-label="Close"
-				>
-					<X size={20} />
-				</button>
-			</div>
+			<HeadLine title="More" id="more-sheet-title" onclose={() => shell.closeMore()} />
 			<ul class="px-md pb-md pt-xs">
 				{#each entries as entry (entry.id)}
 					{@const current = matchesRoute(entry.activeRoutes, path)}

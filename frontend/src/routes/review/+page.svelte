@@ -582,23 +582,13 @@
 					<div class="flex flex-wrap gap-sm">
 						{#if duplicateUrl}
 							<!-- eslint-disable svelte/no-navigation-without-resolve -- External URL, not an app route -->
-							<a
-								href={duplicateUrl}
-								target="_blank"
-								rel="noopener noreferrer"
-								class="relative inline-flex min-h-9 items-center gap-[6px] rounded-control border border-card-edge bg-card-stock px-md font-interface text-label font-medium text-ink transition-colors after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-[''] hover:border-ink-pencil focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
-							>
+							<a href={duplicateUrl} target="_blank" rel="noopener noreferrer" class="label-chip">
 								<ExternalLink size={14} />
 								View in Homebox
 							</a>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						{/if}
-						<button
-							type="button"
-							onclick={skipItem}
-							disabled={isProcessing}
-							class="relative inline-flex min-h-9 items-center gap-[6px] rounded-control border border-card-edge bg-card-stock px-md font-interface text-label font-medium text-ink transition-colors after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-[''] hover:border-ink-pencil focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink disabled:cursor-not-allowed disabled:opacity-50"
-						>
+						<button type="button" onclick={skipItem} disabled={isProcessing} class="label-chip">
 							<ChevronsRight size={14} />
 							Skip — already have this
 						</button>

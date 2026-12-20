@@ -47,6 +47,9 @@ export default {
         '8.5': '2.125rem',  // 34px
         '11': '2.75rem',    // 44px
         'touch': '2.75rem', // 44px - iOS minimum touch target
+        'button-primary': '52px', // DESIGN.md button-primary height (and the Sidebar Scan button)
+        'search-field': '50px', // DESIGN.md search-field height (the desk top bar's is 44px: touch)
+        'sidebar': '252px', // DESIGN.md Desk layout: sidebar width
       },
 
       // Min-height scale

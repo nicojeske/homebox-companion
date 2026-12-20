@@ -51,6 +51,7 @@ const gated: Array<[string, () => boolean, string]> = [
 	['/capture', routeGuards.capture, 'capturing'],
 	['/review', routeGuards.review, 'reviewing'],
 	['/summary', routeGuards.summary, 'confirming'],
+	['/success', routeGuards.success, 'complete'],
 ];
 
 describe('touch-only routes', () => {

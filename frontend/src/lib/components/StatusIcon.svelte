@@ -42,7 +42,7 @@
 {#if isSpinning}
 	<div class="{containerSize} flex items-center justify-center">
 		<div
-			class="{spinnerSize} animate-spin rounded-round border-2 border-card-edge border-t-brass-ink"
+			class="{spinnerSize} animate-spin rounded-round border-2 border-card-edge border-t-ink-faded"
 		></div>
 	</div>
 {:else if isSuccess}
@@ -51,7 +51,7 @@
 	</div>
 {:else if isWarning}
 	<div
-		class="{containerSize} flex items-center justify-center rounded-round bg-brass-wash"
+		class="{containerSize} flex items-center justify-center rounded-round bg-tab-ledge"
 		title="Completed with warnings"
 	>
 		<TriangleAlert class="text-ink" size={iconSize} />

@@ -207,13 +207,10 @@
 			style="view-transition-name: header;"
 		>
 			<div class="pt-safe">
-				<AppContainer class="flex h-14 items-center justify-center px-4 md:justify-between">
-					<a
-						href={resolve('/login')}
-						class="flex items-center gap-2 overflow-visible font-semibold text-ink"
-					>
+				<AppContainer class="flex h-14 items-center justify-center px-lg md:justify-between">
+					<a href={resolve('/login')} class="flex items-center gap-sm overflow-visible text-ink">
 						<svg
-							class="h-7 w-7 shrink-0 text-brass-ink"
+							class="h-7 w-7 shrink-0 text-ink"
 							fill="none"
 							stroke="currentColor"
 							viewBox="0 0 24 24"
@@ -225,7 +222,9 @@
 							<polyline points="3.27 6.96 12 12.01 20.73 6.96" />
 							<line x1="12" y1="22.08" x2="12" y2="12" />
 						</svg>
-						<span class="whitespace-nowrap text-lg">Homebox Companion</span>
+						<span class="whitespace-nowrap text-body font-extrabold"
+							>Homebox <span class="font-medium text-ink-faded">Companion</span></span
+						>
 					</a>
 				</AppContainer>
 			</div>
@@ -233,7 +232,7 @@
 	{/if}
 
 	<!-- The wide shell is a sidebar column beside the top bar and content -->
-	<div class="flex min-w-0 flex-1 flex-col {wideShell ? 'ml-[252px]' : ''}">
+	<div class="flex min-w-0 flex-1 flex-col {wideShell ? 'ml-sidebar' : ''}">
 		{#if wideShell}
 			<TopBar {title} />
 		{:else}
@@ -248,26 +247,26 @@
 			</div>
 		{/if}
 
-		<!-- Main content: the phone shell centres one column and clears the tab bar -->
+		<!-- Main content: the phone shell centres one column and clears the tab bar. One element for
+		     both shells, so signing in or out never remounts the page (a remounted page would rerun
+		     its route guard and race the logout's own navigation to /login). -->
 		<main class="flex-1">
-			{#if phoneShell}
-				<div class="pb-tab-bar mx-auto w-full max-w-xl px-gutter pt-section">
-					{@render children()}
-				</div>
-			{:else}
-				<AppContainer class="px-4 py-6">
-					{@render children()}
-				</AppContainer>
-			{/if}
+			<div
+				class={phoneShell
+					? 'pb-tab-bar mx-auto w-full max-w-xl px-gutter pt-section'
+					: 'mx-auto w-full max-w-lg px-lg py-section sm:max-w-xl md:max-w-3xl'}
+			>
+				{@render children()}
+			</div>
 		</main>
 	</div>
 
 	<!-- Offline banner - positioned above bottom nav when authenticated -->
 	{#if !isOnline}
 		<div
-			class="fixed right-0 z-40 flex items-center justify-center gap-2 border-t border-card-edge {wideShell
-				? 'left-[252px]'
-				: 'left-0'} bg-card-stock px-4 py-3 text-body text-ink {phoneShell
+			class="fixed right-0 z-40 flex items-center justify-center gap-sm border-t border-card-edge {wideShell
+				? 'left-sidebar'
+				: 'left-0'} bg-card-stock px-lg py-md text-body text-ink {phoneShell
 				? 'bottom-nav-offset'
 				: 'bottom-0'}"
 		>
@@ -279,9 +278,9 @@
 	<!-- Install banner - offered once the browser signals the app can be installed -->
 	{#if canInstall && isOnline}
 		<div
-			class="fixed right-0 z-40 flex items-center justify-center gap-3 border-t border-card-edge {wideShell
-				? 'left-[252px]'
-				: 'left-0'} bg-card-stock px-4 py-3 text-body text-ink {phoneShell
+			class="fixed right-0 z-40 flex items-center justify-center gap-md border-t border-card-edge {wideShell
+				? 'left-sidebar'
+				: 'left-0'} bg-card-stock px-lg py-md text-body text-ink {phoneShell
 				? 'bottom-nav-offset'
 				: 'bottom-0'}"
 		>
@@ -289,7 +288,7 @@
 			<span>Install Homebox Companion for full-screen, app-like access.</span>
 			<button
 				type="button"
-				class="min-h-touch min-w-touch shrink-0 rounded-full px-2 py-1 font-medium underline hover:text-brass-ink"
+				class="min-h-touch min-w-touch shrink-0 rounded-control px-sm font-semibold text-brass-ink underline hover:bg-brass-ink/10"
 				onclick={handleInstallBanner}
 				disabled={installBannerBusy}
 			>
@@ -309,7 +308,7 @@
 	<!-- Footer with version - only shown on login page (not authenticated) -->
 	{#if !isAuthenticated}
 		<footer
-			class="sticky bottom-0 mt-auto flex items-center justify-center gap-3 bg-oak py-3 text-center text-caption text-ink-faded"
+			class="sticky bottom-0 mt-auto flex items-center justify-center gap-md bg-oak py-md text-center text-caption text-ink-faded"
 		>
 			{#if appVersion}
 				<span>v{appVersion}</span>
@@ -319,7 +318,7 @@
 					href="https://github.com/Duelion/homebox-companion/releases/latest"
 					target="_blank"
 					rel="noopener noreferrer"
-					class="inline-flex items-center gap-1 rounded-full bg-brass-wash px-2 py-0.5 text-caption text-ink transition-colors"
+					class="inline-flex items-center gap-xs rounded-tag border border-card-edge bg-oak-raised px-sm py-hairline text-caption text-ink transition-colors hover:border-ink-pencil"
 					title="Click to view release"
 				>
 					<Download size={12} strokeWidth={2} />
@@ -330,7 +329,7 @@
 				href="https://github.com/Duelion/homebox-companion"
 				target="_blank"
 				rel="noopener noreferrer"
-				class="inline-flex items-center gap-1 transition-colors hover:text-ink"
+				class="inline-flex items-center gap-xs transition-colors hover:text-ink"
 				title="Star on GitHub"
 			>
 				<svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 16 16">

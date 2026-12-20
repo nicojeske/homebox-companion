@@ -29,6 +29,6 @@
 		status
 	]}"
 >
-	<p class="text-[16px] leading-[1.45]">{@render children()}</p>
+	<p class="text-slip">{@render children()}</p>
 	{@render action?.()}
 </div>

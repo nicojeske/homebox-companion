@@ -105,7 +105,7 @@
 		{
 			primary: small
 				? `min-h-9 px-md text-section-tab bg-brass-fill text-on-brass hover:bg-brass-fill/90 ${TOUCH_HIT_AREA}`
-				: 'min-h-[52px] px-[22px] text-[16px] font-extrabold leading-tight bg-brass-fill text-on-brass hover:bg-brass-fill/90',
+				: 'min-h-button-primary px-[22px] text-button-label bg-brass-fill text-on-brass hover:bg-brass-fill/90',
 			line: small
 				? `min-h-[34px] px-[10px] text-label font-bold border-[1.5px] border-brass-ink text-brass-ink hover:bg-brass-ink/10 ${TOUCH_HIT_AREA}`
 				: `min-h-[38px] px-md text-section-tab font-bold border-[1.5px] border-brass-ink text-brass-ink hover:bg-brass-ink/10 ${TOUCH_HIT_AREA}`,

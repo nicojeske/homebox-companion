@@ -3,29 +3,28 @@
  */
 
 import { request } from './client';
+import { demoMode } from './demoMode.svelte';
 
 // =============================================================================
 // DEMO MODE STORAGE
 // =============================================================================
 
 const DEMO_PREFS_KEY = 'hbc_demo_field_preferences';
-let isDemoMode = false;
-let isDemoModeExplicit = false;
 
 /** Set demo mode status (called after fetching config) */
-export function setDemoMode(demoMode: boolean, explicitDemoMode: boolean = false): void {
-	isDemoMode = demoMode;
-	isDemoModeExplicit = explicitDemoMode;
+export function setDemoMode(isDemo: boolean, explicitDemoMode: boolean = false): void {
+	demoMode.on = isDemo;
+	demoMode.explicit = explicitDemoMode;
 }
 
-/** Get current demo mode status (includes URL-based detection) */
+/** Get current demo mode status (includes URL-based detection). Reactive. */
 export function getIsDemoMode(): boolean {
-	return isDemoMode;
+	return demoMode.on;
 }
 
-/** Get explicit demo mode status (only HBC_DEMO_MODE env var, for security-sensitive features) */
+/** Get explicit demo mode status (only HBC_DEMO_MODE env var, for security-sensitive features). Reactive. */
 export function getIsDemoModeExplicit(): boolean {
-	return isDemoModeExplicit;
+	return demoMode.explicit;
 }
 
 /** Get default empty preferences */
@@ -217,7 +216,7 @@ export interface EffectiveDefaults {
 export const fieldPreferences = {
 	get: async (): Promise<FieldPreferences> => {
 		// In demo mode, use sessionStorage instead of server
-		if (isDemoMode) {
+		if (demoMode.on) {
 			return loadDemoPreferences();
 		}
 		return request<FieldPreferences>('/settings/field-preferences');
@@ -228,7 +227,7 @@ export const fieldPreferences = {
 
 	update: async (prefs: Partial<FieldPreferences>): Promise<FieldPreferences> => {
 		// In demo mode, save to sessionStorage instead of server
-		if (isDemoMode) {
+		if (demoMode.on) {
 			// Merge with current prefs to handle partial updates
 			const current = loadDemoPreferences();
 			const updated: FieldPreferences = { ...current };
@@ -252,7 +251,7 @@ export const fieldPreferences = {
 
 	reset: async (): Promise<FieldPreferences> => {
 		// In demo mode, clear sessionStorage instead of server
-		if (isDemoMode) {
+		if (demoMode.on) {
 			clearDemoPreferences();
 			return getEmptyPreferences();
 		}

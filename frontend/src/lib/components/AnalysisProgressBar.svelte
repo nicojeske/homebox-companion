@@ -113,13 +113,13 @@
 	<!-- Header with message and count -->
 	<div class="mb-sm flex items-center justify-between">
 		<span class="font-interface text-label font-medium text-ink">{message}</span>
-		<span class="font-record text-label tabular-nums text-ink-faded">{current} / {total}</span>
+		<span class="font-interface text-label tabular-nums text-ink-faded">{current} / {total}</span>
 	</div>
 
 	<!-- Progress bar with notches -->
 	<div class="relative">
 		<!-- Track -->
-		<div class="h-2 overflow-hidden rounded-full bg-tab-ledge transition-all duration-300">
+		<div class="h-2 overflow-hidden rounded-tag bg-tab-ledge transition-all duration-300">
 			<!-- Fill bar with smooth transition -->
 			<div
 				class="h-full transition-all duration-300 ease-out"

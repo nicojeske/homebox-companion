@@ -25,14 +25,14 @@ const processor = unified()
 /**
  * Post-process HTML to add styling to status indicators.
  * Wraps status symbols in spans with appropriate color classes:
- * - ✓ (checkmark) -> green
+ * - ✓ (checkmark) -> ink (green is a fill, never text)
  * - ✗ (cross) -> red
  * - ⊘ (null/rejected) -> faded
  */
 function styleStatusIndicators(html: string): string {
 	return html.replace(/[✓✗⊘]/g, (match) => {
 		const colorClass =
-			match === '✓' ? 'text-ok-green' : match === '✗' ? 'text-late-red' : 'text-ink-faded';
+			match === '✓' ? 'text-ink' : match === '✗' ? 'text-late-red' : 'text-ink-faded';
 		return `<span class="${colorClass} font-semibold">${match}</span>`;
 	});
 }

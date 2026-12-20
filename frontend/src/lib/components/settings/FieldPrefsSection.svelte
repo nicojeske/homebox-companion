@@ -63,7 +63,7 @@
 )}
 	<button
 		type="button"
-		class="flex min-h-[52px] w-full items-center gap-md rounded-control text-left transition-colors disabled:cursor-wait {FOCUS_RING}"
+		class="flex min-h-button-primary w-full items-center gap-md rounded-control text-left transition-colors disabled:cursor-wait {FOCUS_RING}"
 		{onclick}
 		disabled={busy}
 		aria-expanded={open}
@@ -107,7 +107,7 @@
 
 	{#if service.isLoading.fieldPrefs}
 		<div
-			class="flex min-h-[52px] items-center gap-sm rounded-card border border-card-edge bg-card-stock px-gutter text-label text-ink-faded"
+			class="flex min-h-button-primary items-center gap-sm rounded-card border border-card-edge bg-card-stock px-gutter text-label text-ink-faded"
 		>
 			<span
 				class="h-4 w-4 rounded-round border-2 border-card-edge border-t-ink-faded motion-safe:animate-spin"
@@ -480,5 +480,5 @@
 	{/snippet}
 
 	<pre
-		class="whitespace-pre-wrap break-words font-record text-[13px] leading-relaxed text-ink-faded">{service.promptPreview}</pre>
+		class="whitespace-pre-wrap break-words font-record text-label leading-relaxed text-ink-faded">{service.promptPreview}</pre>
 </FullscreenPanel>

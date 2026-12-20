@@ -336,9 +336,14 @@
 	class="hidden"
 />
 
+<svelte:window onkeydown={(e) => e.key === 'Escape' && handleClose()} />
+
 <!-- Full-screen camera view: stays dark in both themes (it shows a picture, not a surface) -->
 <div
 	data-theme="night"
+	role="dialog"
+	aria-modal="true"
+	aria-label={title}
 	class="fixed inset-0 z-overlay flex flex-col bg-oak font-interface text-ink"
 >
 	<!-- Header -->
@@ -360,7 +365,7 @@
 				</div>
 				<p class="mb-sm text-body text-ink">{error}</p>
 				{#if errorDebugCode}
-					<p class="mb-lg font-record text-label text-ink-faded">Error code: {errorDebugCode}</p>
+					<p class="mb-lg font-interface text-label text-ink-faded">Error code: {errorDebugCode}</p>
 				{/if}
 
 				<!-- Action buttons -->

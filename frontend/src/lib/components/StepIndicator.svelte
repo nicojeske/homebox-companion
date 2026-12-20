@@ -19,20 +19,19 @@
 	{#each steps as step (step)}
 		{@const index = step - 1}
 		{#if index > 0}
-			<!-- Connecting line between steps -->
+			<!-- Connecting line between steps: solid Faded Ink up to the current step, then the dashed
+			     Pencil "not done yet" line (both read on oak in Night and Day) -->
 			<span
-				class="h-[2px] max-w-12 flex-1 transition-colors duration-300 {step <= currentStep
-					? step === currentStep
-						? 'bg-brass-fill'
-						: 'bg-ink-faded'
-					: 'bg-ruled-line'}"
+				class="max-w-12 flex-1 transition-colors duration-300 {step <= currentStep
+					? 'h-hairline bg-ink-faded'
+					: 'h-0 border-t-2 border-dashed border-ink-pencil'}"
 			></span>
 		{/if}
 		<!-- Step marker -->
 		<span
 			class="flex h-9 w-9 items-center justify-center rounded-round text-label font-bold tabular-nums transition-colors duration-300 {step ===
 			currentStep
-				? 'bg-brass-fill text-on-brass shadow-task-frame'
+				? 'bg-ink text-oak'
 				: step < currentStep
 					? 'border border-ink-faded bg-tab-ledge text-ink'
 					: 'border border-card-edge bg-oak-raised text-ink-faded'}"

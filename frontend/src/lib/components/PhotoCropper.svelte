@@ -353,12 +353,17 @@
 	}
 </script>
 
+<svelte:window onkeydown={(e) => e.key === 'Escape' && onCancel()} />
+
 <div
 	data-theme="night"
-	class="fixed inset-0 z-modal flex items-start justify-center overflow-y-auto bg-oak/80 p-lg sm:p-8"
+	role="dialog"
+	aria-modal="true"
+	aria-label="Crop Photo"
+	class="fixed inset-0 z-modal flex items-start justify-center overflow-y-auto bg-oak/80 p-lg sm:p-isolate"
 >
 	<div
-		class="my-auto w-full max-w-lg rounded-card border border-card-edge bg-card-stock font-interface text-ink shadow-card-lift sm:my-8"
+		class="my-auto w-full max-w-lg rounded-card border border-card-edge bg-card-stock font-interface text-ink shadow-card-lift sm:my-section"
 	>
 		<div class="flex items-center justify-between border-b border-card-edge p-lg">
 			<div>
@@ -424,7 +429,7 @@
 					step="0.005"
 					value={zoomSliderValue}
 					oninput={handleZoomSlider}
-					class="slider-primary h-2 w-full cursor-pointer rounded-control bg-oak-raised"
+					class="slider-primary w-full cursor-pointer"
 				/>
 			</div>
 
@@ -465,7 +470,7 @@
 						step="1"
 						value={rotation}
 						oninput={handleRotationSlider}
-						class="slider-primary relative z-0 h-2 flex-1 cursor-pointer rounded-control bg-oak-raised"
+						class="slider-primary relative z-0 flex-1 cursor-pointer"
 					/>
 					<button
 						type="button"

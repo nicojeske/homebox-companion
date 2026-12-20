@@ -8,12 +8,14 @@
 	 * callbacks (matching the workflow-owns-state rule: this component never talks
 	 * to the API directly).
 	 */
-	import { onDestroy } from 'svelte';
-	import { ImageIcon, Star, Trash2, Upload } from 'lucide-svelte';
+	import { onDestroy, tick } from 'svelte';
+	import { ChevronLeft, ChevronRight, ImageIcon, Star, Trash2, Upload, X } from 'lucide-svelte';
 	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
 	import { createLogger } from '$lib/utils/logger';
 	import type { ItemAttachmentRef } from '$lib/types';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from './partStyles';
+	import Loader from './Loader.svelte';
+	import { stepPhoto } from './gallery';
+	import { FOCUS_RING } from './partStyles';
 
 	const log = createLogger({ prefix: 'AttachmentGallery' });
 
@@ -39,7 +41,76 @@
 
 	onDestroy(() => {
 		for (const revoke of Object.values(thumbnailRevokes)) revoke();
+		viewRevoke?.();
 	});
+
+	// ---------------------------------------------------------------------------
+	// Viewer: one photo at a time, full screen on a dark ground (the photo is never tinted).
+	// Opened from a thumbnail here, or by the page (`openViewer`) from the card photo.
+	// ---------------------------------------------------------------------------
+
+	let viewingId = $state<string | null>(null);
+	let viewUrl = $state<string | null>(null);
+	let viewRevoke: (() => void) | null = null;
+	let closeButton = $state<HTMLButtonElement | null>(null);
+	let returnFocus: HTMLElement | null = null;
+
+	const photoIds = $derived(attachments.map((a) => a.id));
+	const viewIndex = $derived(viewingId ? photoIds.indexOf(viewingId) : -1);
+	const viewing = $derived(viewIndex === -1 ? null : attachments[viewIndex]);
+
+	/** Open the viewer on `attachmentId` (the first photo when it is not in the gallery). */
+	export function openViewer(attachmentId?: string | null): void {
+		const id =
+			attachmentId && photoIds.includes(attachmentId) ? attachmentId : (photoIds[0] ?? null);
+		if (!id) return;
+		returnFocus = document.activeElement as HTMLElement | null;
+		viewingId = id;
+		void tick().then(() => closeButton?.focus());
+	}
+
+	function closeViewer(): void {
+		viewingId = null;
+		returnFocus?.focus();
+		returnFocus = null;
+	}
+
+	function step(delta: number): void {
+		if (viewingId) viewingId = stepPhoto(photoIds, viewingId, delta);
+	}
+
+	// The viewer loads a larger rendition of the photo it shows; the thumbnail stands in meanwhile.
+	$effect(() => {
+		const id = viewingId;
+		viewRevoke?.();
+		viewRevoke = null;
+		viewUrl = null;
+		if (!id) return;
+		let cancelled = false;
+		itemsApi
+			.getThumbnail(itemId, id, { width: 1024 })
+			.then((result: BlobUrlResult) => {
+				if (cancelled) return result.revoke();
+				viewRevoke = result.revoke;
+				viewUrl = result.url;
+			})
+			.catch((err) => log.debug(`Failed to load photo ${id} for the viewer:`, err));
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	// A deleted photo closes the viewer
+	$effect(() => {
+		if (viewingId && !photoIds.includes(viewingId)) viewingId = null;
+	});
+
+	function handleViewerKeydown(e: KeyboardEvent): void {
+		if (!viewingId) return;
+		if (e.key === 'Escape') closeViewer();
+		else if (e.key === 'ArrowRight') step(1);
+		else if (e.key === 'ArrowLeft') step(-1);
+	}
 
 	// Load thumbnails for newly-seen attachments; revoke ones that disappeared (e.g. after delete).
 	$effect(() => {
@@ -109,13 +180,15 @@
 	}
 </script>
 
+<svelte:window onkeydown={handleViewerKeydown} />
+
 <div class="space-y-md font-interface text-ink">
 	<div class="flex items-center justify-between">
 		<span class="label">Photos</span>
 		{#if !disabled}
 			<button
 				type="button"
-				class="relative inline-flex min-h-9 items-center gap-[6px] rounded-control border border-dashed border-ink-pencil bg-oak-raised px-gutter text-section-tab text-ink-faded transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 {FOCUS_RING} {TOUCH_HIT_AREA}"
+				class="label-chip-ai"
 				onclick={() => fileInput?.click()}
 				disabled={uploading}
 			>
@@ -143,20 +216,27 @@
 		<div class="grid grid-cols-3 gap-sm sm:grid-cols-4">
 			{#each attachments as attachment (attachment.id)}
 				<div class="group relative aspect-square">
-					{#if thumbnailUrls[attachment.id]}
-						<img
-							src={thumbnailUrls[attachment.id]}
-							alt={attachment.title}
-							class="h-full w-full rounded-tag object-cover"
-						/>
-					{:else}
-						<div
-							class="grid h-full w-full place-items-center rounded-tag bg-tab-ledge text-ink-faded"
-							aria-hidden="true"
-						>
-							<ImageIcon size={24} />
-						</div>
-					{/if}
+					<button
+						type="button"
+						class="block h-full w-full rounded-tag {FOCUS_RING}"
+						onclick={() => openViewer(attachment.id)}
+						aria-label="View photo {attachment.title}"
+					>
+						{#if thumbnailUrls[attachment.id]}
+							<img
+								src={thumbnailUrls[attachment.id]}
+								alt={attachment.title}
+								class="h-full w-full rounded-tag object-cover"
+							/>
+						{:else}
+							<span
+								class="grid h-full w-full place-items-center rounded-tag bg-tab-ledge text-ink-faded"
+								aria-hidden="true"
+							>
+								<ImageIcon size={24} />
+							</span>
+						{/if}
+					</button>
 
 					{#if attachment.primary}
 						<div
@@ -164,7 +244,7 @@
 							class="absolute left-xs top-xs rounded-round bg-oak/80 p-xs"
 							title="Primary photo"
 						>
-							<Star size={12} class="fill-current text-brass-ink" />
+							<Star size={12} class="fill-current text-ink" />
 						</div>
 					{/if}
 
@@ -202,3 +282,62 @@
 		</div>
 	{/if}
 </div>
+
+{#if viewing}
+	<!-- Photo viewer: stays dark in both themes around the photo, never on it -->
+	<div
+		data-theme="night"
+		role="dialog"
+		aria-modal="true"
+		aria-label="Photo {viewIndex + 1} of {attachments.length}"
+		class="fixed inset-0 z-modal flex flex-col bg-oak font-interface text-ink"
+	>
+		<div class="pt-safe flex items-center justify-between gap-md border-b border-card-edge px-lg">
+			<p class="min-h-touch truncate py-md text-label tabular-nums text-ink-faded">
+				Photo {viewIndex + 1} of {attachments.length}
+			</p>
+			<button
+				bind:this={closeButton}
+				type="button"
+				class="btn-icon-touch -mr-sm"
+				onclick={closeViewer}
+				aria-label="Close photo"
+			>
+				<X size={20} />
+			</button>
+		</div>
+		<div class="grid min-h-0 flex-1 place-items-center p-lg">
+			{#if viewUrl ?? thumbnailUrls[viewing.id]}
+				<img
+					src={viewUrl ?? thumbnailUrls[viewing.id]}
+					alt={viewing.title}
+					class="max-h-full max-w-full rounded-tag object-contain"
+				/>
+			{:else}
+				<Loader message="Loading photo…" />
+			{/if}
+		</div>
+		{#if attachments.length > 1}
+			<div
+				class="pb-safe flex items-center justify-center gap-section border-t border-card-edge p-sm"
+			>
+				<button
+					type="button"
+					class="btn-icon-touch"
+					onclick={() => step(-1)}
+					aria-label="Previous photo"
+				>
+					<ChevronLeft size={22} />
+				</button>
+				<button
+					type="button"
+					class="btn-icon-touch"
+					onclick={() => step(1)}
+					aria-label="Next photo"
+				>
+					<ChevronRight size={22} />
+				</button>
+			</div>
+		{/if}
+	</div>
+{/if}

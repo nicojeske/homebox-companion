@@ -121,7 +121,7 @@
 										type="button"
 										class="flex min-h-touch min-w-touch items-center justify-center rounded-control transition-colors {FOCUS_RING}
 										{printStatus[item.id] === 'success'
-											? 'text-ok-green'
+											? 'text-ink'
 											: printStatus[item.id] === 'error'
 												? 'text-late-red'
 												: printStatus[item.id] === 'printing'

@@ -289,12 +289,13 @@
 				{:else}
 					<DrawerList ariaLabel="Items">
 						{#each browseWorkflow.items as item (item.id)}
-							<li class="flex items-center gap-md py-[10px]">
+							<!-- The link stretches over the whole row (photo included); tag buttons sit above it -->
+							<li class="relative flex items-center gap-md py-[10px]">
 								<ItemPhoto src={thumbnailUrls[item.id]} alt="" size="entry" />
 								<div class="min-w-0 flex-1">
 									<a
 										href={resolve('/items/[id]', { id: item.id })}
-										class="block min-w-0 rounded-tag {FOCUS_RING}"
+										class="block min-w-0 rounded-tag after:absolute after:inset-0 after:content-[''] {FOCUS_RING}"
 									>
 										<span class="line-clamp-2 font-record text-typed-entry text-ink">
 											{item.name}{#if item.quantity > 1}<span
@@ -314,7 +315,7 @@
 												<button
 													type="button"
 													onclick={() => selectTag(tag)}
-													class="relative rounded-tag border border-card-edge bg-oak-raised px-[6px] py-px font-interface text-caption text-ink-faded transition-colors hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+													class="relative z-10 rounded-tag border border-card-edge bg-oak-raised px-[6px] py-px font-interface text-caption text-ink-faded transition-colors hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
 												>
 													{tag.name}
 												</button>

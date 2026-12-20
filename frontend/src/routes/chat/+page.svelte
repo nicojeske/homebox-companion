@@ -207,7 +207,7 @@
 							<li class={i > 0 ? 'border-t border-ruled-line' : ''}>
 								<button
 									type="button"
-									class="flex min-h-[52px] w-full items-center gap-md rounded-control text-left text-body text-ink transition-colors hover:text-brass-ink {FOCUS_RING}"
+									class="flex min-h-button-primary w-full items-center gap-md rounded-control text-left text-body text-ink transition-colors hover:text-brass-ink {FOCUS_RING}"
 									onclick={() => chatStore.sendMessage(suggestion.text)}
 								>
 									<Icon size={18} class="shrink-0 text-ink-faded" />
@@ -235,7 +235,7 @@
 	{/if}
 </div>
 
-<!-- Input bar: fixed above the tab bar on the phone, sticky at the foot of the column when wide -->
+<!-- Input bar: fixed above the tab bar on the phone, pinned to the foot of the pane when wide -->
 {#if isEnabled}
 	<div class="chat-input-keyboard-aware px-gutter">
 		<ChatInput hasMessages={chatStore.messages.length > 0} onClearHistory={handleClearHistory} />

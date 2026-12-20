@@ -227,8 +227,8 @@ A warm, near-monochrome cabinet of oak and card stock, written in cream ink. It 
 
 ### Secondary (status inks)
 - **Library-Slip Blue** (#8fb8e8): lent or due, and nothing else. It colours the due-date stamp and the border of a lent slip. It is deliberately cool so it never reads as brass.
-- **Late Red** (#ff6b57): overdue, scan failure and delete. It colours the overdue stamp and mini stamp, overdue counts, the overdue slip border, the failed-scan frame flash and hint, and the Delete item action.
-- **Scan Green** (#78d49e): scan success only. It colours the success frame flash and the finder corners once a code is read.
+- **Late Red** (#ff6b57): overdue, failure and delete. It colours the overdue stamp and mini stamp, overdue counts, the overdue slip border, the failed-scan frame flash and hint, the message when any action fails (a scan, a save, a request to Homebox or the AI), and the Delete item action.
+- **Scan Green** (#78d49e): success, as a fill only (never text). It colours the success frame flash and the finder corners once a code is read, and fills the mark of any finished action, such as a completed analysis, the success check and a done status dot.
 - **Withdrawn Grey** (#a8a090): withdrawn (sold, given away, thrown out). It colours the WITHDRAWN stamp and the strike-through on a withdrawn card's name.
 
 ### Tertiary
@@ -247,7 +247,7 @@ A warm, near-monochrome cabinet of oak and card stock, written in cream ink. It 
 ### Named Rules
 **The One Brass Rule.** Brass means "act here" or "you are in a task". No other colour styles a button or a tappable call to action, and brass never marks status. No other warm accent sits near brass.
 
-**The One Job Rule.** Each status ink has exactly one meaning: blue is lent or due, red is overdue, failure or delete, green is scan success, and grey is withdrawn. Never use a status ink for decoration, emphasis or a different state.
+**The One Job Rule.** Each status ink has exactly one meaning: blue is lent or due, red is overdue, failure or delete, green is success (a fill, never text), and grey is withdrawn. Never use a status ink for decoration, emphasis or a different state.
 
 **The Words Carry It Rule.** Status is always written, never shown by colour alone. The stamp says DUE 1 DEC 2026 or OVERDUE · 19 DAYS, and the slip says it in a sentence. Colour backs up the words.
 
@@ -446,7 +446,7 @@ For bulk actions in item lists (drawer lists, the location page's photo grid, Cl
 ### Don't:
 - **Don't** use gradients, glows, neon, textures or the generic dark-indigo dashboard look. Card stock is flat.
 - **Don't** build grids of KPI tiles. Write a count on an index card under its head line, with its breakdown below.
-- **Don't** use blue, red, green or grey for anything except, in order, lent, overdue/failure/delete, scan success and withdrawn.
+- **Don't** use blue, red, green or grey for anything except, in order, lent, overdue/failure/delete, success (as a fill) and withdrawn.
 - **Don't** add a second warm accent near brass. Lent/due is blue for that reason.
 - **Don't** use the red card rule as a status colour or for text.
 - **Don't** put a rod notch on anything except a full card (the item card or the pulled card).

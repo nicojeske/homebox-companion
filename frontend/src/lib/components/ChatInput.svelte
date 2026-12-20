@@ -54,7 +54,7 @@
 </script>
 
 <form
-	class="mx-auto flex w-full max-w-2xl flex-col py-sm font-interface"
+	class="mx-auto flex w-full max-w-2xl flex-col py-sm font-interface lg:border-t lg:border-card-edge lg:pb-md"
 	onsubmit={(e) => {
 		e.preventDefault();
 		handleSubmit();

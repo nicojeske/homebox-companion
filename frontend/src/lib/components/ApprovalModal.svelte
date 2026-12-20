@@ -7,13 +7,12 @@
 	 * Supports expanding items to view details or edit parameters.
 	 */
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { X } from 'lucide-svelte';
 	import type { PendingApproval } from '../api/chat';
 	import { chatStore } from '../stores/chat.svelte';
 	import { showToast } from '../stores/ui.svelte';
 	import Button from './Button.svelte';
 	import ApprovalItemPanel from './ApprovalItemPanel.svelte';
-	import { FOCUS_RING } from './partStyles';
+	import HeadLine from './HeadLine.svelte';
 
 	const titleId = `approval-title-${Math.random().toString(36).slice(2, 9)}`;
 
@@ -212,9 +211,7 @@
 			class="dialog-in flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-card border border-card-edge bg-card-stock font-interface text-body text-ink shadow-toast-lift"
 		>
 			<!-- Head line over the red rule -->
-			<div
-				class="mx-lg mt-xs flex min-h-touch shrink-0 items-center gap-sm border-b-[1.5px] border-red-rule"
-			>
+			<HeadLine onclose={handleClose}>
 				<div class="min-w-0 flex-1 py-sm">
 					<h3 id={titleId} class="text-section-tab font-bold">
 						{approvals.length}
@@ -226,15 +223,7 @@
 						</p>
 					{/if}
 				</div>
-				<button
-					type="button"
-					class="-mr-md flex min-h-touch min-w-touch items-center justify-center rounded-control text-ink-faded transition-colors hover:text-ink {FOCUS_RING}"
-					onclick={handleClose}
-					aria-label="Close"
-				>
-					<X size={20} />
-				</button>
-			</div>
+			</HeadLine>
 
 			<!-- Approval List -->
 			<ul class="min-h-0 flex-1 divide-y divide-ruled-line overflow-y-auto">

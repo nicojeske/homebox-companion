@@ -89,10 +89,10 @@
 
 <!-- Reusable snippet for Camera/Upload buttons to avoid duplication -->
 {#snippet addPhotoButtons()}
-	<div class="flex gap-2">
+	<div class="flex gap-sm">
 		<button
 			type="button"
-			class="flex min-h-touch flex-1 items-center justify-center gap-2 rounded-control border border-dashed border-ink-pencil px-md py-sm transition-colors hover:border-ink-faded hover:bg-oak-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
+			class="flex min-h-touch flex-1 items-center justify-center gap-sm rounded-control border border-dashed border-ink-pencil px-md py-sm transition-colors hover:border-ink-faded hover:bg-oak-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 			onclick={() => cameraInput.click()}
 		>
 			<Camera class="text-ink-faded" size={16} />
@@ -100,7 +100,7 @@
 		</button>
 		<button
 			type="button"
-			class="flex min-h-touch flex-1 items-center justify-center gap-2 rounded-control border border-dashed border-ink-pencil px-md py-sm transition-colors hover:border-ink-faded hover:bg-oak-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
+			class="flex min-h-touch flex-1 items-center justify-center gap-sm rounded-control border border-dashed border-ink-pencil px-md py-sm transition-colors hover:border-ink-faded hover:bg-oak-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 			onclick={() => fileInput.click()}
 		>
 			<Upload class="text-ink-faded" size={16} />
@@ -137,7 +137,7 @@
 		<span class="font-medium">Attached Photos</span>
 		{#if images.length > 0}
 			<span
-				class="ml-auto rounded-tag bg-oak-raised px-sm py-hairline font-record text-caption tabular-nums text-ink-faded"
+				class="ml-auto rounded-tag bg-oak-raised px-sm py-hairline font-interface text-caption tabular-nums text-ink-faded"
 				>{images.length}</span
 			>
 		{/if}

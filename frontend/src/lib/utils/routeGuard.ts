@@ -249,10 +249,11 @@ export const routeGuards = {
 
 	/**
 	 * Guard for the success page
-	 * - Requires authentication only
+	 * - Requires authentication
+	 * - Touch only, like the rest of onboarding
 	 */
 	success: (): boolean => {
-		const result = checkRouteAccess({ auth: true });
+		const result = checkRouteAccess({ auth: true, touchOnly: true });
 
 		if (!result.allowed && result.redirectTo) {
 			goto(resolveNavHref(result.redirectTo));

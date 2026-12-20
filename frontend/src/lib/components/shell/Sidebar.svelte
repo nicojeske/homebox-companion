@@ -14,6 +14,7 @@
 		type SidebarSection,
 	} from '$lib/navigation/config';
 	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { device } from '$lib/stores/device.svelte';
 
 	interface Props {
 		sections: SidebarSection[];
@@ -25,8 +26,10 @@
 	const body = $derived(sections.filter((s) => s.group !== 'foot'));
 	const foot = $derived(sections.find((s) => s.group === 'foot'));
 
-	const ROW =
-		'flex min-h-10 w-full items-center gap-[10px] rounded-card px-[10px] text-left font-interface text-body transition-colors';
+	// DESIGN's 40px rows on a mouse; 44px touch targets on a wide touch device
+	const ROW = $derived(
+		`flex ${device.isTouch ? 'min-h-touch' : 'min-h-10'} w-full items-center gap-[10px] rounded-card px-[10px] text-left font-interface text-body transition-colors`
+	);
 </script>
 
 {#snippet row(entry: NavEntry)}
@@ -48,7 +51,7 @@
 		<a
 			href={resolveNavHref(entry.href)}
 			aria-current={current ? 'page' : undefined}
-			class="mt-sm flex min-h-[52px] w-full items-center justify-center gap-sm rounded-control bg-brass-fill font-interface text-body font-bold text-on-brass {FOCUS_RING}"
+			class="mt-sm flex min-h-button-primary w-full items-center justify-center gap-sm rounded-control bg-brass-fill font-interface text-body font-bold text-on-brass {FOCUS_RING}"
 		>
 			<entry.icon size={20} strokeWidth={2.5} aria-hidden="true" />
 			<span>{entry.label}</span>
@@ -69,15 +72,15 @@
 {/snippet}
 
 <aside
-	class="fixed inset-y-0 left-0 z-40 flex w-[252px] flex-col border-r border-card-edge bg-oak-raised px-gutter pb-gutter pt-lg"
+	class="fixed inset-y-0 left-0 z-40 flex w-sidebar flex-col border-r border-card-edge bg-oak-raised px-gutter pb-gutter pt-lg"
 	style="view-transition-name: sidebar;"
 >
 	<a
 		href={resolve('/')}
-		class="flex items-center gap-[10px] rounded-card px-xs pb-gutter font-interface text-card-name {FOCUS_RING}"
+		class="flex items-center gap-[10px] whitespace-nowrap rounded-card px-xs pb-gutter font-interface text-body {FOCUS_RING}"
 	>
 		<span
-			class="grid size-[30px] place-items-center rounded-card border border-card-edge bg-card-stock font-record text-label text-ink"
+			class="grid size-[30px] place-items-center rounded-card border border-card-edge bg-card-stock font-interface text-caption font-extrabold text-ink"
 			aria-hidden="true">HB</span
 		>
 		<span class="font-extrabold text-ink"

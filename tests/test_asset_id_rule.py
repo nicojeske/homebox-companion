@@ -15,9 +15,7 @@ import pytest
 from server.services.asset_ids import compact_asset_id, format_asset_id, is_tagged
 
 _CASES = json.loads(
-    (
-        Path(__file__).resolve().parents[1] / "frontend/src/lib/utils/assetIdCases.json"
-    ).read_text(encoding="utf-8")
+    (Path(__file__).resolve().parents[1] / "frontend/src/lib/utils/assetIdCases.json").read_text(encoding="utf-8")
 )
 
 

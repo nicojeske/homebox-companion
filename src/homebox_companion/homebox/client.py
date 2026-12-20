@@ -930,6 +930,8 @@ class HomeboxClient:
         page: int | None = None,
         page_size: int | None = None,
         order_by: str | None = None,
+        include_archived: bool = False,
+        is_location: bool | None = None,
     ) -> dict[str, Any]:
         """List items with optional filtering, search, pagination and ordering.
 
@@ -942,7 +944,12 @@ class HomeboxClient:
             page_size: Optional number of items per page.
             order_by: Optional sort key. ``"createdAt"`` returns newest-created first
                 (confirmed live against Homebox 0.26.1, though absent from its swagger);
-                without it Homebox sorts by name.
+                without it Homebox sorts by name. ``"assetId"`` sorts ascending by
+                asset ID, entities without one (``""``) first (confirmed live, see
+                ``tests/test_asset_id_rule_live.py``).
+            include_archived: Also list archived entities (left out by default).
+            is_location: ``True`` lists locations instead of items. Homebox never lists
+                both in one call; by default it lists items only.
 
         Returns:
             Full paginated response: {items: [...], page, pageSize, total}
@@ -961,6 +968,10 @@ class HomeboxClient:
             params["pageSize"] = page_size
         if order_by:
             params["orderBy"] = order_by
+        if include_archived:
+            params["includeArchived"] = "true"
+        if is_location is not None:
+            params["isLocation"] = str(is_location).lower()
 
         response = await self.client.get(
             f"{self.base_url}/entities",
@@ -1088,6 +1099,24 @@ class HomeboxClient:
         self._ensure_success(response, "Get statistics by tag")
         return response.json()
 
+    async def find_by_asset_id(self, token: str, asset_id: str) -> list[dict[str, Any]]:
+        """Find every entity holding an asset ID: items, locations and archived items alike.
+
+        Args:
+            token: The bearer token from login.
+            asset_id: The asset ID (e.g., "000-085").
+
+        Returns:
+            The matching entity summaries (each with id, name, assetId and entityType),
+            empty when nothing holds the asset ID.
+        """
+        response = await self.client.get(
+            f"{self.base_url}/assets/{asset_id}",
+            headers=self._auth_headers(token),
+        )
+        self._ensure_success(response, "Get item by asset ID")
+        return response.json().get("items") or []
+
     async def get_item_by_asset_id(self, token: str, asset_id: str) -> dict[str, Any]:
         """Get item by asset ID.
 
@@ -1096,20 +1125,12 @@ class HomeboxClient:
             asset_id: The asset ID (e.g., "000-085").
 
         Returns:
-            The first item dictionary from the paginated result.
-            Note: The API returns a pagination result, we return the first item.
+            The first entity holding the asset ID (see ``find_by_asset_id``).
 
         Raises:
-            Exception if no item found with the given asset ID.
+            ValueError: If no entity holds the asset ID.
         """
-        response = await self.client.get(
-            f"{self.base_url}/assets/{asset_id}",
-            headers=self._auth_headers(token),
-        )
-        self._ensure_success(response, "Get item by asset ID")
-        data = response.json()
-        # API returns paginated result, get first item
-        items = data.get("items", [])
+        items = await self.find_by_asset_id(token, asset_id)
         if not items:
             raise ValueError(f"No item found with asset ID: {asset_id}")
         return items[0]

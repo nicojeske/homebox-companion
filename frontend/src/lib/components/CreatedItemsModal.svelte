@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ExternalLink, ScanLine, Printer, Check, LoaderCircle } from 'lucide-svelte';
+	import { ExternalLink, ScanLine } from 'lucide-svelte';
 	import { onMount } from 'svelte';
 	import Modal from './Modal.svelte';
 	import ItemPhoto from './ItemPhoto.svelte';
@@ -7,7 +7,6 @@
 	import { tagStore } from '$lib/stores/tags.svelte';
 	import { settingsService } from '$lib/workflows/settings.svelte';
 	import { getConfig } from '$lib/api/settings';
-	import { items as itemsApi } from '$lib/api/index';
 
 	interface CreatedItem {
 		id: string;
@@ -29,35 +28,20 @@
 	/** Homebox base URL for constructing item links */
 	let homeboxUrl = $state<string | null>(null);
 
-	/** Whether server-side label printing is enabled (HBC_PRINT_ENABLED) */
-	let printEnabled = $state(false);
-
-	/** Track print status per item: 'idle' | 'printing' | 'success' | 'error' */
-	let printStatus = $state<Record<string, 'idle' | 'printing' | 'success' | 'error'>>({});
-
 	onMount(async () => {
 		// Use cached config if available, otherwise fetch
 		if (settingsService.config?.homebox_url) {
 			homeboxUrl = settingsService.config.homebox_url;
-			printEnabled = settingsService.config.print_enabled;
 		} else {
 			try {
 				const config = await getConfig();
 				homeboxUrl = config.homebox_url;
-				printEnabled = config.print_enabled;
 			} catch {
 				// Non-critical: links just won't work
 			}
 		}
 		// Ensure tags are loaded for label resolution
 		await tagStore.fetchTags();
-
-		// Initialize print status for all items
-		const initial: Record<string, 'idle' | 'printing' | 'success' | 'error'> = {};
-		items.forEach((item) => {
-			initial[item.id] = 'idle';
-		});
-		printStatus = initial;
 	});
 
 	/** Get the Homebox URL for an item */
@@ -71,28 +55,6 @@
 	/** Resolve a tag ID to its name */
 	function getTagName(tagId: string): string | undefined {
 		return tagStore.getTagName(tagId);
-	}
-
-	/** Print a label for an item */
-	async function handlePrintLabel(itemId: string) {
-		printStatus = { ...printStatus, [itemId]: 'printing' };
-
-		try {
-			await itemsApi.printLabel(itemId);
-			printStatus = { ...printStatus, [itemId]: 'success' };
-
-			// Reset to idle after 2.5 seconds so user can print again
-			setTimeout(() => {
-				printStatus = { ...printStatus, [itemId]: 'idle' };
-			}, 2500);
-		} catch {
-			printStatus = { ...printStatus, [itemId]: 'error' };
-
-			// Reset to idle after 3 seconds
-			setTimeout(() => {
-				printStatus = { ...printStatus, [itemId]: 'idle' };
-			}, 3000);
-		}
 	}
 </script>
 
@@ -115,41 +77,6 @@
 
 							<!-- Actions -->
 							<div class="flex shrink-0 items-center">
-								{#if printEnabled}
-									<!-- Print Label -->
-									<button
-										type="button"
-										class="flex min-h-touch min-w-touch items-center justify-center rounded-control transition-colors {FOCUS_RING}
-										{printStatus[item.id] === 'success'
-											? 'text-ink'
-											: printStatus[item.id] === 'error'
-												? 'text-late-red'
-												: printStatus[item.id] === 'printing'
-													? 'text-ink-pencil'
-													: 'text-ink-faded hover:text-brass-ink'}"
-										title={printStatus[item.id] === 'success'
-											? 'Printed!'
-											: printStatus[item.id] === 'error'
-												? 'Print failed'
-												: 'Print label'}
-										aria-label={printStatus[item.id] === 'success'
-											? 'Printed'
-											: printStatus[item.id] === 'error'
-												? 'Print failed'
-												: 'Print label'}
-										onclick={() => handlePrintLabel(item.id)}
-										disabled={printStatus[item.id] === 'printing'}
-									>
-										{#if printStatus[item.id] === 'printing'}
-											<LoaderCircle size={18} class="animate-spin" />
-										{:else if printStatus[item.id] === 'success'}
-											<Check size={18} />
-										{:else}
-											<Printer size={18} />
-										{/if}
-									</button>
-								{/if}
-
 								{#if itemUrl}
 									<!-- eslint-disable svelte/no-navigation-without-resolve -- External URL, not an app route -->
 									<a

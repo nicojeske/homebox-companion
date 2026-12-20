@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import http.server
 import os
 import socket
 import subprocess
 import sys
-import threading
 import time
 import uuid
 from collections.abc import Generator
@@ -76,108 +74,23 @@ def _wait_for_homebox(base_url: str, timeout: float = 60.0, interval: float = 1.
 
 
 # ---------------------------------------------------------------------------
-# Mock Label Printer Server
-# ---------------------------------------------------------------------------
-
-
-class PrintRequest:
-    """Captured request from Homebox print command."""
-
-    __slots__ = ("method", "path", "headers", "body")
-
-    def __init__(self, method: str, path: str, headers: dict[str, str], body: bytes) -> None:
-        self.method = method
-        self.path = path
-        self.headers = headers
-        self.body = body
-
-
-class _PrinterHandler(http.server.BaseHTTPRequestHandler):
-    """HTTP handler that captures POST requests from Homebox print command."""
-
-    def do_POST(self) -> None:  # noqa: N802
-        length = int(self.headers.get("Content-Length", 0))
-        body = self.rfile.read(length)
-        headers = {k: v for k, v in self.headers.items()}
-        self.server.captured_requests.append(  # ty: ignore
-            PrintRequest(method="POST", path=self.path, headers=headers, body=body)
-        )
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b"OK")
-
-    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
-        """Suppress default stderr logging."""
-
-
-class MockLabelPrinter:
-    """A lightweight HTTP server that acts as a mock label printer.
-
-    Captures all POST requests so tests can inspect what Homebox sent.
-    """
-
-    def __init__(self, port: int) -> None:
-        self.port = port
-        self.requests: list[PrintRequest] = []
-        self._server = http.server.HTTPServer(("", port), _PrinterHandler)
-        self._server.captured_requests = self.requests  # ty: ignore
-        self._thread: threading.Thread | None = None
-
-    def start(self) -> None:
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._server.shutdown()
-        if self._thread:
-            self._thread.join(timeout=5)
-
-    def clear(self) -> None:
-        self.requests.clear()
-
-
-@pytest.fixture(scope="session")
-def mock_label_printer() -> Generator[MockLabelPrinter]:
-    """Start a mock HTTP printer server for the test session.
-
-    Homebox's print command will POST label PNGs to this server.
-    Tests can inspect ``mock_label_printer.requests`` to verify
-    what was received.
-    """
-    port = _find_free_port()
-    printer = MockLabelPrinter(port)
-    printer.start()
-    yield printer
-    printer.stop()
-
-
-# ---------------------------------------------------------------------------
 # Docker Homebox Container Fixture
 # ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="session")
-def homebox_container(
-    mock_label_printer: MockLabelPrinter,
-) -> Generator[tuple[str, str]]:
+def homebox_container() -> Generator[tuple[str, str]]:
     """Start a disposable Homebox Docker container for the test session.
 
     The container runs ``ghcr.io/sysadminsmedia/homebox:0.26.1`` with
     ``HBOX_DEMO=true`` which auto-populates sample data and creates the
-    ``demo@example.com`` / ``demo`` user.  The label maker print command
-    is configured to POST the label PNG to the ``mock_label_printer``
-    HTTP server running on the host.
+    ``demo@example.com`` / ``demo`` user.
 
     Yields ``(base_url, container_name)`` tuple.
     """
     container_name = f"homebox-test-{uuid.uuid4().hex[:8]}"
     host_port = _find_free_port()
     base_url = f"http://localhost:{host_port}"
-
-    # The print command POSTs the label file to the mock printer on the host.
-    # host.docker.internal resolves to the host on Docker Desktop (Win/Mac).
-    printer_url = f"http://host.docker.internal:{mock_label_printer.port}/print"
-    print_cmd = f"wget -q -O /dev/null --post-file {{{{.FileName}}}} {printer_url}"
 
     # Start the container — skip the entire session if Docker is unavailable.
     # Timeout covers image pull which can be slow on first run.
@@ -191,7 +104,6 @@ def homebox_container(
                 "-e", "HBOX_DEMO=true",
                 "-e", "HBOX_MODE=production",
                 "-e", "HBOX_AUTH_API_KEY_PEPPER=homebox-companion-test-pepper-value-at-least-32-bytes",
-                "-e", f"HBOX_LABEL_MAKER_PRINT_COMMAND={print_cmd}",
                 HOMEBOX_IMAGE,
             ],
             capture_output=True,

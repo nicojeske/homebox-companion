@@ -4,18 +4,17 @@
 	 * columns from 1024px: search and shortcuts on the left, Recently added on the right.
 	 */
 	import { onMount } from 'svelte';
-	import { Search, Inbox } from 'lucide-svelte';
-	import { goto } from '$app/navigation';
+	import { Inbox } from 'lucide-svelte';
 	import { items as itemsApi } from '$lib/api/items';
 	import { getIsDemoModeExplicit } from '$lib/api/settings';
 	import { getScanHref, resolveNavHref } from '$lib/navigation/config';
-	import { registerSearchTarget, searchQuery } from '$lib/navigation/shortcuts';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { device } from '$lib/stores/device.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
+	import SearchField from '$lib/components/SearchField.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import ShortcutDivider from '$lib/components/ShortcutDivider.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -23,7 +22,6 @@
 	import type { RecentEntry } from '$lib/components/home/home';
 
 	let query = $state('');
-	let input = $state<HTMLInputElement | null>(null);
 	let entries = $state<RecentEntry[] | null>(null);
 	let failed = $state(false);
 	let thumbs = $state<Record<string, string>>({});
@@ -37,14 +35,6 @@
 	);
 	const words = $derived(entries ? guideWords(entries) : undefined);
 	const TAB_LABELS: Record<string, string> = { move: 'Move', scanShelf: 'Shelf' };
-
-	$effect(() => (input ? registerSearchTarget(input) : undefined));
-
-	function submit(e: SubmitEvent) {
-		e.preventDefault();
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved via resolveNavHref()
-		void goto(resolveNavHref('/browse') + searchQuery(query));
-	}
 
 	onMount(() => {
 		const controller = new AbortController();
@@ -89,26 +79,9 @@
 
 <h1 class="sr-only">Home</h1>
 
-<div class="grid gap-x-section lg:grid-cols-2 lg:items-start">
+<div class="grid grid-cols-1 gap-x-section lg:grid-cols-2 lg:items-start">
 	<div>
-		<form role="search" class="relative" onsubmit={submit}>
-			<Search
-				size={18}
-				class="pointer-events-none absolute left-md top-1/2 -translate-y-1/2 text-ink-faded"
-				aria-hidden="true"
-			/>
-			<input
-				bind:this={input}
-				bind:value={query}
-				type="text"
-				enterkeyhint="search"
-				autocomplete="off"
-				placeholder="Search the catalogue"
-				aria-label="Search the catalogue"
-				aria-keyshortcuts="/"
-				class="min-h-[44px] w-full rounded-control border border-card-edge bg-card-stock pl-[42px] pr-md font-interface text-body text-ink placeholder:text-ink-pencil focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brass-ink"
-			/>
-		</form>
+		<SearchField bind:value={query} hint={device.isMouse} />
 
 		{#if shortcuts.length > 0}
 			<SectionTab label="Shortcuts" />

@@ -108,18 +108,28 @@
 		@apply mb-xs block font-interface text-caption text-ink-faded;
 	}
 
-	/* Tag chips: the Chip.svelte look as classes (raised oak, Card Edge, 6px, 36px, 14px 700) */
-	.label-chip {
-		@apply inline-flex min-h-9 cursor-pointer items-center gap-[6px] rounded-control border border-card-edge bg-oak-raised px-gutter font-interface text-section-tab font-bold text-ink transition-colors duration-150 hover:border-ink-pencil focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink disabled:cursor-not-allowed disabled:opacity-50;
-	}
-
-	.label-chip-selected {
-		@apply inline-flex min-h-9 items-center gap-[6px] rounded-control border border-brass-ink bg-brass-wash px-gutter font-interface text-section-tab font-bold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink;
-	}
-
-	/* AI-chosen tag chip: the dashed Pencil "worth a look" outline, never a sparkles glyph */
+	/* Chips (DESIGN.md, Components > Chips): the one definition, used by Chip.svelte and by plain
+	   buttons. Raised oak, Card Edge, 6px corners, 36px tall with a 44px hit area (the ::after,
+	   as partStyles TOUCH_HIT_AREA), Libre Franklin 700 at 14px. */
+	.label-chip,
+	.label-chip-selected,
 	.label-chip-ai {
-		@apply inline-flex min-h-9 cursor-pointer items-center gap-[6px] rounded-control border border-dashed border-ink-pencil bg-oak-raised px-gutter font-interface text-section-tab font-medium text-ink transition-colors duration-150 hover:border-ink-faded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink disabled:cursor-not-allowed disabled:opacity-50;
+		@apply relative inline-flex min-h-9 items-center gap-[6px] rounded-control border px-gutter font-interface text-section-tab transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink disabled:cursor-not-allowed disabled:opacity-50;
+		@apply after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:min-w-full after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''];
+	}
+
+	.label-chip {
+		@apply cursor-pointer border-card-edge bg-oak-raised font-bold text-ink hover:border-ink-pencil;
+	}
+
+	/* A toggled chip, in the brass wash */
+	.label-chip-selected {
+		@apply cursor-pointer border-brass-ink bg-brass-wash font-bold text-ink;
+	}
+
+	/* The AI chip: the dashed Pencil "worth a look" outline in Faded Ink, never a sparkles glyph */
+	.label-chip-ai {
+		@apply cursor-pointer border-dashed border-ink-pencil bg-oak-raised font-medium text-ink-faded hover:text-ink;
 	}
 
 	/* Touch-target icon button */
@@ -277,7 +287,7 @@
 	}
 
 	.markdown-content h1 {
-		@apply text-[16px];
+		@apply text-button-label;
 	}
 
 	/* GFM Tables: ruled lines, like field lines on a card */
@@ -407,7 +417,7 @@
 	}
 
 	/* Chat input bar: pinned above the tab bar on the phone (clear of the disc), adapting to the
-	   virtual keyboard. In the wide layout it sticks to the bottom of the content column instead,
+	   virtual keyboard. In the wide layout it is pinned to the foot of the content pane instead,
 	   so it never runs under a sidebar. */
 	.chat-input-keyboard-aware {
 		@apply bottom-nav-offset fixed left-0 right-0 z-50 border-t border-card-edge bg-oak;
@@ -427,10 +437,14 @@
 		}
 	}
 
+	/* Wide: pinned to the foot of the content pane, beside the sidebar (never under it). The rule
+	   moves onto the input column itself (ChatInput), so it is exactly as wide as the input. */
 	@screen lg {
 		.chat-input-keyboard-aware {
-			position: sticky;
 			bottom: 0;
+			left: theme('spacing.sidebar');
+			padding-bottom: 0;
+			border-top-width: 0;
 		}
 	}
 
@@ -440,10 +454,12 @@
 	}
 
 	/* Custom slider styling with larger thumbs for touch targets */
+	/* The input is a 44px touch target; the drawn track inside it stays 8px */
 	.slider-primary {
 		-webkit-appearance: none;
 		appearance: none;
 		background: transparent;
+		@apply h-touch;
 	}
 
 	.slider-primary::-webkit-slider-runnable-track {

@@ -111,7 +111,7 @@ Design tokens live in `frontend/src/lib/theme/tokens.js` and reach Tailwind thro
 | **Overlays** | `bg-oak/60`, `bg-oak/75` (scrims) | `bg-black/60` |
 | **Text** | `text-ink`, `text-ink-faded`, `text-ink-pencil` (hints, 12px+ only on card-stock/oak) | `text-white`, `text-neutral-*`, `text-white/80` |
 | **Action colour** | Brass: `bg-brass-fill` + `text-on-brass` for buttons, `text-brass-ink` / `ring-brass-ink` for text and focus; `bg-brass-wash` for selected rows | `primary-*`, `indigo-*`, brass on anything that is not an action or task mode |
-| **Semantic colours** | `due-blue`, `late-red`, `withdrawn-grey`, `ok-green` (fill only), `red-rule` (rule only) | `warning-*`, `success-*`, `error-*`, `amber-*`, `red-*`, `green-*` |
+| **Semantic colours** | `due-blue` (lent/due), `late-red` (overdue, any failed action, delete), `withdrawn-grey`, `ok-green` (success, fill only: never text), `red-rule` (rule only) | `warning-*`, `success-*`, `error-*`, `amber-*`, `red-*`, `green-*` |
 | **Typography** | Families `font-interface`, `font-record` (typed values); sizes `text-count`, `text-headline`, `text-card-name`, `text-typed-entry`, `text-call-number`, `text-stamp`, `text-guide-word`, `text-body`, `text-section-tab`, `text-label`, `text-caption` (12px floor) | `text-sm`, `text-xs`, `text-body-sm`, Inter/system fonts |
 | **Shape and space** | `rounded-tag/card/control/section-tab/round`; `p-xs/sm/md/gutter/lg/section`; `shadow-card-lift` etc. | `rounded-xl`, arbitrary `px-[13px]` |
 | **Touch targets** | `min-h-touch`, `min-w-touch` (44px; primary buttons 52px) | `min-h-[44px]`, `min-w-[44px]` |

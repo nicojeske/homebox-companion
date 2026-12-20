@@ -13,7 +13,6 @@
 	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
 	import { createLogger } from '$lib/utils/logger';
 	import type { ItemAttachmentRef } from '$lib/types';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from './partStyles';
 
 	const log = createLogger({ prefix: 'AttachmentGallery' });
 
@@ -115,7 +114,7 @@
 		{#if !disabled}
 			<button
 				type="button"
-				class="relative inline-flex min-h-9 items-center gap-[6px] rounded-control border border-dashed border-ink-pencil bg-oak-raised px-gutter text-section-tab text-ink-faded transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 {FOCUS_RING} {TOUCH_HIT_AREA}"
+				class="label-chip-ai"
 				onclick={() => fileInput?.click()}
 				disabled={uploading}
 			>
@@ -164,7 +163,7 @@
 							class="absolute left-xs top-xs rounded-round bg-oak/80 p-xs"
 							title="Primary photo"
 						>
-							<Star size={12} class="fill-current text-brass-ink" />
+							<Star size={12} class="fill-current text-ink" />
 						</div>
 					{/if}
 

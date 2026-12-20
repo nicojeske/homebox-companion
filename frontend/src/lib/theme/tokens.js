@@ -57,9 +57,9 @@ export const colors = {
 			'brass-ink': '#d9b46c', // brass as text, outline or focus ring
 			'on-brass': '#15120e', // text on a brass fill
 			'due-blue': '#8fb8e8', // lent or due, nothing else
-			'late-red': '#ff6b57', // overdue, scan failure, delete
+			'late-red': '#ff6b57', // overdue, any failed action (scan, save, request), delete
 			'withdrawn-grey': '#a8a090', // withdrawn
-			'ok-green': '#78d49e', // scan success only (not a text colour)
+			'ok-green': '#78d49e', // success: scan read or finished action, as a fill (never text)
 			'red-rule': '#c0503f', // decorative rule under a card head line (not text)
 		},
 		0.16
@@ -127,6 +127,13 @@ export const fontSize = {
 	'section-tab': ['14px', { lineHeight: '1.2', fontWeight: '800' }],
 	label: ['13px', { lineHeight: '1.3', fontWeight: '400' }],
 	caption: ['12px', { lineHeight: '1.25', fontWeight: '600' }],
+	// Variants DESIGN.md names in its Hierarchy text rather than as their own role:
+	/** Primary button label: the Section Tab face at 16px. */
+	'button-label': ['16px', { lineHeight: '1.25', fontWeight: '800' }],
+	/** A sentence on a slip: Body at 16px. */
+	slip: ['16px', { lineHeight: '1.45', fontWeight: '400' }],
+	/** The smaller "of 3" beside a Count, in Faded Ink. */
+	'count-of': ['20px', { lineHeight: '1', fontWeight: '600' }],
 };
 
 export const borderRadius = {

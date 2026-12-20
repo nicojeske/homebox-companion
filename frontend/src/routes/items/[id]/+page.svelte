@@ -22,6 +22,8 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import AttachmentGallery from '$lib/components/AttachmentGallery.svelte';
 	import BleScannerChip from '$lib/components/BleScannerChip.svelte';
+	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
+	import { items as itemsApi } from '$lib/api/items';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import {
 		ItemCoreFields,
@@ -62,6 +64,42 @@
 
 	const item = $derived(itemDetailWorkflow.item);
 	const isEditing = $derived(itemDetailWorkflow.mode === 'edit');
+
+	// The card photo beside the name (DESIGN.md, Item photos): the primary photo, 96px; the
+	// stand-in tile while it loads, when there is none or when it fails.
+	const cardPhotoId = $derived(
+		item ? (item.attachments.find((a) => a.primary)?.id ?? item.thumbnailId) : null
+	);
+	const cardItemId = $derived(item?.id ?? null);
+	let cardPhotoUrl = $state<string | null>(null);
+	let photosSection = $state<HTMLElement | null>(null);
+
+	$effect(() => {
+		const id = cardItemId;
+		const photoId = cardPhotoId;
+		cardPhotoUrl = null;
+		if (!id || !photoId) return;
+		const controller = new AbortController();
+		let revoke: (() => void) | null = null;
+		itemsApi
+			.getThumbnail(id, photoId, { signal: controller.signal, width: 256 })
+			.then((res) => {
+				if (controller.signal.aborted) return res.revoke();
+				revoke = res.revoke;
+				cardPhotoUrl = res.url;
+			})
+			.catch((err) => log.debug('Card photo did not load (stand-in tile stays):', err));
+		return () => {
+			controller.abort();
+			revoke?.();
+		};
+	});
+
+	/** The card photo opens the gallery: the Photos section further down the card. */
+	function openGallery(): void {
+		photosSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		photosSection?.focus({ preventScroll: true });
+	}
 
 	// ---------------------------------------------------------------------------
 	// BLE scanner lifecycle - listens live while this page is mounted, so
@@ -245,14 +283,23 @@
 									</p>
 								{/if}
 							</div>
-							<button
-								type="button"
-								class="btn-icon-touch shrink-0 border border-card-edge bg-oak-raised"
-								onclick={startEdit}
-								aria-label="Edit item"
-							>
-								<Pencil size={18} />
-							</button>
+							<div class="flex shrink-0 items-start gap-sm">
+								<ItemPhoto
+									src={cardPhotoUrl}
+									alt={item.name}
+									size="card"
+									onclick={openGallery}
+									label="Open photos"
+								/>
+								<button
+									type="button"
+									class="btn-icon-touch shrink-0 border border-card-edge bg-oak-raised"
+									onclick={startEdit}
+									aria-label="Edit item"
+								>
+									<Pencil size={18} />
+								</button>
+							</div>
 						</div>
 
 						<div class="flex flex-wrap gap-lg text-label text-ink-faded">
@@ -336,7 +383,11 @@
 							</div>
 						{/if}
 
-						<div class="border-t border-ruled-line pt-lg">
+						<div
+							bind:this={photosSection}
+							tabindex="-1"
+							class="border-t border-ruled-line pt-lg outline-none"
+						>
 							<AttachmentGallery
 								itemId={item.id}
 								attachments={item.attachments}

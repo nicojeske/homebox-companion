@@ -46,7 +46,7 @@
 <div class="border-t border-ruled-line pt-4">
 	<button
 		type="button"
-		class="flex w-full items-center gap-sm text-body text-ink-faded hover:text-ink"
+		class="flex min-h-touch w-full items-center gap-sm rounded-control text-body text-ink-faded hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 		onclick={onToggle}
 		aria-expanded={expanded}
 	>

@@ -20,7 +20,7 @@
 	<!-- Warning icon button -->
 	<button
 		type="button"
-		class="relative text-brass-ink transition-colors after:absolute after:-inset-3 after:content-[''] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
+		class="relative text-ink-faded transition-colors after:absolute after:-inset-3 after:content-[''] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 		onmouseenter={() => (showTooltip = true)}
 		onmouseleave={() => (showTooltip = false)}
 		onfocus={() => (showTooltip = true)}

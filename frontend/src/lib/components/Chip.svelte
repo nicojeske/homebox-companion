@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA, type PartIcon } from './partStyles';
+	import type { PartIcon } from './partStyles';
 
 	/**
 	 * A chip (DESIGN.md, Components > Chips): raised oak, 1px Card Edge, 6px corners, 36px tall
@@ -33,15 +33,9 @@
 		children,
 	}: Props = $props();
 
-	const look = $derived(
-		selected
-			? 'border-brass-ink bg-brass-wash text-ink font-bold'
-			: variant === 'ai'
-				? 'border-dashed border-ink-pencil bg-oak-raised text-ink-faded font-medium hover:text-ink'
-				: 'border-card-edge bg-oak-raised text-ink font-bold hover:border-ink-pencil'
-	);
+	// The look lives in app.css (.label-chip*), shared with plain chip buttons.
 	const classes = $derived(
-		`relative inline-flex min-h-9 items-center gap-[6px] rounded-control border px-gutter font-interface text-section-tab transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${look} ${FOCUS_RING} ${TOUCH_HIT_AREA}`
+		selected ? 'label-chip-selected' : variant === 'ai' ? 'label-chip-ai' : 'label-chip'
 	);
 </script>
 

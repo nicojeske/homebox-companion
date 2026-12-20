@@ -46,7 +46,7 @@
 </script>
 
 <div
-	class="mb-lg rounded-card border border-l-[3px] border-card-edge border-l-brass-ink bg-card-stock font-interface text-ink shadow-card-lift"
+	class="mb-lg rounded-card border border-card-edge bg-card-stock font-interface text-ink shadow-card-lift"
 	role="alert"
 	aria-live="polite"
 >
@@ -54,7 +54,7 @@
 		<!-- Header -->
 		<div class="mb-md flex items-start gap-md">
 			<div
-				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-round bg-brass-wash text-ink"
+				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-round bg-tab-ledge text-ink"
 			>
 				<RefreshCw size={20} />
 			</div>

@@ -2,8 +2,8 @@
  * Keyboard shortcuts of the shell (spec #37).
  *
  * - `/` focuses the search field, unless the user is typing in another field.
- * - Esc closes the open dialog or sheet: each of Modal, ConfirmDialog, FullscreenPanel and the
- *   More sheet listens for it itself while open.
+ * - Esc closes the open dialog, sheet or overlay: each of Modal, ConfirmDialog, FullscreenPanel,
+ *   the More sheet, the QR camera view and the photo editors listens for it itself while open.
  * - Enter submits forms: the browser does it for a `<form>` with a submit button.
  *
  * Which field `/` reaches: the desktop top bar's field when it is on screen, else the newest

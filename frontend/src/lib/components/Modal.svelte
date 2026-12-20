@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { X } from 'lucide-svelte';
 	import { FOCUS_RING } from './partStyles';
+	import HeadLine from './HeadLine.svelte';
 
 	/**
 	 * A dialog drawn as an index card (DESIGN.md, Components > Index card): card stock on an oak
@@ -64,19 +65,7 @@
 				: 'max-w-lg'}"
 		>
 			{#if title && !compact}
-				<div
-					class="mx-lg mt-xs flex min-h-touch items-center justify-between gap-sm border-b-[1.5px] border-red-rule"
-				>
-					<h3 id={titleId} class="text-section-tab font-bold">{title}</h3>
-					<button
-						type="button"
-						class="-mr-md flex min-h-touch min-w-touch items-center justify-center rounded-control text-ink-faded transition-colors hover:text-ink {FOCUS_RING}"
-						onclick={handleClose}
-						aria-label="Close"
-					>
-						<X size={20} />
-					</button>
-				</div>
+				<HeadLine {title} id={titleId} level={3} onclose={handleClose} />
 			{/if}
 
 			<div class="relative max-h-screen overflow-y-auto {compact ? 'p-lg pr-10' : 'p-lg'}">

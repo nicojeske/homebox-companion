@@ -10,6 +10,7 @@
 	import { authLogger as log } from '$lib/utils/logger';
 	import Button from './Button.svelte';
 	import Modal from './Modal.svelte';
+	import HeadLine from './HeadLine.svelte';
 
 	let email = $state('');
 	let password = $state('');
@@ -63,15 +64,17 @@
 
 <Modal open={sessionExpired} onclose={preventClose}>
 	<!-- Header -->
-	<div class="mb-lg flex items-center gap-md border-b-[1.5px] border-red-rule pb-md">
-		<div class="rounded-round bg-brass-wash p-sm text-ink">
-			<CircleAlert size={20} />
+	<HeadLine inset={false} class="mb-lg pb-md">
+		<div class="flex items-center gap-md">
+			<div class="rounded-round bg-tab-ledge p-sm text-ink">
+				<CircleAlert size={20} />
+			</div>
+			<div>
+				<h3 class="text-section-tab font-bold">Session expired</h3>
+				<p class="text-label text-ink-faded">Please log in again to continue</p>
+			</div>
 		</div>
-		<div>
-			<h3 class="text-section-tab font-bold">Session expired</h3>
-			<p class="text-label text-ink-faded">Please log in again to continue</p>
-		</div>
-	</div>
+	</HeadLine>
 
 	<!-- Form -->
 	<form class="space-y-lg" onsubmit={handleSubmit}>

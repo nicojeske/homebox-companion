@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Button from './Button.svelte';
+	import HeadLine from './HeadLine.svelte';
 
 	/**
 	 * A confirm dialog drawn as an index card: the question in the head line above the inset red
@@ -59,9 +60,7 @@
 			aria-labelledby={titleId}
 			class="dialog-in w-full max-w-sm rounded-card border border-card-edge bg-card-stock px-lg pb-lg pt-xs font-interface text-ink shadow-toast-lift"
 		>
-			<div class="flex min-h-touch items-center border-b-[1.5px] border-red-rule">
-				<h2 id={titleId} class="text-section-tab font-bold">{title}</h2>
-			</div>
+			<HeadLine {title} id={titleId} inset={false} />
 			<p class="mb-section mt-md text-body text-ink-faded">{message}</p>
 			<div class="flex gap-md">
 				<Button variant="line" full onclick={onCancel}>{cancelLabel}</Button>

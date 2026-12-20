@@ -148,7 +148,7 @@
 					<Loader size="lg" />
 				</div>
 			{:else if filteredTags.length === 0 && query === ''}
-				<div class="py-8 text-center font-interface text-body text-ink-faded">
+				<div class="py-isolate text-center font-interface text-body text-ink-faded">
 					<p>No tags yet</p>
 				</div>
 			{:else}

@@ -355,7 +355,7 @@
 
 <div
 	data-theme="night"
-	class="fixed inset-0 z-modal flex items-start justify-center overflow-y-auto bg-black/80 p-lg sm:p-8"
+	class="fixed inset-0 z-modal flex items-start justify-center overflow-y-auto bg-oak/80 p-lg sm:p-8"
 >
 	<div
 		class="my-auto w-full max-w-lg rounded-card border border-card-edge bg-card-stock font-interface text-ink shadow-card-lift sm:my-8"

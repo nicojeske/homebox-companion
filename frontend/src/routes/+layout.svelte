@@ -195,7 +195,7 @@
 
 <svelte:window onkeydown={isAuthenticated ? handleShortcutKeydown : undefined} />
 
-<div class="flex min-h-dvh min-h-screen flex-col bg-neutral-950">
+<div class="flex min-h-dvh min-h-screen flex-col bg-oak font-interface text-ink">
 	{#if phoneShell}
 		<PhoneHeader {title} />
 	{:else if wideShell}
@@ -203,17 +203,17 @@
 	{:else}
 		<!-- Signed-out header: brand only. view-transition-name: header excludes it from the root page transition, preventing jitter -->
 		<div
-			class="glass fixed left-0 right-0 top-0 z-40 border-b border-neutral-700"
+			class="fixed left-0 right-0 top-0 z-40 border-b border-card-edge bg-oak"
 			style="view-transition-name: header;"
 		>
 			<div class="pt-safe">
 				<AppContainer class="flex h-14 items-center justify-center px-4 md:justify-between">
 					<a
 						href={resolve('/login')}
-						class="flex items-center gap-2 overflow-visible font-semibold text-neutral-200"
+						class="flex items-center gap-2 overflow-visible font-semibold text-ink"
 					>
 						<svg
-							class="h-7 w-7 shrink-0 text-primary"
+							class="h-7 w-7 shrink-0 text-brass-ink"
 							fill="none"
 							stroke="currentColor"
 							viewBox="0 0 24 24"
@@ -265,9 +265,9 @@
 	<!-- Offline banner - positioned above bottom nav when authenticated -->
 	{#if !isOnline}
 		<div
-			class="fixed right-0 z-40 flex items-center justify-center gap-2 border-t border-warning/30 {wideShell
+			class="fixed right-0 z-40 flex items-center justify-center gap-2 border-t border-card-edge {wideShell
 				? 'left-[252px]'
-				: 'left-0'} bg-warning/20 px-4 py-3 text-sm text-warning-500 {phoneShell
+				: 'left-0'} bg-card-stock px-4 py-3 text-body text-ink {phoneShell
 				? 'bottom-nav-offset'
 				: 'bottom-0'}"
 		>
@@ -279,9 +279,9 @@
 	<!-- Install banner - offered once the browser signals the app can be installed -->
 	{#if canInstall && isOnline}
 		<div
-			class="fixed right-0 z-40 flex items-center justify-center gap-3 border-t border-primary-500/30 {wideShell
+			class="fixed right-0 z-40 flex items-center justify-center gap-3 border-t border-card-edge {wideShell
 				? 'left-[252px]'
-				: 'left-0'} bg-primary-500/20 px-4 py-3 text-body-sm text-primary-400 {phoneShell
+				: 'left-0'} bg-card-stock px-4 py-3 text-body text-ink {phoneShell
 				? 'bottom-nav-offset'
 				: 'bottom-0'}"
 		>
@@ -289,7 +289,7 @@
 			<span>Install Homebox Companion for full-screen, app-like access.</span>
 			<button
 				type="button"
-				class="min-h-touch min-w-touch shrink-0 rounded-full px-2 py-1 font-medium underline hover:text-primary-300"
+				class="min-h-touch min-w-touch shrink-0 rounded-full px-2 py-1 font-medium underline hover:text-brass-ink"
 				onclick={handleInstallBanner}
 				disabled={installBannerBusy}
 			>
@@ -297,7 +297,7 @@
 			</button>
 			<button
 				type="button"
-				class="min-h-touch min-w-touch shrink-0 text-primary-400/70 hover:text-primary-300"
+				class="min-h-touch min-w-touch shrink-0 text-ink-faded hover:text-ink"
 				onclick={() => pwaInstallStore.dismiss()}
 				aria-label="Dismiss install prompt"
 			>
@@ -309,7 +309,7 @@
 	<!-- Footer with version - only shown on login page (not authenticated) -->
 	{#if !isAuthenticated}
 		<footer
-			class="sticky bottom-0 mt-auto flex items-center justify-center gap-3 bg-neutral-950 py-3 text-center text-xs text-neutral-500"
+			class="sticky bottom-0 mt-auto flex items-center justify-center gap-3 bg-oak py-3 text-center text-caption text-ink-faded"
 		>
 			{#if appVersion}
 				<span>v{appVersion}</span>
@@ -319,7 +319,7 @@
 					href="https://github.com/Duelion/homebox-companion/releases/latest"
 					target="_blank"
 					rel="noopener noreferrer"
-					class="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-xs text-amber-300 transition-colors hover:bg-amber-500/30"
+					class="inline-flex items-center gap-1 rounded-full bg-brass-wash px-2 py-0.5 text-caption text-ink transition-colors"
 					title="Click to view release"
 				>
 					<Download size={12} strokeWidth={2} />
@@ -330,7 +330,7 @@
 				href="https://github.com/Duelion/homebox-companion"
 				target="_blank"
 				rel="noopener noreferrer"
-				class="inline-flex items-center gap-1 transition-colors hover:text-neutral-400"
+				class="inline-flex items-center gap-1 transition-colors hover:text-ink"
 				title="Star on GitHub"
 			>
 				<svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 16 16">

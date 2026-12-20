@@ -186,7 +186,7 @@
 		ctx.restore();
 
 		// Draw dark overlay with transparent crop area
-		ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+		ctx.fillStyle = CANVAS_COLORS.dimOverlay;
 		ctx.fillRect(0, 0, w, centerY - cropSize / 2);
 		ctx.fillRect(0, centerY + cropSize / 2, w, h - (centerY + cropSize / 2));
 		ctx.fillRect(0, centerY - cropSize / 2, centerX - cropSize / 2, cropSize);
@@ -414,7 +414,7 @@
 
 <div
 	data-theme="night"
-	class="fixed inset-0 z-modal flex items-start justify-center overflow-y-auto bg-black/80 p-lg sm:p-8"
+	class="fixed inset-0 z-modal flex items-start justify-center overflow-y-auto bg-oak/80 p-lg sm:p-8"
 >
 	<div
 		class="my-auto w-full max-w-lg rounded-card border border-card-edge bg-card-stock font-interface text-ink shadow-card-lift sm:my-8"

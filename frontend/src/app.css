@@ -5,7 +5,7 @@
 /* Base styles */
 @layer base {
 	html {
-		font-family: 'Inter', 'Outfit', system-ui, sans-serif;
+		font-family: 'Libre Franklin', system-ui, sans-serif;
 	}
 
 	body {
@@ -344,10 +344,6 @@
 	 * The previous implementation was blocking button clicks on touch devices.
 	 */
 
-	.glass {
-		@apply bg-neutral-900/80 backdrop-blur-lg;
-	}
-
 	/* iOS safe area padding for bottom navigation */
 	.pb-safe {
 		padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -407,7 +403,7 @@
 
 	/* Fixed bottom panel above nav */
 	.fixed-bottom-panel {
-		@apply bottom-nav-offset fixed left-0 right-0 z-40 border-t border-neutral-800 bg-neutral-950/95 backdrop-blur-lg;
+		@apply bottom-nav-offset fixed left-0 right-0 z-40 border-t border-card-edge bg-oak/95 backdrop-blur-lg;
 	}
 
 	/* Chat input bar: pinned above the tab bar on the phone (clear of the disc), adapting to the

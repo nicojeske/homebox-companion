@@ -48,6 +48,10 @@ _Avoid_: QR scan, handy scan
 A Homebox category name put on items to group them across locations (Electronics, Camping), unrelated to the **Asset tag** stuck on an item.
 _Avoid_: Label, category, Homebox tag
 
+**Room**:
+A top-level location, the first level of the location tree, whatever it really is (a kitchen, the attic, the car). Everything else sits inside a room.
+_Avoid_: Area, zone, top location
+
 ### Keeping the inventory current
 
 **Upkeep**:

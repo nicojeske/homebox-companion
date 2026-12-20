@@ -54,10 +54,23 @@ describe('night drawer colour roles', () => {
 		expect(decls(root, '.bg-oak\\/60')['background-color']).toBe('rgb(var(--color-oak) / 0.6)');
 	});
 
-	it('keeps the old indigo palette working beside the new roles', async () => {
-		const root = await compile('bg-primary-500 text-neutral-200');
-		expect(Object.values(decls(root, '.bg-primary-500')).join(' ')).toContain('99 102 241');
-		expect(Object.values(decls(root, '.text-neutral-200')).join(' ')).toContain('226 232 240');
+	it('has dropped the old indigo palette', async () => {
+		const classes = [
+			'bg-primary-500',
+			'text-success-500',
+			'bg-error-500',
+			'text-warning-400',
+			'text-accent',
+		];
+		const root = await compile(classes.join(' '));
+		for (const cls of classes) {
+			expect(Object.keys(decls(root, `.${cls}`))).toEqual([]);
+		}
+		// Tailwind's own neutral scale is not the old app palette.
+		const neutral = await compile('text-neutral-200');
+		expect(Object.values(decls(neutral, '.text-neutral-200')).join(' ')).not.toContain(
+			'226 232 240'
+		);
 	});
 });
 

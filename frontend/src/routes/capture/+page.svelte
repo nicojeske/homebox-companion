@@ -660,7 +660,7 @@
 								class="h-full w-full object-cover"
 							/>
 							<div
-								class="absolute bottom-hairline right-hairline rounded-tag bg-black/70 px-[6px] py-hairline font-interface text-caption font-medium text-white"
+								class="absolute bottom-hairline right-hairline rounded-tag bg-oak/70 px-[6px] py-hairline font-interface text-caption font-medium text-ink"
 							>
 								{index + 1}
 							</div>
@@ -868,15 +868,15 @@
 												/>
 												<button
 													type="button"
-													class="absolute right-xs top-xs flex h-6 w-6 items-center justify-center rounded-round bg-black/70 opacity-0 transition-all after:absolute after:-inset-[10px] after:content-[''] hover:bg-late-red focus-visible:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100"
+													class="absolute right-xs top-xs flex h-6 w-6 items-center justify-center rounded-round bg-oak/70 opacity-0 transition-all after:absolute after:-inset-[10px] after:content-[''] hover:bg-late-red focus-visible:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100"
 													aria-label="Remove additional image"
 													onclick={() => removeAdditionalImage(index, additionalIndex)}
 													disabled={isAnalyzing}
 												>
-													<X class="text-white" size={14} />
+													<X class="text-ink" size={14} />
 												</button>
 												<div
-													class="absolute bottom-xs left-xs rounded-tag bg-black/70 px-[6px] py-hairline font-interface text-caption font-medium text-white"
+													class="absolute bottom-xs left-xs rounded-tag bg-oak/70 px-[6px] py-hairline font-interface text-caption font-medium text-ink"
 												>
 													{additionalIndex + 1}
 												</div>

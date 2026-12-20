@@ -116,7 +116,7 @@ homebox-companion/
 │   ├── package.json
 │   ├── svelte.config.js         # Static adapter (SPA)
 │   ├── vite.config.ts           # Dev proxy → :8000, hashed output filenames
-│   └── tailwind.config.js       # Design tokens (always use tokens, not raw values)
+│   └── tailwind.config.js       # Plugin + tokens in src/lib/theme (always use tokens)
 │
 ├── tests/                       # Python test suite
 │   ├── conftest.py              # Pytest fixtures

@@ -536,7 +536,7 @@
 					<!-- Edit overlay - always visible on mobile, hover on desktop -->
 					<button
 						type="button"
-						class="absolute bottom-md right-md flex min-h-touch items-center gap-sm rounded-control bg-black/70 px-md py-sm font-interface text-label font-medium text-white transition-all hover:bg-black/90 focus:outline-none focus:ring-2 focus:ring-white/50 md:opacity-0 md:group-hover:opacity-100"
+						class="absolute bottom-md right-md flex min-h-touch items-center gap-sm rounded-control bg-oak/70 px-md py-sm font-interface text-label font-medium text-ink transition-all hover:bg-oak/90 focus:outline-none focus:ring-2 focus:ring-ink/50 md:opacity-0 md:group-hover:opacity-100"
 						onclick={openThumbnailEditor}
 						aria-label="Edit thumbnail image"
 					>
@@ -545,7 +545,7 @@
 					</button>
 					{#if editedItem.customThumbnail}
 						<span
-							class="absolute left-md top-md rounded-tag bg-black/70 px-sm py-xs font-interface text-caption font-medium text-white"
+							class="absolute left-md top-md rounded-tag bg-oak/70 px-sm py-xs font-interface text-caption font-medium text-ink"
 						>
 							Custom
 						</span>

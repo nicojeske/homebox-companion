@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Playwright checks Orca's browser cannot do: first-paint theme and Web Bluetooth.
+"""Playwright checks Orca's browser cannot do: first-paint theme, Web Bluetooth, a stub printer.
 
 Run with Playwright pulled in on the fly (Chromium from ~/.cache/ms-playwright):
   uv run --no-sync --with playwright python scripts/live/pw.py first-paint http://127.0.0.1:8190
@@ -11,8 +11,9 @@ background when <body> is inserted, at DOMContentLoaded and at first frame. They
 be final at body-inserted, or the page flashes the wrong theme.
 
 page: opens one path at a device preset (touch presets give `pointer: coarse`), optionally
-logged in as the seeded user and with a stubbed navigator.bluetooth, then prints the
-audit.mjs result and saves a screenshot.
+logged in as the seeded user, with a stubbed navigator.bluetooth (--ble) or the stub M110
+printer from printer-stub.js (--printer serial|none), then prints the audit.mjs result and saves
+a screenshot.
 """
 
 import argparse
@@ -83,6 +84,9 @@ def page(args: argparse.Namespace) -> None:
     init = ""
     if args.ble:
         init += BLE_STUB
+    if args.printer:
+        init += f"localStorage.setItem('__printerStub', {json.dumps(args.printer)});"
+        init += (HERE / "printer-stub.js").read_text()
     if args.theme:
         init += f"localStorage.setItem('hbc-theme', {json.dumps(args.theme)});"
     if args.login:
@@ -125,6 +129,7 @@ def main() -> None:
     seeded = "reviewer@example.com:reviewer-pass-123"
     pp.add_argument("--login", nargs="?", const=seeded, help="EMAIL:PASSWORD (default: seeded user)")
     pp.add_argument("--ble", action="store_true", help="stub navigator.bluetooth")
+    pp.add_argument("--printer", choices=["serial", "none"], help="load printer-stub.js in this mode")
     pp.add_argument("--wait", type=int, default=2500, help="ms to wait after load")
     pp.add_argument("--shot", help="screenshot path")
     pp.add_argument("--full", action="store_true", help="full-page screenshot")

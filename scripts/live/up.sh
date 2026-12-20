@@ -3,6 +3,7 @@
 # fake LLM, and the production build served by the backend. Stop it with scripts/live/down.sh.
 #
 #   scripts/live/up.sh [--hb-port N] [--app-port N] [--llm-port N] [--fake-llm] [--demo] [--no-build]
+#                      [--printer-stub]
 #
 #   --hb-port    Homebox port (default: a free port)
 #   --app-port   app port (default: a free port)
@@ -10,6 +11,8 @@
 #   --llm-port   fake LLM port (default: a free port)
 #   --demo       HBC_DEMO_MODE=true
 #   --no-build   serve the existing server/static instead of rebuilding the frontend
+#   --printer-stub  load scripts/live/printer-stub.js before the app (a fake M110; set its mode
+#                with `scripts/live/orca.sh <page> printer serial|none`)
 #
 # Without --fake-llm the app gets whatever HBC_LLM_* variables you export. One environment per
 # worktree: state, logs and the capture test photo live in <worktree>/.live-env/.
@@ -17,7 +20,7 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 state=$repo/.live-env
-hb_port="" app_port="" llm_port="" fake_llm=0 demo=0 build=1
+hb_port="" app_port="" llm_port="" fake_llm=0 demo=0 build=1 printer_stub=0
 while [[ $# -gt 0 ]]; do
 	case $1 in
 		--hb-port) hb_port=$2; shift ;;
@@ -26,7 +29,8 @@ while [[ $# -gt 0 ]]; do
 		--fake-llm) fake_llm=1 ;;
 		--demo) demo=1 ;;
 		--no-build) build=0 ;;
-		-h | --help) sed -n '2,15p' "$0"; exit 0 ;;
+		--printer-stub) printer_stub=1 ;;
+		-h | --help) sed -n '2,18p' "$0"; exit 0 ;;
 		*) echo "unknown option: $1" >&2; exit 2 ;;
 	esac
 	shift
@@ -90,6 +94,11 @@ if ((build)); then
 	record "STATIC=$repo/server/static"
 fi
 [[ -f $repo/server/static/index.html ]] || { echo "No server/static build; drop --no-build." >&2; false; }
+if ((printer_stub)); then
+	cp "$repo/scripts/live/printer-stub.js" "$repo/server/static/__printer-stub.js"
+	grep -q __printer-stub.js "$repo/server/static/index.html" ||
+		sed -i 's|<head>|<head><script src="/__printer-stub.js"></script>|' "$repo/server/static/index.html"
+fi
 
 # Run from the state dir so the app's data/ (settings.yaml) and .env lookups stay out of the worktree.
 env -C "$state" "${app_env[@]}" setsid uv run --project "$repo" --no-sync \
@@ -108,6 +117,7 @@ Live environment up (state: $state/state.env)
   Login      reviewer@example.com / reviewer-pass-123   (11 items, nested locations)
              empty@example.com / empty-pass-123         (no items)
   Photo      $state/test-photo.jpg   (for Capture)
+  Printer    $( ((printer_stub)) && echo "stub loaded; off until a mode is set" || echo "real browser APIs")
   Logs       $state/*.log
   Stop       scripts/live/down.sh
 EOF

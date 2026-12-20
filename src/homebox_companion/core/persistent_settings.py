@@ -11,6 +11,7 @@ Settings flow:
 
 from __future__ import annotations
 
+import os
 import re
 import threading
 from enum import StrEnum
@@ -353,7 +354,11 @@ def save_settings(settings: PersistentSettings) -> None:
         # Use default_flow_style=False for readable multi-line output
         yaml_content = yaml.dump(yaml_dict, default_flow_style=False, allow_unicode=True)
 
-        SETTINGS_FILE.write_text(yaml_content, encoding="utf-8")
+        # Write a temporary file and swap it in, so a concurrent load never reads a
+        # half-written settings.yaml (and falls back to bootstrapped settings).
+        temp_file = SETTINGS_FILE.with_name(f"{SETTINGS_FILE.name}.tmp")
+        temp_file.write_text(yaml_content, encoding="utf-8")
+        os.replace(temp_file, SETTINGS_FILE)
         logger.debug("Settings saved to settings.yaml")
 
         # Clear cache inside lock to prevent race conditions

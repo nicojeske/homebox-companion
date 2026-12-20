@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -25,7 +26,7 @@ _ROLL_DEFAULTS = json.loads(
 
 
 @pytest.fixture
-def settings_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def settings_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """Point settings.yaml at a fresh temporary directory (a first boot)."""
     path = tmp_path / "settings.yaml"
     monkeypatch.setattr(persistent_settings, "DATA_DIR", tmp_path)

@@ -6,6 +6,7 @@ import svelte from 'eslint-plugin-svelte';
 import svelteParser from 'svelte-eslint-parser';
 import tailwindcss from 'eslint-plugin-tailwindcss';
 import globals from 'globals';
+import design from './eslint-rules/design-tokens.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -74,6 +75,19 @@ export default [
 		},
 	},
 
+	// Design tokens (AGENTS.md design system), checked in .svelte templates and scripts.
+	// no-arbitrary-size is a ratchet: existing sizes warn, and the lint script's --max-warnings
+	// fails on any new one. Lower the cap as sizes move to tokens.
+	{
+		files: ['**/*.svelte', '**/*.ts', '**/*.js'],
+		ignores: ['**/*.test.ts'],
+		plugins: { design },
+		rules: {
+			'design/no-arbitrary-size': 'warn',
+			'design/no-raw-colour': 'error',
+		},
+	},
+
 	// Tailwind-specific settings
 	{
 		settings: {
@@ -128,7 +142,7 @@ export default [
 			'tailwindcss/enforces-negative-arbitrary-values': 'warn',
 			// Suggest shorthand like "mx-2" instead of "ml-2 mr-2"
 			'tailwindcss/enforces-shorthand': 'warn',
-			// Allow arbitrary values
+			// Off: it never sees Svelte templates. design/no-arbitrary-size covers them (below).
 			'tailwindcss/no-arbitrary-value': 'off',
 			// Warn about contradicting classes
 			'tailwindcss/no-contradicting-classname': 'error',

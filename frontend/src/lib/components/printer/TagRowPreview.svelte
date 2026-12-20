@@ -78,10 +78,12 @@
 	<p class="font-interface text-label text-late-red" role="alert">The preview did not render.</p>
 {:else}
 	<!-- bg-white: the label paper (see PAPER above), deliberately the same in both themes. -->
+	<!-- eslint-disable design/no-raw-colour -->
 	<canvas
 		bind:this={canvas}
 		class="block w-full max-w-print-head rounded-control border border-card-edge bg-white [image-rendering:pixelated]"
 		style="aspect-ratio: {HEAD_DOTS} / {roll.height}"
 		aria-label={label}
 	></canvas>
+	<!-- eslint-enable design/no-raw-colour -->
 {/if}

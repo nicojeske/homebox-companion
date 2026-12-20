@@ -37,7 +37,11 @@ async def test_update_location_sends_parent_id() -> None:
     client = _make_client(captured)
 
     await client.update_location(
-        "fake-token", location_id="loc-1", name="Box 1", description="", parent_id="loc-parent",
+        "fake-token",
+        location_id="loc-1",
+        name="Box 1",
+        description="",
+        parent_id="loc-parent",
     )
 
     assert captured[0]["parentId"] == "loc-parent"
@@ -51,7 +55,11 @@ async def test_update_location_sends_explicit_null_to_clear_parent() -> None:
     client = _make_client(captured)
 
     await client.update_location(
-        "fake-token", location_id="loc-1", name="Box 1", description="", parent_id=None,
+        "fake-token",
+        location_id="loc-1",
+        name="Box 1",
+        description="",
+        parent_id=None,
     )
 
     assert "parentId" in captured[0]
@@ -67,7 +75,11 @@ async def test_update_location_preserves_current_asset_id() -> None:
     client = _make_client(captured, current_asset_id="999-005")
 
     await client.update_location(
-        "fake-token", location_id="loc-1", name="Box 1 renamed", description="", parent_id=None,
+        "fake-token",
+        location_id="loc-1",
+        name="Box 1 renamed",
+        description="",
+        parent_id=None,
     )
 
     assert captured[0]["assetId"] == "999-005"

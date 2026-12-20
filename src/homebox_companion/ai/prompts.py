@@ -23,14 +23,10 @@ if TYPE_CHECKING:
 # output. Only overridden when the "name" field and naming examples are still
 # at their hardcoded defaults - an explicit user override always wins.
 _DEFAULT_NAMING_EXAMPLES = (
-    '"Ball Bearing 6900-2RS 10x22x6mm", '
-    '"Acrylic Paint Vallejo Game Color Bone White", '
-    '"LED Strip COB Green 5V 1M"'
+    '"Ball Bearing 6900-2RS 10x22x6mm", "Acrylic Paint Vallejo Game Color Bone White", "LED Strip COB Green 5V 1M"'
 )
 _GERMAN_NAMING_EXAMPLES = (
-    '"Kugellager 6900-2RS 10x22x6mm", '
-    '"Acrylfarbe Vallejo Game Color Knochenweiß", '
-    '"LED-Streifen COB Grün 5V 1M"'
+    '"Kugellager 6900-2RS 10x22x6mm", "Acrylfarbe Vallejo Game Color Knochenweiß", "LED-Streifen COB Grün 5V 1M"'
 )
 _GERMAN_NAME_CASING_NOTE = "capitalize nouns per German orthography, not every word capitalized like in English"
 

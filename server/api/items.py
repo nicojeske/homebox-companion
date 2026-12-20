@@ -59,9 +59,7 @@ def _build_search_result(item: dict[str, Any]) -> ItemSearchResult:
     """
     parent = _resolve_parent_ref(item)
     location = ItemLocationRef(id=parent["id"], name=parent.get("name", "")) if parent.get("id") else None
-    tags = [
-        ItemTagRef(id=tag["id"], name=tag.get("name", "")) for tag in item.get("tags", []) if tag.get("id")
-    ]
+    tags = [ItemTagRef(id=tag["id"], name=tag.get("name", "")) for tag in item.get("tags", []) if tag.get("id")]
     return ItemSearchResult(
         id=item["id"],
         name=item.get("name", ""),
@@ -183,9 +181,7 @@ def _build_item_detail(full_item: dict[str, Any], raw_path: list[dict[str, Any]]
             isLocation=entity_type.get("isLocation", True),
         )
 
-    tags = [
-        ItemTagRef(id=tag["id"], name=tag.get("name", "")) for tag in full_item.get("tags", []) if tag.get("id")
-    ]
+    tags = [ItemTagRef(id=tag["id"], name=tag.get("name", "")) for tag in full_item.get("tags", []) if tag.get("id")]
     fields = [
         ItemFieldValue(name=f.get("name", ""), type=f.get("type", "text"), textValue=f.get("textValue"))
         for f in full_item.get("fields", [])
@@ -776,5 +772,3 @@ async def delete_item(
     await client.delete_item(token, item_id)
     logger.info(f"Successfully deleted item {item_id}")
     return {"message": "Item deleted"}
-
-

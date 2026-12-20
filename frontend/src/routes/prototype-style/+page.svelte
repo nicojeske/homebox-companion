@@ -44,8 +44,10 @@
 		if (e.key === 'ArrowLeft') step(-1);
 		if (e.key === 'ArrowRight') step(1);
 	}
-	const VIEWS = { A: Assembly, B: Board, C: Catalogue, D: Cabinet, E: Grid };
+	const VIEWS = { A: Assembly, B: Board, C: Catalogue, D: Cabinet, E: Grid, C2: Catalogue, C3: Catalogue, C4: Catalogue };
+	const FLAVOR = { C: 'night', C2: 'cream', C3: 'quiet', C4: 'reading' } as const;
 	const View = $derived(VIEWS[ps.variant]);
+	const flavor = $derived(FLAVOR[ps.variant as keyof typeof FLAVOR]);
 	const current = $derived(VARIANTS.find((x) => x.key === ps.variant));
 	const states: ItemState[] = ['home', 'lent', 'overdue', 'gone'];
 </script>
@@ -66,7 +68,7 @@
 	<div class="frames">
 		{#each SCREENS as s (s.key)}
 			<figure class="frame" class:solo={ps.screen === s.key}>
-				<div class="device"><View screen={s.key} /></div>
+				<div class="device"><View screen={s.key} {flavor} /></div>
 				<figcaption>{s.name}</figcaption>
 			</figure>
 		{/each}

@@ -12,7 +12,7 @@
 	import { ps, ITEMS, item, NEXT_TAG, type Screen } from './state.svelte';
 	import DataMatrix from './DataMatrix.svelte';
 
-	let { screen }: { screen: Screen } = $props();
+	let { screen, flavor = 'night' }: { screen: Screen; flavor?: 'night' | 'cream' | 'quiet' | 'reading' } = $props();
 	const drill = item('drill');
 	const st = $derived(ps.itemState);
 	const lentish = $derived(st === 'lent' || st === 'overdue');
@@ -55,7 +55,7 @@
 	</div>
 {/snippet}
 
-<div class="cat" class:task={screen === 'move'}>
+<div class="cat {flavor}" class:task={screen === 'move'}>
 	{#key ps.flashKey}{#if ps.flash}<div class="flash {ps.flash}"></div>{/if}{/key}
 
 	{#if screen === 'home'}
@@ -80,9 +80,9 @@
 
 			<h2>Shortcuts</h2>
 			<div class="dividers">
-				<button class="divider" style="--x:0"><span class="tab"><Truck size={15} strokeWidth={SW} /> Move</span><span class="d-body">Move things</span></button>
-				<button class="divider" style="--x:1"><span class="tab"><Layers size={15} strokeWidth={SW} /> Shelf</span><span class="d-body">Scan a shelf</span></button>
-				<button class="divider" style="--x:2"><span class="tab"><Printer size={15} strokeWidth={SW} /> Print</span><span class="d-body">Print tags <em>next {NEXT_TAG}</em></span></button>
+				<button class="divider"><span class="tab"><Truck size={14} strokeWidth={SW} /> Move</span><span class="d-body">Move things</span></button>
+				<button class="divider"><span class="tab"><Layers size={14} strokeWidth={SW} /> Shelf</span><span class="d-body">Scan a shelf</span></button>
+				<button class="divider"><span class="tab"><Printer size={14} strokeWidth={SW} /> Print</span><span class="d-body">Print tags <em>next {NEXT_TAG}</em></span></button>
 			</div>
 
 			<h2 class="guide">Recently added <span>Cable box — Desk drawer</span></h2>
@@ -307,12 +307,11 @@
 	.search span { flex: 1; }
 	.search kbd { font: inherit; font-size: 12px; border: 1px solid var(--ink-3); border-radius: 3px; padding: 0 6px; color: var(--ink-3); }
 	.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-	.dividers { position: relative; display: grid; grid-template-columns: 1fr; padding-top: 30px; }
-	.divider { position: relative; display: block; text-align: left; margin-top: -8px; }
-	.divider .tab { position: absolute; top: -22px; left: calc(var(--x) * 33% + 4px); display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; background: var(--card); border: 1px solid var(--card-edge); border-bottom: 0; border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 700; color: var(--ink-2); }
-	.divider .d-body { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 14px; background: var(--card); border: 1px solid var(--card-edge); border-radius: 0 4px 4px 4px; font-weight: 700; box-shadow: 0 -2px 0 var(--oak); }
-	.divider + .divider { margin-top: 18px; }
-	.d-body em { font-style: normal; font-family: 'Courier Prime', monospace; font-weight: 400; font-size: 12px; color: var(--ink-2); }
+	.dividers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 22px; }
+	.divider { position: relative; display: flex; flex-direction: column; text-align: left; color: var(--ink); }
+	.divider .tab { position: absolute; top: -22px; left: 0; display: inline-flex; align-items: center; gap: 5px; height: 23px; padding: 0 9px; background: var(--card); border: 1px solid var(--card-edge); border-bottom: 0; border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+	.divider .d-body { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; flex: 1; min-height: 64px; padding: 10px 12px; background: var(--card); border: 1px solid var(--card-edge); border-radius: 0 4px 4px 4px; font-weight: 700; font-size: 14px; line-height: 1.2; }
+	.d-body em { font-style: normal; font-family: 'Courier Prime', monospace; font-weight: 400; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
 	.drawer { padding: 2px 12px; background: var(--card); border: 1px solid var(--card-edge); border-radius: 4px; }
 	.entry { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
 	.entry + .entry { border-top: 1px solid var(--ruled); }
@@ -416,6 +415,30 @@
 	.flash.fail { box-shadow: inset 0 0 0 10px var(--late); animation-name: frame-fail; }
 	@keyframes frame { from { opacity: 1; } to { opacity: 0; } }
 	@keyframes frame-fail { 0%, 30%, 60% { opacity: 1; } 15%, 45% { opacity: 0.2; } 100% { opacity: 0; } }
+
+	/* ---- flavours (round 3: variations of C) ---- */
+	/* C2 cream: real cream card stock on the dark oak; ink is redefined on every card surface */
+	.cream { --card: #ebe2cd; --card-edge: #c9bb99; --ruled: #d8cbae; --redrule: #c4402f; }
+	.cream :is(.icard, .bigcard, .pulled, .drawer, .divider .tab, .d-body, .dd-body, .fcard, .note, .place-tab, .tags em) {
+		--ink: #1f1a13; --ink-2: #554a39; --ink-3: #7a6d57; --brass: #7d5a17; --late: #c8321f; --due: #9a6408; --gone: #6f6757; --oak: #b8aa88;
+		color: var(--ink);
+	}
+	.cream .stamp { mix-blend-mode: multiply; }
+	.cream .photo { background: hsl(var(--h) 18% 40%); }
+	.cream .tags em { background: #ddd2b9; }
+
+	/* C3 quiet: sans for names, the typewriter only for catalogue numbers, no rod holes or rules on list cards */
+	.quiet :is(.e-name, .name, .ln b, .dd-path) { font-family: 'Libre Franklin', sans-serif; letter-spacing: -0.01em; }
+	.quiet .name { font-size: 25px; font-weight: 800; }
+	.quiet .dd-path { font-weight: 800; }
+	.quiet .icard { background-image: none; padding-top: 14px; }
+	.quiet .icard::after { display: none; }
+	.quiet .icard .num { margin: 8px 0 4px; }
+	.quiet .stamp { font-size: 13px; border-width: 2px; border-style: solid; }
+
+	/* C4 reading room: banker's-lamp green instead of oak */
+	.reading { --oak: #0d1d17; --oak-2: #132a21; --card: #1b3229; --card-edge: #2b4a3c; --ruled: #284237; --ink: #eef0e2; --ink-2: #b7c3b1; --ink-3: #889a8b; --redrule: #c2563f; }
+	.reading .photo { background: hsl(var(--h) 14% 30%); }
 	@media (prefers-reduced-motion: reduce) {
 		.fcard.fresh, .pulled { animation: none; }
 		.flash { animation-duration: 1ms; }

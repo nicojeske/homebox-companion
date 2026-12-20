@@ -7,14 +7,17 @@
 import type { Component } from 'svelte';
 import { Drill, Tent, Cable, Headphones, Plug, LampDesk, Wrench, CookingPot } from 'lucide-svelte';
 
-export type Variant = 'A' | 'B' | 'C' | 'D' | 'E';
+export type Variant = 'A' | 'B' | 'C' | 'D' | 'E' | 'C2' | 'C3' | 'C4';
 export type Screen = 'home' | 'item' | 'move' | 'scan';
 export type ItemState = 'home' | 'lent' | 'overdue' | 'gone';
 
 export const VARIANTS: { key: Variant; name: string }[] = [
 	{ key: 'A', name: 'Assembly sheet' },
 	{ key: 'B', name: 'Shadow board' },
-	{ key: 'C', name: 'Card catalogue' },
+	{ key: 'C', name: 'Catalogue · night drawer' },
+	{ key: 'C2', name: 'Catalogue · cream cards' },
+	{ key: 'C3', name: 'Catalogue · quiet' },
+	{ key: 'C4', name: 'Catalogue · reading room' },
 	{ key: 'D', name: 'Parts cabinet' },
 	{ key: 'E', name: 'Grid specimen' }
 ];
@@ -55,7 +58,7 @@ export type LogRow = { id: number; item: Item; status: 'done' | 'queued' | 'undo
 const POOL = ['cord', 'lamp', 'phones', 'wrench', 'pot'];
 
 class ProtoStyle {
-	variant = $state<Variant>('A');
+	variant = $state<Variant>('C');
 	screen = $state<Screen>('home');
 	itemState = $state<ItemState>('overdue');
 	all = $state(true); // wide screens show all four frames side by side

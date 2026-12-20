@@ -3,6 +3,8 @@
  * (001-281 is 1281), its printed halves, and the compact form encoded in the Data Matrix.
  */
 
+import { compactAssetId, formatAssetId } from '$lib/utils/assetId';
+
 /** The sample tag (000-000) used for test prints. Never a real number. */
 export const SAMPLE_TAG = 0;
 
@@ -18,14 +20,14 @@ function assertTag(value: number): void {
 /** `1281` -> `"a1281"`; `0` -> `"a0"`. No leading zeros. */
 export function compactForm(value: number): string {
 	assertTag(value);
-	return `a${value}`;
+	return compactAssetId(value);
 }
 
 /** `1281` -> `["001", "281"]`: the two printed lines. */
 export function printedLines(value: number): [string, string] {
 	assertTag(value);
-	const pad = (n: number) => String(n).padStart(3, '0');
-	return [pad(Math.floor(value / 1000)), pad(value % 1000)];
+	const [high, low] = formatAssetId(value).split('-');
+	return [high, low];
 }
 
 /** `"001-281"` -> `1281`; null when the text is not a `NNN-NNN` asset ID. */

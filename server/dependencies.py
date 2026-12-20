@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from homebox_companion.mcp.executor import ToolExecutor
 
 from homebox_companion.core.field_preferences import FieldPreferences, load_field_preferences
+from server.services.asset_id_reader import AssetIdReader
 
 
 class ClientHolder:
@@ -284,6 +285,14 @@ def get_client() -> HomeboxClient:
     Can be overridden in tests using app.dependency_overrides[get_client].
     """
     return client_holder.get()
+
+
+def get_asset_id_reader(client: Annotated[HomeboxClient, Depends(get_client)]) -> AssetIdReader:
+    """Get a reader for Homebox's highest asset IDs and who holds an asset ID.
+
+    Can be overridden in tests using app.dependency_overrides[get_asset_id_reader].
+    """
+    return AssetIdReader(client)
 
 
 async def get_token(

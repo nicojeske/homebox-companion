@@ -1,0 +1,53 @@
+/**
+ * The Asset ID rule (ADR 0002, `docs/adr/0002-asset-id-ceiling.md`).
+ *
+ * Asset IDs 000-001 to 998-999 (1 to 998,999) are tag numbers: the numbers
+ * printed on asset tags. 999-000 and up is Homebox's automatic zone. An item
+ * is Tagged exactly when its asset ID is a tag number, so 0, -1 and anything
+ * at or above 999-000 mean not Tagged.
+ *
+ * The server twin is `server/services/asset_ids.py`. Both are tested against
+ * the same case table (`assetIdCases.json`) so they cannot drift.
+ */
+
+/** The highest tag number, 998-999. */
+export const TAG_NUMBER_MAX = 998_999;
+
+/** The first automatic asset ID, 999-000. No tag number is written at or above it. */
+export const AUTOMATIC_ZONE_START = 999_000;
+
+// Homebox's printed form ("001-281") or the compact tag form ("a1281",
+// "a 123123", "a123-123"), the same shapes `parseScannedCode` reads.
+const ASSET_ID_RE = /^a?[-\s]?(\d[\d-]*)$/i;
+
+/**
+ * An asset ID as a number. Takes a number, Homebox's printed form (`"001-281"`,
+ * or `""` for no asset ID) or the compact form (`"a1281"`). Empty and
+ * unreadable values are 0, Homebox's "no asset ID".
+ */
+export function assetIdNumber(value: number | string | null | undefined): number {
+	if (typeof value === 'number') return Number.isInteger(value) ? value : 0;
+	const match = ASSET_ID_RE.exec((value ?? '').trim());
+	return match ? parseInt(match[1].replace(/-/g, ''), 10) : 0;
+}
+
+/** Whether an asset ID is a tag number (1 to 998,999), i.e. its holder is Tagged. */
+export function isTagged(value: number | string | null | undefined): boolean {
+	const id = assetIdNumber(value);
+	return id >= 1 && id <= TAG_NUMBER_MAX;
+}
+
+/**
+ * Format an asset ID the same way Homebox does: `%03d-%03d` on `id / 1000`
+ * and `id % 1000` (e.g. 85 -> "000-085", 123123 -> "123-123").
+ */
+export function formatAssetId(id: number): string {
+	const high = Math.floor(id / 1000);
+	const low = id % 1000;
+	return `${String(high).padStart(3, '0')}-${String(low).padStart(3, '0')}`;
+}
+
+/** The compact form a tag's Data Matrix encodes: 1281 -> "a1281", no leading zeros. */
+export function compactAssetId(id: number): string {
+	return `a${id}`;
+}

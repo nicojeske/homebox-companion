@@ -31,7 +31,7 @@ function setup(options: { available?: boolean; paired?: boolean; state?: Printer
 	const settings = new PrinterSettingsService({ printingAvailable: options.available ?? true });
 	settings.state = options.state ?? serverState();
 	const device = new PrinterDeviceService(
-		{ storage: null, transport: null, renderTestRow: vi.fn() },
+		{ storage: null, transport: null, renderTestRow: vi.fn(), renderRulerRow: vi.fn() },
 		settings
 	);
 	if (options.paired ?? true) device.paired = { name: 'M110', transport: 'web-serial' };

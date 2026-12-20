@@ -11,56 +11,26 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from homebox_companion.core.persistent_settings import RollSettings
-from server.services.asset_id_reader import AssetIdReader
 from server.services.asset_ids import TAG_NUMBER_MAX
 from server.services.printer_settings import (
     MAX_RESERVE,
-    CeilingCheck,
     ConfirmRequired,
     PrinterSettingsRefused,
+    PrinterSettingsService,
     PrinterState,
-    get_ceiling_check,
-    read_state,
-    reserve,
-    set_next_tag_number,
-    set_roll,
 )
 
-from ..dependencies import get_asset_id_reader, get_token
+from ..dependencies import get_printer_settings
 
 router = APIRouter()
 
-Token = Annotated[str, Depends(get_token)]
-Reader = Annotated[AssetIdReader, Depends(get_asset_id_reader)]
-Ceiling = Annotated[CeilingCheck, Depends(get_ceiling_check)]
-
-
-class PrinterStateResponse(BaseModel):
-    next_tag_number: int | None
-    is_set: bool
-    hint: int | None
-    running_low: bool
-    ceiling_warning: bool
-    highest_asset_id: int | None
-    roll: RollSettings
-
-
-def _response(state: PrinterState) -> PrinterStateResponse:
-    return PrinterStateResponse(
-        next_tag_number=state.next_tag_number,
-        is_set=state.is_set,
-        hint=state.hint,
-        running_low=state.running_low,
-        ceiling_warning=state.ceiling_warning,
-        highest_asset_id=state.highest_asset_id,
-        roll=state.roll,
-    )
+Printer = Annotated[PrinterSettingsService, Depends(get_printer_settings)]
 
 
 @router.get("/printer")
-async def get_printer(token: Token, reader: Reader, ceiling: Ceiling) -> PrinterStateResponse:
+async def get_printer(printer: Printer) -> PrinterState:
     """The printer settings with the hint, running-low and ceiling state."""
-    return _response(await read_state(reader, token, ceiling))
+    return await printer.state()
 
 
 class NextTagNumberRequest(BaseModel):
@@ -70,30 +40,27 @@ class NextTagNumberRequest(BaseModel):
 
 
 @router.put("/printer/next-tag-number")
-async def put_next_tag_number(
-    request: NextTagNumberRequest, token: Token, reader: Reader, ceiling: Ceiling
-) -> PrinterStateResponse:
+async def put_next_tag_number(request: NextTagNumberRequest, printer: Printer) -> PrinterState:
     """Set the Next tag number.
 
-    409 when a backward move reaches Homebox's highest tag-range asset ID, 428 when a
-    backward move needs ``confirm``.
+    409 when a first set or a backward move reaches Homebox's highest tag-range asset ID,
+    428 when a backward move needs ``confirm``.
     """
     try:
-        state = await set_next_tag_number(reader, token, ceiling, request.next_tag_number, confirm=request.confirm)
+        return await printer.set_next_tag_number(request.next_tag_number, confirm=request.confirm)
     except PrinterSettingsRefused as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     except ConfirmRequired as e:
         raise HTTPException(status_code=428, detail=str(e)) from e
-    return _response(state)
 
 
 @router.put("/printer/roll")
-async def put_roll(roll: RollSettings, token: Token, reader: Reader, ceiling: Ceiling) -> PrinterStateResponse:
+async def put_roll(roll: RollSettings, printer: Printer) -> PrinterState:
     """Replace the shared roll settings; 422 for a value outside its range.
 
     Every device's next print and Test print use them.
     """
-    return _response(await set_roll(roll, reader, token, ceiling))
+    return await printer.set_roll(roll)
 
 
 class ReserveRequest(BaseModel):
@@ -103,18 +70,18 @@ class ReserveRequest(BaseModel):
 class ReserveResponse(BaseModel):
     numbers: list[int]
     """The reserved tag numbers, consecutive."""
-    next_tag_number: int
-    """The Next tag number after the reservation."""
+    state: PrinterState
+    """The printer state after the reservation."""
 
 
 @router.post("/printer/reserve")
-async def post_reserve(request: ReserveRequest, token: Token, reader: Reader, ceiling: Ceiling) -> ReserveResponse:
+async def post_reserve(request: ReserveRequest, printer: Printer) -> ReserveResponse:
     """Reserve ``count`` consecutive tag numbers for one print.
 
     409 while the Next tag number is unset or when a number would reach 999-000.
     """
     try:
-        numbers = await reserve(reader, token, ceiling, request.count)
+        numbers, state = await printer.reserve(request.count)
     except PrinterSettingsRefused as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
-    return ReserveResponse(numbers=numbers, next_tag_number=numbers[-1] + 1)
+    return ReserveResponse(numbers=numbers, state=state)

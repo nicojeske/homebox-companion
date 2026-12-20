@@ -25,6 +25,7 @@ const serverState: PrinterState = {
 	is_set: true,
 	hint: 1281,
 	running_low: false,
+	reserve_from: 1281,
 	ceiling_warning: false,
 	highest_asset_id: 999_234,
 	roll: { x_offset: 58, gap: 16, row_height: 75, density: 6, speed: 1 },
@@ -177,7 +178,7 @@ describe('numbers still being reserved', () => {
 	it('takes numbers reserved from the server, paired into rows', async () => {
 		vi.mocked(printer.reserve).mockResolvedValue({
 			numbers: [1281, 1282, 1283, 1284],
-			next_tag_number: 1285,
+			state: { ...serverState, next_tag_number: 1285, reserve_from: 1285 },
 		});
 		const { service } = setup();
 

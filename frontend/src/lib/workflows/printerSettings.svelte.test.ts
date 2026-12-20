@@ -22,6 +22,7 @@ function serverState(overrides: Partial<PrinterState> = {}): PrinterState {
 		is_set: true,
 		hint: 1281,
 		running_low: false,
+		reserve_from: 1281,
 		ceiling_warning: false,
 		highest_asset_id: 999_234,
 		roll,
@@ -29,7 +30,7 @@ function serverState(overrides: Partial<PrinterState> = {}): PrinterState {
 	};
 }
 
-const unset = serverState({ next_tag_number: null, is_set: false });
+const unset = serverState({ next_tag_number: null, is_set: false, reserve_from: null });
 
 let service: PrinterSettingsService;
 
@@ -200,7 +201,7 @@ describe('reserving tag numbers', () => {
 		await service.load();
 		vi.mocked(printer.reserve).mockResolvedValue({
 			numbers: [989_000, 989_001],
-			next_tag_number: 989_002,
+			state: serverState({ next_tag_number: 989_002, reserve_from: 989_002, running_low: true }),
 		});
 
 		expect(await service.reserve(2)).toEqual([989_000, 989_001]);

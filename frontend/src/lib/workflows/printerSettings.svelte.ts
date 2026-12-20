@@ -32,9 +32,6 @@ export const PRINT_DISABLED_NOT_SET = 'Set the Next tag number in Settings → P
 export const PRINTING_NEEDS_CHROME =
 	'Printing needs Chrome or Edge: this browser cannot reach the printer.';
 
-/** Warn once fewer than this many tag numbers remain (the server's RUNNING_LOW_BELOW). */
-const RUNNING_LOW_BELOW = 10_000;
-
 const NOT_A_TAG_NUMBER = `Enter a tag number from ${formatAssetId(1)} to ${formatAssetId(TAG_NUMBER_MAX)}`;
 
 export type PrinterWarningKind = 'ceiling' | 'running-low' | 'not-set';
@@ -226,15 +223,7 @@ export class PrinterSettingsService {
 	 */
 	async reserve(count: number): Promise<number[]> {
 		const reservation = await printer.reserve(count);
-		if (this.state) {
-			const next = reservation.next_tag_number;
-			this.state = {
-				...this.state,
-				next_tag_number: next,
-				is_set: true,
-				running_low: AUTOMATIC_ZONE_START - next < RUNNING_LOW_BELOW,
-			};
-		}
+		this.state = reservation.state;
 		return reservation.numbers;
 	}
 }

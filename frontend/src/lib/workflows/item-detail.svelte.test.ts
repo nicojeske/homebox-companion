@@ -23,6 +23,7 @@ const serverState: PrinterState = {
 	is_set: true,
 	hint: 1281,
 	running_low: false,
+	reserve_from: 1281,
 	ceiling_warning: false,
 	highest_asset_id: 999_234,
 	roll: { x_offset: 58, gap: 16, row_height: 75, density: 6, speed: 1 },
@@ -81,7 +82,7 @@ beforeEach(() => {
 	vi.mocked(printer.get).mockResolvedValue(serverState);
 	vi.mocked(printer.reserve).mockImplementation(async (count) => ({
 		numbers: Array.from({ length: count }, (_, i) => 1281 + i),
-		next_tag_number: 1281 + count,
+		state: { ...serverState, next_tag_number: 1281 + count, reserve_from: 1281 + count },
 	}));
 	vi.mocked(itemsApi.update).mockImplementation(async () => {
 		order.push('written');

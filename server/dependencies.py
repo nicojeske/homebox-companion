@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 from homebox_companion.core.field_preferences import FieldPreferences, load_field_preferences
 from server.services.asset_id_reader import AssetIdReader
+from server.services.printer_settings import CeilingCheck, PrinterSettingsService, get_ceiling_check
 
 
 class ClientHolder:
@@ -342,6 +343,15 @@ async def get_token(
 # =============================================================================
 # COMPOSITE DEPENDENCIES (depend on core dependencies above)
 # =============================================================================
+
+
+def get_printer_settings(
+    token: Annotated[str, Depends(get_token)],
+    reader: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
+    ceiling: Annotated[CeilingCheck, Depends(get_ceiling_check)],
+) -> PrinterSettingsService:
+    """The printer settings, read and changed as this request's user."""
+    return PrinterSettingsService(reader, token, ceiling)
 
 
 def get_executor(

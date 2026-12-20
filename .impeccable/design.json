@@ -447,7 +447,7 @@
       },
       {
         "name": "The One Job Rule",
-        "body": "Each status ink has exactly one meaning: blue is lent or due, red is overdue, failure or delete, green is scan success, and grey is withdrawn. Never use a status ink for decoration, emphasis or a different state.",
+        "body": "Each status ink has exactly one meaning: blue is lent or due, red is overdue, failure or delete, green is success (a fill, never text), and grey is withdrawn. Never use a status ink for decoration, emphasis or a different state.",
         "section": "colors"
       },
       {
@@ -484,7 +484,7 @@
     "donts": [
       "Don't use gradients, glows, neon, textures or the generic dark-indigo dashboard look. Card stock is flat.",
       "Don't build grids of KPI tiles. Write a count on an index card under its head line, with its breakdown below.",
-      "Don't use blue, red, green or grey for anything except, in order, lent, overdue/failure/delete, scan success and withdrawn.",
+      "Don't use blue, red, green or grey for anything except, in order, lent, overdue/failure/delete, success (as a fill) and withdrawn.",
       "Don't add a second warm accent near brass. Lent/due is blue for that reason.",
       "Don't use the red card rule as a status colour or for text.",
       "Don't put a rod notch on anything except a full card (the item card or the pulled card).",

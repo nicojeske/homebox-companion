@@ -486,34 +486,36 @@
 <div class="animate-in pb-28">
 	<StepIndicator currentStep={2} />
 
-	<h2 class="mb-1 text-h2 text-neutral-100">Capture Items</h2>
-	<p class="mb-6 text-body-sm text-neutral-400">Add photos and configure detection options</p>
+	<h2 class="mb-xs font-interface text-headline text-ink">Capture Items</h2>
+	<p class="mb-section font-interface text-body text-ink-faded">
+		Add photos and configure detection options
+	</p>
 
 	<!-- Current location display -->
 	{#if locationPath}
-		<div class="mb-3 mt-2 flex items-center gap-2 text-body-sm text-neutral-400">
+		<div class="mb-md mt-sm flex items-center gap-sm font-interface text-label text-ink-faded">
 			<!-- Back arrow button, vertically centered between the two lines -->
 			<button
 				type="button"
-				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-neutral-400 transition-colors hover:bg-primary-500/20 hover:text-neutral-200"
+				class="flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-control border border-card-edge bg-oak-raised text-ink-faded transition-colors hover:border-ink-pencil hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink disabled:opacity-50"
 				aria-label="Change location"
 				onclick={goBack}
 				disabled={isAnalyzing}
 			>
-				<ChevronLeft size={24} strokeWidth={2} />
+				<ChevronLeft size={24} />
 			</button>
 
 			<!-- Location info -->
-			<div class="flex flex-col gap-0.5">
-				<div class="flex items-center gap-2">
-					<MapPin class="shrink-0" size={16} strokeWidth={1.5} />
+			<div class="flex flex-col gap-hairline">
+				<div class="flex items-center gap-sm">
+					<MapPin class="shrink-0" size={16} />
 					<span>Items will be added to:</span>
 				</div>
-				<span class="pl-6 font-semibold text-neutral-200">{locationPath}</span>
+				<span class="pl-6 font-interface font-bold text-ink">{locationPath}</span>
 				{#if parentItemName}
-					<div class="flex items-center gap-2 pl-6">
-						<span class="text-neutral-500">Inside:</span>
-						<span class="font-semibold text-primary-400">{parentItemName}</span>
+					<div class="flex items-center gap-sm pl-6">
+						<span class="text-ink-faded">Inside:</span>
+						<span class="font-record font-bold text-ink">{parentItemName}</span>
 					</div>
 				{/if}
 			</div>
@@ -522,7 +524,7 @@
 
 	<!-- Analysis progress bar (above images for context) -->
 	{#if progress && showAnalyzingUI}
-		<div class="mb-4">
+		<div class="mb-lg">
 			<AnalysisProgressBar
 				current={progress.current}
 				total={progress.total}
@@ -535,42 +537,42 @@
 	<!-- Partial failure panel (when some images failed analysis) -->
 	{#if status === 'partial_analysis'}
 		<div
-			class="mb-4 rounded-xl border border-warning-500/30 bg-warning-500/10 p-4"
+			class="mb-lg rounded-card border border-dashed border-ink-pencil bg-oak-raised p-lg"
 			transition:slide={{ duration: 200 }}
 		>
-			<div class="mb-4 flex items-start gap-3">
+			<div class="mb-lg flex items-start gap-md">
 				<!-- Warning icon -->
-				<TriangleAlert class="mt-0.5 shrink-0 text-warning-400" size={24} strokeWidth={1.5} />
+				<TriangleAlert class="mt-hairline shrink-0 text-ink" size={24} />
 
 				<div class="flex-1">
-					<h3 class="mb-1 text-body font-semibold text-warning-100">
+					<h3 class="mb-xs font-interface text-body font-bold text-ink">
 						Some Images Failed to Analyze
 					</h3>
-					<p class="mb-3 text-body-sm text-warning-200/80">
+					<p class="mb-md font-interface text-label text-ink-faded">
 						{failedImageCount} of {images.length} image(s) could not be processed. You can retry the failed
 						images, continue with the successful ones, or remove the failed images.
 					</p>
 
 					<!-- Stats -->
-					<div class="mb-4 flex gap-4 text-caption">
-						<div class="flex items-center gap-1.5">
-							<div class="bg-success-400 h-2 w-2 rounded-full"></div>
-							<span class="text-neutral-300">{succeededImageCount} succeeded</span>
+					<div class="mb-lg flex flex-wrap gap-lg font-interface text-caption">
+						<div class="flex items-center gap-[6px]">
+							<div class="h-2 w-2 rounded-round bg-ok-green"></div>
+							<span class="text-ink-faded">{succeededImageCount} succeeded</span>
 						</div>
-						<div class="flex items-center gap-1.5">
-							<div class="bg-error-400 h-2 w-2 rounded-full"></div>
-							<span class="text-neutral-300">{failedImageCount} failed</span>
+						<div class="flex items-center gap-[6px]">
+							<div class="h-2 w-2 rounded-round bg-late-red"></div>
+							<span class="text-ink-faded">{failedImageCount} failed</span>
 						</div>
-						<div class="flex items-center gap-1.5">
-							<div class="h-2 w-2 rounded-full bg-primary-400"></div>
-							<span class="text-neutral-300">{detectedItemCount} items detected</span>
+						<div class="flex items-center gap-[6px]">
+							<div class="h-2 w-2 rounded-round bg-ink-faded"></div>
+							<span class="text-ink-faded">{detectedItemCount} items detected</span>
 						</div>
 					</div>
 
 					<!-- Action buttons -->
-					<div class="flex flex-col gap-2 sm:flex-row">
+					<div class="flex flex-col gap-sm sm:flex-row">
 						<Button
-							variant="warning"
+							variant="line"
 							onclick={async () => {
 								// Reset animation flag so progress bar works correctly
 								analysisAnimationComplete = false;
@@ -578,7 +580,7 @@
 							}}
 							disabled={isStartingAnalysis}
 						>
-							<RefreshCw size={16} strokeWidth={1.5} />
+							<RefreshCw size={16} />
 							<span>Retry Failed Images</span>
 						</Button>
 						<Button
@@ -590,17 +592,17 @@
 							disabled={isStartingAnalysis}
 						>
 							<span>Continue with Successful</span>
-							<ChevronRight size={16} strokeWidth={1.5} />
+							<ChevronRight size={16} />
 						</Button>
 						<Button
-							variant="secondary"
+							variant="line"
 							onclick={() => {
 								workflow.removeFailedImages();
 								goto(resolve('/review'));
 							}}
 							disabled={isStartingAnalysis}
 						>
-							<Trash2 size={16} strokeWidth={1.5} />
+							<Trash2 size={16} />
 							<span>Remove Failed</span>
 						</Button>
 					</div>
@@ -611,40 +613,32 @@
 
 	<!-- Image list with collapsible cards -->
 	{#if images.length > 0}
-		<div class="mb-4 space-y-3">
+		<div class="mb-lg space-y-md">
 			<!-- Add more images buttons (above image cards) -->
 			{#if totalImageCount < maxImages && !showAnalyzingUI}
-				<div class="flex gap-3">
+				<div class="flex gap-md">
 					<button
 						type="button"
-						class="group flex flex-1 items-center justify-center rounded-2xl bg-primary-500/10 py-6 transition-all hover:bg-primary-500/20"
+						class="group flex min-h-touch flex-1 items-center justify-center rounded-card border border-card-edge bg-card-stock py-section transition-colors hover:border-ink-pencil focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 						onclick={() => cameraInput.click()}
 					>
-						<div class="flex flex-col items-center gap-2">
-							<Camera
-								class="text-primary-400 transition-colors group-hover:text-primary-300"
-								size={40}
-								strokeWidth={1.5}
-							/>
+						<div class="flex flex-col items-center gap-sm">
+							<Camera class="text-ink-faded transition-colors group-hover:text-ink" size={40} />
 							<span
-								class="text-caption font-medium text-primary-400 transition-colors group-hover:text-primary-300"
+								class="font-interface text-caption font-medium text-ink-faded transition-colors group-hover:text-ink"
 								>Camera</span
 							>
 						</div>
 					</button>
 					<button
 						type="button"
-						class="group flex flex-1 items-center justify-center rounded-2xl bg-primary-500/10 py-6 transition-all hover:bg-primary-500/20"
+						class="group flex min-h-touch flex-1 items-center justify-center rounded-card border border-card-edge bg-card-stock py-section transition-colors hover:border-ink-pencil focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 						onclick={() => fileInput.click()}
 					>
-						<div class="flex flex-col items-center gap-2">
-							<Upload
-								class="text-primary-400 transition-colors group-hover:text-primary-300"
-								size={40}
-								strokeWidth={1.5}
-							/>
+						<div class="flex flex-col items-center gap-sm">
+							<Upload class="text-ink-faded transition-colors group-hover:text-ink" size={40} />
 							<span
-								class="text-caption font-medium text-primary-400 transition-colors group-hover:text-primary-300"
+								class="font-interface text-caption font-medium text-ink-faded transition-colors group-hover:text-ink"
 								>Upload</span
 							>
 						</div>
@@ -654,19 +648,19 @@
 
 			{#each images as image, index (image.dataUrl)}
 				<div
-					class="overflow-hidden rounded-xl border border-neutral-700 bg-neutral-900 shadow-sm transition-all hover:border-neutral-600"
+					class="overflow-hidden rounded-card border border-card-edge bg-card-stock text-ink shadow-card-lift transition-colors hover:border-ink-pencil"
 				>
 					<!-- Header (always visible) -->
-					<div class="flex items-center gap-3 p-3">
+					<div class="flex items-center gap-md p-md">
 						<!-- Thumbnail -->
-						<div class="relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-lg bg-neutral-800">
+						<div class="relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-tag bg-tab-ledge">
 							<img
 								src={image.dataUrl}
 								alt="Captured {index + 1}"
 								class="h-full w-full object-cover"
 							/>
 							<div
-								class="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white"
+								class="absolute bottom-hairline right-hairline rounded-tag bg-oak/70 px-[6px] py-hairline font-interface text-caption font-medium text-ink"
 							>
 								{index + 1}
 							</div>
@@ -674,13 +668,13 @@
 
 						<!-- Title, Image count and total size -->
 						<div class="min-w-0 flex-1">
-							<p class="text-body-sm font-semibold text-neutral-100">
+							<p class="font-record text-typed-entry text-ink">
 								Item # {String(images.length - index).padStart(3, '0')}
 							</p>
-							<p class="text-caption text-neutral-400">
+							<p class="font-interface text-caption text-ink-faded">
 								Image Count: {1 + (image.additionalFiles?.length || 0)}
 							</p>
-							<p class="text-caption text-neutral-400">
+							<p class="font-interface text-caption text-ink-faded">
 								Total Size: {formatFileSize(
 									image.file.size +
 										(image.additionalFiles?.reduce((sum, f) => sum + f.size, 0) || 0)
@@ -689,14 +683,14 @@
 						</div>
 
 						<!-- Action buttons / status -->
-						<div class="flex items-center gap-1">
+						<div class="flex items-center gap-xs">
 							{#if showAnalyzingUI && imageStatuses[index]}
 								<!-- Show status icon during analysis -->
 								<StatusIcon status={imageStatuses[index]} size="sm" />
 							{:else}
 								<button
 									type="button"
-									class="rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+									class="min-h-touch min-w-touch rounded-control p-sm text-ink-faded transition-colors hover:bg-oak-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 									aria-label={expandedImages.has(index) ? 'Collapse options' : 'Expand options'}
 									onclick={() => toggleImageExpanded(index)}
 									disabled={isAnalyzing}
@@ -706,17 +700,16 @@
 											? 'rotate-180'
 											: ''}"
 										size={20}
-										strokeWidth={1.5}
 									/>
 								</button>
 								<button
 									type="button"
-									class="hover:text-error-400 rounded-lg p-2 text-neutral-400 transition-colors hover:bg-error-500/10"
+									class="min-h-touch min-w-touch rounded-control p-sm text-ink-faded transition-colors hover:bg-oak-raised hover:text-late-red focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 									aria-label="Remove image"
 									onclick={() => removeImage(index)}
 									disabled={isAnalyzing}
 								>
-									<X size={20} strokeWidth={1.5} />
+									<X size={20} />
 								</button>
 							{/if}
 						</div>
@@ -725,11 +718,11 @@
 					<!-- Expandable options -->
 					{#if expandedImages.has(index)}
 						<div
-							class="mt-0 space-y-3 border-t border-neutral-800 px-3 pb-3 pt-0"
+							class="mt-0 space-y-md border-t border-ruled-line px-md pb-md pt-0"
 							transition:slide={{ duration: 200 }}
 						>
 							<!-- Separate into multiple items toggle -->
-							<label class="flex cursor-pointer items-center gap-3 pt-3">
+							<label class="flex min-h-touch cursor-pointer items-center gap-md pt-md">
 								<div class="relative">
 									<input
 										type="checkbox"
@@ -744,20 +737,20 @@
 										disabled={isAnalyzing}
 									/>
 									<div
-										class="h-6 w-10 rounded-full bg-neutral-700 transition-colors peer-checked:bg-primary-600"
+										class="h-6 w-10 rounded-round bg-tab-ledge transition-colors peer-checked:bg-brass-fill peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brass-ink"
 									></div>
 									<div
-										class="absolute left-1 top-1 h-4 w-4 rounded-full bg-neutral-400 transition-all peer-checked:translate-x-4 peer-checked:bg-white"
+										class="absolute left-xs top-xs h-4 w-4 rounded-round bg-ink-faded transition-all peer-checked:translate-x-4 peer-checked:bg-on-brass"
 									></div>
 								</div>
-								<span class="text-body-sm text-neutral-200">Separate into multiple items</span>
+								<span class="font-interface text-label text-ink">Separate into multiple items</span>
 							</label>
 
 							<!-- Asset ID section -->
 							{#if !image.separateItems}
 								<div>
-									<div class="mb-2 flex items-center gap-0.5">
-										<span class="text-body-sm font-medium text-neutral-200">Asset ID</span>
+									<div class="mb-sm flex items-center gap-hairline">
+										<span class="font-interface text-label font-medium text-ink">Asset ID</span>
 										<InfoTooltip
 											text="Enter an asset ID manually or scan a pre-printed QR code. Leave blank for auto-assignment."
 										/>
@@ -773,8 +766,8 @@
 
 							<!-- Description section -->
 							<div>
-								<div class="mb-2 flex items-center gap-0.5">
-									<span class="text-body-sm font-medium text-neutral-200">Description</span>
+								<div class="mb-sm flex items-center gap-hairline">
+									<span class="font-interface text-label font-medium text-ink">Description</span>
 									<InfoTooltip
 										text="Describe the item(s) to help with identification. You can also paste images from your clipboard here."
 									/>
@@ -790,7 +783,7 @@
 											(e.target as HTMLInputElement).value
 										)}
 									onpaste={(e) => handlePaste(index, e)}
-									class="input flex-1 text-body-sm"
+									class="input flex-1 text-label"
 									disabled={isAnalyzing}
 								/>
 							</div>
@@ -815,52 +808,58 @@
 							/>
 
 							<!-- Additional photos section -->
-							<div class="border-t border-neutral-800/50 pt-3">
-								<div class="mb-2 flex items-center gap-0.5">
-									<span class="text-body-sm font-medium text-neutral-200">Additional photos</span>
+							<div class="border-t border-ruled-line pt-md">
+								<div class="mb-sm flex items-center gap-hairline">
+									<span class="font-interface text-label font-medium text-ink"
+										>Additional photos</span
+									>
 									<InfoTooltip
 										text="Add close-ups, labels, serial numbers, different angles, invoices, receipts, etc."
 									/>
 								</div>
 
 								<!-- Buttons first -->
-								<div class="mb-3 flex gap-2">
+								<div class="mb-md flex gap-sm">
 									<button
 										type="button"
-										class="flex flex-1 items-center justify-center gap-2 rounded-lg border border-dashed border-neutral-600 px-3 py-2.5 transition-all hover:border-primary-500/50 hover:bg-primary-500/5"
+										class="flex min-h-touch flex-1 items-center justify-center gap-sm rounded-control border border-dashed border-ink-pencil px-md py-sm transition-colors hover:border-ink-faded hover:bg-oak-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 										onclick={() => additionalCameraInputs[index]?.click()}
 										disabled={isAnalyzing}
 									>
-										<Camera class="text-neutral-400" size={16} strokeWidth={1.5} />
-										<span class="text-caption font-medium text-neutral-400">Camera</span>
+										<Camera class="text-ink-faded" size={16} />
+										<span class="font-interface text-caption font-medium text-ink-faded"
+											>Camera</span
+										>
 									</button>
 									<button
 										type="button"
-										class="flex flex-1 items-center justify-center gap-2 rounded-lg border border-dashed border-neutral-600 px-3 py-2.5 transition-all hover:border-primary-500/50 hover:bg-primary-500/5"
+										class="flex min-h-touch flex-1 items-center justify-center gap-sm rounded-control border border-dashed border-ink-pencil px-md py-sm transition-colors hover:border-ink-faded hover:bg-oak-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 										onclick={() => additionalImageInputs[index]?.click()}
 										disabled={isAnalyzing}
 									>
-										<Upload class="text-neutral-400" size={16} strokeWidth={1.5} />
-										<span class="text-caption font-medium text-neutral-400">Upload</span>
+										<Upload class="text-ink-faded" size={16} />
+										<span class="font-interface text-caption font-medium text-ink-faded"
+											>Upload</span
+										>
 									</button>
 								</div>
 
 								{#if image.additionalDataUrls && image.additionalDataUrls.length > 0}
 									<!-- Gallery below buttons -->
-									<div class="mb-2 flex items-center gap-2">
-										<Image class="text-primary-400" size={16} strokeWidth={1.5} />
-										<span class="text-body-sm font-medium text-neutral-200">
+									<div class="mb-sm flex items-center gap-sm">
+										<Image class="text-ink-faded" size={16} />
+										<span class="font-interface text-label font-medium text-ink">
 											{image.additionalDataUrls.length} additional photo{image.additionalDataUrls
 												.length !== 1
 												? 's'
 												: ''}
 										</span>
 									</div>
-									<div class="scrollbar-thin -mx-1 flex gap-2 overflow-x-auto px-1 pb-2">
+									<div class="scrollbar-thin -mx-xs flex gap-sm overflow-x-auto px-xs pb-sm">
 										{#each image.additionalDataUrls as additionalUrl (additionalUrl)}
 											{@const additionalIndex = image.additionalDataUrls.indexOf(additionalUrl)}
 											<div
-												class="group relative h-20 w-20 flex-shrink-0 overflow-hidden rounded-xl bg-neutral-800 ring-1 ring-neutral-700"
+												class="group relative h-20 w-20 flex-shrink-0 overflow-hidden rounded-tag bg-tab-ledge"
 											>
 												<img
 													src={additionalUrl}
@@ -869,15 +868,15 @@
 												/>
 												<button
 													type="button"
-													class="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 opacity-0 transition-all hover:bg-error-600 group-hover:opacity-100"
+													class="absolute right-xs top-xs flex h-6 w-6 items-center justify-center rounded-round bg-oak/70 opacity-0 transition-all after:absolute after:-inset-[10px] after:content-[''] hover:bg-late-red focus-visible:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100"
 													aria-label="Remove additional image"
 													onclick={() => removeAdditionalImage(index, additionalIndex)}
 													disabled={isAnalyzing}
 												>
-													<X class="text-white" size={14} strokeWidth={2.5} />
+													<X class="text-ink" size={14} />
 												</button>
 												<div
-													class="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-xxs font-medium text-white"
+													class="absolute bottom-xs left-xs rounded-tag bg-oak/70 px-[6px] py-hairline font-interface text-caption font-medium text-ink"
 												>
 													{additionalIndex + 1}
 												</div>
@@ -893,51 +892,43 @@
 		</div>
 	{:else}
 		<!-- Enhanced empty state -->
-		<div class="mb-6 flex flex-col items-center px-4 py-12">
+		<div class="mb-section flex flex-col items-center px-lg py-isolate">
 			<!-- Capture buttons -->
-			<div class="mb-6 flex gap-4">
+			<div class="mb-section flex gap-lg">
 				<button
 					type="button"
-					class="group flex aspect-square w-28 items-center justify-center rounded-2xl bg-primary-500/10 transition-all hover:bg-primary-500/20"
+					class="group flex aspect-square w-28 items-center justify-center rounded-card border border-card-edge bg-card-stock transition-colors hover:border-ink-pencil focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 					onclick={() => cameraInput.click()}
 				>
-					<div class="flex flex-col items-center gap-2">
-						<Camera
-							class="text-primary-400 transition-colors group-hover:text-primary-300"
-							size={40}
-							strokeWidth={1.5}
-						/>
+					<div class="flex flex-col items-center gap-sm">
+						<Camera class="text-ink-faded transition-colors group-hover:text-ink" size={40} />
 						<span
-							class="text-caption font-medium text-primary-400 transition-colors group-hover:text-primary-300"
+							class="font-interface text-caption font-medium text-ink-faded transition-colors group-hover:text-ink"
 							>Camera</span
 						>
 					</div>
 				</button>
 				<button
 					type="button"
-					class="group flex aspect-square w-28 items-center justify-center rounded-2xl bg-primary-500/10 transition-all hover:bg-primary-500/20"
+					class="group flex aspect-square w-28 items-center justify-center rounded-card border border-card-edge bg-card-stock transition-colors hover:border-ink-pencil focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 					onclick={() => fileInput.click()}
 				>
-					<div class="flex flex-col items-center gap-2">
-						<Upload
-							class="text-primary-400 transition-colors group-hover:text-primary-300"
-							size={40}
-							strokeWidth={1.5}
-						/>
+					<div class="flex flex-col items-center gap-sm">
+						<Upload class="text-ink-faded transition-colors group-hover:text-ink" size={40} />
 						<span
-							class="text-caption font-medium text-primary-400 transition-colors group-hover:text-primary-300"
+							class="font-interface text-caption font-medium text-ink-faded transition-colors group-hover:text-ink"
 							>Upload</span
 						>
 					</div>
 				</button>
 			</div>
 
-			<h3 class="mb-2 text-center text-h3 text-neutral-100">Capture your items</h3>
-			<p class="mb-4 max-w-xs text-center text-body-sm text-neutral-400">
+			<h3 class="mb-sm text-center font-interface text-card-name text-ink">Capture your items</h3>
+			<p class="mb-lg max-w-xs text-center font-interface text-body text-ink-faded">
 				Take photos or upload images of items you want to add to your inventory
 			</p>
 
-			<p class="text-caption text-neutral-500">
+			<p class="font-interface text-caption tabular-nums text-ink-faded">
 				{totalImageCount} / {maxImages} images &middot; {maxFileSizeMb}MB per file
 			</p>
 		</div>
@@ -973,12 +964,12 @@
 
 <!-- Sticky Analyze button at bottom - above navigation bar -->
 <div
-	class="bottom-nav-offset fixed left-0 right-0 z-40 border-t border-neutral-800 bg-neutral-950/95 p-4 backdrop-blur-lg"
+	class="bottom-nav-offset fixed left-0 right-0 z-40 border-t border-card-edge bg-oak-raised p-lg"
 >
 	<AppContainer>
 		{#if showAnalyzingUI && isAnalyzing}
-			<Button variant="secondary" full onclick={cancelAnalysis}>
-				<X size={20} strokeWidth={1.5} />
+			<Button variant="line" full onclick={cancelAnalysis}>
+				<X size={20} />
 				<span>Cancel Analysis</span>
 			</Button>
 		{:else if !showAnalyzingUI}
@@ -993,10 +984,12 @@
 				{:else}
 					<span>Analyze with AI</span>
 				{/if}
-				<Lightbulb size={20} strokeWidth={1.5} />
+				<Lightbulb size={20} />
 			</Button>
 			{#if images.length === 0}
-				<p class="mt-2 text-center text-caption text-neutral-500">Add photos to continue</p>
+				<p class="mt-sm text-center font-interface text-caption text-ink-faded">
+					Add photos to continue
+				</p>
 			{/if}
 		{/if}
 	</AppContainer>

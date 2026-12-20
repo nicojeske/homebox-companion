@@ -186,7 +186,7 @@
 		ctx.restore();
 
 		// Draw dark overlay with transparent crop area
-		ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+		ctx.fillStyle = CANVAS_COLORS.dimOverlay;
 		ctx.fillRect(0, 0, w, centerY - cropSize / 2);
 		ctx.fillRect(0, centerY + cropSize / 2, w, h - (centerY + cropSize / 2));
 		ctx.fillRect(0, centerY - cropSize / 2, centerX - cropSize / 2, cropSize);
@@ -412,59 +412,67 @@
 	}
 </script>
 
+<svelte:window onkeydown={(e) => e.key === 'Escape' && onClose()} />
+
 <div
-	class="fixed inset-0 z-modal flex items-start justify-center overflow-y-auto bg-black/80 p-4 sm:p-8"
+	data-theme="night"
+	role="dialog"
+	aria-modal="true"
+	aria-label="Edit thumbnail"
+	class="fixed inset-0 z-modal flex items-start justify-center overflow-y-auto bg-oak/80 p-lg sm:p-isolate"
 >
 	<div
-		class="my-auto w-full max-w-lg rounded-2xl border border-neutral-700 bg-neutral-900 shadow-xl sm:my-8"
+		class="my-auto w-full max-w-lg rounded-card border border-card-edge bg-card-stock font-interface text-ink shadow-card-lift sm:my-section"
 	>
-		<div class="flex items-center justify-between border-b border-neutral-700 p-4">
+		<div class="flex items-center justify-between border-b border-card-edge p-lg">
 			<div>
-				<h3 class="text-body-lg font-semibold text-neutral-100">Edit Thumbnail</h3>
-				<p class="max-w-xs truncate text-sm text-neutral-400">
+				<h3 class="font-interface text-section-tab text-ink">Edit Thumbnail</h3>
+				<p class="max-w-xs truncate font-record text-label text-ink-faded">
 					{itemName}
 				</p>
 			</div>
 			<button
 				type="button"
-				class="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-neutral-100"
+				class="flex min-h-11 min-w-11 items-center justify-center rounded-control p-sm text-ink-faded transition-colors hover:bg-oak-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 				onclick={onClose}
 				aria-label="Close"
 			>
-				<X size={20} strokeWidth={1.5} />
+				<X size={20} />
 			</button>
 		</div>
 
 		<!-- Instructions at top for better discovery -->
-		<div class="border-b border-neutral-700/50 bg-neutral-800/50 px-4 py-2">
-			<p class="text-center text-xs text-neutral-400">
+		<div class="border-b border-ruled-line bg-oak-raised px-lg py-sm">
+			<p class="text-center font-interface text-caption text-ink-faded">
 				Drag to pan • Scroll to zoom • On mobile: pinch to zoom, two fingers to rotate
 			</p>
 		</div>
 
 		<!-- Image selector with larger thumbnails and labels -->
 		{#if images.length > 1}
-			<div class="border-b border-neutral-700/50 px-4 py-3">
-				<span class="mb-2 block text-xs font-medium text-neutral-400">Select source image:</span>
-				<div class="flex gap-3 overflow-x-auto pb-2">
+			<div class="border-b border-ruled-line px-lg py-md">
+				<span class="mb-sm block font-interface text-caption text-ink-faded"
+					>Select source image:</span
+				>
+				<div class="flex gap-md overflow-x-auto pb-sm">
 					{#each images as img, index (`${img.file.name}-${img.file.size}-${index}`)}
 						<button
 							type="button"
-							class="flex flex-shrink-0 flex-col items-center gap-1"
+							class="flex min-h-touch flex-shrink-0 flex-col items-center gap-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 							onclick={() => loadImage(index)}
 						>
 							<div
-								class="h-16 w-16 overflow-hidden rounded-lg border-2 transition-all {selectedImageIndex ===
+								class="h-16 w-16 overflow-hidden rounded-tag border-2 transition-colors {selectedImageIndex ===
 								index
-									? 'border-primary-500 ring-2 ring-primary-500/30'
-									: 'border-neutral-700 hover:border-neutral-600'}"
+									? 'border-brass-ink'
+									: 'border-card-edge hover:border-ink-pencil'}"
 							>
 								<img src={img.dataUrl} alt="Image {index + 1}" class="h-full w-full object-cover" />
 							</div>
 							<span
-								class="text-xs {selectedImageIndex === index
-									? 'font-medium text-primary-400'
-									: 'text-neutral-500'}"
+								class="font-interface text-caption {selectedImageIndex === index
+									? 'text-ink'
+									: 'text-ink-faded'}"
 							>
 								Image {index + 1}
 							</span>
@@ -475,12 +483,12 @@
 		{/if}
 
 		<!-- Canvas area with cursor states -->
-		<div class="flex touch-none items-center justify-center p-4">
+		<div class="flex touch-none items-center justify-center p-lg">
 			<canvas
 				bind:this={canvas}
 				width={canvasSize}
 				height={canvasSize}
-				class="rounded-lg {isDragging ? 'cursor-grabbing' : 'cursor-grab'}"
+				class="rounded-tag {isDragging ? 'cursor-grabbing' : 'cursor-grab'}"
 				onmousedown={handleMouseDown}
 				onmousemove={handleMouseMove}
 				onmouseup={handleMouseUp}
@@ -493,21 +501,21 @@
 		</div>
 
 		<!-- Slider Controls -->
-		<div class="space-y-5 border-t border-neutral-700/50 px-4 py-4">
+		<div class="space-y-section border-t border-ruled-line px-lg py-lg">
 			<!-- Zoom slider with tick marks -->
 			<div>
-				<div class="mb-2 flex items-center justify-between">
+				<div class="mb-sm flex items-center justify-between">
 					<label
 						for="zoomSlider"
-						class="flex items-center gap-1.5 text-xs font-medium text-neutral-300"
+						class="flex items-center gap-[6px] font-interface text-label font-medium text-ink"
 					>
-						<Search class="text-primary-400" size={16} strokeWidth={1.5} />
+						<Search class="text-ink-faded" size={16} />
 						Zoom
 					</label>
 				</div>
 				<!-- Tick marks for zoom -->
 				<div class="relative mb-1">
-					<div class="flex justify-between px-0.5 text-xxs text-neutral-600">
+					<div class="flex justify-between px-hairline font-interface text-caption text-ink-pencil">
 						<span>Min</span>
 						<span>Mid</span>
 						<span>Max</span>
@@ -521,24 +529,24 @@
 					step="0.005"
 					value={zoomSliderValue}
 					oninput={handleZoomSlider}
-					class="slider-primary h-2 w-full cursor-pointer rounded-lg bg-neutral-800"
+					class="slider-primary w-full cursor-pointer"
 				/>
 			</div>
 
 			<!-- Rotation slider with tick marks -->
 			<div>
-				<div class="mb-2 flex items-center justify-between">
+				<div class="mb-sm flex items-center justify-between">
 					<label
 						for="rotationSlider"
-						class="flex items-center gap-1.5 text-xs font-medium text-neutral-300"
+						class="flex items-center gap-[6px] font-interface text-label font-medium text-ink"
 					>
-						<RotateCcw class="text-primary-400" size={16} strokeWidth={1.5} />
+						<RotateCcw class="text-ink-faded" size={16} />
 						Rotation
 					</label>
 				</div>
 				<!-- Tick marks for rotation -->
 				<div class="relative mb-1 px-11">
-					<div class="flex justify-between text-xxs text-neutral-600">
+					<div class="flex justify-between font-interface text-caption text-ink-pencil">
 						<span>-180°</span>
 						<span>-90°</span>
 						<span>0°</span>
@@ -546,15 +554,15 @@
 						<span>180°</span>
 					</div>
 				</div>
-				<div class="flex items-center gap-2">
+				<div class="flex items-center gap-sm">
 					<button
 						type="button"
-						class="relative z-10 flex min-h-touch min-w-touch flex-shrink-0 items-center justify-center rounded-lg bg-neutral-800 p-2 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-neutral-100"
+						class="relative z-10 flex min-h-touch min-w-touch flex-shrink-0 items-center justify-center rounded-control bg-oak-raised p-sm text-ink-faded transition-colors hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 						onclick={rotateLeft90}
 						aria-label="Rotate 90° left"
 						title="-90°"
 					>
-						<RotateCcw size={20} strokeWidth={1.5} />
+						<RotateCcw size={20} />
 					</button>
 					<input
 						id="rotationSlider"
@@ -564,37 +572,31 @@
 						step="1"
 						value={rotation}
 						oninput={handleRotationSlider}
-						class="slider-primary relative z-0 h-2 flex-1 cursor-pointer rounded-lg bg-neutral-800"
+						class="slider-primary relative z-0 flex-1 cursor-pointer"
 					/>
 					<button
 						type="button"
-						class="relative z-10 flex min-h-touch min-w-touch flex-shrink-0 items-center justify-center rounded-lg bg-neutral-800 p-2 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-neutral-100"
+						class="relative z-10 flex min-h-touch min-w-touch flex-shrink-0 items-center justify-center rounded-control bg-oak-raised p-sm text-ink-faded transition-colors hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 						onclick={rotateRight90}
 						aria-label="Rotate 90° right"
 						title="+90°"
 					>
-						<RotateCw size={20} strokeWidth={1.5} />
+						<RotateCw size={20} />
 					</button>
 				</div>
 			</div>
 
 			<!-- Reset button -->
 			<div class="flex justify-center">
-				<button
-					type="button"
-					class="min-h-touch rounded-lg bg-neutral-800 px-4 py-2 text-sm text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-neutral-100"
-					onclick={resetTransform}
-				>
-					Reset to Default
-				</button>
+				<Button variant="line" onclick={resetTransform}>Reset to Default</Button>
 			</div>
 		</div>
 
 		<!-- Actions -->
-		<div class="flex gap-3 border-t border-neutral-700 p-4">
-			<Button variant="secondary" onclick={onClose}>Cancel</Button>
+		<div class="flex gap-md border-t border-card-edge p-lg">
+			<Button variant="line" onclick={onClose}>Cancel</Button>
 			<Button variant="primary" onclick={saveCrop}>
-				<Check size={16} strokeWidth={1.5} />
+				<Check size={16} />
 				<span>Save Thumbnail</span>
 			</Button>
 		</div>

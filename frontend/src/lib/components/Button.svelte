@@ -1,8 +1,18 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from './partStyles';
 
+	/**
+	 * Buttons in the night drawer look (DESIGN.md, Components > Buttons): brass and blunt.
+	 * - primary: brass fill, 52px (sm: the 36px header size)
+	 * - line: 1.5px brass outline, 38px (sm: 34px), for a secondary action next to a sentence
+	 * - text: brass text, no outline, 40px, for quiet actions
+	 * - danger: Late Red text, no fill, 44px, alone at the foot of a page
+	 * `secondary`, `ghost` and `warning` are the old names, kept so existing screens work:
+	 * they draw as line, text and primary.
+	 */
 	interface Props {
-		variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'warning';
+		variant?: 'primary' | 'line' | 'text' | 'danger' | 'secondary' | 'ghost' | 'warning';
 		size?: 'sm' | 'md' | 'lg';
 		disabled?: boolean;
 		loading?: boolean;
@@ -78,25 +88,31 @@
 		// Note: for submit/reset buttons, native form behavior handles submission
 	}
 
-	// Modernized variant classes with tonal colors
-	const variantClasses = {
-		primary:
-			'bg-primary-600 text-white hover:bg-primary-500 active:bg-primary-700 disabled:bg-neutral-800 disabled:text-neutral-500 focus:ring-primary-500/50',
-		secondary:
-			'bg-neutral-800 text-neutral-200 hover:bg-neutral-700 hover:border-neutral-600 active:bg-neutral-900 border border-neutral-700 disabled:bg-neutral-900 disabled:text-neutral-600 disabled:border-neutral-800 focus:ring-neutral-500/50',
-		ghost:
-			'bg-transparent text-neutral-400 hover:text-neutral-200 hover:bg-neutral-800 active:bg-neutral-700 disabled:text-neutral-600 focus:ring-neutral-500/50',
-		danger:
-			'bg-error-600 text-white hover:bg-error-500 active:bg-error-700 disabled:bg-neutral-800 disabled:text-neutral-500 focus:ring-error-500/50',
-		warning:
-			'bg-warning-500 text-white hover:bg-warning-600 active:bg-warning-700 disabled:bg-neutral-800 disabled:text-neutral-500 focus:ring-warning-500/50',
+	type Look = 'primary' | 'line' | 'text' | 'danger';
+	const LOOK: Record<NonNullable<Props['variant']>, Look> = {
+		primary: 'primary',
+		warning: 'primary',
+		line: 'line',
+		secondary: 'line',
+		text: 'text',
+		ghost: 'text',
+		danger: 'danger',
 	};
+	const look = $derived(LOOK[variant]);
+	const small = $derived(size === 'sm');
 
-	const sizeClasses = {
-		sm: 'px-3 py-2 text-sm gap-1.5',
-		md: 'px-4 py-3 gap-2',
-		lg: 'px-6 py-4 text-lg gap-2.5',
-	};
+	const lookClasses = $derived(
+		{
+			primary: small
+				? `min-h-9 px-md text-section-tab bg-brass-fill text-on-brass hover:bg-brass-fill/90 ${TOUCH_HIT_AREA}`
+				: 'min-h-button-primary px-[22px] text-button-label bg-brass-fill text-on-brass hover:bg-brass-fill/90',
+			line: small
+				? `min-h-[34px] px-[10px] text-label font-bold border-[1.5px] border-brass-ink text-brass-ink hover:bg-brass-ink/10 ${TOUCH_HIT_AREA}`
+				: `min-h-[38px] px-md text-section-tab font-bold border-[1.5px] border-brass-ink text-brass-ink hover:bg-brass-ink/10 ${TOUCH_HIT_AREA}`,
+			text: `min-h-10 px-xs text-section-tab font-semibold text-brass-ink hover:bg-brass-ink/10 ${TOUCH_HIT_AREA}`,
+			danger: 'min-h-touch px-sm text-body font-bold text-late-red hover:bg-late-red/10',
+		}[look]
+	);
 </script>
 
 <button
@@ -104,15 +120,14 @@
 	onclick={handleClick}
 	ontouchend={handleTouchEnd}
 	disabled={disabled || loading}
-	class="inline-flex items-center justify-center rounded-xl font-medium transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-neutral-950 active:scale-[0.98] disabled:cursor-not-allowed {variantClasses[
-		variant
-	]} {sizeClasses[size]}"
+	class="relative inline-flex items-center justify-center gap-[6px] rounded-control font-interface transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 {FOCUS_RING} {lookClasses}"
 	class:w-full={full}
 >
 	{#if loading}
-		<div
-			class="border-current/30 h-5 w-5 animate-spin rounded-full border-2 border-t-current"
-		></div>
+		<span
+			class="h-4 w-4 shrink-0 animate-spin rounded-round border-2 border-current border-t-transparent"
+			aria-hidden="true"
+		></span>
 	{/if}
 	{@render children()}
 </button>

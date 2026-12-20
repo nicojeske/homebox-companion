@@ -1,10 +1,10 @@
 <script lang="ts">
 	/**
-	 * AccountSection - User account info and logout button.
+	 * AccountSection - Who is signed in (typed on the card's head line) and Sign out.
 	 */
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { User, LogOut } from 'lucide-svelte';
+	import { LogOut } from 'lucide-svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { resetLocationState } from '$lib/stores/locations.svelte';
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
@@ -12,6 +12,8 @@
 	import { auth } from '$lib/api/auth';
 	import { authLogger as log } from '$lib/utils/logger';
 	import Button from '$lib/components/Button.svelte';
+	import IndexCard from '$lib/components/IndexCard.svelte';
+	import SectionTab from '$lib/components/SectionTab.svelte';
 
 	async function handleLogout() {
 		// Invalidate token on the Homebox server (best-effort)
@@ -25,37 +27,37 @@
 		resetLocationState();
 		settingsService.reset();
 		authStore.logout();
-		goto(resolve('/'));
+		goto(resolve('/login'));
 	}
 </script>
 
-<section class="card space-y-4">
-	<h2 class="flex items-center gap-2 text-body-lg font-semibold text-neutral-100">
-		<User class="text-primary-400" size={20} strokeWidth={1.5} />
-		Account
-	</h2>
+<section aria-labelledby="settings-account" class="font-interface">
+	<SectionTab id="settings-account" label="Account" flush />
+	<IndexCard lift={false}>
+		{#snippet head()}
+			{#if authStore.email}
+				<span class="min-w-0 truncate font-record text-typed-entry text-ink">{authStore.email}</span
+				>
+			{:else}
+				<span class="text-section-tab font-bold">Homebox account</span>
+			{/if}
+		{/snippet}
+		{#snippet aside()}
+			<span class="shrink-0 text-caption text-ink-pencil">Signed in</span>
+		{/snippet}
 
-	<!-- Signed in as -->
-	{#if authStore.email}
-		<div
-			class="flex items-center gap-3 rounded-xl border border-neutral-700/50 bg-neutral-800/30 p-4"
-		>
-			<div
-				class="flex h-10 w-10 items-center justify-center rounded-full bg-primary-600/20 text-primary-400"
-			>
-				<User size={20} strokeWidth={1.5} />
+		{#if authStore.isStaticAuth}
+			<p class="text-label text-ink-faded">Signed in with the server's Homebox API key.</p>
+		{:else}
+			<div class="flex items-center justify-between gap-md pt-xs">
+				<p class="text-label text-ink-faded">Signed in to Homebox on this device.</p>
+				<div class="shrink-0">
+					<Button variant="line" onclick={handleLogout}>
+						<LogOut size={16} />
+						<span class="whitespace-nowrap">Sign out</span>
+					</Button>
+				</div>
 			</div>
-			<div class="min-w-0 flex-1">
-				<p class="text-xs text-neutral-500">Signed in as</p>
-				<p class="truncate font-medium text-neutral-100">{authStore.email}</p>
-			</div>
-		</div>
-	{/if}
-
-	{#if !authStore.isStaticAuth}
-		<Button variant="danger" full onclick={handleLogout}>
-			<LogOut size={20} strokeWidth={1.5} />
-			<span>Sign Out</span>
-		</Button>
-	{/if}
+		{/if}
+	</IndexCard>
 </section>

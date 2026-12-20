@@ -7,19 +7,20 @@
 	 * - Fixed input pinned to bottom (above navigation) using bottom-nav-offset
 	 */
 	import { onMount, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import { applyRouteGuard } from '$lib/utils/routeGuard';
 	import { chatStore } from '$lib/stores/chat.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { getIsDemoModeExplicit, setDemoMode, getConfig } from '$lib/api/settings';
 	import { createLogger } from '$lib/utils/logger';
-	import { CircleAlert, Ban, MessageSquare, MapPin, Tag, Archive } from 'lucide-svelte';
+	import { MapPin, Tag, Archive, ChevronRight } from 'lucide-svelte';
 	import ChatMessage from '$lib/components/ChatMessage.svelte';
 	import ChatInput from '$lib/components/ChatInput.svelte';
 	import ApprovalModal from '$lib/components/ApprovalModal.svelte';
-	import AppContainer from '$lib/components/AppContainer.svelte';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import IndexCard from '$lib/components/IndexCard.svelte';
+	import SectionTab from '$lib/components/SectionTab.svelte';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 
 	const log = createLogger({ prefix: 'ChatPage' });
 
@@ -27,6 +28,13 @@
 	let isEnabled = $state(true);
 	let isDemoMode = $state(false);
 	let approvalModalOpen = $state(false);
+	let confirmClearOpen = $state(false);
+
+	const SUGGESTIONS = [
+		{ icon: MapPin, text: 'What locations do I have?' },
+		{ icon: Tag, text: 'List my tags' },
+		{ icon: Archive, text: 'How many items are in my inventory?' },
+	];
 
 	// Terminal-style auto-scroll: only scroll if user hasn't scrolled up
 	let userHasScrolledUp = $state(false);
@@ -109,10 +117,7 @@
 		await getInitPromise();
 
 		// Redirect if not authenticated
-		if (!authStore.isAuthenticated) {
-			goto(resolve('/'));
-			return;
-		}
+		if (!applyRouteGuard({ auth: true })) return;
 
 		// Ensure demo mode state is initialized before checking it
 		// (guards against race condition where this page mounts before layout's config fetch completes)
@@ -142,12 +147,15 @@
 		}
 	});
 
-	async function handleClearHistory() {
-		if (confirm('Clear all chat history?')) {
-			log.info('Clearing chat history');
-			await chatStore.clearHistory();
-			log.debug('Chat history cleared');
-		}
+	function handleClearHistory() {
+		confirmClearOpen = true;
+	}
+
+	async function confirmClearHistory() {
+		confirmClearOpen = false;
+		log.info('Clearing chat history');
+		await chatStore.clearHistory();
+		log.debug('Chat history cleared');
 	}
 
 	function handleOpenApprovals() {
@@ -160,80 +168,58 @@
 </svelte:head>
 
 <!-- Main content area with bottom padding for the fixed input -->
-<div class="page-content">
+<div class="page-content font-interface text-ink">
 	{#if !isEnabled}
-		<!-- Disabled state -->
-		<div class="empty-state min-h-[60vh]">
+		<!-- Disabled state: an index card that says why, in words -->
+		<div class="mx-auto max-w-md pt-section">
 			{#if isDemoMode}
-				<!-- Demo mode specific disabled state -->
-				<div class="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-warning-500/10">
-					<CircleAlert class="text-warning-500" size={32} strokeWidth={1.5} />
-				</div>
-				<h2 class="mb-2 text-h3 text-neutral-100">Chat Unavailable</h2>
-				<p class="mb-3 max-w-xs text-center text-body-sm text-neutral-400">
-					Sorry, the chat feature is disabled in demo mode to prevent misuse.
-				</p>
-				<p class="max-w-xs text-center text-body-sm text-neutral-500">
-					To use chat, please set up your own instance with your own API key.
-				</p>
+				<IndexCard title="Chat is off in the demo">
+					<p class="text-body text-ink">Chat is disabled in demo mode to prevent misuse.</p>
+					<p class="text-label text-ink-faded">
+						To use chat, set up your own instance with your own API key.
+					</p>
+				</IndexCard>
 			{:else}
-				<!-- Server disabled state -->
-				<div class="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-error-500/10">
-					<Ban class="text-error-500" size={32} strokeWidth={1.5} />
-				</div>
-				<h2 class="mb-2 text-h3 text-neutral-100">Chat Disabled</h2>
-				<p class="mb-1 text-body-sm text-neutral-400">
-					The chat feature is currently disabled on the server.
-				</p>
-				<p class="mb-1 text-body-sm text-neutral-400">
-					Enable it by setting <code
-						class="mt-3 inline-block rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-1.5 font-mono text-sm-tight text-primary-300"
-						>HBC_CHAT_ENABLED=true</code
-					>
-				</p>
+				<IndexCard title="Chat is turned off">
+					<p class="text-body text-ink">The chat feature is disabled on this server.</p>
+					<p class="text-label text-ink-faded">
+						Turn it on by setting <code
+							class="rounded-tag bg-oak-raised px-xs font-record text-call-number text-ink"
+							>HBC_CHAT_ENABLED=true</code
+						>
+					</p>
+				</IndexCard>
 			{/if}
 		</div>
 	{:else}
 		<!-- Messages area -->
 		<div class="min-h-[50vh]" bind:this={messagesContainer} onscroll={handleScroll}>
 			{#if chatStore.messages.length === 0}
-				<div class="flex flex-col items-center justify-center pb-16 pt-8">
-					<div
-						class="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-primary-600/20 shadow-lg"
-					>
-						<MessageSquare class="text-primary-400" size={56} strokeWidth={1.5} />
-					</div>
-					<h2 class="mb-2 px-4 text-center text-h1 text-neutral-100">Start a conversation</h2>
-					<p class="mb-6 max-w-xs px-4 text-center text-body text-neutral-400">
-						Ask me about your inventory, locations, or items.
-					</p>
+				<div class="mx-auto max-w-md">
+					<IndexCard title="Ask about your things">
+						<p class="text-body text-ink">Ask about your inventory, locations or items.</p>
+					</IndexCard>
 
-					<div class="flex w-full max-w-sm flex-col gap-2 px-4">
-						<button
-							class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 text-left text-body-sm text-neutral-200 transition-all duration-fast hover:-translate-y-px hover:border-primary-500 hover:bg-neutral-800 active:scale-[0.98]"
-							onclick={() => chatStore.sendMessage('What locations do I have?')}
-						>
-							<MapPin class="shrink-0 text-primary-500" size={18} strokeWidth={1.5} />
-							<span class="flex-1">What locations do I have?</span>
-						</button>
-						<button
-							class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 text-left text-body-sm text-neutral-200 transition-all duration-fast hover:-translate-y-px hover:border-primary-500 hover:bg-neutral-800 active:scale-[0.98]"
-							onclick={() => chatStore.sendMessage('List my tags')}
-						>
-							<Tag class="shrink-0 text-primary-500" size={18} strokeWidth={1.5} />
-							<span class="flex-1">List my tags</span>
-						</button>
-						<button
-							class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 text-left text-body-sm text-neutral-200 transition-all duration-fast hover:-translate-y-px hover:border-primary-500 hover:bg-neutral-800 active:scale-[0.98]"
-							onclick={() => chatStore.sendMessage('How many items are in my inventory?')}
-						>
-							<Archive class="shrink-0 text-primary-500" size={18} strokeWidth={1.5} />
-							<span class="flex-1">How many items are in my inventory?</span>
-						</button>
-					</div>
+					<SectionTab label="Try asking" />
+					<ul class="rounded-card border border-card-edge bg-card-stock px-md py-hairline">
+						{#each SUGGESTIONS as suggestion, i (suggestion.text)}
+							{@const Icon = suggestion.icon}
+							<li class={i > 0 ? 'border-t border-ruled-line' : ''}>
+								<button
+									type="button"
+									class="flex min-h-button-primary w-full items-center gap-md rounded-control text-left text-body text-ink transition-colors hover:text-brass-ink {FOCUS_RING}"
+									onclick={() => chatStore.sendMessage(suggestion.text)}
+								>
+									<Icon size={18} class="shrink-0 text-ink-faded" />
+									<span class="flex-1">{suggestion.text}</span>
+									<ChevronRight size={16} class="shrink-0 text-ink-pencil" />
+								</button>
+							</li>
+						{/each}
+					</ul>
 				</div>
 			{:else}
-				<div class="mx-auto flex max-w-2xl flex-col gap-3 p-4 lg:max-w-3xl">
+				<div class="mx-auto flex max-w-2xl flex-col gap-md py-xs" aria-live="polite">
 					{#each chatStore.messages as message, index (message.id)}
 						<ChatMessage
 							{message}
@@ -249,14 +235,22 @@
 	{/if}
 </div>
 
-<!-- Fixed input at bottom - above navigation bar -->
+<!-- Input bar: fixed above the tab bar on the phone, pinned to the foot of the pane when wide -->
 {#if isEnabled}
-	<div class="chat-input-keyboard-aware px-3">
-		<AppContainer>
-			<ChatInput hasMessages={chatStore.messages.length > 0} onClearHistory={handleClearHistory} />
-		</AppContainer>
+	<div class="chat-input-keyboard-aware px-gutter">
+		<ChatInput hasMessages={chatStore.messages.length > 0} onClearHistory={handleClearHistory} />
 	</div>
 {/if}
 
 <!-- Approval Modal -->
 <ApprovalModal bind:open={approvalModalOpen} approvals={chatStore.pendingApprovals} />
+
+<ConfirmDialog
+	open={confirmClearOpen}
+	title="Clear chat history?"
+	message="Every message in this conversation is removed. Pending approvals go with it."
+	confirmLabel="Clear history"
+	danger
+	onConfirm={confirmClearHistory}
+	onCancel={() => (confirmClearOpen = false)}
+/>

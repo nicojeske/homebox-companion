@@ -1,82 +1,14 @@
-/** @type {import('tailwindcss').Config} */
+import nightDrawer from './src/lib/theme/tailwind-plugin.js';
+
+/**
+ * Night drawer tokens (colour roles, type, radius, spacing, shadows, motion) come from the
+ * nightDrawer plugin, built from src/lib/theme/tokens.js. No raw palette lives here.
+ * @type {import('tailwindcss').Config}
+ */
 export default {
   content: ['./src/**/*.{html,js,svelte,ts}'],
   theme: {
     extend: {
-      colors: {
-        // Primary (Indigo) - full tonal scale
-        primary: {
-          50: '#eef2ff',
-          100: '#e0e7ff',
-          200: '#c7d2fe',
-          300: '#a5b4fc',
-          400: '#818cf8',
-          500: '#6366f1',
-          600: '#4f46e5',
-          700: '#4338ca',
-          800: '#3730a3',
-          900: '#312e81',
-          DEFAULT: '#6366f1', // Backwards compatibility
-          hover: '#818cf8',   // Backwards compatibility
-          light: '#a5b4fc',   // Backwards compatibility
-        },
-
-        // Neutral scale for backgrounds, text, and borders
-        neutral: {
-          950: '#0a0a0f',  // App background
-          900: '#13131f',  // Card background
-          800: '#1e1e2e',  // Elevated surface
-          700: '#2a2a3e',  // Borders, hover states
-          600: '#3a3a4e',  // Active borders
-          500: '#64748b',  // Dim text
-          400: '#94a3b8',  // Muted text
-          300: '#cbd5e1',  // Secondary text
-          200: '#e2e8f0',  // Body text
-          100: '#f1f5f9',  // Headings
-        },
-
-        // Semantic colors with full scales
-        success: {
-          50: '#ecfdf5',
-          100: '#d1fae5',
-          500: '#10b981',
-          600: '#059669',
-          700: '#047857',
-          900: '#064e3b',
-          DEFAULT: '#10b981',
-          bg: 'rgba(16, 185, 129, 0.1)',
-        },
-        warning: {
-          50: '#fffbeb',
-          100: '#fef3c7',
-          200: '#fde68a',
-          300: '#fcd34d',
-          400: '#fbbf24',
-          500: '#f59e0b',
-          600: '#d97706',
-          700: '#b45309',
-          900: '#78350f',
-          DEFAULT: '#f59e0b',
-          bg: 'rgba(245, 158, 11, 0.1)',
-        },
-        error: {
-          50: '#fef2f2',
-          100: '#fee2e2',
-          500: '#ef4444',
-          600: '#dc2626',
-          700: '#b91c1c',
-          900: '#7f1d1d',
-          DEFAULT: '#ef4444',
-          bg: 'rgba(239, 68, 68, 0.1)',
-        },
-
-        // Accent color
-        accent: {
-          DEFAULT: '#22d3ee',
-          hover: '#67e8f9',
-        },
-      },
-
       // Typography scale with line-height and letter-spacing
       fontSize: {
         'display': ['2.5rem', { lineHeight: '1.2', letterSpacing: '-0.02em', fontWeight: '700' }],
@@ -85,9 +17,7 @@ export default {
         'h3': ['1.25rem', { lineHeight: '1.4', fontWeight: '600' }],
         'h4': ['1.125rem', { lineHeight: '1.4', fontWeight: '600' }],
         'body-lg': ['1.125rem', { lineHeight: '1.6' }],
-        'body': ['1rem', { lineHeight: '1.6' }],
         'body-sm': ['0.875rem', { lineHeight: '1.5' }],
-        'caption': ['0.75rem', { lineHeight: '1.4', letterSpacing: '0.01em' }],
         'xs-tight': ['0.6875rem', { lineHeight: '1.4' }],  // 11px
         'sm-tight': ['0.8125rem', { lineHeight: '1.4' }],  // 13px
         'md-tight': ['0.9375rem', { lineHeight: '1.5' }],  // 15px
@@ -95,8 +25,8 @@ export default {
       },
 
       fontFamily: {
-        sans: ['Inter', 'Outfit', 'system-ui', 'sans-serif'],
-        mono: ['JetBrains Mono', 'monospace'],
+        sans: ['Libre Franklin', 'system-ui', 'sans-serif'],
+        mono: ['Courier Prime', 'monospace'],
       },
 
       // Border radius scale
@@ -117,6 +47,9 @@ export default {
         '8.5': '2.125rem',  // 34px
         '11': '2.75rem',    // 44px
         'touch': '2.75rem', // 44px - iOS minimum touch target
+        'button-primary': '52px', // DESIGN.md button-primary height (and the Sidebar Scan button)
+        'search-field': '50px', // DESIGN.md search-field height (the desk top bar's is 44px: touch)
+        'sidebar': '252px', // DESIGN.md Desk layout: sidebar width
       },
 
       // Min-height scale
@@ -142,17 +75,6 @@ export default {
         'md': '0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -1px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.05)',
         'lg': '0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.05)',
         'xl': '0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 10px 10px -5px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.08)',
-        // Primary color glow effects (coupled to primary-500: #6366f1)
-        'glow': '0 0 20px rgba(99, 102, 241, 0.3)',
-        'glow-lg': '0 0 40px rgba(99, 102, 241, 0.4)',
-        // Semantic glow effects for interactive elements
-        'primary-glow-sm': '0 2px 8px rgba(99, 102, 241, 0.3)',
-        'primary-glow': '0 3px 10px rgba(99, 102, 241, 0.35)',
-        'primary-ring': '0 0 0 2px rgba(99, 102, 241, 0.15)',
-        'error-glow-sm': '0 2px 6px rgba(239, 68, 68, 0.25)',
-        'error-glow': '0 3px 10px rgba(239, 68, 68, 0.35)',
-        'success-glow': '0 0 12px rgba(34, 197, 94, 0.5)',
-        'warning-glow': '0 0 8px 4px rgba(245, 158, 11, 0.25)',
       },
 
       // Animation system
@@ -166,7 +88,6 @@ export default {
         // Component-specific animations
         'pop': 'pop 300ms ease-out',
         'typing-dot': 'dotPulse 1.4s infinite ease-in-out both',
-        'stream-glow': 'pulse-glow 2s ease-in-out infinite',
         'toast-in': 'toastSlideDown 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards',
         'toast-out': 'toastFadeOut 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards',
         'progress-shrink': 'progressShrink var(--duration, 4000ms) linear forwards',
@@ -174,8 +95,6 @@ export default {
         'draw-check': 'drawCheck 0.4s ease-out 0.2s forwards',
         'scale-up': 'scaleUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards',
         'fade-slide-in': 'fadeSlideIn 0.3s ease-out forwards',
-        // Approval badge pulse (moved from ChatMessage.svelte)
-        'approval-pulse': 'approvalPulse 1.5s ease-in-out infinite',
       },
       keyframes: {
         fadeIn: {
@@ -208,11 +127,6 @@ export default {
           '0%, 80%, 100%': { transform: 'scale(0)' },
           '40%': { transform: 'scale(1)' },
         },
-        // Primary color glow pulse (coupled to primary-500: #6366f1)
-        'pulse-glow': {
-          '0%, 100%': { boxShadow: '0 0 0 1px rgba(99, 102, 241, 0.3)' },
-          '50%': { boxShadow: '0 0 12px 2px rgba(99, 102, 241, 0.4)' },
-        },
         toastSlideDown: {
           from: { opacity: '0', transform: 'translateY(-100%) scale(0.95)' },
           to: { opacity: '1', transform: 'translateY(0) scale(1)' },
@@ -236,19 +150,6 @@ export default {
           from: { opacity: '0', transform: 'translateX(-50%) translateY(10px)' },
           to: { opacity: '1', transform: 'translateX(-50%) translateY(0)' },
         },
-        // Approval badge pulse (moved from ChatMessage.svelte, coupled to warning-500: #f59e0b)
-        approvalPulse: {
-          '0%, 100%': {
-            boxShadow: '0 0 0 0 rgba(245, 158, 11, 0.4)',
-            transform: 'scale(1)',
-            borderColor: 'rgba(245, 158, 11, 0.4)',
-          },
-          '50%': {
-            boxShadow: '0 0 8px 4px rgba(245, 158, 11, 0.25)',
-            transform: 'scale(1.02)',
-            borderColor: 'rgba(245, 158, 11, 0.8)',
-          },
-        },
       },
 
       // Transition durations
@@ -259,5 +160,5 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [nightDrawer],
 }

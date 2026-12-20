@@ -7,12 +7,14 @@
 	 * Supports expanding items to view details or edit parameters.
 	 */
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { TriangleAlert, X } from 'lucide-svelte';
 	import type { PendingApproval } from '../api/chat';
 	import { chatStore } from '../stores/chat.svelte';
 	import { showToast } from '../stores/ui.svelte';
 	import Button from './Button.svelte';
 	import ApprovalItemPanel from './ApprovalItemPanel.svelte';
+	import HeadLine from './HeadLine.svelte';
+
+	const titleId = `approval-title-${Math.random().toString(36).slice(2, 9)}`;
 
 	interface Props {
 		open: boolean;
@@ -195,76 +197,103 @@
 <svelte:window onkeydown={handleKeydown} />
 
 {#if open && approvals.length > 0}
+	<!-- An index card dialog on the oak scrim, like Modal.svelte, with the countdown in the head line -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-neutral-950/70 p-4 backdrop-blur-sm"
+		class="scrim-in fixed inset-0 z-50 flex items-center justify-center bg-oak/75 p-lg"
 		onclick={handleBackdropClick}
 	>
 		<div
-			class="flex w-full max-w-md animate-scale-in flex-col overflow-hidden rounded-2xl border border-warning-500/30 bg-neutral-900 shadow-xl"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby={titleId}
+			class="dialog-in flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-card border border-card-edge bg-card-stock font-interface text-body text-ink shadow-toast-lift"
 		>
-			<!-- Header -->
-			<div
-				class="flex items-center gap-3 border-b border-warning-500/20 bg-warning-500/10 px-5 py-4"
-			>
-				<div class="flex h-10 w-10 items-center justify-center rounded-xl bg-warning-500/20">
-					<TriangleAlert class="text-warning-500" size={20} />
-				</div>
-				<div class="flex-1">
-					<h3 class="text-h4 text-neutral-100">
+			<!-- Head line over the red rule -->
+			<HeadLine onclose={handleClose}>
+				<div class="min-w-0 flex-1 py-sm">
+					<h3 id={titleId} class="text-section-tab font-bold">
 						{approvals.length}
-						{approvals.length === 1 ? 'Action' : 'Actions'} Require Approval
+						{approvals.length === 1 ? 'action needs' : 'actions need'} your approval
 					</h3>
 					{#if countdownSeconds !== null}
-						<p class="text-body-sm text-warning-500/80">
+						<p class="text-label tabular-nums text-ink-faded">
 							Expires in {countdownSeconds}s
 						</p>
 					{/if}
 				</div>
-				<button type="button" class="btn-icon" onclick={handleClose} aria-label="Close">
-					<X size={20} />
-				</button>
-			</div>
+			</HeadLine>
 
 			<!-- Approval List -->
-			<div class="max-h-96 divide-y divide-neutral-800 overflow-y-auto">
+			<ul class="min-h-0 flex-1 divide-y divide-ruled-line overflow-y-auto">
 				{#each approvals as approval (approval.id)}
-					<ApprovalItemPanel
-						{approval}
-						isProcessing={processingIds.has(approval.id)}
-						onApprove={handleApprove}
-						onReject={handleReject}
-						expanded={expandedApprovalId === approval.id}
-						onToggleExpand={() => handleToggleExpand(approval.id)}
-						onParamsChange={handleParamsChange}
-					/>
+					<li>
+						<ApprovalItemPanel
+							{approval}
+							isProcessing={processingIds.has(approval.id)}
+							onApprove={handleApprove}
+							onReject={handleReject}
+							expanded={expandedApprovalId === approval.id}
+							onToggleExpand={() => handleToggleExpand(approval.id)}
+							onParamsChange={handleParamsChange}
+						/>
+					</li>
 				{/each}
-			</div>
+			</ul>
 
 			<!-- Footer with Bulk Actions -->
-			<div class="flex gap-3 border-t border-neutral-800 bg-neutral-950/50 px-5 py-4">
-				<Button
-					variant="secondary"
-					size="sm"
-					full
-					disabled={isProcessingAny}
-					loading={isProcessingAny}
-					onclick={handleRejectAll}
-				>
-					Reject All
-				</Button>
-				<Button
-					variant="warning"
-					size="sm"
-					full
-					disabled={isProcessingAny}
-					loading={isProcessingAny}
-					onclick={handleApproveAll}
-				>
-					Approve All
-				</Button>
+			<div class="flex shrink-0 items-center gap-md border-t border-ruled-line px-lg py-md">
+				<div class="flex-1">
+					<Button
+						variant="line"
+						full
+						disabled={isProcessingAny}
+						loading={isProcessingAny}
+						onclick={handleRejectAll}
+					>
+						Reject all
+					</Button>
+				</div>
+				<div class="flex-1">
+					<Button
+						variant="primary"
+						full
+						disabled={isProcessingAny}
+						loading={isProcessingAny}
+						onclick={handleApproveAll}
+					>
+						Approve all
+					</Button>
+				</div>
 			</div>
 		</div>
 	</div>
 {/if}
+
+<style>
+	/* Short ease-out only (DESIGN.md Motion); none under reduced motion. */
+	.scrim-in {
+		animation: scrim-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+	}
+	.dialog-in {
+		animation: dialog-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+	}
+	@keyframes scrim-in {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes dialog-in {
+		from {
+			opacity: 0;
+			transform: translateY(12px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.scrim-in,
+		.dialog-in {
+			animation: none;
+		}
+	}
+</style>

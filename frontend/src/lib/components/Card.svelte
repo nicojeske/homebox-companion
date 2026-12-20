@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { FOCUS_RING } from './partStyles';
 
 	interface Props {
 		variant?: 'default' | 'elevated' | 'interactive' | 'selected';
@@ -10,20 +11,20 @@
 
 	let { variant = 'default', padding = 'md', onclick, children }: Props = $props();
 
+	// A plain card-stock surface (DESIGN.md: flat stock, 1px Card Edge, 4px corners). Only
+	// `elevated` gets the card lift, for cards that stand as objects.
 	const variantClasses = {
-		default: 'bg-neutral-900 border-neutral-700 shadow-sm',
-		elevated: 'bg-neutral-800 border-neutral-600 shadow-md',
-		interactive:
-			'bg-neutral-900 border-neutral-700 shadow-sm cursor-pointer hover:bg-neutral-800 hover:border-neutral-600 hover:shadow-md active:scale-[0.99]',
-		selected:
-			'bg-neutral-900 border-neutral-700 shadow-sm ring-2 ring-primary-500/50 border-primary-600',
+		default: 'bg-card-stock border-card-edge',
+		elevated: 'bg-card-stock border-card-edge shadow-card-lift',
+		interactive: `bg-card-stock border-card-edge cursor-pointer hover:border-ink-pencil ${FOCUS_RING}`,
+		selected: 'bg-brass-wash border-brass-ink',
 	};
 
 	const paddingClasses = {
 		none: 'p-0',
-		sm: 'p-2',
-		md: 'p-4',
-		lg: 'p-6',
+		sm: 'p-sm',
+		md: 'p-gutter',
+		lg: 'p-section',
 	};
 
 	/**
@@ -41,9 +42,9 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
-	class="rounded-2xl border transition-all duration-200 {variantClasses[variant]} {paddingClasses[
-		padding
-	]}"
+	class="rounded-card border font-interface text-ink transition-colors duration-150 {variantClasses[
+		variant
+	]} {paddingClasses[padding]}"
 	{onclick}
 	onkeydown={onclick ? handleKeydown : undefined}
 	role={onclick ? 'button' : undefined}

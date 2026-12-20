@@ -22,6 +22,9 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import AttachmentGallery from '$lib/components/AttachmentGallery.svelte';
 	import BleScannerChip from '$lib/components/BleScannerChip.svelte';
+	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
+	import { items as itemsApi } from '$lib/api/items';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import {
 		ItemCoreFields,
 		ItemExtendedFields,
@@ -61,6 +64,50 @@
 
 	const item = $derived(itemDetailWorkflow.item);
 	const isEditing = $derived(itemDetailWorkflow.mode === 'edit');
+
+	// The card photo beside the name (DESIGN.md, Item photos): the primary photo, 96px; the
+	// stand-in tile while it loads, when there is none or when it fails.
+	const cardPhotoId = $derived(
+		item ? (item.attachments.find((a) => a.primary)?.id ?? item.thumbnailId) : null
+	);
+	const cardItemId = $derived(item?.id ?? null);
+	let cardPhotoUrl = $state<string | null>(null);
+	let photosSection = $state<HTMLElement | null>(null);
+	let gallery = $state<AttachmentGallery | null>(null);
+
+	$effect(() => {
+		const id = cardItemId;
+		const photoId = cardPhotoId;
+		cardPhotoUrl = null;
+		if (!id || !photoId) return;
+		const controller = new AbortController();
+		let revoke: (() => void) | null = null;
+		itemsApi
+			.getThumbnail(id, photoId, { signal: controller.signal, width: 256 })
+			.then((res) => {
+				if (controller.signal.aborted) return res.revoke();
+				revoke = res.revoke;
+				cardPhotoUrl = res.url;
+			})
+			.catch((err) => log.debug('Card photo did not load (stand-in tile stays):', err));
+		return () => {
+			controller.abort();
+			revoke?.();
+		};
+	});
+
+	/**
+	 * The card photo opens the gallery's viewer on the primary photo. With no photo, the stand-in
+	 * tile takes you to the Photos section instead (where photos are added).
+	 */
+	function openGallery(): void {
+		if (item && item.attachments.length > 0) {
+			gallery?.openViewer(cardPhotoId);
+			return;
+		}
+		photosSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		photosSection?.focus({ preventScroll: true });
+	}
 
 	// ---------------------------------------------------------------------------
 	// BLE scanner lifecycle - listens live while this page is mounted, so
@@ -207,63 +254,72 @@
 </script>
 
 <AppContainer>
-	<div class="flex min-h-screen flex-col gap-4 pb-24 pt-4">
-		<div class="flex items-center justify-between gap-3 px-1">
+	<div class="flex min-h-screen flex-col gap-lg pb-section pt-sm font-interface text-ink">
+		<div class="flex items-center justify-between gap-md">
 			<BackLink href="/browse" label="Back to Browse" />
 			<BleScannerChip />
 		</div>
 
 		{#if itemDetailWorkflow.isLoading}
-			<div class="space-y-3 px-1">
+			<div class="space-y-md">
 				<Skeleton height="2rem" width="60%" />
 				<Skeleton height="1.25rem" width="40%" />
 				<Skeleton height="12rem" />
 			</div>
 		{:else if itemDetailWorkflow.error}
-			<div class="flex flex-col items-center gap-3 px-4 py-12 text-center text-neutral-400">
-				<Package size={32} strokeWidth={1.5} />
+			<div class="flex flex-col items-center gap-md px-lg py-isolate text-center text-ink-faded">
+				<Package size={32} />
 				<p>{itemDetailWorkflow.error}</p>
 			</div>
 		{:else if item}
 			<Card>
 				{#if item.path.length > 0}
-					<p class="mb-1 truncate text-body-sm text-neutral-500">
+					<p class="mb-xs truncate text-label text-ink-faded">
 						{item.path.map((seg) => seg.name).join(' / ')}
 					</p>
 				{/if}
 
 				{#if !isEditing}
 					<!-- VIEW MODE -->
-					<div class="space-y-5">
-						<div class="flex items-start justify-between gap-3">
+					<div class="space-y-lg">
+						<div class="flex items-start justify-between gap-md">
 							<div class="min-w-0">
-								<h1 class="text-xl font-semibold text-neutral-100">{item.name}</h1>
+								<h1 class="font-record text-card-name text-ink">{item.name}</h1>
 								{#if item.description}
-									<p class="mt-1 whitespace-pre-wrap text-body-sm text-neutral-400">
+									<p class="mt-xs whitespace-pre-wrap text-label text-ink-faded">
 										{item.description}
 									</p>
 								{/if}
 							</div>
-							<button
-								type="button"
-								class="min-h-touch min-w-touch flex-shrink-0 rounded-lg border border-neutral-700 bg-neutral-800 p-2 text-neutral-300 transition-colors hover:bg-neutral-700"
-								onclick={startEdit}
-								aria-label="Edit item"
-							>
-								<Pencil size={18} />
-							</button>
+							<div class="flex shrink-0 items-start gap-sm">
+								<ItemPhoto
+									src={cardPhotoUrl}
+									alt={item.name}
+									size="card"
+									onclick={openGallery}
+									label={item.attachments.length > 0 ? 'Open photo gallery' : 'Go to photos'}
+								/>
+								<button
+									type="button"
+									class="btn-icon-touch shrink-0 border border-card-edge bg-oak-raised"
+									onclick={startEdit}
+									aria-label="Edit item"
+								>
+									<Pencil size={18} />
+								</button>
+							</div>
 						</div>
 
-						<div class="flex flex-wrap gap-4 text-body-sm text-neutral-400">
+						<div class="flex flex-wrap gap-lg text-label text-ink-faded">
 							<span>Qty: {item.quantity}</span>
 							{#if item.assetId}<span>Asset: {item.assetId}</span>{/if}
-							{#if item.insured}<span class="text-success-400">Insured</span>{/if}
-							{#if item.archived}<span class="text-warning-400">Archived</span>{/if}
+							{#if item.insured}<span class="font-bold text-ink">Insured</span>{/if}
+							{#if item.archived}<span class="font-bold text-ink">Archived</span>{/if}
 						</div>
 
 						<button
 							type="button"
-							class="flex items-center gap-1.5 text-body-sm text-neutral-400 transition-colors hover:text-neutral-200"
+							class="relative flex items-center gap-[6px] rounded-tag text-label text-ink-faded transition-colors hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
 							onclick={openMoveModal}
 						>
 							<MapPin size={14} />
@@ -271,10 +327,10 @@
 						</button>
 
 						{#if item.tags.length > 0}
-							<div class="flex flex-wrap gap-2">
+							<div class="flex flex-wrap gap-sm">
 								{#each item.tags as tag (tag.id)}
 									<span
-										class="inline-flex items-center gap-1 rounded-full bg-neutral-700/50 px-2.5 py-1 text-xs text-neutral-300"
+										class="inline-flex items-center gap-xs rounded-tag border border-card-edge bg-oak-raised px-sm py-hairline text-label text-ink-faded"
 									>
 										<TagIcon size={11} />
 										{tag.name}
@@ -284,40 +340,40 @@
 						{/if}
 
 						{#if item.manufacturer || item.modelNumber || item.serialNumber || item.purchasePrice || item.purchaseFrom || item.notes}
-							<div class="grid grid-cols-2 gap-3 border-t border-neutral-700 pt-4 text-body-sm">
+							<div class="grid grid-cols-2 gap-md border-t border-ruled-line pt-lg text-label">
 								{#if item.manufacturer}
 									<div>
-										<span class="text-neutral-500">Manufacturer</span>
+										<span class="text-label text-ink-faded">Manufacturer</span>
 										<p>{item.manufacturer}</p>
 									</div>
 								{/if}
 								{#if item.modelNumber}
 									<div>
-										<span class="text-neutral-500">Model</span>
+										<span class="text-label text-ink-faded">Model</span>
 										<p>{item.modelNumber}</p>
 									</div>
 								{/if}
 								{#if item.serialNumber}
 									<div>
-										<span class="text-neutral-500">Serial</span>
+										<span class="text-label text-ink-faded">Serial</span>
 										<p>{item.serialNumber}</p>
 									</div>
 								{/if}
 								{#if item.purchasePrice !== null}
 									<div>
-										<span class="text-neutral-500">Price</span>
+										<span class="text-label text-ink-faded">Price</span>
 										<p>{item.purchasePrice}</p>
 									</div>
 								{/if}
 								{#if item.purchaseFrom}
 									<div>
-										<span class="text-neutral-500">Purchased from</span>
+										<span class="text-label text-ink-faded">Purchased from</span>
 										<p>{item.purchaseFrom}</p>
 									</div>
 								{/if}
 								{#if item.notes}
 									<div class="col-span-2">
-										<span class="text-neutral-500">Notes</span>
+										<span class="text-label text-ink-faded">Notes</span>
 										<p class="whitespace-pre-wrap">{item.notes}</p>
 									</div>
 								{/if}
@@ -325,18 +381,23 @@
 						{/if}
 
 						{#if item.fields.filter((f) => f.textValue).length > 0}
-							<div class="grid grid-cols-2 gap-3 border-t border-neutral-700 pt-4 text-body-sm">
+							<div class="grid grid-cols-2 gap-md border-t border-ruled-line pt-lg text-label">
 								{#each item.fields.filter((f) => f.textValue) as field (field.name)}
 									<div>
-										<span class="text-neutral-500">{field.name}</span>
+										<span class="text-label text-ink-faded">{field.name}</span>
 										<p>{field.textValue}</p>
 									</div>
 								{/each}
 							</div>
 						{/if}
 
-						<div class="border-t border-neutral-700 pt-4">
+						<div
+							bind:this={photosSection}
+							tabindex="-1"
+							class="border-t border-ruled-line pt-lg outline-none"
+						>
 							<AttachmentGallery
+								bind:this={gallery}
 								itemId={item.id}
 								attachments={item.attachments}
 								disabled={true}
@@ -346,15 +407,15 @@
 							/>
 						</div>
 
-						<div class="flex flex-wrap gap-2 border-t border-neutral-700 pt-4">
+						<div class="flex flex-wrap gap-sm border-t border-ruled-line pt-lg">
 							{#if printEnabled}
-								<Button variant="secondary" size="sm" onclick={handlePrintLabel} loading={printing}>
+								<Button variant="line" size="sm" onclick={handlePrintLabel} loading={printing}>
 									<Printer size={16} />
 									Print Label
 								</Button>
 							{/if}
 							{#if homeboxUrl}
-								<Button variant="secondary" size="sm" onclick={openInHomebox}>
+								<Button variant="line" size="sm" onclick={openInHomebox}>
 									<ExternalLink size={16} />
 									Open in Homebox
 								</Button>
@@ -367,7 +428,7 @@
 					</div>
 				{:else if draft}
 					<!-- EDIT MODE -->
-					<div class="space-y-5">
+					<div class="space-y-lg">
 						<ItemCoreFields
 							bind:name={draft.name}
 							bind:quantity={draft.quantity}
@@ -402,26 +463,18 @@
 							/>
 						{/if}
 
-						<div class="flex gap-4 border-t border-neutral-700 pt-4">
-							<label class="flex items-center gap-2 text-body-sm text-neutral-300">
-								<input
-									type="checkbox"
-									bind:checked={draft.insured}
-									class="h-4 w-4 rounded border-neutral-600 bg-neutral-800 text-primary-600 focus:ring-2 focus:ring-primary-500/50"
-								/>
+						<div class="flex gap-lg border-t border-ruled-line pt-lg">
+							<label class="flex items-center gap-sm text-label text-ink-faded">
+								<input type="checkbox" bind:checked={draft.insured} class="h-4 w-4" />
 								Insured
 							</label>
-							<label class="flex items-center gap-2 text-body-sm text-neutral-300">
-								<input
-									type="checkbox"
-									bind:checked={draft.archived}
-									class="h-4 w-4 rounded border-neutral-600 bg-neutral-800 text-primary-600 focus:ring-2 focus:ring-primary-500/50"
-								/>
+							<label class="flex items-center gap-sm text-label text-ink-faded">
+								<input type="checkbox" bind:checked={draft.archived} class="h-4 w-4" />
 								Archived
 							</label>
 						</div>
 
-						<div class="border-t border-neutral-700 pt-4">
+						<div class="border-t border-ruled-line pt-lg">
 							<AttachmentGallery
 								itemId={item.id}
 								attachments={item.attachments}
@@ -433,12 +486,14 @@
 						</div>
 
 						{#if itemDetailWorkflow.error}
-							<p class="text-error-400 text-body-sm">{itemDetailWorkflow.error}</p>
+							<p class="text-label text-late-red">{itemDetailWorkflow.error}</p>
 						{/if}
 
-						<div class="sticky bottom-4 flex gap-3 border-t border-neutral-700 bg-neutral-900 pt-4">
+						<div
+							class="bottom-nav-offset sticky flex gap-md border-t border-ruled-line bg-card-stock pt-lg"
+						>
 							<Button
-								variant="secondary"
+								variant="line"
 								full
 								onclick={cancelEdit}
 								disabled={itemDetailWorkflow.isSaving}
@@ -462,10 +517,10 @@
 </AppContainer>
 
 <Modal bind:open={showMoveModal} title="Move Item">
-	<div class="space-y-4">
+	<div class="space-y-lg">
 		<LocationSelector bind:value={moveLocationId} idPrefix="move-item" fallbackDisplay="Root" />
-		<div class="flex gap-3">
-			<Button variant="secondary" full onclick={() => (showMoveModal = false)}>Cancel</Button>
+		<div class="flex gap-md">
+			<Button variant="line" full onclick={() => (showMoveModal = false)}>Cancel</Button>
 			<Button variant="primary" full onclick={confirmMove} loading={itemDetailWorkflow.isSaving}>
 				Move
 			</Button>
@@ -478,12 +533,13 @@
 	title="Delete Item"
 	message={`Delete "${item?.name ?? 'this item'}"? This cannot be undone.`}
 	confirmLabel="Delete"
+	danger
 	onConfirm={confirmDelete}
 	onCancel={() => (showDeleteConfirm = false)}
 />
 
 {#if deleting}
-	<div class="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/60">
+	<div class="fixed inset-0 z-modal flex items-center justify-center bg-oak/60">
 		<Loader message="Deleting…" />
 	</div>
 {/if}

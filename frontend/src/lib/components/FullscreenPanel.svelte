@@ -12,6 +12,7 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import { X } from 'lucide-svelte';
+	import { FOCUS_RING } from './partStyles';
 
 	interface Props {
 		open: boolean;
@@ -50,38 +51,43 @@
 <svelte:window onkeydown={handleKeydown} />
 
 {#if open}
-	<div class="fixed inset-0 z-modal flex flex-col bg-neutral-950">
-		<!-- Header -->
-		<div class="flex items-center justify-between border-b border-neutral-700 bg-neutral-900 p-4">
-			<div class="flex items-center gap-3">
+	<div
+		class="fixed inset-0 z-modal flex flex-col bg-oak font-interface text-ink"
+		role="dialog"
+		aria-modal="true"
+		aria-label={title}
+	>
+		<!-- Header: like the phone header, a Card Edge hairline below -->
+		<div class="pt-safe shrink-0 border-b border-card-edge bg-oak">
+			<div class="flex min-h-14 items-center gap-md px-lg py-sm">
 				{#if icon}
-					{@render icon()}
+					<span class="shrink-0 text-ink-faded">{@render icon()}</span>
 				{/if}
-				<div>
-					<h2 class="text-body-lg font-semibold text-neutral-100">{title}</h2>
+				<div class="min-w-0 flex-1">
+					<h2 class="truncate text-section-tab text-ink">{title}</h2>
 					{#if subtitle}
-						<p class="text-xs text-neutral-500">{subtitle}</p>
+						<p class="truncate text-label text-ink-faded">{subtitle}</p>
 					{/if}
 				</div>
-			</div>
-			<div class="flex items-center gap-2">
-				{#if headerActions}
-					{@render headerActions()}
-				{/if}
-				<button
-					type="button"
-					class="btn-icon-touch"
-					onclick={handleClose}
-					title="Close fullscreen (Escape)"
-					aria-label="Close"
-				>
-					<X size={20} strokeWidth={1.5} />
-				</button>
+				<div class="flex shrink-0 items-center gap-xs">
+					{#if headerActions}
+						{@render headerActions()}
+					{/if}
+					<button
+						type="button"
+						class="flex min-h-touch min-w-touch items-center justify-center rounded-control text-ink-faded transition-colors hover:text-ink {FOCUS_RING}"
+						onclick={handleClose}
+						title="Close (Escape)"
+						aria-label="Close"
+					>
+						<X size={20} />
+					</button>
+				</div>
 			</div>
 		</div>
 
 		<!-- Content -->
-		<div class="flex-1 overflow-auto p-4 pb-24">
+		<div class="flex-1 overflow-auto p-lg pb-isolate">
 			{@render children()}
 		</div>
 	</div>

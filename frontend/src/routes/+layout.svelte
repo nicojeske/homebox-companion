@@ -2,16 +2,29 @@
 	import { WifiOff, Download, Smartphone, X } from 'lucide-svelte';
 	import type { Snippet } from 'svelte';
 	import '../app.css';
+	import '$lib/theme/fonts.css';
 	import Toast from '$lib/components/Toast.svelte';
 	import SessionExpiredModal from '$lib/components/SessionExpiredModal.svelte';
-	import BottomNav from '$lib/components/BottomNav.svelte';
-	import HeaderNav from '$lib/components/HeaderNav.svelte';
+	import PhoneHeader from '$lib/components/shell/PhoneHeader.svelte';
+	import TabBar from '$lib/components/shell/TabBar.svelte';
+	import MoreSheet from '$lib/components/shell/MoreSheet.svelte';
+	import Sidebar from '$lib/components/shell/Sidebar.svelte';
+	import TopBar from '$lib/components/shell/TopBar.svelte';
 	import CollectionSelector from '$lib/components/CollectionSelector.svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { collectionStore } from '$lib/stores/collection.svelte';
 	import { uiStore, showToast } from '$lib/stores/ui.svelte';
 	import { pwaInstallStore } from '$lib/stores/pwaInstall.svelte';
+	import { device } from '$lib/stores/device.svelte';
+	import { shell } from '$lib/stores/shell.svelte';
+	import { scanWorkflow } from '$lib/workflows/scan.svelte';
+	import { getIsDemoModeExplicit } from '$lib/api/settings';
+	import { getScanHref, headerTitle, phoneNav, sidebarNav } from '$lib/navigation/config';
+	import { handleShortcutKeydown } from '$lib/navigation/shortcuts';
+	// Imported for its effect: keeps <html data-theme> and theme-color in step with the system
+	// setting and the Appearance choice (the first paint is set by app.html).
+	import '$lib/stores/theme.svelte';
 	import { getVersion, getConfig, setDemoMode } from '$lib/api';
 	import { setLogLevel } from '$lib/utils/logger';
 
@@ -20,6 +33,7 @@
 	import { browser } from '$app/environment';
 	import { afterNavigate, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -30,6 +44,20 @@
 	let latestVersion = $derived(uiStore.latestVersion);
 	let updateDismissed = $derived(uiStore.updateDismissed);
 	let canInstall = $derived(pwaInstallStore.canInstall);
+
+	// Shell (spec #37): signed in, the phone chrome below 1024px and the sidebar with top bar from
+	// 1024px up (any device kind). The login screen keeps the plain brand header at every width.
+	let phoneShell = $derived(isAuthenticated && !device.isWide);
+	let wideShell = $derived(isAuthenticated && device.isWide);
+	let path = $derived(page.url.pathname);
+	let navContext = $derived({
+		deviceKind: device.kind,
+		demo: getIsDemoModeExplicit(),
+		scanShelfHref: getScanHref(scanWorkflow.state.status),
+	});
+	let nav = $derived(phoneNav(navContext));
+	let sidebar = $derived(sidebarNav(navContext));
+	let title = $derived(shell.titleOverride ?? headerTitle(path));
 
 	let installBannerBusy = $state(false);
 
@@ -165,68 +193,80 @@
 	});
 </script>
 
-<div class="flex min-h-dvh min-h-screen flex-col bg-neutral-950">
-	<!-- Header with safe area background - fixed to ensure consistent z-index with pull-to-refresh -->
-	<!-- view-transition-name: header excludes this element from the root page transition, preventing jitter -->
-	<div
-		class="glass fixed left-0 right-0 top-0 z-40 border-b border-neutral-700"
-		style="view-transition-name: header;"
-	>
-		<div class="pt-safe">
-			<AppContainer class="flex h-14 items-center justify-center px-4 md:justify-between">
-				<!-- Left: Logo and title -->
-				<a
-					href={resolve(isAuthenticated ? '/location' : '/')}
-					class="flex items-center gap-2 overflow-visible font-semibold text-neutral-200"
-				>
-					<svg
-						class="h-7 w-7 shrink-0 text-primary"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-						stroke-width="2"
-					>
-						<path
-							d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
-						/>
-						<polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-						<line x1="12" y1="22.08" x2="12" y2="12" />
-					</svg>
-					<span class="whitespace-nowrap text-lg">Homebox Companion</span>
-				</a>
+<svelte:window onkeydown={isAuthenticated ? handleShortcutKeydown : undefined} />
 
-				<!-- Right: Navigation (desktop/tablet only) -->
-				{#if isAuthenticated}
-					<div class="hidden items-center gap-3 md:flex">
-						<CollectionSelector />
-						<HeaderNav />
-					</div>
-				{/if}
-			</AppContainer>
-		</div>
-	</div>
-
-	<!-- Spacer for fixed header -->
-	<div class="pt-safe h-14 shrink-0"></div>
-
-	<!-- Mobile collection selector (below header, above content) -->
-	{#if isAuthenticated && collectionStore.hasMultiple}
-		<div class="flex justify-center border-b border-neutral-800 bg-neutral-950 px-4 py-2 md:hidden">
-			<CollectionSelector />
+<div class="flex min-h-dvh min-h-screen flex-col bg-oak font-interface text-ink">
+	{#if phoneShell}
+		<PhoneHeader {title} />
+	{:else if wideShell}
+		<Sidebar sections={sidebar} {path} />
+	{:else}
+		<!-- Signed-out header: brand only. view-transition-name: header excludes it from the root page transition, preventing jitter -->
+		<div
+			class="fixed left-0 right-0 top-0 z-40 border-b border-card-edge bg-oak"
+			style="view-transition-name: header;"
+		>
+			<div class="pt-safe">
+				<AppContainer class="flex h-14 items-center justify-center px-lg md:justify-between">
+					<a href={resolve('/login')} class="flex items-center gap-sm overflow-visible text-ink">
+						<svg
+							class="h-7 w-7 shrink-0 text-ink"
+							fill="none"
+							stroke="currentColor"
+							viewBox="0 0 24 24"
+							stroke-width="2"
+						>
+							<path
+								d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
+							/>
+							<polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+							<line x1="12" y1="22.08" x2="12" y2="12" />
+						</svg>
+						<span class="whitespace-nowrap text-body font-extrabold"
+							>Homebox <span class="font-medium text-ink-faded">Companion</span></span
+						>
+					</a>
+				</AppContainer>
+			</div>
 		</div>
 	{/if}
 
-	<!-- Main content - add bottom padding when nav is visible -->
-	<main class="flex-1">
-		<AppContainer class="px-4 py-6 {isAuthenticated ? 'pb-24 md:pb-6' : ''}">
-			{@render children()}
-		</AppContainer>
-	</main>
+	<!-- The wide shell is a sidebar column beside the top bar and content -->
+	<div class="flex min-w-0 flex-1 flex-col {wideShell ? 'ml-sidebar' : ''}">
+		{#if wideShell}
+			<TopBar {title} />
+		{:else}
+			<!-- Spacer for fixed header -->
+			<div class="pt-safe h-14 shrink-0"></div>
+		{/if}
+
+		<!-- Phone collection selector (below header, above content) -->
+		{#if phoneShell && collectionStore.hasMultiple}
+			<div class="flex justify-center border-b border-card-edge bg-oak px-lg py-sm">
+				<CollectionSelector />
+			</div>
+		{/if}
+
+		<!-- Main content: the phone shell centres one column and clears the tab bar. One element for
+		     both shells, so signing in or out never remounts the page (a remounted page would rerun
+		     its route guard and race the logout's own navigation to /login). -->
+		<main class="flex-1">
+			<div
+				class={phoneShell
+					? 'pb-tab-bar mx-auto w-full max-w-xl px-gutter pt-section'
+					: 'mx-auto w-full max-w-lg px-lg py-section sm:max-w-xl md:max-w-3xl'}
+			>
+				{@render children()}
+			</div>
+		</main>
+	</div>
 
 	<!-- Offline banner - positioned above bottom nav when authenticated -->
 	{#if !isOnline}
 		<div
-			class="fixed left-0 right-0 z-40 flex items-center justify-center gap-2 border-t border-warning/30 bg-warning/20 px-4 py-3 text-sm text-warning-500 {isAuthenticated
+			class="fixed right-0 z-40 flex items-center justify-center gap-sm border-t border-card-edge {wideShell
+				? 'left-sidebar'
+				: 'left-0'} bg-card-stock px-lg py-md text-body text-ink {phoneShell
 				? 'bottom-nav-offset'
 				: 'bottom-0'}"
 		>
@@ -238,7 +278,9 @@
 	<!-- Install banner - offered once the browser signals the app can be installed -->
 	{#if canInstall && isOnline}
 		<div
-			class="fixed left-0 right-0 z-40 flex items-center justify-center gap-3 border-t border-primary-500/30 bg-primary-500/20 px-4 py-3 text-body-sm text-primary-400 {isAuthenticated
+			class="fixed right-0 z-40 flex items-center justify-center gap-md border-t border-card-edge {wideShell
+				? 'left-sidebar'
+				: 'left-0'} bg-card-stock px-lg py-md text-body text-ink {phoneShell
 				? 'bottom-nav-offset'
 				: 'bottom-0'}"
 		>
@@ -246,7 +288,7 @@
 			<span>Install Homebox Companion for full-screen, app-like access.</span>
 			<button
 				type="button"
-				class="min-h-touch min-w-touch shrink-0 rounded-full px-2 py-1 font-medium underline hover:text-primary-300"
+				class="min-h-touch min-w-touch shrink-0 rounded-control px-sm font-semibold text-brass-ink underline hover:bg-brass-ink/10"
 				onclick={handleInstallBanner}
 				disabled={installBannerBusy}
 			>
@@ -254,7 +296,7 @@
 			</button>
 			<button
 				type="button"
-				class="min-h-touch min-w-touch shrink-0 text-primary-400/70 hover:text-primary-300"
+				class="min-h-touch min-w-touch shrink-0 text-ink-faded hover:text-ink"
 				onclick={() => pwaInstallStore.dismiss()}
 				aria-label="Dismiss install prompt"
 			>
@@ -266,7 +308,7 @@
 	<!-- Footer with version - only shown on login page (not authenticated) -->
 	{#if !isAuthenticated}
 		<footer
-			class="sticky bottom-0 mt-auto flex items-center justify-center gap-3 bg-neutral-950 py-3 text-center text-xs text-neutral-500"
+			class="sticky bottom-0 mt-auto flex items-center justify-center gap-md bg-oak py-md text-center text-caption text-ink-faded"
 		>
 			{#if appVersion}
 				<span>v{appVersion}</span>
@@ -276,7 +318,7 @@
 					href="https://github.com/Duelion/homebox-companion/releases/latest"
 					target="_blank"
 					rel="noopener noreferrer"
-					class="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-xs text-amber-300 transition-colors hover:bg-amber-500/30"
+					class="inline-flex items-center gap-xs rounded-tag border border-card-edge bg-oak-raised px-sm py-hairline text-caption text-ink transition-colors hover:border-ink-pencil"
 					title="Click to view release"
 				>
 					<Download size={12} strokeWidth={2} />
@@ -287,7 +329,7 @@
 				href="https://github.com/Duelion/homebox-companion"
 				target="_blank"
 				rel="noopener noreferrer"
-				class="inline-flex items-center gap-1 transition-colors hover:text-neutral-400"
+				class="inline-flex items-center gap-xs transition-colors hover:text-ink"
 				title="Star on GitHub"
 			>
 				<svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 16 16">
@@ -305,9 +347,10 @@
 		</footer>
 	{/if}
 
-	<!-- Bottom Navigation - only when authenticated -->
-	{#if isAuthenticated}
-		<BottomNav />
+	<!-- Phone tab bar and More sheet -->
+	{#if phoneShell}
+		<TabBar {nav} {path} />
+		<MoreSheet entries={nav.more} {path} />
 	{/if}
 
 	<!-- Toast notifications -->

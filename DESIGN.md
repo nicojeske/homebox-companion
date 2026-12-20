@@ -215,7 +215,7 @@ Colour is scarce, and every colour means something. Brass is the one action and 
 - Loan and withdrawn status is a rotated rubber stamp, always with words.
 - Scans are confirmed physically: a card pulls up out of the drawer, or files behind a divider.
 
-**Scope.** The phone layout was checked at 390px wide and the desk layout at 1440px, both in the dark theme and in the light **Day reading room** theme (see Day theme under Colors, and Desk layout under Layout). Both were decided in [What do the desktop layout and a light theme look like in the night-drawer look?](https://github.com/nicojeske/homebox-companion/issues/25); the reference build is `/prototype-desk` on branch `prototype/desk-light` (variant A, theme `day`). Selection chrome for bulk actions (phone and desk) is described under Components, from [Write the Move task & bulk actions spec](https://github.com/nicojeske/homebox-companion/issues/33) and the desk variant C bar on `prototype/desk-light`, but not prototyped. The prototype's photos are stand-in icon tiles, so it is also not yet settled how real item photos sit on a card.
+**Scope.** The phone layout was checked at 390px wide and the desk layout at 1440px, both in the dark theme and in the light **Day reading room** theme (see Day theme under Colors, and Desk layout under Layout). Both were decided in [What do the desktop layout and a light theme look like in the night-drawer look?](https://github.com/nicojeske/homebox-companion/issues/25); the reference build is `/prototype-desk` on branch `prototype/desk-light` (variant A, theme `day`). Selection chrome for bulk actions (phone and desk) is described under Components, from [Write the Move task & bulk actions spec](https://github.com/nicojeske/homebox-companion/issues/33) and the desk variant C bar on `prototype/desk-light`, but not prototyped. How real item photos sit on a card and in a drawer is set under Components (Item photos).
 
 ## Colors
 
@@ -227,8 +227,8 @@ A warm, near-monochrome cabinet of oak and card stock, written in cream ink. It 
 
 ### Secondary (status inks)
 - **Library-Slip Blue** (#8fb8e8): lent or due, and nothing else. It colours the due-date stamp and the border of a lent slip. It is deliberately cool so it never reads as brass.
-- **Late Red** (#ff6b57): overdue, scan failure and delete. It colours the overdue stamp and mini stamp, overdue counts, the overdue slip border, the failed-scan frame flash and hint, and the Delete item action.
-- **Scan Green** (#78d49e): scan success only. It colours the success frame flash and the finder corners once a code is read.
+- **Late Red** (#ff6b57): overdue, failure and delete. It colours the overdue stamp and mini stamp, overdue counts, the overdue slip border, the failed-scan frame flash and hint, the message when any action fails (a scan, a save, a request to Homebox or the AI), and the Delete item action.
+- **Scan Green** (#78d49e): success, as a fill only (never text). It colours the success frame flash and the finder corners once a code is read, and fills the mark of any finished action, such as a completed analysis, the success check and a done status dot.
 - **Withdrawn Grey** (#a8a090): withdrawn (sold, given away, thrown out). It colours the WITHDRAWN stamp and the strike-through on a withdrawn card's name.
 
 ### Tertiary
@@ -247,7 +247,7 @@ A warm, near-monochrome cabinet of oak and card stock, written in cream ink. It 
 ### Named Rules
 **The One Brass Rule.** Brass means "act here" or "you are in a task". No other colour styles a button or a tappable call to action, and brass never marks status. No other warm accent sits near brass.
 
-**The One Job Rule.** Each status ink has exactly one meaning: blue is lent or due, red is overdue, failure or delete, green is scan success, and grey is withdrawn. Never use a status ink for decoration, emphasis or a different state.
+**The One Job Rule.** Each status ink has exactly one meaning: blue is lent or due, red is overdue, failure or delete, green is success (a fill, never text), and grey is withdrawn. Never use a status ink for decoration, emphasis or a different state.
 
 **The Words Carry It Rule.** Status is always written, never shown by colour alone. The stamp says DUE 1 DEC 2026 or OVERDUE · 19 DAYS, and the slip says it in a sentence. Colour backs up the words.
 
@@ -389,6 +389,13 @@ The core object.
   - the call number on the right.
 - On the item page, the details drawer uses the same shell for key and value rows (a 110px label column and 46px rows).
 
+### Item photos
+The real-photo rule. A photo is the owner's own picture of the thing, so it is shown as taken.
+- **Drawer entry:** a 42px square crop (object-cover, so the photo fills the square and the overflow is cut), 3px corners.
+- **Full card:** one square photo of about 96px beside the typed name, top right of the card body. Tapping it opens the gallery. Any further photos go in the photo strip below the field lines.
+- **No photo:** a stand-in tile of the same size and corners with a lucide glyph at about half its size: the section-tab fill (`bg-tab-ledge`) with a Faded Ink glyph, so it is dark in Night and pale in Day. A photo that fails to load falls back to the same tile.
+- **Never tinted or filtered.** No overlay, opacity, blend mode, filter, grayscale or sepia on a real photo, in either theme. The camera view and photo editors stay dark around the photo, not on it.
+
 ### Slip
 - A raised oak block (1px border, 4px corners) holding a loan or disposal sentence at 16px and its undo action as a full-width primary button (Returned, Not gone after all). The border takes the status ink: blue when lent, red when overdue, and Card Edge when withdrawn.
 
@@ -439,7 +446,7 @@ For bulk actions in item lists (drawer lists, the location page's photo grid, Cl
 ### Don't:
 - **Don't** use gradients, glows, neon, textures or the generic dark-indigo dashboard look. Card stock is flat.
 - **Don't** build grids of KPI tiles. Write a count on an index card under its head line, with its breakdown below.
-- **Don't** use blue, red, green or grey for anything except, in order, lent, overdue/failure/delete, scan success and withdrawn.
+- **Don't** use blue, red, green or grey for anything except, in order, lent, overdue/failure/delete, success (as a fill) and withdrawn.
 - **Don't** add a second warm accent near brass. Lent/due is blue for that reason.
 - **Don't** use the red card rule as a status colour or for text.
 - **Don't** put a rod notch on anything except a full card (the item card or the pulled card).

@@ -64,23 +64,19 @@
 		<button
 			type="button"
 			onclick={() => (open = !open)}
-			class="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800/80 px-3 py-1.5 text-sm text-neutral-300 transition-all hover:border-neutral-600 hover:bg-neutral-800 hover:text-neutral-100"
+			class="flex min-h-touch items-center gap-sm rounded-control border border-card-edge bg-card-stock px-md py-xs text-body text-ink"
 			aria-haspopup="listbox"
 			aria-expanded={open}
 			id="collection-selector"
 		>
-			<Layers size={14} strokeWidth={1.5} class="text-primary-400" />
+			<Layers size={14} class="text-ink-faded" />
 			<span class="max-w-32 truncate">{collectionStore.selectedGroup?.name ?? 'Select'}</span>
-			<ChevronDown
-				size={14}
-				strokeWidth={1.5}
-				class="transition-transform {open ? 'rotate-180' : ''}"
-			/>
+			<ChevronDown size={14} class="transition-transform {open ? 'rotate-180' : ''}" />
 		</button>
 
 		{#if open}
 			<div
-				class="absolute left-0 top-full z-50 mt-1 min-w-48 rounded-xl border border-neutral-700 bg-neutral-900 py-1 shadow-xl"
+				class="absolute left-0 top-full z-50 mt-xs min-w-48 rounded-card border border-card-edge bg-card-stock py-xs shadow-card-lift"
 				role="listbox"
 				aria-labelledby="collection-selector"
 			>
@@ -90,20 +86,14 @@
 						type="button"
 						role="option"
 						aria-selected={isSelected}
-						class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors
-							{isSelected
-							? 'bg-primary-500/10 text-primary-400'
-							: 'text-neutral-300 hover:bg-neutral-800 hover:text-neutral-100'}"
+						class="flex min-h-touch w-full items-center gap-sm px-md py-sm text-left text-body transition-colors
+							{isSelected ? 'bg-brass-wash text-ink' : 'text-ink hover:bg-tab-ledge'}"
 						onclick={() => handleSelect(group.id)}
 					>
-						<Layers
-							size={14}
-							strokeWidth={1.5}
-							class={isSelected ? 'text-primary-400' : 'text-neutral-500'}
-						/>
+						<Layers size={14} class="text-ink-faded" />
 						<span class="truncate">{group.name}</span>
 						{#if isSelected}
-							<span class="ml-auto text-primary-400">✓</span>
+							<span class="ml-auto text-ink">✓</span>
 						{/if}
 					</button>
 				{/each}

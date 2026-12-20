@@ -14,13 +14,31 @@
 	 * lose functionality. Both read/write the same `bleScanner` singleton, so
 	 * connecting from either surface is reflected on the other immediately.
 	 */
-	import { Bluetooth, BluetoothConnected } from 'lucide-svelte';
+	import { Bluetooth, BluetoothConnected, BluetoothSearching } from 'lucide-svelte';
+	import { device } from '$lib/stores/device.svelte';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
+	import { FOCUS_RING } from './partStyles';
+
+	interface Props {
+		/**
+		 * `header`: the phone shell's header (#52). `page` (default): a page's own header, shown
+		 * only on the wide layout, where there is no phone header to carry it.
+		 */
+		placement?: 'header' | 'page';
+	}
+
+	let { placement = 'page' }: Props = $props();
+
+	const shown = $derived(
+		device.isTouch && bleScanner.isSupported && (placement === 'header' || device.isWide)
+	);
 
 	let lastShownError: string | null = null;
 
+	// Only the visible instance reports errors, so the header and a page chip don't toast twice.
 	$effect(() => {
+		if (!shown) return;
 		if (bleScanner.error && bleScanner.error !== lastShownError) {
 			lastShownError = bleScanner.error;
 			showToast(bleScanner.error, 'error');
@@ -44,21 +62,30 @@
 	);
 </script>
 
-{#if bleScanner.isSupported}
+{#if shown}
+	<!-- Faded Ink glyph; a Scan Green dot says it's connected (DESIGN.md header). -->
 	<button
 		type="button"
 		onclick={toggle}
 		disabled={bleScanner.connecting}
 		aria-label={label}
 		title={label}
-		class="flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-full border transition-colors disabled:opacity-50 {bleScanner.connected
-			? 'border-primary-500/40 bg-primary-500/10 text-primary-400 hover:bg-primary-500/20'
-			: 'border-neutral-700 bg-neutral-800/60 text-neutral-500 hover:border-neutral-600 hover:bg-neutral-700/50 hover:text-neutral-300'}"
+		class="relative flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-control transition-colors disabled:cursor-wait {bleScanner.connected
+			? 'text-ink-faded hover:text-ink'
+			: 'text-ink-pencil hover:text-ink-faded'} {FOCUS_RING}"
 	>
-		{#if bleScanner.connected}
-			<BluetoothConnected size={20} strokeWidth={1.5} />
-		{:else}
-			<Bluetooth size={20} strokeWidth={1.5} />
-		{/if}
+		<span class="relative inline-flex">
+			{#if bleScanner.connecting}
+				<BluetoothSearching size={20} class="motion-safe:animate-pulse" />
+			{:else if bleScanner.connected}
+				<BluetoothConnected size={20} />
+				<span
+					class="absolute -right-[3px] -top-[2px] h-[7px] w-[7px] rounded-round bg-ok-green"
+					aria-hidden="true"
+				></span>
+			{:else}
+				<Bluetooth size={20} />
+			{/if}
+		</span>
 	</button>
 {/if}

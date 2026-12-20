@@ -8,29 +8,24 @@
 import type { LogEntry } from './logger';
 
 /**
- * Get Tailwind CSS classes for a log level.
- * Colors match Loguru's default terminal color scheme.
- *
- * @see https://github.com/Delgan/loguru/blob/master/loguru/_defaults.py
+ * Get Tailwind CSS classes for a log level, in night drawer inks. Loguru's terminal colours are
+ * not kept: DESIGN.md gives each status ink one job, so only errors take Late Red (failure) and
+ * debug and trace drop to Pencil, and the level word carries the rest.
  */
 export function getLevelClass(level: string): string {
 	switch (level.trim().toUpperCase()) {
 		case 'TRACE':
-			return 'text-accent font-semibold';
 		case 'DEBUG':
-			return 'text-primary-400 font-semibold';
+			return 'text-ink-pencil font-bold';
 		case 'INFO':
-			return 'text-neutral-100 font-semibold';
 		case 'SUCCESS':
-			return 'text-success-500 font-semibold';
 		case 'WARNING':
-			return 'text-warning-500 font-semibold';
+			return 'text-ink font-bold';
 		case 'ERROR':
-			return 'text-error-500 font-semibold';
 		case 'CRITICAL':
-			return 'text-error-700 font-bold';
+			return 'text-late-red font-bold';
 		default:
-			return 'text-neutral-100 font-semibold';
+			return 'text-ink font-bold';
 	}
 }
 
@@ -74,11 +69,11 @@ export function colorizeBackendLogs(logs: string): string {
 			const levelClass = getLevelClass(level);
 
 			// Build colorized line matching Loguru's format:
-			// <green>timestamp</green> | <level>LEVEL</level> | <cyan>location</cyan> - <level>message</level>
+			// timestamp (Pencil) | LEVEL | location (Faded Ink) - message, LEVEL and message in the level's ink
 			return (
-				`<span class="text-success-500">${escapeHtml(timestamp)}</span> | ` +
+				`<span class="text-ink-pencil">${escapeHtml(timestamp)}</span> | ` +
 				`<span class="${levelClass}">${escapeHtml(level)}</span>| ` +
-				`<span class="text-accent">${escapeHtml(location)}</span>- ` +
+				`<span class="text-ink-faded">${escapeHtml(location)}</span>- ` +
 				`<span class="${levelClass}">${escapeHtml(message)}</span>`
 			);
 		})
@@ -115,9 +110,9 @@ export function colorizeFrontendLogs(entries: LogEntry[]): string {
 
 			// Build colorized line matching Loguru's format
 			return (
-				`<span class="text-success-500">${escapeHtml(timestamp)}</span> | ` +
+				`<span class="text-ink-pencil">${escapeHtml(timestamp)}</span> | ` +
 				`<span class="${levelClass}">${escapeHtml(paddedLevel)}</span>| ` +
-				`<span class="text-accent">${escapeHtml(entry.module)}</span>- ` +
+				`<span class="text-ink-faded">${escapeHtml(entry.module)}</span>- ` +
 				`<span class="${levelClass}">${escapeHtml(displayMessage)}</span>`
 			);
 		})

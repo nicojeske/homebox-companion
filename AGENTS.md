@@ -103,20 +103,23 @@ Demo credentials: `demo@example.com` / `demo`
 
 ### Frontend Design System
 
-Design tokens are defined in `tailwind.config.js`. **Always use tokens instead of raw values** to maintain consistency.
+Design tokens live in `frontend/src/lib/theme/tokens.js` and reach Tailwind through `tailwind-plugin.js`; the look is described in `DESIGN.md`. Colours are roles that flip per theme (Night default, Day via `<html data-theme>`). **Always use tokens instead of raw values.**
 
 | Category | ✅ Use This | ❌ Avoid |
 |----------|-------------|----------|
-| **Overlays** | `bg-neutral-950/60` | `bg-black/60` |
-| **Text on dark** | `text-neutral-100`, `text-neutral-300` | `text-white`, `text-white/80` |
-| **Semantic colors** | `warning-*`, `success-*`, `error-*` | `amber-*`, `yellow-*`, `red-*` |
-| **Accent color** | `text-accent`, `text-primary-400` | `text-cyan-400`, `text-blue-400` |
-| **Typography** | `text-body-sm`, `text-caption` | `text-sm`, `text-xs` |
-| **Touch targets** | `min-h-touch`, `min-w-touch` | `min-h-[44px]`, `min-w-[44px]` |
+| **Surfaces** | `bg-oak` (ground), `bg-oak-raised`, `bg-card-stock`, `bg-tab-ledge`; borders `border-card-edge`, `border-ruled-line` | `bg-neutral-*`, `bg-white`, raw hex |
+| **Overlays** | `bg-oak/60`, `bg-oak/75` (scrims) | `bg-black/60` |
+| **Text** | `text-ink`, `text-ink-faded`, `text-ink-pencil` (hints, 12px+ only on card-stock/oak) | `text-white`, `text-neutral-*`, `text-white/80` |
+| **Action colour** | Brass: `bg-brass-fill` + `text-on-brass` for buttons, `text-brass-ink` / `ring-brass-ink` for text and focus; `bg-brass-wash` for selected rows | `primary-*`, `indigo-*`, brass on anything that is not an action or task mode |
+| **Semantic colours** | `due-blue` (lent/due), `late-red` (overdue, any failed action, delete), `withdrawn-grey`, `ok-green` (success, fill only: never text), `red-rule` (rule only) | `warning-*`, `success-*`, `error-*`, `amber-*`, `red-*`, `green-*` |
+| **Typography** | Families `font-interface`, `font-record` (typed values); sizes `text-count`, `text-headline`, `text-card-name`, `text-typed-entry`, `text-call-number`, `text-stamp`, `text-guide-word`, `text-body`, `text-section-tab`, `text-label`, `text-caption` (12px floor) | `text-sm`, `text-xs`, `text-body-sm`, Inter/system fonts |
+| **Shape and space** | `rounded-tag/card/control/section-tab/round`; `p-xs/sm/md/gutter/lg/section`; `shadow-card-lift` etc. | `rounded-xl`, arbitrary `px-[13px]` |
+| **Touch targets** | `min-h-touch`, `min-w-touch` (44px; primary buttons 52px) | `min-h-[44px]`, `min-w-[44px]` |
+| **Icons** | lucide, default stroke; no sparkles/wand | `Sparkles`, `Wand`, emoji glyphs |
 
-**Canvas operations**: Use `CANVAS_COLORS` from `lib/utils/canvas-colors.ts` (synced with Tailwind tokens).
+**Canvas operations**: Use `CANVAS_COLORS` from `lib/utils/canvas-colors.ts` (the Night values; photo editors force `data-theme="night"`).
 
-**CSS custom values**: In component `<style>` blocks, use `theme('colors.primary.500')` instead of hard-coded hex values.
+**CSS custom values**: In component `<style>` blocks, use `rgb(var(--color-ink))` or `theme('colors.ink')` instead of hard-coded hex values.
 
 ---
 
@@ -136,7 +139,7 @@ Design tokens are defined in `tailwind.config.js`. **Always use tokens instead o
 ## Common Pitfalls
 
 - **Frontend**: Don't modify workflow state directly; use service methods
-- **Frontend**: Use design system tokens (see table above), not raw Tailwind colors
+- **Frontend**: Use design system tokens (see table above), not raw Tailwind colors or the removed `primary`/`neutral`/`success`/`warning`/`error`/`accent` scales
 - **Backend**: Extended fields (manufacturer, model, serial) require PUT after create
 - **AI**: Customizations replace defaults—don't concatenate instructions
 - **Service worker** (`frontend/src/service-worker.ts`): precaches hashed build assets keyed by

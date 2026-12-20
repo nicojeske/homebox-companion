@@ -17,6 +17,10 @@
 		LocationSelector,
 		UpdateFieldEditor,
 	} from './form';
+	import { FOCUS_RING } from './partStyles';
+
+	/** The 44px square icon buttons on each row. */
+	const ROW_BUTTON = `flex h-touch w-touch shrink-0 items-center justify-center rounded-control border transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`;
 
 	type ActionType = 'delete' | 'create' | 'update';
 
@@ -364,99 +368,96 @@
 	}
 </script>
 
-<div class="transition-colors {approval.is_expired ? 'opacity-50' : ''}">
+<div class="font-interface {approval.is_expired ? 'opacity-50' : ''}">
 	<!-- Collapsed Header Row -->
-	<div class="flex items-start gap-3 px-5 py-4">
-		<!-- Action Icon -->
+	<div class="flex items-center gap-md px-lg py-md">
+		<!-- Action Icon: delete takes Late Red (its one job); create and update stay in ink -->
 		<div
-			class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl {actionType === 'delete'
-				? 'bg-error-500/15'
-				: actionType === 'create'
-					? 'bg-success-500/15'
-					: 'bg-warning-500/15'}"
+			class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control border {actionType ===
+			'delete'
+				? 'border-late-red text-late-red'
+				: 'border-card-edge bg-oak-raised text-ink-faded'}"
+			aria-hidden="true"
 		>
 			{#if actionType === 'delete'}
-				<Trash2 class="text-error-500" size={20} strokeWidth={2} />
+				<Trash2 size={18} />
 			{:else if actionType === 'create'}
-				<Plus class="text-success-500" size={20} strokeWidth={2} />
+				<Plus size={18} />
 			{:else}
-				<Pencil class="text-warning-500" size={20} strokeWidth={2} />
+				<Pencil size={18} />
 			{/if}
 		</div>
 
-		<!-- Action Info -->
+		<!-- Action Info: the verb in words, the thing as typed -->
 		<div class="min-w-0 flex-1">
-			<p class="text-sm font-medium text-neutral-200">
-				<span
-					class="mr-1.5 text-xs font-semibold uppercase tracking-wide {actionType === 'delete'
-						? 'text-error-400'
-						: actionType === 'create'
-							? 'text-success-400'
-							: 'text-warning-400'}"
-				>
-					{actionType}:
-				</span>
-				<span class={actionType === 'delete' ? 'text-error-300' : ''}>
-					{actionDescription}
-				</span>
+			<p
+				class="text-caption uppercase tracking-wide {actionType === 'delete'
+					? 'text-late-red'
+					: 'text-ink-faded'}"
+			>
+				{actionType}
+			</p>
+			<p class="break-words font-record text-typed-entry text-ink">
+				{actionDescription}
 			</p>
 		</div>
 
 		<!-- Action Buttons -->
-		<div class="flex shrink-0 gap-1.5">
+		<div class="flex shrink-0 gap-xs">
 			<!-- Expand/Edit Button -->
 			<button
 				type="button"
-				class="flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-700 bg-neutral-800 text-neutral-400 transition-all hover:border-primary-500/50 hover:bg-primary-500/10 hover:text-primary-400 disabled:opacity-50 {expanded
-					? 'border-primary-500/50 bg-primary-500/10 text-primary-400'
-					: ''}"
+				class="{ROW_BUTTON} {expanded
+					? 'border-brass-ink bg-brass-wash text-ink'
+					: 'border-card-edge bg-oak-raised text-ink-faded hover:border-ink-pencil hover:text-ink'}"
 				disabled={approval.is_expired}
 				onclick={toggleExpanded}
 				aria-label={actionType === 'delete' ? 'View details' : 'Edit'}
+				title={actionType === 'delete' ? 'View details' : 'Edit'}
 				aria-expanded={expanded}
 			>
 				{#if actionType === 'delete'}
-					<Eye size={16} strokeWidth={2} />
+					<Eye size={18} />
 				{:else}
-					<Pencil size={16} strokeWidth={2} />
+					<Pencil size={18} />
 				{/if}
 			</button>
 
 			<!-- Reject Button -->
 			<button
 				type="button"
-				class="flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-700 bg-neutral-800 text-neutral-400 transition-all hover:border-error-500/50 hover:bg-error-500/10 hover:text-error-500 disabled:opacity-50"
+				class="{ROW_BUTTON} border-card-edge bg-oak-raised text-ink-faded hover:border-ink-pencil hover:text-ink"
 				disabled={isProcessing || approval.is_expired}
 				onclick={handleReject}
 				aria-label="Reject"
+				title="Reject"
 			>
 				{#if processingAction === 'reject'}
-					<div
-						class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-					></div>
+					<span
+						class="h-4 w-4 rounded-round border-2 border-current border-t-transparent motion-safe:animate-spin"
+					></span>
 				{:else}
-					<X size={16} strokeWidth={2} />
+					<X size={18} />
 				{/if}
 			</button>
 
-			<!-- Approve Button -->
+			<!-- Approve Button: the action, so brass; filled once your edits are in -->
 			<button
 				type="button"
-				class="flex h-9 w-9 items-center justify-center rounded-lg border transition-all disabled:opacity-50 {expanded &&
-				hasModifications
-					? 'border-primary-500/50 bg-primary-500/20 text-primary-400 shadow-primary-glow-sm hover:border-primary-400 hover:bg-primary-500/30 hover:text-primary-300'
-					: 'border-neutral-700 bg-neutral-800 text-neutral-400 hover:border-success-500/50 hover:bg-success-500/10 hover:text-success-500'}"
+				class="{ROW_BUTTON} {expanded && hasModifications
+					? 'border-brass-fill bg-brass-fill text-on-brass hover:bg-brass-fill/90'
+					: 'border-[1.5px] border-brass-ink text-brass-ink hover:bg-brass-ink/10'}"
 				disabled={isProcessing || approval.is_expired}
 				onclick={handleApprove}
 				aria-label={expanded && hasModifications ? 'Approve with your changes' : 'Approve'}
 				title={expanded && hasModifications ? 'Apply your edits and approve' : 'Approve action'}
 			>
 				{#if processingAction === 'approve'}
-					<div
-						class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-					></div>
+					<span
+						class="h-4 w-4 rounded-round border-2 border-current border-t-transparent motion-safe:animate-spin"
+					></span>
 				{:else}
-					<Check size={16} strokeWidth={2} />
+					<Check size={18} />
 				{/if}
 			</button>
 		</div>
@@ -465,13 +466,13 @@
 	<!-- Expanded Content -->
 	{#if expanded}
 		<div
-			class="border-t border-neutral-800 bg-neutral-950/30 px-5 py-4"
+			class="border-t border-ruled-line bg-oak-raised px-lg py-md"
 			transition:slide={{ duration: 200 }}
 		>
 			{#if actionType === 'create'}
 				{#if approval.tool_name === 'create_item'}
 					<!-- Create Item: Full editable form -->
-					<div class="space-y-3">
+					<div class="space-y-md">
 						<ItemCoreFields
 							bind:name={editedName}
 							bind:quantity={editedQuantity}
@@ -512,7 +513,7 @@
 					</div>
 				{:else}
 					<!-- Create Tag/Location: Restricted form (Name + Description only) -->
-					<div class="space-y-3">
+					<div class="space-y-md">
 						<div>
 							<label for="create-name-{approval.id}" class="label-sm">Name</label>
 							<input
@@ -520,7 +521,7 @@
 								id="create-name-{approval.id}"
 								bind:value={editedName}
 								placeholder="Name"
-								class="input-sm"
+								class="input-sm font-record"
 								disabled={isProcessing}
 							/>
 						</div>
@@ -532,7 +533,7 @@
 								bind:value={editedDescription}
 								placeholder="Optional description"
 								rows="2"
-								class="input-sm resize-none"
+								class="input-sm resize-none font-record"
 								disabled={isProcessing}
 							></textarea>
 						</div>
@@ -563,38 +564,42 @@
 				/>
 			{:else if actionType === 'delete'}
 				<!-- Delete Entity: Read-only verification -->
-				<div class="space-y-2">
-					<p class="text-sm text-neutral-400">
-						Are you sure you want to delete this {entityType}? This action cannot be undone.
+				<div class="space-y-sm">
+					<p class="text-label text-ink-faded">
+						Delete this {entityType}? This can't be undone.
 					</p>
-					<div class="space-y-1 rounded-lg border border-error-500/20 bg-error-500/10 px-3 py-2">
+					<ul
+						class="divide-y divide-ruled-line rounded-card border border-late-red bg-card-stock px-md py-hairline text-label"
+					>
 						{#if approval.display_info?.target_name || approval.display_info?.item_name}
-							<div>
-								<span class="text-xs capitalize text-neutral-500">{entityType}:</span>
-								<span class="text-error-300 ml-1 text-sm"
+							<li class="grid min-h-[36px] grid-cols-[90px_1fr] items-center gap-sm">
+								<span class="capitalize text-ink-faded">{entityType}</span>
+								<span class="font-record text-typed-entry text-ink"
 									>{approval.display_info.target_name ?? approval.display_info.item_name}</span
 								>
-							</div>
+							</li>
 						{/if}
 						{#if approval.display_info?.asset_id}
-							<div>
-								<span class="text-xs text-neutral-500">Asset ID:</span>
-								<span class="ml-1 text-sm text-neutral-300">{approval.display_info.asset_id}</span>
-							</div>
+							<li class="grid min-h-[36px] grid-cols-[90px_1fr] items-center gap-sm">
+								<span class="text-ink-faded">Asset ID</span>
+								<span class="font-record text-call-number text-ink"
+									>{approval.display_info.asset_id}</span
+								>
+							</li>
 						{/if}
 						{#if approval.display_info?.location}
-							<div>
-								<span class="text-xs text-neutral-500">Location:</span>
-								<span class="ml-1 text-sm text-neutral-300">{approval.display_info.location}</span>
-							</div>
+							<li class="grid min-h-[36px] grid-cols-[90px_1fr] items-center gap-sm">
+								<span class="text-ink-faded">Location</span>
+								<span class="text-ink">{approval.display_info.location}</span>
+							</li>
 						{/if}
 						{#if !approval.display_info?.target_name && !approval.display_info?.item_name}
-							<div>
-								<span class="text-xs capitalize text-neutral-500">{entityType} ID:</span>
-								<span class="ml-1 text-sm text-neutral-300">{entityIdParam}</span>
-							</div>
+							<li class="grid min-h-[36px] grid-cols-[90px_1fr] items-center gap-sm">
+								<span class="capitalize text-ink-faded">{entityType} ID</span>
+								<span class="break-all font-record text-call-number text-ink">{entityIdParam}</span>
+							</li>
 						{/if}
-					</div>
+					</ul>
 				</div>
 			{/if}
 		</div>

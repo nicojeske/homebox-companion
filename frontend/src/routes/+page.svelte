@@ -1,181 +1,145 @@
 <script lang="ts">
-	import { Eye, EyeOff, ArrowRight } from 'lucide-svelte';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
-	import { auth, getConfig, setDemoMode } from '$lib/api';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { collectionStore } from '$lib/stores/collection.svelte';
-	import { showToast, setLoading } from '$lib/stores/ui.svelte';
-	import { authLogger as log } from '$lib/utils/logger';
-	import { getInitPromise } from '$lib/services/tokenRefresh';
-	import Button from '$lib/components/Button.svelte';
+	/**
+	 * Home (spec #37): a search field, the shortcut dividers (touch only) and Recently added. Two
+	 * columns from 1024px: search and shortcuts on the left, Recently added on the right.
+	 */
 	import { onMount } from 'svelte';
+	import { Inbox } from 'lucide-svelte';
+	import { items as itemsApi } from '$lib/api/items';
+	import { getIsDemoModeExplicit } from '$lib/api/settings';
+	import { getScanHref, resolveNavHref } from '$lib/navigation/config';
+	import { getInitPromise } from '$lib/services/tokenRefresh';
+	import { device } from '$lib/stores/device.svelte';
+	import { routeGuards } from '$lib/utils/routeGuard';
+	import { scanWorkflow } from '$lib/workflows/scan.svelte';
+	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
+	import DrawerList from '$lib/components/DrawerList.svelte';
+	import SearchField from '$lib/components/SearchField.svelte';
+	import SectionTab from '$lib/components/SectionTab.svelte';
+	import ShortcutDivider from '$lib/components/ShortcutDivider.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
+	import { guideWords, homeShortcuts, recentEntry } from '$lib/components/home/home';
+	import type { RecentEntry } from '$lib/components/home/home';
 
-	let email = $state('');
-	let password = $state('');
-	let isSubmitting = $state(false);
-	let showPassword = $state(false);
-	let isCheckingAuth = $state(true); // Show loading during auth check
+	let query = $state('');
+	let entries = $state<RecentEntry[] | null>(null);
+	let failed = $state(false);
+	let thumbs = $state<Record<string, string>>({});
 
-	// Redirect if already authenticated, or auto-fill demo credentials
-	onMount(async () => {
-		try {
-			// Wait for auth initialization to complete to avoid race conditions
-			// where we check isAuthenticated before initializeAuth clears expired tokens
+	const shortcuts = $derived(
+		homeShortcuts({
+			deviceKind: device.kind,
+			demo: getIsDemoModeExplicit(),
+			scanShelfHref: getScanHref(scanWorkflow.state.status),
+		})
+	);
+	const words = $derived(entries ? guideWords(entries) : undefined);
+	const TAB_LABELS: Record<string, string> = { move: 'Move', scanShelf: 'Shelf' };
+
+	onMount(() => {
+		const controller = new AbortController();
+		const revokers: (() => void)[] = [];
+		void (async () => {
+			// Wait for auth initialization so an expired token is cleared before the guard runs
 			await getInitPromise();
-
-			// Check if token exists and validate it before redirecting
-			if (authStore.isAuthenticated) {
-				log.debug('Token found, validating before redirect...');
-				const result = await auth.validateToken();
-				if (result.valid) {
-					log.debug('Token valid, redirecting to /location');
-					goto(resolve('/location'));
-					return;
-				} else {
-					log.debug('Token invalid, expired, or validation failed - clearing auth state');
-					// Token is invalid - clear it so user can log in
-					authStore.logout();
-				}
-			}
-
-			// Check if in demo mode and auto-fill credentials
+			if (!routeGuards.home()) return;
 			try {
-				const config = await getConfig();
-				setDemoMode(config.is_demo_mode, config.demo_mode_explicit);
-				if (config.is_demo_mode) {
-					email = 'demo@example.com';
-					password = 'demo';
+				const recent = await itemsApi.recent(controller.signal);
+				entries = recent.map(recentEntry);
+				for (const e of entries) {
+					if (!e.thumbnailId) continue;
+					itemsApi
+						.getThumbnail(e.id, e.thumbnailId, { signal: controller.signal, width: 256 })
+						.then((res) => {
+							if (controller.signal.aborted) return res.revoke();
+							revokers.push(res.revoke);
+							thumbs[e.id] = res.url;
+						})
+						.catch(() => {
+							// the stand-in tile stays
+						});
 				}
-			} catch (error) {
-				// If config fetch fails, just continue without auto-fill
-				log.debug('Failed to fetch config (demo mode check):', error);
+			} catch {
+				if (!controller.signal.aborted) {
+					failed = true;
+					entries = [];
+				}
 			}
-		} finally {
-			// Auth check complete, show login form
-			isCheckingAuth = false;
-		}
+		})();
+		return () => {
+			controller.abort();
+			revokers.forEach((r) => r());
+		};
 	});
-
-	async function handleSubmit(e: Event) {
-		e.preventDefault();
-
-		if (!email || !password) {
-			showToast('Please enter email and password', 'warning');
-			return;
-		}
-
-		isSubmitting = true;
-		setLoading(true, 'Signing in...');
-
-		try {
-			const response = await auth.login(email, password);
-			authStore.setAuthenticatedState(response.token, new Date(response.expires_at), email);
-			await collectionStore.fetchGroups();
-			goto(resolve('/location'));
-		} catch (error) {
-			log.error('Login failed:', error);
-			showToast(
-				error instanceof Error ? error.message : 'Login failed. Please check your credentials.',
-				'error'
-			);
-		} finally {
-			isSubmitting = false;
-			setLoading(false);
-		}
-	}
-
-	function togglePasswordVisibility() {
-		showPassword = !showPassword;
-	}
 </script>
 
 <svelte:head>
-	<title>Login - Homebox Companion</title>
+	<title>Home - Homebox Companion</title>
 </svelte:head>
 
-<div class="animate-in flex flex-col items-center justify-center pb-16 pt-8">
-	{#if isCheckingAuth}
-		<!-- Loading state during auth check -->
-		<div class="flex flex-col items-center gap-4">
-			<div
-				class="h-12 w-12 animate-spin rounded-full border-4 border-primary-500/30 border-t-primary-500"
-			></div>
-			<p class="text-sm text-neutral-400">Loading...</p>
-		</div>
-	{:else}
-		<!-- Refined logo icon -->
-		<div
-			class="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-primary-600/20 shadow-lg"
-		>
-			<svg
-				class="h-14 w-14 text-primary-400"
-				fill="none"
-				stroke="currentColor"
-				viewBox="0 0 24 24"
-				stroke-width="1.5"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			>
-				<path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-			</svg>
-		</div>
+<h1 class="sr-only">Home</h1>
 
-		<!-- Typography with improved hierarchy -->
-		<h1 class="mb-2 px-4 text-center text-h1 text-neutral-100">Welcome back</h1>
-		<p class="mb-6 max-w-xs px-4 text-center text-body text-neutral-400">
-			Sign in to continue to Homebox Companion
-		</p>
+<div class="grid grid-cols-1 gap-x-section lg:grid-cols-2 lg:items-start">
+	<div>
+		<SearchField bind:value={query} hint={device.isMouse} />
 
-		<form class="w-full max-w-sm space-y-5 px-4" onsubmit={handleSubmit}>
-			<div>
-				<label for="email" class="label">Email</label>
-				<input
-					type="email"
-					id="email"
-					bind:value={email}
-					placeholder="you@example.com"
-					required
-					autocomplete="email"
-					class="input"
-				/>
-			</div>
-
-			<div>
-				<label for="password" class="label">Password</label>
-				<div class="relative">
-					<input
-						type={showPassword ? 'text' : 'password'}
-						id="password"
-						bind:value={password}
-						placeholder="Enter your password"
-						required
-						autocomplete="current-password"
-						class="input pr-12"
+		{#if shortcuts.length > 0}
+			<SectionTab label="Shortcuts" />
+			<div class="grid grid-cols-3 gap-sm">
+				{#each shortcuts as s (s.id)}
+					<ShortcutDivider
+						tab={TAB_LABELS[s.id] ?? s.tabLabel}
+						icon={s.icon}
+						label={s.label}
+						href={resolveNavHref(s.href)}
 					/>
-					<button
-						type="button"
-						onclick={togglePasswordVisibility}
-						class="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-neutral-500 transition-colors hover:bg-neutral-800 hover:text-neutral-300"
-						aria-label={showPassword ? 'Hide password' : 'Show password'}
-					>
-						{#if showPassword}
-							<!-- Eye off icon -->
-							<EyeOff size={20} strokeWidth={1.5} />
-						{:else}
-							<!-- Eye icon -->
-							<Eye size={20} strokeWidth={1.5} />
-						{/if}
-					</button>
-				</div>
+				{/each}
 			</div>
+		{/if}
+	</div>
 
-			<div class="pt-2">
-				<Button type="submit" variant="primary" full loading={isSubmitting}>
-					<span>Sign In</span>
-					<ArrowRight size={20} strokeWidth={2} />
-				</Button>
+	<div>
+		<SectionTab label="Recently added" guideWords={words} />
+		{#if entries === null}
+			<div
+				class="divide-y divide-ruled-line rounded-card border border-card-edge bg-card-stock px-md py-hairline"
+				role="status"
+				aria-label="Loading recently added items"
+			>
+				{#each Array(4) as _, i (i)}
+					<div class="flex items-center gap-md py-[10px]">
+						<Skeleton width="42px" height="42px" rounded="sm" />
+						<div class="flex-1 space-y-sm">
+							<Skeleton width="60%" height="14px" />
+							<Skeleton width="40%" height="12px" />
+						</div>
+					</div>
+				{/each}
 			</div>
-		</form>
-	{/if}
+		{:else if entries.length === 0}
+			<div
+				class="flex flex-col items-center gap-sm rounded-card border border-dashed border-ink-pencil px-lg py-section text-center font-interface"
+			>
+				<Inbox size={24} class="text-ink-faded" aria-hidden="true" />
+				<p class="text-body text-ink">
+					{failed ? 'Could not load recently added items.' : 'Nothing added yet.'}
+				</p>
+				{#if !failed}
+					<p class="text-label text-ink-faded">Items you add to Homebox show up here.</p>
+				{/if}
+			</div>
+		{:else}
+			<DrawerList ariaLabel="Recently added items">
+				{#each entries as e (e.id)}
+					<DrawerEntry
+						name={e.name}
+						sub={e.sub}
+						callNumber={e.callNumber}
+						photo={thumbs[e.id]}
+						href={resolveNavHref(e.href)}
+					/>
+				{/each}
+			</DrawerList>
+		{/if}
+	</div>
 </div>

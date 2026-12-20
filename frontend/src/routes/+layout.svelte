@@ -2,6 +2,7 @@
 	import { WifiOff, Download, Smartphone, X } from 'lucide-svelte';
 	import type { Snippet } from 'svelte';
 	import '../app.css';
+	import '$lib/theme/fonts.css';
 	import Toast from '$lib/components/Toast.svelte';
 	import SessionExpiredModal from '$lib/components/SessionExpiredModal.svelte';
 	import BottomNav from '$lib/components/BottomNav.svelte';
@@ -12,6 +13,9 @@
 	import { collectionStore } from '$lib/stores/collection.svelte';
 	import { uiStore, showToast } from '$lib/stores/ui.svelte';
 	import { pwaInstallStore } from '$lib/stores/pwaInstall.svelte';
+	// Imported for its effect: keeps <html data-theme> and theme-color in step with the system
+	// setting and the Appearance choice (the first paint is set by app.html).
+	import '$lib/stores/theme.svelte';
 	import { getVersion, getConfig, setDemoMode } from '$lib/api';
 	import { setLogLevel } from '$lib/utils/logger';
 

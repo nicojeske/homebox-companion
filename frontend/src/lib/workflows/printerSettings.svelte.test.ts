@@ -8,7 +8,11 @@ vi.mock('$lib/api/printer', () => ({
 import { ApiError } from '$lib/api/client';
 import { printer, type PrinterState } from '$lib/api/printer';
 import { DEFAULT_ROLL_SETTINGS } from '$lib/printer/rollGeometry';
-import { PRINT_DISABLED_NOT_SET, PrinterSettingsService } from './printerSettings.svelte';
+import {
+	PRINT_DISABLED_NOT_SET,
+	PRINTING_NEEDS_CHROME,
+	PrinterSettingsService,
+} from './printerSettings.svelte';
 
 const roll = { x_offset: 58, gap: 16, row_height: 75, density: 6, speed: 1 };
 
@@ -31,7 +35,7 @@ let service: PrinterSettingsService;
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	service = new PrinterSettingsService();
+	service = new PrinterSettingsService({ printingAvailable: true });
 });
 
 describe('can print', () => {
@@ -55,6 +59,17 @@ describe('can print', () => {
 
 		expect(service.canPrint).toBe(true);
 		expect(service.printDisabledReason).toBeNull();
+	});
+
+	it('is off in a browser that cannot reach the printer, even with the number set', async () => {
+		const noPrinting = new PrinterSettingsService({ printingAvailable: false });
+		vi.mocked(printer.get).mockResolvedValue(serverState());
+		await noPrinting.load();
+
+		expect(noPrinting.printingAvailable).toBe(false);
+		expect(noPrinting.canPrint).toBe(false);
+		expect(noPrinting.printDisabledReason).toBe(PRINTING_NEEDS_CHROME);
+		expect(PRINTING_NEEDS_CHROME).toMatch(/needs Chrome/);
 	});
 });
 

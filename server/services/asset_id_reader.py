@@ -25,8 +25,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from homebox_companion import HomeboxClient
-from server.schemas.items import format_asset_id
-from server.services.asset_ids import AUTOMATIC_ZONE_START
+from server.services.asset_ids import AUTOMATIC_ZONE_START, format_asset_id
 
 
 @dataclass(frozen=True)

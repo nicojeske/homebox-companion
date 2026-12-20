@@ -14,6 +14,7 @@ from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.homebox import ItemCreate
 from server.services.asset_id_reader import AssetIdReader
 from server.services.asset_id_refusal import check_asset_id
+from server.services.asset_ids import normalize_asset_id
 
 from ..dependencies import get_asset_id_reader, get_client, get_token, get_valid_tag_ids, validate_file_size
 from ..schemas.items import (
@@ -32,7 +33,6 @@ from ..schemas.items import (
     ItemUpdateRequest,
     RecentItem,
     RecentItemsResponse,
-    normalize_asset_id,
 )
 
 router = APIRouter()
@@ -488,11 +488,7 @@ async def check_item_asset_id(
     ``excludeId`` is the item being edited, so its own Asset ID is not refused. The
     answer is the same rule item create and update enforce.
     """
-    try:
-        normalized = normalize_asset_id(asset_id)
-    except ValueError:
-        normalized = None
-    refusal = await check_asset_id(asset_ids, token, normalized, exclude_id=exclude_id)
+    refusal = await check_asset_id(asset_ids, token, asset_id, exclude_id=exclude_id)
     if refusal is None:
         return {"ok": True}
     holder = refusal.holder

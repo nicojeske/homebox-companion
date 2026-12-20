@@ -10,9 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from server.schemas.items import format_asset_id
 from server.services.asset_id_reader import AssetIdHolder, AssetIdReader
-from server.services.asset_ids import AUTOMATIC_ZONE_START, asset_id_number
+from server.services.asset_ids import AUTOMATIC_ZONE_START, asset_id_number, format_asset_id
 
 ZONE_MESSAGE = "999-000 and up are automatic asset IDs"
 

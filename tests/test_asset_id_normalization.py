@@ -1,4 +1,4 @@
-"""Tests for `normalize_asset_id` (server/schemas/items.py) and its use as a
+"""Tests for `normalize_asset_id` (server/services/asset_ids.py) and its use as a
 pydantic validator on ItemInput.asset_id / ItemUpdateRequest.asset_id.
 
 The frontend's `parseScannedCode()` already normalizes compact tags before a
@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import pytest
 
-from server.schemas.items import ItemInput, ItemUpdateRequest, normalize_asset_id
+from server.schemas.items import ItemInput, ItemUpdateRequest
+from server.services.asset_ids import normalize_asset_id
 
 
 @pytest.mark.parametrize(

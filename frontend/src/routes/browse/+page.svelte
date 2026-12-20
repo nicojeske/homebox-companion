@@ -17,6 +17,7 @@
 	import BleScannerChip from '$lib/components/BleScannerChip.svelte';
 	import { browseWorkflow } from '$lib/workflows/browse.svelte';
 	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
+	import { device } from '$lib/stores/device.svelte';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
 	import { scanToOpen } from '$lib/services/scanToOpen.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
@@ -134,17 +135,19 @@
 					<h1 class="text-xl font-semibold text-neutral-100">Browse</h1>
 					<p class="text-body-sm text-neutral-500">Search items, locations, and tags</p>
 				</div>
-				<div class="flex shrink-0 items-center gap-2">
-					<BleScannerChip />
-					<a
-						href={resolve('/scan')}
-						aria-label="Scan a tag"
-						title="Scan a tag"
-						class="flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-full border border-neutral-700 bg-neutral-800/60 text-neutral-300 transition-colors hover:border-neutral-600 hover:bg-neutral-700/50 hover:text-neutral-100"
-					>
-						<ScanLine size={20} strokeWidth={1.5} />
-					</a>
-				</div>
+				{#if device.isTouch}
+					<div class="flex shrink-0 items-center gap-2">
+						<BleScannerChip />
+						<a
+							href={resolve('/scan')}
+							aria-label="Scan a tag"
+							title="Scan a tag"
+							class="flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-full border border-neutral-700 bg-neutral-800/60 text-neutral-300 transition-colors hover:border-neutral-600 hover:bg-neutral-700/50 hover:text-neutral-100"
+						>
+							<ScanLine size={20} strokeWidth={1.5} />
+						</a>
+					</div>
+				{/if}
 			</div>
 
 			<!-- Search input -->

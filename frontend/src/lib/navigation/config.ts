@@ -2,6 +2,7 @@ import { resolve } from '$app/paths';
 import { showToast } from '$lib/stores/ui.svelte';
 import { STATUS_TO_ROUTE } from '$lib/utils/routeGuard';
 import type { ScanStatus } from '$lib/types';
+import type { DeviceKind } from '$lib/stores/device.svelte';
 
 /**
  * Navigation item configuration.
@@ -41,9 +42,14 @@ export function getScanHref(workflowStatus: ScanStatus): string {
  * Build the navigation items array.
  * @param scanHref - The current href for the scan tab (depends on workflow state)
  * @param isDemoModeExplicit - Whether demo mode is explicitly enabled (disables chat)
+ * @param deviceKind - `device.kind`; Scan and Move only exist on touch devices
  */
-export function getNavItems(scanHref: string, isDemoModeExplicit: boolean): NavItem[] {
-	return [
+export function getNavItems(
+	scanHref: string,
+	isDemoModeExplicit: boolean,
+	deviceKind: DeviceKind
+): NavItem[] {
+	const items: NavItem[] = [
 		{
 			id: 'chat',
 			label: 'Chat',
@@ -87,6 +93,7 @@ export function getNavItems(scanHref: string, isDemoModeExplicit: boolean): NavI
 			activeRoutes: ['/relocate'],
 		},
 	];
+	return deviceKind === 'touch' ? items : items.filter((i) => i.id !== 'scan' && i.id !== 'move');
 }
 
 /**

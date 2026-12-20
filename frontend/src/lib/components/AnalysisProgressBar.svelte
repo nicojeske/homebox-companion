@@ -109,25 +109,22 @@
 	});
 </script>
 
-<div class="mb-6 rounded-xl border border-neutral-700 bg-neutral-800 p-4">
+<div class="mb-section rounded-card border border-card-edge bg-card-stock p-lg">
 	<!-- Header with message and count -->
-	<div class="mb-2 flex items-center justify-between">
-		<span class="text-sm font-medium text-neutral-200">{message}</span>
-		<span class="text-sm text-neutral-400">{current} / {total}</span>
+	<div class="mb-sm flex items-center justify-between">
+		<span class="font-interface text-label font-medium text-ink">{message}</span>
+		<span class="font-record text-label tabular-nums text-ink-faded">{current} / {total}</span>
 	</div>
 
 	<!-- Progress bar with notches -->
 	<div class="relative">
 		<!-- Track -->
-		<div
-			class="h-2 overflow-hidden rounded-full bg-neutral-700 transition-all duration-300"
-			class:complete-pop={isComplete}
-		>
+		<div class="h-2 overflow-hidden rounded-full bg-tab-ledge transition-all duration-300">
 			<!-- Fill bar with smooth transition -->
 			<div
 				class="h-full transition-all duration-300 ease-out"
-				class:bg-primary-500={!isComplete}
-				class:bg-success-500={isComplete}
+				class:bg-brass-fill={!isComplete}
+				class:bg-ok-green={isComplete}
 				style="width: {Math.max(0, Math.min(100, displayProgress))}%"
 			></div>
 		</div>
@@ -137,18 +134,12 @@
 			{#each notches as notch (notch.position)}
 				<div
 					class="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 transition-colors duration-300"
-					class:bg-primary-500={notch.completed && !isComplete}
-					class:bg-success-500={notch.completed && isComplete}
-					class:bg-neutral-600={!notch.completed}
+					class:bg-brass-fill={notch.completed && !isComplete}
+					class:bg-ok-green={notch.completed && isComplete}
+					class:bg-ink-pencil={!notch.completed}
 					style="left: {notch.position}%"
 				></div>
 			{/each}
 		</div>
 	</div>
 </div>
-
-<style>
-	.complete-pop {
-		@apply animate-pop shadow-success-glow;
-	}
-</style>

@@ -20,7 +20,7 @@
 	<!-- Warning icon button -->
 	<button
 		type="button"
-		class="text-warning-400 transition-colors hover:text-warning-300"
+		class="relative text-brass-ink transition-colors after:absolute after:-inset-3 after:content-[''] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 		onmouseenter={() => (showTooltip = true)}
 		onmouseleave={() => (showTooltip = false)}
 		onfocus={() => (showTooltip = true)}
@@ -33,22 +33,24 @@
 	<!-- Tooltip -->
 	{#if showTooltip}
 		<div class="absolute bottom-full left-1/2 z-50 mb-2 w-64 -translate-x-1/2">
-			<div class="rounded-lg border border-neutral-700 bg-neutral-800 p-3 text-body-sm shadow-lg">
-				<p class="mb-1 font-semibold text-warning-300">Possible Duplicate</p>
-				<p class="text-neutral-300">
-					Serial "<span class="font-mono text-warning-200">{match.serial_number}</span>" already
+			<div
+				class="rounded-card border border-card-edge bg-card-stock p-md font-interface text-label shadow-card-lift"
+			>
+				<p class="mb-xs font-bold text-ink">Possible Duplicate</p>
+				<p class="text-ink-faded">
+					Serial "<span class="font-record font-bold text-ink">{match.serial_number}</span>" already
 					exists on:
 				</p>
-				<p class="mt-1 font-medium text-neutral-100">
+				<p class="mt-xs font-medium text-ink">
 					"{match.item_name}"
 					{#if match.location_name}
-						<span class="font-normal text-neutral-400">in {match.location_name}</span>
+						<span class="font-normal text-ink-faded">in {match.location_name}</span>
 					{/if}
 				</p>
 			</div>
 			<!-- Tooltip arrow -->
 			<div
-				class="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-neutral-700 bg-neutral-800"
+				class="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-card-edge bg-card-stock"
 			></div>
 		</div>
 	{/if}

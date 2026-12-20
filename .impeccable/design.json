@@ -1,0 +1,496 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T04:30:23+00:00",
+  "title": "Design System: Homebox Companion",
+  "extensions": {
+    "colorMeta": {
+      "oak": {
+        "role": "neutral",
+        "displayName": "Oak",
+        "canonical": "#15120e",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272522",
+          "#44413e",
+          "#64615c",
+          "#86827c",
+          "#a8a4a0",
+          "#ccc9c4",
+          "#f1eeea"
+        ]
+      },
+      "oak-raised": {
+        "role": "neutral",
+        "displayName": "Raised Oak",
+        "canonical": "#1f1a14",
+        "tonalRamp": [
+          "#0d0b08",
+          "#282421",
+          "#45413c",
+          "#66605a",
+          "#88817a",
+          "#aaa49d",
+          "#cdc8c2",
+          "#f2eee9"
+        ]
+      },
+      "card-stock": {
+        "role": "neutral",
+        "displayName": "Card Stock",
+        "canonical": "#2b261e",
+        "tonalRamp": [
+          "#0d0b08",
+          "#282520",
+          "#45413b",
+          "#666058",
+          "#878178",
+          "#aaa49c",
+          "#cdc8c1",
+          "#f2eee8"
+        ]
+      },
+      "card-edge": {
+        "role": "neutral",
+        "displayName": "Card Edge",
+        "canonical": "#3d3529",
+        "tonalRamp": [
+          "#0e0b06",
+          "#29241d",
+          "#474138",
+          "#686055",
+          "#8a8173",
+          "#aca498",
+          "#cfc8bd",
+          "#f4eee5"
+        ]
+      },
+      "ruled-line": {
+        "role": "neutral",
+        "displayName": "Ruled Line",
+        "canonical": "#37322a",
+        "tonalRamp": [
+          "#0d0b08",
+          "#272520",
+          "#45413b",
+          "#656059",
+          "#878178",
+          "#a9a49c",
+          "#cdc8c1",
+          "#f2eee8"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#f2ead9",
+        "tonalRamp": [
+          "#0d0b06",
+          "#28251d",
+          "#464137",
+          "#676154",
+          "#898272",
+          "#aba497",
+          "#cec9bd",
+          "#f3eee4"
+        ]
+      },
+      "ink-faded": {
+        "role": "neutral",
+        "displayName": "Faded Ink",
+        "canonical": "#c8bca4",
+        "tonalRamp": [
+          "#0e0b04",
+          "#2a2419",
+          "#494132",
+          "#69604d",
+          "#8c816b",
+          "#aea490",
+          "#d1c8b7",
+          "#f5eedf"
+        ]
+      },
+      "ink-pencil": {
+        "role": "neutral",
+        "displayName": "Pencil",
+        "canonical": "#978c77",
+        "tonalRamp": [
+          "#0e0b05",
+          "#2a241a",
+          "#484133",
+          "#69604f",
+          "#8c816c",
+          "#aea491",
+          "#d1c8b8",
+          "#f5eee0"
+        ]
+      },
+      "red-rule": {
+        "role": "tertiary",
+        "displayName": "Card Red Rule",
+        "canonical": "#c0503f",
+        "tonalRamp": [
+          "#210000",
+          "#470c06",
+          "#71251a",
+          "#9d3f31",
+          "#cb5b49",
+          "#e98574",
+          "#ffaf9f",
+          "#ffd9cb"
+        ]
+      },
+      "brass": {
+        "role": "primary",
+        "displayName": "Lamp Brass",
+        "canonical": "#d9b46c",
+        "tonalRamp": [
+          "#150800",
+          "#332100",
+          "#553e06",
+          "#795c1c",
+          "#9f7c34",
+          "#bfa065",
+          "#e0c693",
+          "#ffecc2"
+        ]
+      },
+      "brass-deep": {
+        "role": "primary",
+        "displayName": "Deep Brass",
+        "canonical": "#9c7c3f",
+        "tonalRamp": [
+          "#140900",
+          "#322200",
+          "#533e13",
+          "#775d29",
+          "#9d7d41",
+          "#bda16d",
+          "#dec69a",
+          "#ffecc7"
+        ]
+      },
+      "due-blue": {
+        "role": "secondary",
+        "displayName": "Library-Slip Blue",
+        "canonical": "#8fb8e8",
+        "tonalRamp": [
+          "#010b1b",
+          "#12263d",
+          "#294462",
+          "#436389",
+          "#5f85b2",
+          "#86a8d1",
+          "#aeccf0",
+          "#d8f1ff"
+        ]
+      },
+      "late-red": {
+        "role": "secondary",
+        "displayName": "Late Red",
+        "canonical": "#ff6b57",
+        "tonalRamp": [
+          "#260000",
+          "#4e0000",
+          "#7b160c",
+          "#aa2f21",
+          "#da4a39",
+          "#f87a67",
+          "#ffa795",
+          "#ffd3c3"
+        ]
+      },
+      "withdrawn-grey": {
+        "role": "secondary",
+        "displayName": "Withdrawn Grey",
+        "canonical": "#a8a090",
+        "tonalRamp": [
+          "#0d0b06",
+          "#28251d",
+          "#464137",
+          "#676054",
+          "#898172",
+          "#aba497",
+          "#cec8bc",
+          "#f3eee4"
+        ]
+      },
+      "ok-green": {
+        "role": "secondary",
+        "displayName": "Scan Green",
+        "canonical": "#78d49e",
+        "tonalRamp": [
+          "#001103",
+          "#002f16",
+          "#064f2e",
+          "#207248",
+          "#3a9765",
+          "#6cb88b",
+          "#9bdab3",
+          "#c9fddc"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "count": {
+        "displayName": "Count",
+        "purpose": "Big number on an attention card."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Screen title in the header."
+      },
+      "card-name": {
+        "displayName": "Card Name",
+        "purpose": "Item name on its full card."
+      },
+      "typed-entry": {
+        "displayName": "Typed Entry",
+        "purpose": "Item names in drawers, field values on a card."
+      },
+      "call-number": {
+        "displayName": "Call Number",
+        "purpose": "Asset tag on entries."
+      },
+      "call-number-lg": {
+        "displayName": "Call Number Large",
+        "purpose": "Asset tag in a full card head line."
+      },
+      "stamp": {
+        "displayName": "Stamp",
+        "purpose": "Rubber-stamp status, uppercase."
+      },
+      "guide-word": {
+        "displayName": "Guide Word",
+        "purpose": "Drawer guide words on a section ledge."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text, slips and notes."
+      },
+      "section-tab": {
+        "displayName": "Section Tab",
+        "purpose": "Divider tab labels, card titles, buttons."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels, sub-lines, paths."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Tab labels, divider tabs, hints, badges."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-lift",
+        "value": "0 6px 14px rgba(0, 0, 0, 0.4)",
+        "purpose": "Index cards that stand as objects: attention cards, full item card, pulled card."
+      },
+      {
+        "name": "disc-lift",
+        "value": "0 0 0 5px #1f1a14, 0 8px 16px rgba(0, 0, 0, 0.55)",
+        "purpose": "Scan disc, ringed in the tab bar colour."
+      },
+      {
+        "name": "toast-lift",
+        "value": "0 10px 24px rgba(0, 0, 0, 0.55)",
+        "purpose": "Cream toast above the tab bar."
+      },
+      {
+        "name": "task-frame",
+        "value": "inset 0 0 0 3px #d9b46c",
+        "purpose": "Screen frame while a task mode runs."
+      },
+      {
+        "name": "flash-ok",
+        "value": "inset 0 0 0 10px #78d49e",
+        "purpose": "Scan success frame flash."
+      },
+      {
+        "name": "flash-fail",
+        "value": "inset 0 0 0 10px #ff6b57",
+        "purpose": "Scan failure frame flash, with flicker."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-pull",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The one easing curve for pulls, files and flashes."
+      },
+      {
+        "name": "card-pull",
+        "value": "520ms",
+        "purpose": "On a scan read, the card slides up from below the frame (translateY(100%) to 0)."
+      },
+      {
+        "name": "card-file",
+        "value": "560ms",
+        "purpose": "In a move task, a filed card drops in from -34px at -2.5deg and settles."
+      },
+      {
+        "name": "frame-flash",
+        "value": "700ms",
+        "purpose": "Inset frame fades out; on failure it flickers twice first."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Pull, file and flash are all disabled."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "390px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Brass action button; the only filled call to action.",
+      "html": "<button class=\"ds-btn-brass\">Returned</button>",
+      "css": ":host{--oak:#15120e;--oak-2:#1f1a14;--card:#2b261e;--card-edge:#3d3529;--ruled:#37322a;--ink:#f2ead9;--ink-2:#c8bca4;--ink-3:#978c77;--redrule:#c0503f;--brass:#d9b46c;--due:#8fb8e8;--late:#ff6b57;--gone:#a8a090;--ok:#78d49e;} .ds-btn-brass{font-family:'Libre Franklin',system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 22px;border:0;border-radius:6px;background:var(--brass);color:var(--oak);font-weight:800;font-size:16px;cursor:pointer;} .ds-btn-brass:hover{filter:brightness(1.06);} .ds-btn-brass:active{filter:brightness(0.94);} .ds-btn-brass:focus-visible{outline:2px solid var(--brass);outline-offset:2px;}"
+    },
+    {
+      "name": "Line Button",
+      "kind": "button",
+      "refersTo": "button-line",
+      "description": "Brass outline for a secondary action beside a sentence (Compare, Undo).",
+      "html": "<button class=\"ds-btn-line\">Compare</button>",
+      "css": ":host{--oak:#15120e;--oak-2:#1f1a14;--card:#2b261e;--card-edge:#3d3529;--ruled:#37322a;--ink:#f2ead9;--ink-2:#c8bca4;--ink-3:#978c77;--redrule:#c0503f;--brass:#d9b46c;--due:#8fb8e8;--late:#ff6b57;--gone:#a8a090;--ok:#78d49e;} .ds-btn-line{font-family:'Libre Franklin',system-ui,sans-serif;display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;background:none;border:1.5px solid var(--brass);border-radius:6px;color:var(--brass);font-weight:700;font-size:14px;cursor:pointer;} .ds-btn-line:hover{background:rgba(217,180,108,0.1);} .ds-btn-line:focus-visible{outline:2px solid var(--brass);outline-offset:2px;}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Item action row chip on raised oak.",
+      "html": "<button class=\"ds-chip\">Move</button>",
+      "css": ":host{--oak:#15120e;--oak-2:#1f1a14;--card:#2b261e;--card-edge:#3d3529;--ruled:#37322a;--ink:#f2ead9;--ink-2:#c8bca4;--ink-3:#978c77;--redrule:#c0503f;--brass:#d9b46c;--due:#8fb8e8;--late:#ff6b57;--gone:#a8a090;--ok:#78d49e;} .ds-chip{font-family:'Libre Franklin',system-ui,sans-serif;min-height:36px;padding:0 14px;background:var(--oak-2);border:1px solid var(--card-edge);border-radius:6px;color:var(--ink);font-weight:700;font-size:14px;cursor:pointer;} .ds-chip:hover{border-color:var(--ink-3);} .ds-chip:focus-visible{outline:2px solid var(--brass);outline-offset:2px;}"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "Catalogue search on raised oak with a slash key hint.",
+      "html": "<label class=\"ds-search\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input placeholder=\"Search the catalogue\"><kbd>/</kbd></label>",
+      "css": ":host{--oak:#15120e;--oak-2:#1f1a14;--card:#2b261e;--card-edge:#3d3529;--ruled:#37322a;--ink:#f2ead9;--ink-2:#c8bca4;--ink-3:#978c77;--redrule:#c0503f;--brass:#d9b46c;--due:#8fb8e8;--late:#ff6b57;--gone:#a8a090;--ok:#78d49e;} .ds-search{font-family:'Libre Franklin',system-ui,sans-serif;display:flex;align-items:center;gap:10px;min-height:50px;padding:0 14px;background:var(--oak-2);border:1px solid var(--card-edge);border-radius:6px;color:var(--ink-2);} .ds-search input{flex:1;background:none;border:0;color:var(--ink);font:inherit;font-size:15px;outline:none;} .ds-search input::placeholder{color:var(--ink-2);} .ds-search:focus-within{outline:2px solid var(--brass);outline-offset:2px;} .ds-search kbd{font:inherit;font-size:12px;border:1px solid var(--ink-3);border-radius:3px;padding:0 6px;color:var(--ink-3);}"
+    },
+    {
+      "name": "Section Divider Tab",
+      "kind": "custom",
+      "refersTo": "section-tab",
+      "description": "Flush-left filled tab on a full-width ledge, with optional guide words on the right.",
+      "html": "<h2 class=\"ds-sec\"><span class=\"ds-sec-t\">Recently added</span><span class=\"ds-sec-gw\">Cable box — Desk drawer</span></h2>",
+      "css": ":host{--oak:#15120e;--oak-2:#1f1a14;--card:#2b261e;--card-edge:#3d3529;--ruled:#37322a;--ink:#f2ead9;--ink-2:#c8bca4;--ink-3:#978c77;--redrule:#c0503f;--brass:#d9b46c;--due:#8fb8e8;--late:#ff6b57;--gone:#a8a090;--ok:#78d49e;} .ds-sec{font-family:'Libre Franklin',system-ui,sans-serif;display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:0;border-bottom:3px solid var(--card-edge);font-size:14px;font-weight:800;color:var(--ink);} .ds-sec-t{display:inline-flex;height:30px;margin-bottom:-3px;padding:6px 12px 0;background:var(--card-edge);border-radius:7px 7px 0 0;white-space:nowrap;box-sizing:border-box;} .ds-sec-gw{padding-bottom:5px;font-family:'Courier Prime',ui-monospace,monospace;font-size:12px;font-weight:400;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}"
+    },
+    {
+      "name": "Attention Index Card",
+      "kind": "card",
+      "refersTo": "index-card",
+      "description": "Index card with a red rule under the head line, a count and its breakdown, and a mini stamp.",
+      "html": "<button class=\"ds-icard\"><span class=\"ds-icard-title\">Loans<span class=\"ds-mini-stamp\">Overdue</span></span><span class=\"ds-num\">1 <small>of 3</small></span><span class=\"ds-icard-sub\">overdue · Drill · Jonas · 19 days</span></button>",
+      "css": ":host{--oak:#15120e;--oak-2:#1f1a14;--card:#2b261e;--card-edge:#3d3529;--ruled:#37322a;--ink:#f2ead9;--ink-2:#c8bca4;--ink-3:#978c77;--redrule:#c0503f;--brass:#d9b46c;--due:#8fb8e8;--late:#ff6b57;--gone:#a8a090;--ok:#78d49e;} .ds-icard{font-family:'Libre Franklin',system-ui,sans-serif;display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:180px;padding:10px 14px 14px;background:var(--card);border:1px solid var(--card-edge);border-radius:4px;box-shadow:0 6px 14px rgba(0,0,0,0.4);color:var(--ink);text-align:left;cursor:pointer;font-size:15px;} .ds-icard:focus-visible{outline:2px solid var(--brass);outline-offset:2px;} .ds-icard-title{display:flex;align-items:center;justify-content:space-between;gap:8px;align-self:stretch;min-height:28px;padding-bottom:6px;border-bottom:1.5px solid var(--redrule);font-weight:700;white-space:nowrap;} .ds-mini-stamp{padding:1px 6px;border:2px solid var(--late);border-radius:3px;color:var(--late);font-family:'Courier Prime',ui-monospace,monospace;font-weight:700;font-size:12px;text-transform:uppercase;transform:rotate(6deg);} .ds-num{margin:14px 0 6px;font-size:46px;line-height:0.95;font-weight:800;letter-spacing:-0.03em;color:var(--late);font-variant-numeric:tabular-nums;} .ds-num small{font-size:20px;font-weight:600;color:var(--ink-2);letter-spacing:0;} .ds-icard-sub{color:var(--ink-2);font-size:13px;line-height:1.3;}"
+    },
+    {
+      "name": "Full Card with Stamp",
+      "kind": "card",
+      "refersTo": "index-card-full",
+      "description": "Full item card: call number head line, typed name, ruled fields, rod notch, and a status stamp bottom right.",
+      "html": "<article class=\"ds-bigcard\"><div class=\"ds-bc-head\"><span class=\"ds-callno\">001-044</span><span class=\"ds-bc-kind\">Tools · Power tools</span></div><h2 class=\"ds-name\">Bosch cordless drill</h2><div class=\"ds-ln\"><span>Manufacturer</span><b>Bosch</b></div><div class=\"ds-ln\"><span>Model</span><b>GSR 18V-55</b></div><span class=\"ds-rod\"></span><span class=\"ds-stamp\">Due 1 Dec 2026</span></article>",
+      "css": ":host{--oak:#15120e;--oak-2:#1f1a14;--card:#2b261e;--card-edge:#3d3529;--ruled:#37322a;--ink:#f2ead9;--ink-2:#c8bca4;--ink-3:#978c77;--redrule:#c0503f;--brass:#d9b46c;--due:#8fb8e8;--late:#ff6b57;--gone:#a8a090;--ok:#78d49e;} .ds-bigcard{font-family:'Libre Franklin',system-ui,sans-serif;position:relative;display:flex;flex-direction:column;width:340px;padding:12px 16px 30px;background:var(--card);border:1px solid var(--card-edge);border-radius:4px;box-shadow:0 6px 14px rgba(0,0,0,0.4);color:var(--ink);box-sizing:border-box;} .ds-bc-head{display:flex;align-items:baseline;justify-content:space-between;min-height:30px;padding-bottom:6px;border-bottom:1.5px solid var(--redrule);} .ds-callno{font-family:'Courier Prime',ui-monospace,monospace;font-size:17px;font-weight:700;} .ds-bc-kind{font-size:12px;color:var(--ink-3);} .ds-name{margin:12px 0;font-family:'Courier Prime',ui-monospace,monospace;font-size:22px;line-height:1.15;font-weight:700;} .ds-ln{display:grid;grid-template-columns:120px 1fr;align-items:center;min-height:34px;border-bottom:1px solid var(--ruled);font-size:13px;color:var(--ink-2);} .ds-ln b{font-family:'Courier Prime',ui-monospace,monospace;font-size:15px;color:var(--ink);} .ds-rod{position:absolute;left:50%;bottom:-1px;width:18px;height:9px;margin-left:-9px;border-radius:9px 9px 0 0;background:var(--oak);border:1px solid var(--card-edge);border-bottom:0;} .ds-stamp{position:absolute;right:14px;bottom:30px;padding:4px 10px;border:3px double;border-radius:4px;font-family:'Courier Prime',ui-monospace,monospace;font-weight:700;font-size:15px;text-transform:uppercase;letter-spacing:0.04em;transform:rotate(-8deg);color:var(--due);}"
+    },
+    {
+      "name": "Drawer List",
+      "kind": "custom",
+      "refersTo": "drawer",
+      "description": "Card-stock drawer of entries: photo, typed name wrapping to two lines, path, call number.",
+      "html": "<div class=\"ds-drawer\"><div class=\"ds-entry\"><span class=\"ds-photo\"></span><div class=\"ds-e-text\"><div class=\"ds-e-name\">Noise-cancelling headphones</div><div class=\"ds-e-sub\">Office › Desk drawer</div></div><span class=\"ds-e-call\">001-301</span></div><div class=\"ds-entry\"><span class=\"ds-photo\"></span><div class=\"ds-e-text\"><div class=\"ds-e-name\">HDMI cable 2 m</div><div class=\"ds-e-sub\">Office › Cable box</div></div><span class=\"ds-e-call ds-auto\">999-014</span></div></div>",
+      "css": ":host{--oak:#15120e;--oak-2:#1f1a14;--card:#2b261e;--card-edge:#3d3529;--ruled:#37322a;--ink:#f2ead9;--ink-2:#c8bca4;--ink-3:#978c77;--redrule:#c0503f;--brass:#d9b46c;--due:#8fb8e8;--late:#ff6b57;--gone:#a8a090;--ok:#78d49e;} .ds-drawer{font-family:'Libre Franklin',system-ui,sans-serif;width:340px;padding:2px 12px;background:var(--card);border:1px solid var(--card-edge);border-radius:4px;color:var(--ink);box-sizing:border-box;} .ds-entry{display:flex;align-items:center;gap:12px;padding:10px 0;} .ds-entry+.ds-entry{border-top:1px solid var(--ruled);} .ds-photo{width:42px;height:42px;flex-shrink:0;border-radius:3px;background:#4a4438;} .ds-e-text{flex:1;min-width:0;} .ds-e-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-family:'Courier Prime',ui-monospace,monospace;font-weight:700;font-size:15px;line-height:1.25;} .ds-e-sub{color:var(--ink-2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .ds-e-call{font-family:'Courier Prime',ui-monospace,monospace;font-size:13px;font-weight:700;} .ds-auto{color:var(--ink-3);font-weight:400;}"
+    },
+    {
+      "name": "Bottom Tabs with Scan Disc",
+      "kind": "nav",
+      "refersTo": "tab-bar",
+      "description": "Five-slot tab bar on raised oak; active tab brass; brass scan disc in the centre.",
+      "html": "<nav class=\"ds-tabs\"><button class=\"ds-on\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 10 12 3l9 7v11H3z\"/></svg><span>Home</span></button><button><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><span>Search</span></button><button aria-label=\"Scan\"><span class=\"ds-disc\"><svg width=\"28\" height=\"28\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\"><path d=\"M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10\"/></svg></span></button><button><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 6h18M3 12h18M3 18h18\"/></svg><span>Cleanup</span></button><button><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><circle cx=\"5\" cy=\"12\" r=\"1.5\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\"/><circle cx=\"19\" cy=\"12\" r=\"1.5\"/></svg><span>More</span></button></nav>",
+      "css": ":host{--oak:#15120e;--oak-2:#1f1a14;--card:#2b261e;--card-edge:#3d3529;--ruled:#37322a;--ink:#f2ead9;--ink-2:#c8bca4;--ink-3:#978c77;--redrule:#c0503f;--brass:#d9b46c;--due:#8fb8e8;--late:#ff6b57;--gone:#a8a090;--ok:#78d49e;} .ds-tabs{font-family:'Libre Franklin',system-ui,sans-serif;display:grid;grid-template-columns:repeat(5,1fr);align-items:end;width:390px;padding:36px 4px 10px;background:var(--oak-2);border-top:1px solid var(--card-edge);box-sizing:border-box;} .ds-tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:48px;background:none;border:0;color:var(--ink-3);font:inherit;font-size:12px;font-weight:600;cursor:pointer;} .ds-tabs button:hover{color:var(--ink-2);} .ds-tabs button.ds-on{color:var(--brass);} .ds-tabs button:focus-visible{outline:2px solid var(--brass);outline-offset:2px;} .ds-disc{display:grid;place-items:center;width:62px;height:62px;margin-top:-30px;border-radius:50%;background:var(--brass);color:var(--oak);box-shadow:0 0 0 5px var(--oak-2),0 8px 16px rgba(0,0,0,0.55);}"
+    },
+    {
+      "name": "Destination Divider",
+      "kind": "custom",
+      "refersTo": "destination-divider",
+      "description": "Move-task brass divider that scanned cards file behind.",
+      "html": "<button class=\"ds-dest\"><span class=\"ds-dest-tab\">Shelf B</span><span class=\"ds-dest-body\"><span class=\"ds-dest-path\">Basement › Shelf B</span><span class=\"ds-dest-hint\">Scan another location to switch · tap to change</span></span></button>",
+      "css": ":host{--oak:#15120e;--oak-2:#1f1a14;--card:#2b261e;--card-edge:#3d3529;--ruled:#37322a;--ink:#f2ead9;--ink-2:#c8bca4;--ink-3:#978c77;--redrule:#c0503f;--brass:#d9b46c;--due:#8fb8e8;--late:#ff6b57;--gone:#a8a090;--ok:#78d49e;} .ds-dest{font-family:'Libre Franklin',system-ui,sans-serif;position:relative;display:block;width:340px;margin-top:28px;padding:0;background:none;border:0;text-align:left;color:var(--ink);cursor:pointer;} .ds-dest:focus-visible{outline:2px solid var(--brass);outline-offset:2px;} .ds-dest-tab{position:absolute;top:-26px;left:0;height:28px;padding:0 14px;display:inline-flex;align-items:center;background:var(--brass);color:var(--oak);border-radius:6px 6px 0 0;font-weight:800;font-size:14px;} .ds-dest-body{display:flex;flex-direction:column;gap:4px;padding:14px 16px;background:color-mix(in oklab,var(--brass) 16%,var(--card));border:2px solid var(--brass);border-radius:0 6px 6px 6px;} .ds-dest-path{font-family:'Courier Prime',ui-monospace,monospace;font-size:22px;font-weight:700;line-height:1.15;} .ds-dest-hint{color:var(--ink-3);font-size:12px;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Night Card Catalogue",
+    "overview": "The app is a library card catalogue kept in a dark oak cabinet and read by lamplight. Every item is an index card. Its asset tag is the call number, typed in the top corner. Its name and field values are typed onto the card, and a thin red rule sits under the head line. Places are tab dividers, lists are drawers of entries with guide words, and status is a rubber stamp. Everything around the cards (headers, paths, counts, labels, buttons) is set in a plain grotesque, so you can always tell your records from the app.\n\nThe ground is warm oak-black, not neutral grey or blue. Surfaces are flat colour with no gradients, glows or textures. The only depth is a soft drop under a lifted card and under the scan disc. The layout is phone-first and roomy, with large touch targets (44px minimum, 52px for primary buttons). No text is smaller than 12px, because the app gets read in basements and cupboards.\n\nColour is scarce, and every colour means something. Brass is the one action and task colour, and the only warm accent. Blue, red, green and grey are status colours, each with exactly one job. The system rejects the generic dark-indigo dashboard: no neon, no glow, no gradient, no grid of KPI tiles, and nothing that looks like a terminal.",
+    "keyCharacteristics": [
+      "Warm oak-black ground with flat dark card stock (no gradients, no texture).",
+      "Typed records in Courier Prime; app chrome in Libre Franklin.",
+      "Brass is the only action colour; each status colour has one meaning.",
+      "Section headers are filled divider tabs, flush left, on a full-width ledge.",
+      "Loan and withdrawn status is a rotated rubber stamp, always with words.",
+      "Scans are confirmed physically: a card pulls up out of the drawer, or files behind a divider."
+    ],
+    "rules": [
+      {
+        "name": "The One Brass Rule",
+        "body": "Brass means \"act here\" or \"you are in a task\". No other colour styles a button or a tappable call to action, and brass never marks status. No other warm accent sits near brass.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Job Rule",
+        "body": "Each status ink has exactly one meaning: blue is lent or due, red is overdue, failure or delete, green is scan success, and grey is withdrawn. Never use a status ink for decoration, emphasis or a different state.",
+        "section": "colors"
+      },
+      {
+        "name": "The Words Carry It Rule",
+        "body": "Status is always written, never shown by colour alone. The stamp says DUE 1 DEC 2026 or OVERDUE · 19 DAYS, and the slip says it in a sentence. Colour backs up the words.",
+        "section": "colors"
+      },
+      {
+        "name": "The Typed Record Rule",
+        "body": "Anything typed onto the card is Courier Prime: call numbers and asset tags, item names, field values, guide words and stamps. Everything the app itself says is Libre Franklin: titles, paths, counts, labels, buttons and hints. Never set a path, count or label in Courier Prime.",
+        "section": "typography"
+      },
+      {
+        "name": "The 12px Floor Rule",
+        "body": "No text anywhere is smaller than 12px, including badges, tab labels, stamps and guide words.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Stock Rule",
+        "body": "Card stock is a flat colour. Nothing gets a gradient, texture, glow, bevel or highlight lip.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do make every item an index card: the call number in the head line, a 1.5px red rule under it (inset to the card padding), and the typed name and values below.",
+      "Do keep brass for actions and task mode only: primary buttons, the scan disc, the active tab, the task frame and taskbar, the destination divider and the notification dot.",
+      "Do write status as a stamp or a sentence (DUE 1 DEC 2026, OVERDUE · 19 DAYS, WITHDRAWN · SOLD), with the stamp anchored bottom right on the full card.",
+      "Do set typed record content in Courier Prime and app chrome in Libre Franklin, and keep all text at 12px or larger.",
+      "Do head each section with a flush-left filled divider tab on a full-width 3px ledge.",
+      "Do confirm every scan physically: pull the card on a read, file it with Undo in a move task, and flash the frame green or red.",
+      "Do keep touch targets at 44px or more, and primary buttons at 52px.",
+      "Do self-host Courier Prime and Libre Franklin in production."
+    ],
+    "donts": [
+      "Don't use gradients, glows, neon, textures or the generic dark-indigo dashboard look. Card stock is flat.",
+      "Don't build grids of KPI tiles. Write a count on an index card under its head line, with its breakdown below.",
+      "Don't use blue, red, green or grey for anything except, in order, lent, overdue/failure/delete, scan success and withdrawn.",
+      "Don't add a second warm accent near brass. Lent/due is blue for that reason.",
+      "Don't use the red card rule as a status colour or for text.",
+      "Don't put a rod notch on anything except a full card (the item card or the pulled card).",
+      "Don't set paths, counts or labels in Courier Prime, or typed record values in Libre Franklin.",
+      "Don't use a sparkles glyph for AI features, or a scan-bracket glyph for anything except code scanning.",
+      "Don't infer a light theme or a wide desk layout from this document. Both are undefined."
+    ]
+  }
+}

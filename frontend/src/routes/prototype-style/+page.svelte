@@ -15,6 +15,9 @@
 	import Catalogue from '$lib/prototype/visual-language/Catalogue.svelte';
 	import Cabinet from '$lib/prototype/visual-language/Cabinet.svelte';
 	import Grid from '$lib/prototype/visual-language/Grid.svelte';
+	import CxStack from '$lib/prototype/visual-language/CxStack.svelte';
+	import CxCabinet from '$lib/prototype/visual-language/CxCabinet.svelte';
+	import CxHand from '$lib/prototype/visual-language/CxHand.svelte';
 
 	onMount(() => {
 		const q = page.url.searchParams;
@@ -44,8 +47,8 @@
 		if (e.key === 'ArrowLeft') step(-1);
 		if (e.key === 'ArrowRight') step(1);
 	}
-	const VIEWS = { A: Assembly, B: Board, C: Catalogue, D: Cabinet, E: Grid, C2: Catalogue, C3: Catalogue, C4: Catalogue };
-	const FLAVOR = { C: 'night', C2: 'cream', C3: 'quiet', C4: 'reading' } as const;
+	const VIEWS = { A: Assembly, B: Board, C: Catalogue, D: Cabinet, E: Grid, CS: CxStack, CC: CxCabinet, CH: CxHand };
+	const FLAVOR = { C: 'night' } as const;
 	const View = $derived(VIEWS[ps.variant]);
 	const flavor = $derived(FLAVOR[ps.variant as keyof typeof FLAVOR]);
 	const current = $derived(VARIANTS.find((x) => x.key === ps.variant));

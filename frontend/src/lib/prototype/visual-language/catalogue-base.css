@@ -1,0 +1,126 @@
+/* PROTOTYPE (prototype/visual-language, throwaway): shared C "night drawer" tokens and primitives for the
+   round-4 structural variations. Everything is scoped under .cx so it cannot leak into the app. */
+.cx {
+	--oak: #15120e;
+	--oak-2: #1f1a14;
+	--card: #2b261e;
+	--card-2: #322c23;
+	--card-edge: #3d3529;
+	--ruled: #37322a;
+	--ink: #f2ead9;
+	--ink-2: #c8bca4;
+	--ink-3: #978c77;
+	--redrule: #c0503f;
+	--brass: #d9b46c;
+	--due: #f2b24a;
+	--late: #ff6b57;
+	--gone: #a8a090;
+	--ok: #78d49e;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	overflow: hidden;
+	background: var(--oak);
+	color: var(--ink);
+	font-family: 'Libre Franklin', system-ui, sans-serif;
+	font-size: 15px;
+	line-height: 1.45;
+	font-variant-numeric: tabular-nums;
+}
+.cx ::selection { background: var(--brass); color: var(--oak); }
+.cx.task { box-shadow: inset 0 0 0 3px var(--due); }
+.cx .typed { font-family: 'Courier Prime', ui-monospace, monospace; }
+.cx button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+.cx button:focus-visible, .cx a:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.cx main { flex: 1; overflow-y: auto; padding: 14px 14px 28px; scrollbar-width: thin; scrollbar-color: var(--card-edge) transparent; }
+.cx h2.sec { margin: 22px 2px 8px; font-size: 15px; font-weight: 800; }
+
+.cx .hdr { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; border-bottom: 1px solid var(--card-edge); }
+.cx .hdr h1 { flex: 1; margin: 0; font-size: 23px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; }
+.cx .icon-btn { display: grid; place-items: center; min-width: 44px; min-height: 44px; margin: -8px; }
+.cx .ble { position: relative; display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 13px; }
+.cx .ble i { position: absolute; right: -3px; top: -2px; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.cx .tabs { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; padding: 6px 4px 10px; background: var(--oak-2); border-top: 1px solid var(--card-edge); }
+.cx .tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 48px; justify-content: center; color: var(--ink-3); font-size: 11px; font-weight: 600; }
+.cx .tabs button.on { color: var(--brass); }
+.cx .tabs .disc { display: grid; place-items: center; width: 62px; height: 62px; margin-top: -30px; border-radius: 50%; background: var(--brass); color: var(--oak); box-shadow: 0 0 0 5px var(--oak-2), 0 8px 16px rgba(0, 0, 0, 0.55); }
+.cx .badge-wrap { position: relative; display: inline-flex; }
+.cx .count { position: absolute; top: -7px; right: -15px; min-width: 20px; padding: 0 5px; border-radius: 3px; background: var(--ink); color: var(--oak); font-size: 11px; line-height: 17px; font-weight: 800; }
+.cx .dot { position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--late); }
+
+.cx .btn-brass { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 52px; padding: 0 22px; border-radius: 6px; background: var(--brass); color: var(--oak); font-weight: 800; font-size: 16px; }
+.cx .btn-brass.sm { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.cx .btn-line { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1.5px solid var(--brass); color: var(--brass); border-radius: 6px; font-weight: 700; font-size: 14px; }
+.cx .btn-line.sm { min-height: 32px; padding: 0 10px; font-size: 13px; }
+.cx .btn-text { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; color: var(--brass); font-weight: 600; font-size: 14px; }
+.cx .chip { min-height: 36px; padding: 0 14px; background: var(--oak-2); border: 1px solid var(--card-edge); border-radius: 6px; font-weight: 700; font-size: 14px; }
+.cx .chip.faint { display: inline-flex; align-items: center; gap: 6px; border-style: dashed; color: var(--ink-2); font-weight: 500; }
+.cx .photo { display: inline-grid; place-items: center; flex-shrink: 0; border-radius: 3px; background: hsl(var(--h) 16% 30%); color: hsl(var(--h) 30% 88%); }
+.cx .search { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 14px; background: var(--oak-2); border: 1px solid var(--card-edge); border-radius: 6px; color: var(--ink-2); }
+.cx .search span { flex: 1; }
+.cx .search kbd { font: inherit; font-size: 12px; border: 1px solid var(--ink-3); border-radius: 3px; padding: 0 6px; color: var(--ink-3); }
+
+/* the index card: dark stock, red rule under the head line, rod hole */
+.cx .icard { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 10px 14px 24px; background: var(--card); border: 1px solid var(--card-edge); border-radius: 4px; text-align: left; box-shadow: 0 2px 0 var(--oak-2), 0 6px 14px rgba(0, 0, 0, 0.4); }
+.cx .icard .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 28px; padding-bottom: 6px; border-bottom: 1.5px solid var(--redrule); }
+.cx .icard .rod { position: absolute; left: 50%; bottom: 7px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--oak); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6); }
+.cx .callno { font-family: 'Courier Prime', monospace; font-size: 13px; font-weight: 700; }
+.cx .callno.auto { color: var(--ink-3); font-weight: 400; }
+.cx .stamp { padding: 4px 10px; border: 3px double; border-radius: 4px; font-family: 'Courier Prime', monospace; font-weight: 700; font-size: 15px; text-transform: uppercase; letter-spacing: 0.04em; transform: rotate(-8deg); opacity: 0.92; white-space: nowrap; }
+.cx .stamp.lent { color: var(--due); }
+.cx .stamp.overdue { color: var(--late); }
+.cx .stamp.gone { color: var(--gone); }
+.cx .path { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; color: var(--ink-2); font-size: 13.5px; }
+.cx .path a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 3px; }
+.cx .slip { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--card-edge); border-radius: 4px; background: var(--oak-2); }
+.cx .slip.lent { border-color: var(--due); }
+.cx .slip.overdue { border-color: var(--late); }
+.cx .slip p { margin: 0; font-size: 16px; }
+.cx .late-t { color: var(--late); font-weight: 700; }
+.cx .kv { display: grid; grid-template-columns: 112px 1fr auto; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--ruled); font-size: 13px; color: var(--ink-2); }
+.cx .kv b { font-family: 'Courier Prime', monospace; font-size: 15px; color: var(--ink); }
+.cx .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.cx .tags em { font-style: normal; font-size: 13px; font-weight: 600; padding: 1px 9px; background: var(--oak-2); border: 1px solid var(--card-edge); border-radius: 3px; color: var(--ink); }
+.cx .adds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.cx .adds button { min-height: 32px; padding: 0 12px; border: 1.5px dashed var(--ink-3); border-radius: 6px; font-size: 13px; color: var(--ink-2); font-weight: 600; }
+.cx .danger { min-height: 44px; color: var(--late); font-weight: 700; }
+.cx .taskbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; background: var(--due); color: var(--oak); font-weight: 800; font-size: 14px; }
+.cx .taskbar button { min-height: 32px; padding: 0 12px; border: 2px solid var(--oak); border-radius: 6px; }
+.cx .camrow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border: 1px dashed var(--ink-3); border-radius: 6px; color: var(--ink-2); font-size: 14px; }
+.cx .toast { position: absolute; left: 12px; right: 12px; bottom: 88px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 6px; background: var(--ink); color: var(--oak); font-size: 13px; font-weight: 600; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55); }
+.cx .toast span { flex: 1; }
+.cx .toast button { font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.cx .spin { animation: cx-spin 0.9s linear infinite; }
+@keyframes cx-spin { to { transform: rotate(360deg); } }
+
+/* camera */
+.cx .camera { display: flex; flex-direction: column; height: 100%; background: #0b0a08; }
+.cx .cam-top { display: flex; align-items: center; gap: 22px; padding: 16px 20px; }
+.cx .cam-top .ble { flex: 1; color: var(--ink); font-weight: 600; }
+.cx .scene { position: relative; flex: 1; overflow: hidden; background: #1a1713; }
+.cx .box-edge { position: absolute; left: -10%; right: -10%; top: 26%; bottom: 22%; background: #4d3c27; transform: rotate(-4deg); }
+.cx .sticker { position: absolute; left: 50%; top: 38%; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: #efece4; color: #15120e; border-radius: 2px; transform: translate(-50%, -50%) rotate(-4deg); font-family: 'Courier Prime', monospace; font-size: 15px; line-height: 1.05; }
+.cx .finder { position: absolute; left: 50%; top: 38%; width: 220px; height: 150px; transform: translate(-50%, -50%); }
+.cx .finder i { position: absolute; width: 28px; height: 28px; border: 0 solid var(--brass); }
+.cx .finder .tl { left: 0; top: 0; border-left-width: 4px; border-top-width: 4px; }
+.cx .finder .tr { right: 0; top: 0; border-right-width: 4px; border-top-width: 4px; }
+.cx .finder .bl { left: 0; bottom: 0; border-left-width: 4px; border-bottom-width: 4px; }
+.cx .finder .br { right: 0; bottom: 0; border-right-width: 4px; border-bottom-width: 4px; }
+.cx .finder.read i { border-color: var(--ok); }
+.cx .cam-hint { margin: 0; padding: 18px 16px 30px; text-align: center; color: var(--ink-2); }
+.cx .cam-hint.fail { color: var(--late); font-weight: 700; }
+
+.cx .flash { position: absolute; inset: 0; z-index: 20; pointer-events: none; animation: cx-frame 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.cx .flash.ok { box-shadow: inset 0 0 0 10px var(--ok); }
+.cx .flash.fail { box-shadow: inset 0 0 0 10px var(--late); animation-name: cx-frame-fail; }
+@keyframes cx-frame { from { opacity: 1; } to { opacity: 0; } }
+@keyframes cx-frame-fail { 0%, 30%, 60% { opacity: 1; } 15%, 45% { opacity: 0.2; } 100% { opacity: 0; } }
+
+/* typewriter: a monospace line types itself in, one character per step */
+.cx .typein { display: inline-block; overflow: hidden; white-space: nowrap; vertical-align: bottom; width: calc(var(--n) * 1ch); animation: cx-type calc(var(--n) * 34ms) steps(var(--n)) both; font-family: 'Courier Prime', monospace; }
+@keyframes cx-type { from { width: 0; } }
+@media (prefers-reduced-motion: reduce) {
+	.cx .typein { animation: none; }
+	.cx .flash { animation-duration: 1ms; }
+}

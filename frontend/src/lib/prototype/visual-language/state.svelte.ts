@@ -7,17 +7,17 @@
 import type { Component } from 'svelte';
 import { Drill, Tent, Cable, Headphones, Plug, LampDesk, Wrench, CookingPot } from 'lucide-svelte';
 
-export type Variant = 'A' | 'B' | 'C' | 'D' | 'E' | 'C2' | 'C3' | 'C4';
+export type Variant = 'A' | 'B' | 'C' | 'D' | 'E' | 'CS' | 'CC' | 'CH';
 export type Screen = 'home' | 'item' | 'move' | 'scan';
 export type ItemState = 'home' | 'lent' | 'overdue' | 'gone';
 
 export const VARIANTS: { key: Variant; name: string }[] = [
 	{ key: 'A', name: 'Assembly sheet' },
 	{ key: 'B', name: 'Shadow board' },
-	{ key: 'C', name: 'Catalogue · night drawer' },
-	{ key: 'C2', name: 'Catalogue · cream cards' },
-	{ key: 'C3', name: 'Catalogue · quiet' },
-	{ key: 'C4', name: 'Catalogue · reading room' },
+	{ key: 'C', name: 'Card catalogue' },
+	{ key: 'CS', name: 'Catalogue · Stack' },
+	{ key: 'CC', name: 'Catalogue · Cabinet' },
+	{ key: 'CH', name: 'Catalogue · Card in hand' },
 	{ key: 'D', name: 'Parts cabinet' },
 	{ key: 'E', name: 'Grid specimen' }
 ];

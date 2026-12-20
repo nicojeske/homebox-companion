@@ -63,22 +63,23 @@
 
 <Modal open={sessionExpired} onclose={preventClose}>
 	<!-- Header -->
-	<div class="-mx-6 -mt-6 mb-6 border-b border-neutral-700 bg-warning-500/10 px-6 py-4">
-		<div class="flex items-center gap-3">
-			<div class="rounded-full bg-warning-500/20 p-2">
-				<CircleAlert class="text-warning-500" size={20} />
-			</div>
-			<div>
-				<h3 class="text-lg font-semibold text-neutral-200">Session Expired</h3>
-				<p class="text-sm text-neutral-400">Please log in again to continue</p>
-			</div>
+	<div class="mb-lg flex items-center gap-md border-b-[1.5px] border-red-rule pb-md">
+		<div class="rounded-round bg-brass-wash p-sm text-ink">
+			<CircleAlert size={20} />
+		</div>
+		<div>
+			<h3 class="text-section-tab font-bold">Session expired</h3>
+			<p class="text-label text-ink-faded">Please log in again to continue</p>
 		</div>
 	</div>
 
 	<!-- Form -->
-	<form class="space-y-4" onsubmit={handleSubmit}>
+	<form class="space-y-lg" onsubmit={handleSubmit}>
 		{#if errorMessage}
-			<div class="rounded-lg border border-error-500/20 bg-error-500/10 p-3 text-sm text-error-500">
+			<div
+				class="rounded-control border border-late-red bg-card-stock p-md text-body text-late-red"
+				role="alert"
+			>
 				{errorMessage}
 			</div>
 		{/if}
@@ -111,20 +112,15 @@
 			/>
 		</div>
 
-		<div class="flex flex-col gap-2 pt-2">
+		<div class="flex flex-col gap-sm pt-sm">
 			<Button type="submit" variant="primary" full loading={isSubmitting}>
-				<Lock size={20} strokeWidth={2} />
-				<span>Sign In</span>
+				<Lock size={20} />
+				<span>Sign in</span>
 			</Button>
 
-			<button
-				type="button"
-				class="py-2 text-sm text-neutral-400 transition-colors hover:text-neutral-200"
-				onclick={handleLogout}
-				disabled={isSubmitting}
-			>
+			<Button variant="text" full onclick={handleLogout} disabled={isSubmitting}>
 				Sign out and return to login page
-			</button>
+			</Button>
 		</div>
 	</form>
 </Modal>

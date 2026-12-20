@@ -11,6 +11,8 @@
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import type { ConfirmedItem } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
+	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import StepIndicator from '$lib/components/StepIndicator.svelte';
 	import StatusIcon from '$lib/components/StatusIcon.svelte';
 	import AnalysisProgressBar from '$lib/components/AnalysisProgressBar.svelte';
@@ -187,27 +189,27 @@
 	<title>Review & Submit - Homebox Companion</title>
 </svelte:head>
 
-<div class="animate-in pb-28">
+<div class="animate-in pb-28 font-interface text-ink">
 	<StepIndicator currentStep={4} />
 
-	<h2 class="mb-1 text-h2 text-neutral-100">Review & Submit</h2>
-	<p class="mb-6 text-body-sm text-neutral-400">Confirm items to add to your inventory</p>
+	<h2 class="mb-xs text-headline font-bold">Review & submit</h2>
+	<p class="mb-section text-body text-ink-faded">Confirm items to add to your inventory</p>
 
 	<!-- Compact location header -->
 	{#if locationPath}
-		<div class="mb-6 flex flex-wrap items-start gap-x-4 gap-y-2 text-body-sm text-neutral-400">
+		<div class="mb-section flex flex-wrap items-start gap-x-lg gap-y-sm text-body text-ink-faded">
 			<!-- Location block -->
-			<div class="flex items-center gap-2">
-				<MapPin size={16} strokeWidth={1.5} />
+			<div class="flex items-center gap-sm">
+				<MapPin size={16} />
 				<span>Items will be added to:</span>
-				<span class="font-semibold text-neutral-200">{locationPath}</span>
+				<span class="font-bold text-ink">{locationPath}</span>
 			</div>
 
 			<!-- Parent item block (if present) -->
 			{#if parentItemName}
-				<div class="flex items-center gap-2">
-					<span class="text-neutral-500">Inside:</span>
-					<span class="font-semibold text-primary-400">{parentItemName}</span>
+				<div class="flex items-center gap-sm">
+					<span>Inside:</span>
+					<span class="font-record font-bold text-ink">{parentItemName}</span>
 				</div>
 			{/if}
 		</div>
@@ -215,7 +217,7 @@
 
 	<!-- Submission progress bar -->
 	{#if submissionProgress && isSubmitting}
-		<div class="mb-4">
+		<div class="mb-lg">
 			<AnalysisProgressBar
 				current={submissionProgress.current}
 				total={submissionProgress.total}
@@ -224,32 +226,21 @@
 		</div>
 	{/if}
 
-	<!-- Items list with improved cards -->
-	<div class="mb-6 space-y-3">
+	<!-- Items list: one index card per item -->
+	<div class="mb-section space-y-md">
 		{#each confirmedItems as item, index (`${item.name}-${index}`)}
 			{@const thumbnail = getThumbnail(item)}
 			<div
-				class="flex items-start gap-4 rounded-xl border bg-neutral-900 p-4 shadow-md transition-all {item.duplicate_match
-					? 'border-warning-500/70 hover:border-warning-400'
-					: 'border-neutral-700 hover:border-neutral-600'}"
+				class="flex items-start gap-md rounded-card border bg-card-stock p-md shadow-card-lift {item.duplicate_match
+					? 'border-brass-ink'
+					: 'border-card-edge'}"
 			>
-				<!-- Larger thumbnail -->
-				{#if thumbnail}
-					<div class="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg bg-neutral-800">
-						<img src={thumbnail} alt={item.name} class="h-full w-full object-cover" />
-					</div>
-				{:else}
-					<div
-						class="flex h-20 w-20 flex-shrink-0 items-center justify-center rounded-lg bg-neutral-800"
-					>
-						<ImageIcon class="text-neutral-600" size={32} strokeWidth={1} />
-					</div>
-				{/if}
+				<ItemPhoto src={thumbnail} alt={item.name} size="card" />
 
 				<div class="min-w-0 flex-1">
-					<div class="mb-1 flex items-start justify-between gap-2">
-						<div class="flex min-w-0 items-center gap-2">
-							<h3 class="truncate font-semibold text-neutral-100">
+					<div class="mb-xs flex items-start justify-between gap-sm">
+						<div class="flex min-w-0 items-center gap-sm">
+							<h3 class="line-clamp-2 font-record text-typed-entry text-ink">
 								{item.name}
 							</h3>
 							{#if item.duplicate_match}
@@ -257,25 +248,29 @@
 							{/if}
 						</div>
 						<span
-							class="flex-shrink-0 rounded bg-neutral-800 px-2 py-0.5 text-caption text-neutral-400"
+							class="shrink-0 rounded-tag bg-ink-faded px-[6px] py-px text-caption font-bold tabular-nums text-oak"
 						>
 							×{item.quantity}
 						</span>
 					</div>
 					{#if item.description}
-						<p class="mb-2 line-clamp-2 text-body-sm text-neutral-400">
+						<p class="mb-sm line-clamp-2 text-body text-ink-faded">
 							{item.description}
 						</p>
 					{/if}
 					{#if item.tag_ids && item.tag_ids.length > 0}
-						<div class="flex flex-wrap gap-1.5">
+						<div class="flex flex-wrap gap-xs">
 							{#each item.tag_ids.slice(0, 3) as tagId (tagId)}
-								<span class="rounded-md bg-neutral-800 px-2 py-0.5 text-xs text-neutral-400">
+								<span
+									class="rounded-tag border border-card-edge bg-oak-raised px-sm py-hairline text-label text-ink-faded"
+								>
 									{getTagName(tagId)}
 								</span>
 							{/each}
 							{#if item.tag_ids.length > 3}
-								<span class="rounded-md bg-neutral-800 px-2 py-0.5 text-xs text-neutral-500">
+								<span
+									class="rounded-tag border border-card-edge bg-oak-raised px-sm py-hairline text-label text-ink-faded"
+								>
 									+{item.tag_ids.length - 3}
 								</span>
 							{/if}
@@ -284,30 +279,30 @@
 				</div>
 
 				<!-- Action buttons / status -->
-				<div class="flex min-w-11 flex-col items-center justify-start gap-1">
+				<div class="flex min-w-11 flex-col items-center justify-start gap-xs">
 					{#if itemStatuses[index] && itemStatuses[index] !== 'pending'}
 						<!-- Show status icon during/after submission -->
 						<StatusIcon status={itemStatuses[index]} />
 					{:else}
 						<button
 							type="button"
-							class="flex h-11 w-11 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-primary-500/10 hover:text-primary-400 focus:outline-none focus:ring-2 focus:ring-primary-500/50"
+							class="flex h-11 w-11 items-center justify-center rounded-control text-ink-faded transition-colors hover:text-brass-ink disabled:opacity-50 {FOCUS_RING}"
 							aria-label="Edit item"
 							title="Edit item"
 							disabled={isSubmitting}
 							onclick={() => editItem(index)}
 						>
-							<Pencil size={20} strokeWidth={1.5} />
+							<Pencil size={20} />
 						</button>
 						<button
 							type="button"
-							class="hover:text-error-400 flex h-11 w-11 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-error-500/10 focus:outline-none focus:ring-2 focus:ring-error-500/50"
+							class="flex h-11 w-11 items-center justify-center rounded-control text-ink-faded transition-colors hover:text-late-red disabled:opacity-50 {FOCUS_RING}"
 							aria-label="Remove item"
 							title="Remove item"
 							disabled={isSubmitting}
 							onclick={() => removeItem(index)}
 						>
-							<Trash2 size={20} strokeWidth={1.5} />
+							<Trash2 size={20} />
 						</button>
 					{/if}
 				</div>
@@ -316,18 +311,18 @@
 	</div>
 
 	<!-- Summary statistics card -->
-	<div class="mb-6 rounded-xl border border-neutral-700 bg-neutral-900 p-4">
-		<div class="mb-3 flex items-center gap-2">
-			<BarChart3 class="text-neutral-400" size={16} strokeWidth={1.5} />
-			<span class="text-body-sm font-medium text-neutral-300">Summary</span>
+	<div class="mb-section rounded-card border border-card-edge bg-card-stock p-lg">
+		<div class="mb-md flex items-center gap-sm">
+			<BarChart3 class="text-ink-faded" size={16} />
+			<span class="text-section-tab font-bold">Summary</span>
 		</div>
-		<ul class="space-y-1.5 text-body-sm text-neutral-400">
-			<li class="flex items-center gap-2">
-				<Package class="text-neutral-500" size={16} strokeWidth={1.5} />
+		<ul class="space-y-sm text-body text-ink-faded">
+			<li class="flex items-center gap-sm">
+				<Package size={16} />
 				{confirmedItems.length} item{confirmedItems.length !== 1 ? 's' : ''} ready to submit
 			</li>
-			<li class="flex items-center gap-2">
-				<ImageIcon class="text-neutral-500" size={16} strokeWidth={1.5} />
+			<li class="flex items-center gap-sm">
+				<ImageIcon size={16} />
 				{totalPhotos} photo{totalPhotos !== 1 ? 's' : ''} will be uploaded
 			</li>
 		</ul>
@@ -335,18 +330,18 @@
 
 	<!-- Error details (shown when there are submission errors) -->
 	{#if submissionErrors.length > 0}
-		<div class="mb-6 rounded-xl border border-error-500/30 bg-error-500/10 p-4">
-			<div class="flex items-start gap-3">
-				<AlertCircle class="text-error-400 mt-0.5 shrink-0" size={20} strokeWidth={2} />
+		<div class="mb-section rounded-card border border-late-red bg-card-stock p-lg" role="alert">
+			<div class="flex items-start gap-md">
+				<AlertCircle class="mt-hairline shrink-0 text-late-red" size={20} />
 				<div class="min-w-0 flex-1">
-					<h4 class="text-error-300 mb-2 text-body-sm font-semibold">
+					<h4 class="mb-sm text-body font-bold text-late-red">
 						{submissionErrors.length === 1 ? 'Error' : `${submissionErrors.length} Errors`} occurred during
 						submission
 					</h4>
-					<ul class="text-error-200/80 space-y-1.5 text-body-sm">
+					<ul class="space-y-sm text-body text-ink">
 						{#each submissionErrors as error, i (i)}
-							<li class="flex items-start gap-2">
-								<span class="text-error-400 flex-shrink-0">•</span>
+							<li class="flex items-start gap-sm">
+								<span class="shrink-0 text-late-red">•</span>
 								<span class="break-words">{error}</span>
 							</li>
 						{/each}
@@ -358,24 +353,22 @@
 </div>
 
 <!-- Sticky Submit button at bottom - above navigation bar -->
-<div
-	class="bottom-nav-offset fixed left-0 right-0 z-40 border-t border-neutral-800 bg-neutral-950/95 p-4 backdrop-blur-lg"
->
-	<AppContainer class="space-y-3">
+<div class="bottom-nav-offset fixed left-0 right-0 z-40 border-t border-card-edge bg-oak p-lg">
+	<AppContainer class="space-y-md">
 		{#if !workflow.hasFailedItems() && !workflow.allItemsSuccessful()}
 			<Button variant="primary" full size="lg" loading={isSubmitting} onclick={submitAll}>
-				<Check size={20} strokeWidth={2} />
-				<span>Submit All Items ({confirmedItems.length})</span>
+				<Check size={20} />
+				<span>Submit all items ({confirmedItems.length})</span>
 			</Button>
 		{:else if workflow.hasFailedItems()}
 			<Button variant="primary" full size="lg" loading={isSubmitting} onclick={retryFailed}>
-				<RefreshCw size={20} strokeWidth={1.5} />
-				<span>Retry Failed Items</span>
+				<RefreshCw size={20} />
+				<span>Retry failed items</span>
 			</Button>
 
-			<Button variant="secondary" full disabled={isSubmitting} onclick={continueWithSuccessful}>
-				<Check size={20} strokeWidth={1.5} />
-				<span>Continue with Successful Items</span>
+			<Button variant="line" full disabled={isSubmitting} onclick={continueWithSuccessful}>
+				<Check size={20} />
+				<span>Continue with successful items</span>
 			</Button>
 		{/if}
 	</AppContainer>

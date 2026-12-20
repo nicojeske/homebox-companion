@@ -176,7 +176,7 @@
 			<AppContainer class="flex h-14 items-center justify-center px-4 md:justify-between">
 				<!-- Left: Logo and title -->
 				<a
-					href={resolve(isAuthenticated ? '/location' : '/')}
+					href={resolve(isAuthenticated ? '/' : '/login')}
 					class="flex items-center gap-2 overflow-visible font-semibold text-neutral-200"
 				>
 					<svg

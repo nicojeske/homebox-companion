@@ -7,10 +7,8 @@
 	 * - Fixed input pinned to bottom (above navigation) using bottom-nav-offset
 	 */
 	import { onMount, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import { applyRouteGuard } from '$lib/utils/routeGuard';
 	import { chatStore } from '$lib/stores/chat.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { getIsDemoModeExplicit, setDemoMode, getConfig } from '$lib/api/settings';
@@ -109,10 +107,7 @@
 		await getInitPromise();
 
 		// Redirect if not authenticated
-		if (!authStore.isAuthenticated) {
-			goto(resolve('/'));
-			return;
-		}
+		if (!applyRouteGuard({ auth: true })) return;
 
 		// Ensure demo mode state is initialized before checking it
 		// (guards against race condition where this page mounts before layout's config fetch completes)

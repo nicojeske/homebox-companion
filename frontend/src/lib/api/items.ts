@@ -48,6 +48,16 @@ function buildQueryString(params: Record<string, string | number | undefined>): 
 	return qs ? `?${qs}` : '';
 }
 
+/** The server's answer to "may this Asset ID be written?". */
+export type AssetIdCheck =
+	| { ok: true }
+	| {
+			ok: false;
+			code: 'automatic_zone' | 'held';
+			message: string;
+			holder: { id: string; name: string; isLocation: boolean } | null;
+	  };
+
 export interface ItemUpdateData {
 	assetId?: string | null;
 	name?: string;
@@ -178,6 +188,16 @@ export const items = {
 	 */
 	getByAssetId: (assetId: string, signal?: AbortSignal) =>
 		request<ItemQrLookupResult>(`/items/by-asset-id/${encodeURIComponent(assetId)}`, { signal }),
+
+	/**
+	 * Ask whether an Asset ID may be written: the same rule item create and
+	 * update enforce. `excludeId` is the item being edited, so its own Asset ID
+	 * is not refused.
+	 */
+	checkAssetId: (assetId: string, excludeId?: string, signal?: AbortSignal) =>
+		request<AssetIdCheck>(`/items/asset-id-check${buildQueryString({ assetId, excludeId })}`, {
+			signal,
+		}),
 
 	/**
 	 * Fetch full item details for the item detail/edit page.

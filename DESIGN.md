@@ -215,7 +215,7 @@ Colour is scarce, and every colour means something. Brass is the one action and 
 - Loan and withdrawn status is a rotated rubber stamp, always with words.
 - Scans are confirmed physically: a card pulls up out of the drawer, or files behind a divider.
 
-**Scope.** The phone layout was checked at 390px wide and the desk layout at 1440px, both in the dark theme and in the light **Day reading room** theme (see Day theme under Colors, and Desk layout under Layout). Both were decided in [What do the desktop layout and a light theme look like in the night-drawer look?](https://github.com/nicojeske/homebox-companion/issues/25); the reference build is `/prototype-desk` on branch `prototype/desk-light` (variant A, theme `day`). Bulk-selection chrome on the desk is not drawn yet. The prototype's photos are stand-in icon tiles, so it is also not yet settled how real item photos sit on a card.
+**Scope.** The phone layout was checked at 390px wide and the desk layout at 1440px, both in the dark theme and in the light **Day reading room** theme (see Day theme under Colors, and Desk layout under Layout). Both were decided in [What do the desktop layout and a light theme look like in the night-drawer look?](https://github.com/nicojeske/homebox-companion/issues/25); the reference build is `/prototype-desk` on branch `prototype/desk-light` (variant A, theme `day`). Selection chrome for bulk actions (phone and desk) is described under Components, from [Write the Move task & bulk actions spec](https://github.com/nicojeske/homebox-companion/issues/33) and the desk variant C bar on `prototype/desk-light`, but not prototyped. The prototype's photos are stand-in icon tiles, so it is also not yet settled how real item photos sit on a card.
 
 ## Colors
 
@@ -403,6 +403,14 @@ The core object.
 - **Taskbar:** a brass strip under the header, with oak text at weight 800 and an outlined Done button.
 - **Destination divider:** a brass tab (28px tall, oak text) on a body with a 2px brass border, filled with 16% brass mixed into card stock. The path is typed at 22px, and a 12px Pencil hint explains how to switch.
 - **Filed cards:** each scanned item becomes a card-stock card filed behind the divider. It overlaps the one before by 2px and shows the photo, typed name, a sub-line and a line Undo button. An undone card drops to 45% opacity with its name struck through.
+
+### Selection
+For bulk actions in item lists (drawer lists, the location page's photo grid, Cleanup's lists). A ticked entry gets the brass wash, the same as a selected row.
+- **Phone check:** in select mode each entry shows a round 22px check at its left edge with a 1.5px Card Edge ring. Ticked, it fills brass with an oak check mark. In the photo grid it sits in the cell's top-left corner on a 60% oak disc.
+- **Phone selection bar:** while select mode is on, it takes the place of the bottom tabs. It has a brass wash fill, a 2px brass top border, at least 56px tall, and holds, in order: × (leave select mode), the count in Libre Franklin 800 at 16px ("12 selected"), then icon-over-label buttons in brass (Move, Lend, Gone, Print) and a ⋯ button that opens a sheet with the rest (Returned, Not gone after all, Add tag, Remove tag, and Delete in Late Red at the foot). **Select all** is a text button on the list's section header.
+- **Desk checkbox:** a 16px checkbox column first in the list, with brass as its accent colour. The header cell holds Select all. Clicking the row itself still opens the detail pane, and shift-click on a checkbox ticks the range.
+- **Desk selection bar:** shown above the list once one entry is ticked: 8 by 10px padding, a 2px brass border, 6px corners and the brass wash fill. It holds the count in bold, then small Line buttons with icons (Move, Lend, Gone, Returned, Not gone after all, Add tag, Remove tag, Print tags), then a spacer, Delete in Late Red and a small × that clears the selection.
+- **Result sheet:** a bottom sheet on the phone and a centred dialog on the desk. While it runs, a 4px brass progress bar and "18 of 40". Afterwards, typed counts (done, skipped, failed) with failed items listed by name and reason, then **Retry failed** (Line), **Undo** (Text) and **Done** (Primary).
 
 ### Camera scan
 - A full-bleed camera view with the scanner status, torch and close buttons along the top. The brass finder corners (4px thick, 28px long) turn Scan Green on a read. On a read, the item's card pulls up from the bottom edge, showing its call number, typed name, photo, path and rod notch. On a failed read, a Late Red hint says what to do ("Hold steady, a hand's width away.").

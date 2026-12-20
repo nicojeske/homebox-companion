@@ -78,6 +78,18 @@ _Avoid_: Checked out, borrowed (for your own things)
 The person an item is **Lent out** to.
 _Avoid_: Lendee, holder
 
+**Move task**:
+Scanning items one after another so each goes to the same **Destination**, without leaving the screen.
+_Avoid_: Relocate, move mode
+
+**Destination**:
+Where a **Move task** or a **Bulk action** sends items: a location, lent to a **Borrower**, or **Gone** for a given reason.
+_Avoid_: Target, bin
+
+**Bulk action**:
+One action applied at once to several items the user has selected in a list.
+_Avoid_: Batch edit, mass update
+
 ### Data quality
 
 **Data-quality problem**:

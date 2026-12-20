@@ -41,6 +41,13 @@ export const printer = {
 			body: JSON.stringify({ next_tag_number: nextTagNumber, confirm }),
 		}),
 
+	/** Replace the shared roll settings; 422 for a value out of range. */
+	setRoll: (roll: RollSettings) =>
+		request<PrinterState>('/printer/roll', {
+			method: 'PUT',
+			body: JSON.stringify(roll),
+		}),
+
 	/** Reserve `count` consecutive tag numbers (1 to 100). 409 while unset or at 999-000. */
 	reserve: (count: number) =>
 		request<Reservation>('/printer/reserve', {

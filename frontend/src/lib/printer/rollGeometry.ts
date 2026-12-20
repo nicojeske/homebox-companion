@@ -1,4 +1,4 @@
-import rollDefaults from './rollDefaults.json';
+import rollSettings from './rollSettings.json';
 
 /** Print head width: 384 dots = 48 bytes (M110 at 203 dpi). */
 export const HEAD_DOTS = 384;
@@ -36,11 +36,22 @@ export interface RollSettings {
 	speed: number;
 }
 
+export type RollKey = keyof RollSettings;
+
 /**
- * The defaults, from `rollDefaults.json`: the server's `RollSettings` defaults are checked
- * against the same file (`tests/test_printer_settings.py`), so the two cannot drift.
+ * Each roll setting's default and range, from `rollSettings.json`: the server's `RollSettings`
+ * defaults and ranges are checked against the same file (`tests/test_printer_settings.py`), so
+ * the two cannot drift.
  */
-export const DEFAULT_ROLL_SETTINGS: RollSettings = { ...rollDefaults };
+const ROLL_SPEC: Record<RollKey, { default: number; min: number; max: number }> = rollSettings;
+
+export const DEFAULT_ROLL_SETTINGS: RollSettings = {
+	x_offset: ROLL_SPEC.x_offset.default,
+	gap: ROLL_SPEC.gap.default,
+	row_height: ROLL_SPEC.row_height.default,
+	density: ROLL_SPEC.density.default,
+	speed: ROLL_SPEC.speed.default,
+};
 
 /** The renderer's geometry for a set of roll settings. */
 export function rollGeometry(settings: RollSettings): RollGeometry {
@@ -54,19 +65,21 @@ export function labelX(roll: RollGeometry, column: 0 | 1): number {
 	return roll.offset + column * (LABEL_WIDTH + roll.gap);
 }
 
-export type RollKey = keyof RollSettings;
-
-/** What each roll setting is called and how far it may go (the server's `RollSettings` ranges). */
+/** What each roll setting is called, and how far it may go (the shared ranges). */
 export const ROLL_FIELDS: Record<
 	RollKey,
 	{ label: string; unit: string; min: number; max: number }
 > = {
-	x_offset: { label: 'X-offset', unit: 'dots', min: 0, max: HEAD_DOTS - 1 },
-	gap: { label: 'Gap', unit: 'dots', min: 0, max: HEAD_DOTS - 1 },
-	row_height: { label: 'Row height', unit: 'dots', min: 30, max: 300 },
-	density: { label: 'Density', unit: 'of 15', min: 1, max: 15 },
-	speed: { label: 'Speed', unit: 'of 5', min: 1, max: 5 },
+	x_offset: { label: 'X-offset', unit: 'dots', ...range('x_offset') },
+	gap: { label: 'Gap', unit: 'dots', ...range('gap') },
+	row_height: { label: 'Row height', unit: 'dots', ...range('row_height') },
+	density: { label: 'Density', unit: 'of 15', ...range('density') },
+	speed: { label: 'Speed', unit: 'of 5', ...range('speed') },
 };
+
+function range(key: RollKey): { min: number; max: number } {
+	return { min: ROLL_SPEC[key].min, max: ROLL_SPEC[key].max };
+}
 
 export const ROLL_KEYS = Object.keys(ROLL_FIELDS) as RollKey[];
 

@@ -13,8 +13,11 @@ import { CONFIRM_REQUIRED_STATUS, printer, type PrinterState } from '$lib/api/pr
 import { printerTransport } from '$lib/printer/transport';
 import {
 	DEFAULT_ROLL_SETTINGS,
+	ROLL_KEYS,
+	rollFieldError,
 	rollGeometry,
 	type RollGeometry,
+	type RollKey,
 	type RollSettings,
 } from '$lib/printer/rollGeometry';
 import {
@@ -23,11 +26,12 @@ import {
 	assetIdNumber,
 	formatAssetId,
 } from '$lib/utils/assetId';
+import sharedMessages from '$lib/utils/sharedMessages.json';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { settingsLogger as log } from '$lib/utils/logger';
 
-/** Why every print action is disabled until the Next tag number is set. */
-export const PRINT_DISABLED_NOT_SET = 'Set the Next tag number in Settings → Printer';
+/** Why every print action is disabled until the Next tag number is set (the server's wording). */
+export const PRINT_DISABLED_NOT_SET = sharedMessages.nextTagNumberNotSet;
 
 /** Why every print action is hidden in a browser without Web Serial (or Web Bluetooth). */
 export const PRINTING_NEEDS_CHROME =
@@ -83,6 +87,11 @@ export class PrinterSettingsService {
 	/** What a disabled print action says; null when printing works. */
 	get printDisabledReason(): string | null {
 		if (!this.printingAvailable) return PRINTING_NEEDS_CHROME;
+		if (!this.state) {
+			return this.loadError
+				? `The printer settings didn't load: ${this.loadError}`
+				: 'Loading the printer settings…';
+		}
 		return this.canPrint ? null : PRINT_DISABLED_NOT_SET;
 	}
 
@@ -144,7 +153,7 @@ export class PrinterSettingsService {
 			this.state = await printer.get();
 		} catch (error) {
 			log.error('Failed to load printer settings:', error);
-			this.loadError = errorMessage(error, "Printer settings didn't load");
+			this.loadError = errorMessage(error, 'the server did not answer');
 		} finally {
 			this.loading = false;
 		}
@@ -152,8 +161,7 @@ export class PrinterSettingsService {
 
 	/** Set the Next tag number from what was typed: `001-281`, `1281` or `a1281`. */
 	async setNextTagNumberFromText(text: string): Promise<SetOutcome> {
-		const trimmed = text.trim();
-		const value = /^a?[\d-]+$/i.test(trimmed) ? assetIdNumber(trimmed) : 0;
+		const value = assetIdNumber(text);
 		if (value < 1 || value > TAG_NUMBER_MAX) {
 			this.saveError = NOT_A_TAG_NUMBER;
 			return 'refused';
@@ -222,6 +230,80 @@ export class PrinterSettingsService {
 		const reservation = await printer.reserve(count);
 		this.state = reservation.state;
 		return reservation.numbers;
+	}
+}
+
+/**
+ * The roll settings form in Settings > Printer: what is typed in each field (a field not touched
+ * shows the saved value), whether it is in range, and saving it for every device. One per visit.
+ */
+export class RollSettingsForm {
+	/** What is typed, per field; a field not touched is not in here. */
+	#edits = $state<Partial<Record<RollKey, string>>>({});
+	readonly #settings: Pick<PrinterSettingsService, 'roll' | 'setRoll' | 'resetRoll'>;
+
+	constructor(settings: Pick<PrinterSettingsService, 'roll' | 'setRoll' | 'resetRoll'>) {
+		this.#settings = settings;
+	}
+
+	/** The field's text: what was typed, else the saved value. */
+	text(key: RollKey): string {
+		return this.#edits[key] ?? String(this.#settings.roll[key]);
+	}
+
+	edit(key: RollKey, text: string): void {
+		this.#edits[key] = text;
+	}
+
+	/** Why the field's text is not a valid value; null when it is. */
+	error(key: RollKey): string | null {
+		return rollFieldError(key, this.text(key));
+	}
+
+	get valid(): boolean {
+		return ROLL_KEYS.every((key) => this.error(key) === null);
+	}
+
+	/** Some field differs from the saved value. */
+	get dirty(): boolean {
+		return ROLL_KEYS.some((key) => this.text(key).trim() !== String(this.#settings.roll[key]));
+	}
+
+	/** The saved values are the defaults. */
+	get savedAreDefaults(): boolean {
+		return ROLL_KEYS.every((key) => this.#settings.roll[key] === DEFAULT_ROLL_SETTINGS[key]);
+	}
+
+	isDefault(key: RollKey): boolean {
+		return this.text(key).trim() === String(DEFAULT_ROLL_SETTINGS[key]);
+	}
+
+	/** Type the field's default in (saved with the rest). */
+	useDefault(key: RollKey): void {
+		this.#edits[key] = String(DEFAULT_ROLL_SETTINGS[key]);
+	}
+
+	/** Save every field for every device; false (nothing saved) while a field is out of range. */
+	async save(): Promise<boolean> {
+		if (!this.valid) return false;
+		const roll: RollSettings = {
+			x_offset: Number(this.text('x_offset')),
+			gap: Number(this.text('gap')),
+			row_height: Number(this.text('row_height')),
+			density: Number(this.text('density')),
+			speed: Number(this.text('speed')),
+		};
+		return this.#saved(await this.#settings.setRoll(roll));
+	}
+
+	/** Save the defaults for every device. */
+	async reset(): Promise<boolean> {
+		return this.#saved(await this.#settings.resetRoll());
+	}
+
+	#saved(ok: boolean): boolean {
+		if (ok) this.#edits = {};
+		return ok;
 	}
 }
 

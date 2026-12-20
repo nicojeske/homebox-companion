@@ -202,12 +202,19 @@ describe('Test print', () => {
 		expect(service.error).toMatch(/Couldn't connect to the printer/);
 	});
 
-	it('ignores a second press while printing', async () => {
+	it('ignores a second press while printing, and says it printed nothing', async () => {
 		const { service, transport } = device();
 
-		await Promise.all([service.testPrint(), service.testPrint()]);
+		const sent = await Promise.all([service.testPrint(), service.testPrint()]);
 
 		expect(transport.links).toHaveLength(1);
+		expect(sent).toEqual([true, false]);
+	});
+
+	it('says whether the row went out', async () => {
+		expect(await device().service.testPrint()).toBe(true);
+		expect(await device({ link: { replies: ['silent'] } }).service.testPrint()).toBe(false);
+		expect(await device({ link: { replies: ['silent'] } }).service.rulerPrint()).toBe(false);
 	});
 });
 

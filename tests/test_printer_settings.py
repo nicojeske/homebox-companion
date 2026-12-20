@@ -20,9 +20,10 @@ from homebox_companion import HomeboxConnectionError
 from homebox_companion.core import persistent_settings
 from server.services.asset_id_reader import HighestAssetIds
 
-_ROLL_DEFAULTS = json.loads(
-    (Path(__file__).resolve().parents[1] / "frontend/src/lib/printer/rollDefaults.json").read_text(encoding="utf-8")
-)
+_FRONTEND = Path(__file__).resolve().parents[1] / "frontend/src/lib"
+_ROLL_SPEC = json.loads((_FRONTEND / "printer/rollSettings.json").read_text(encoding="utf-8"))
+_ROLL_DEFAULTS = {key: spec["default"] for key, spec in _ROLL_SPEC.items()}
+_SHARED_MESSAGES = json.loads((_FRONTEND / "utils/sharedMessages.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
@@ -56,6 +57,23 @@ def test_roll_settings_default_to_the_frontend_renderer_values(settings_file: Pa
     }
     # The frontend renderer reads the same file, so the two cannot drift apart.
     assert roll.model_dump() == _ROLL_DEFAULTS
+
+
+def test_roll_ranges_are_the_frontend_form_ranges() -> None:
+    """The frontend's roll form checks the same ranges (``rollSettings.json``)."""
+    from annotated_types import Ge, Le
+
+    for key, field in persistent_settings.RollSettings.model_fields.items():
+        bounds = {type(m): m for m in field.metadata}
+        assert (bounds[Ge].ge, bounds[Le].le) == (_ROLL_SPEC[key]["min"], _ROLL_SPEC[key]["max"]), key
+    assert set(persistent_settings.RollSettings.model_fields) == set(_ROLL_SPEC)
+
+
+def test_refusals_the_frontend_shows_before_asking_use_the_server_wording() -> None:
+    from server.services.asset_id_refusal import ZONE_MESSAGE
+    from server.services.printer_settings import NOT_SET_MESSAGE
+
+    assert _SHARED_MESSAGES == {"automaticZone": ZONE_MESSAGE, "nextTagNumberNotSet": NOT_SET_MESSAGE}
 
 
 def test_printer_settings_persist_across_restarts(settings_file: Path) -> None:

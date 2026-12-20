@@ -10,6 +10,8 @@
  * the same case table (`assetIdCases.json`) so they cannot drift.
  */
 
+import sharedMessages from './sharedMessages.json';
+
 /** The highest tag number, 998-999. */
 export const TAG_NUMBER_MAX = 998_999;
 
@@ -61,8 +63,8 @@ export function compactAssetId(id: number): string {
 	return `a${id}`;
 }
 
-/** The server's wording for an Asset ID in the automatic zone. */
-export const ZONE_REFUSAL = '999-000 and up are automatic asset IDs';
+/** The server's wording for an Asset ID in the automatic zone (`sharedMessages.json`). */
+export const ZONE_REFUSAL = sharedMessages.automaticZone;
 
 /**
  * Why an Asset ID may not be written without asking the server, or `null`.

@@ -17,22 +17,18 @@
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import TagRowPreview from '$lib/components/printer/TagRowPreview.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
-	import {
-		DEFAULT_ROLL_SETTINGS,
-		ROLL_FIELDS,
-		ROLL_KEYS,
-		rollFieldError,
-		type RollKey,
-		type RollSettings,
-	} from '$lib/printer/rollGeometry';
+	import { DEFAULT_ROLL_SETTINGS, ROLL_FIELDS, ROLL_KEYS } from '$lib/printer/rollGeometry';
 	import { formatAssetId } from '$lib/utils/assetId';
 	import { printerDevice } from '$lib/workflows/printerDevice.svelte';
 	import { tagPrint } from '$lib/workflows/tagPrint.svelte';
-	import { PRINTING_NEEDS_CHROME, printerSettings } from '$lib/workflows/printerSettings.svelte';
+	import {
+		PRINTING_NEEDS_CHROME,
+		RollSettingsForm,
+		printerSettings,
+	} from '$lib/workflows/printerSettings.svelte';
 
 	const settings = $derived(printerSettings.state);
 	const current = $derived(settings?.next_tag_number ?? null);
-	const roll = $derived(printerSettings.roll);
 
 	/** The field starts at the current number, or at Homebox's hint while unset. */
 	const prefill = $derived(
@@ -55,38 +51,14 @@
 	const paired = $derived(printerDevice.paired);
 
 	async function testPrint() {
-		await printerDevice.testPrint();
-		if (!printerDevice.error) showToast('Test print sent to the printer', 'success');
-	}
-
-	/** What is typed in the roll fields; a field not touched shows the saved value. */
-	let edits = $state<Partial<Record<RollKey, string>>>({});
-	const rollText = (key: RollKey) => edits[key] ?? String(roll[key]);
-	const rollErrors = $derived(
-		ROLL_KEYS.flatMap((key) => {
-			const error = rollFieldError(key, rollText(key));
-			return error ? [{ key, error }] : [];
-		})
-	);
-	const rollDirty = $derived(ROLL_KEYS.some((key) => rollText(key).trim() !== String(roll[key])));
-	const atDefaults = $derived(ROLL_KEYS.every((key) => roll[key] === DEFAULT_ROLL_SETTINGS[key]));
-
-	async function saveRoll() {
-		if (rollErrors.length > 0) return;
-		const values = Object.fromEntries(
-			ROLL_KEYS.map((key) => [key, Number(rollText(key))])
-		) as unknown as RollSettings;
-		if (await printerSettings.setRoll(values)) edits = {};
-	}
-
-	async function resetRoll() {
-		if (await printerSettings.resetRoll()) edits = {};
+		if (await printerDevice.testPrint()) showToast('Test print sent to the printer', 'success');
 	}
 
 	async function rulerPrint() {
-		await printerDevice.rulerPrint();
-		if (!printerDevice.error) showToast('Ruler print sent to the printer', 'success');
+		if (await printerDevice.rulerPrint()) showToast('Ruler print sent to the printer', 'success');
 	}
+
+	const rollForm = new RollSettingsForm(printerSettings);
 
 	async function save() {
 		await printerSettings.setNextTagNumberFromText(text);
@@ -280,7 +252,7 @@
 				aria-label="Roll settings"
 				onsubmit={(e) => {
 					e.preventDefault();
-					saveRoll();
+					rollForm.save();
 				}}
 			>
 				<p class="text-label text-ink-faded">
@@ -290,7 +262,7 @@
 				<ul class="mt-sm space-y-sm">
 					{#each ROLL_KEYS as key (key)}
 						{@const field = ROLL_FIELDS[key]}
-						{@const error = rollErrors.find((e) => e.key === key)}
+						{@const error = rollForm.error(key)}
 						<li>
 							<label for="roll-{key}" class="label">{field.label}</label>
 							<div class="flex items-center gap-sm">
@@ -300,8 +272,8 @@
 									inputmode="numeric"
 									autocomplete="off"
 									spellcheck="false"
-									value={rollText(key)}
-									oninput={(e) => (edits[key] = e.currentTarget.value)}
+									value={rollForm.text(key)}
+									oninput={(e) => rollForm.edit(key, e.currentTarget.value)}
 									disabled={!settings}
 									aria-invalid={error ? 'true' : undefined}
 									aria-describedby="roll-{key}-hint"
@@ -311,9 +283,8 @@
 								<Button
 									variant="text"
 									size="sm"
-									onclick={() => (edits[key] = String(DEFAULT_ROLL_SETTINGS[key]))}
-									disabled={!settings ||
-										rollText(key).trim() === String(DEFAULT_ROLL_SETTINGS[key])}
+									onclick={() => rollForm.useDefault(key)}
+									disabled={!settings || rollForm.isDefault(key)}
 								>
 									Default {DEFAULT_ROLL_SETTINGS[key]}<span class="sr-only">
 										for {field.label}</span
@@ -325,7 +296,7 @@
 								class="mt-xs text-caption font-normal {error ? 'text-late-red' : 'text-ink-pencil'}"
 								role={error ? 'alert' : undefined}
 							>
-								{error ? error.error : `${field.min} to ${field.max}`}
+								{error ?? `${field.min} to ${field.max}`}
 							</p>
 						</li>
 					{/each}
@@ -337,15 +308,17 @@
 					<Button
 						type="submit"
 						variant="line"
-						disabled={!settings || !rollDirty || rollErrors.length > 0}
+						disabled={!settings || !rollForm.dirty || !rollForm.valid}
 						loading={printerSettings.rollSaving}
 					>
 						Save roll settings
 					</Button>
 					<Button
 						variant="text"
-						onclick={resetRoll}
-						disabled={!settings || (atDefaults && !rollDirty) || printerSettings.rollSaving}
+						onclick={() => rollForm.reset()}
+						disabled={!settings ||
+							(rollForm.savedAreDefaults && !rollForm.dirty) ||
+							printerSettings.rollSaving}
 					>
 						Reset to defaults
 					</Button>

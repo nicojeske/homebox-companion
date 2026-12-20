@@ -50,6 +50,7 @@ export default {
         'button-primary': '52px', // DESIGN.md button-primary height (and the Sidebar Scan button)
         'search-field': '50px', // DESIGN.md search-field height (the desk top bar's is 44px: touch)
         'sidebar': '252px', // DESIGN.md Desk layout: sidebar width
+        'print-head': '384px', // the M110's print head, 384 dots: a tag row preview at one px per dot
       },
 
       // Min-height scale

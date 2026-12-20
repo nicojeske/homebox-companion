@@ -9,9 +9,9 @@ import { ApiError } from '$lib/api/client';
 import { printer, type PrinterState } from '$lib/api/printer';
 import { DEFAULT_ROLL_SETTINGS } from '$lib/printer/rollGeometry';
 import {
-	PRINT_DISABLED_NOT_SET,
 	PRINTING_NEEDS_CHROME,
 	PrinterSettingsService,
+	RollSettingsForm,
 } from './printerSettings.svelte';
 
 const roll = { x_offset: 58, gap: 16, row_height: 75, density: 6, speed: 1 };
@@ -40,10 +40,24 @@ beforeEach(() => {
 });
 
 describe('can print', () => {
-	it('is off with the Settings text until the Next tag number is set', async () => {
-		expect(service.canPrint).toBe(false);
-		expect(service.printDisabledReason).toBe(PRINT_DISABLED_NOT_SET);
+	it('says the settings are loading, or did not load, rather than not set', async () => {
+		let loaded!: (state: PrinterState) => void;
+		vi.mocked(printer.get).mockReturnValue(new Promise((resolve) => (loaded = resolve)));
 
+		const loading = service.load();
+		expect(service.printDisabledReason).toBe('Loading the printer settings…');
+		loaded(serverState());
+		await loading;
+		expect(service.printDisabledReason).toBeNull();
+
+		const failing = new PrinterSettingsService({ printingAvailable: true });
+		vi.mocked(printer.get).mockRejectedValue(new Error('Network down'));
+		await failing.load();
+		expect(failing.canPrint).toBe(false);
+		expect(failing.printDisabledReason).toBe("The printer settings didn't load: Network down");
+	});
+
+	it('is off with the Settings text until the Next tag number is set', async () => {
 		vi.mocked(printer.get).mockResolvedValue(unset);
 		await service.load();
 
@@ -266,5 +280,57 @@ describe('roll settings', () => {
 			speed: 1,
 		});
 		expect(service.roll).toEqual(DEFAULT_ROLL_SETTINGS);
+	});
+});
+
+describe('the roll settings form', () => {
+	const edited = { x_offset: 40, gap: 20, row_height: 80, density: 9, speed: 3 };
+
+	beforeEach(async () => {
+		vi.mocked(printer.get).mockResolvedValue(serverState());
+		await service.load();
+	});
+
+	it('shows the saved values until a field is edited', () => {
+		const form = new RollSettingsForm(service);
+
+		expect(form.text('x_offset')).toBe('58');
+		form.edit('x_offset', '40');
+		expect(form.text('x_offset')).toBe('40');
+		expect(form.dirty).toBe(true);
+	});
+
+	it('names a value out of range and does not save', async () => {
+		const form = new RollSettingsForm(service);
+
+		form.edit('density', '16');
+
+		expect(form.error('density')).toBe('Density: a whole number from 1 to 15');
+		expect(await form.save()).toBe(false);
+		expect(printer.setRoll).not.toHaveBeenCalled();
+	});
+
+	it('saves the edited values for every device and starts over from them', async () => {
+		vi.mocked(printer.setRoll).mockResolvedValue(serverState({ roll: edited }));
+		const form = new RollSettingsForm(service);
+		for (const [key, value] of Object.entries(edited)) {
+			form.edit(key as keyof typeof edited, String(value));
+		}
+
+		expect(await form.save()).toBe(true);
+
+		expect(printer.setRoll).toHaveBeenCalledWith(edited);
+		expect(form.dirty).toBe(false);
+		expect(form.text('x_offset')).toBe('40');
+	});
+
+	it('puts one field back to its default', () => {
+		const form = new RollSettingsForm(service);
+		form.edit('gap', '30');
+
+		form.useDefault('gap');
+
+		expect(form.text('gap')).toBe('16');
+		expect(form.isDefault('gap')).toBe(true);
 	});
 });

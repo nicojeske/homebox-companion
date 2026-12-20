@@ -7,7 +7,7 @@
 	 */
 	import {
 		House, Search, ScanLine, ListChecks, Ellipsis, Bluetooth, Plus, ChevronLeft, ChevronRight,
-		Printer, Layers, Truck, Undo2, ScanText, Camera, Flashlight, X, Loader, GitCompare
+		Printer, Layers, Truck, Undo2, Images, Camera, Flashlight, X, Loader, GitCompare
 	} from 'lucide-svelte';
 	import { ps, ITEMS, item, NEXT_TAG, type Screen } from './state.svelte';
 	import DataMatrix from './DataMatrix.svelte';
@@ -127,7 +127,7 @@
 				<button class="chip">Move</button>
 				{#if !lentish}<button class="chip">Lend…</button>{/if}
 				{#if st !== 'gone'}<button class="chip">Gone…</button>{/if}
-				<button class="chip faint"><ScanText size={15} strokeWidth={SW} /> Fill empty fields from photos</button>
+				<button class="chip faint"><Images size={15} strokeWidth={SW} /> Fill empty fields from photos</button>
 			</div>
 
 			{#if lentish}
@@ -240,7 +240,7 @@
 		--redrule: #c0503f;
 		--brass: #d9b46c;
 		--brass-d: #9c7c3f;
-		--due: #f2b24a;
+		--due: #8fb8e8;
 		--late: #ff6b57;
 		--gone: #a8a090;
 		--ok: #78d49e;

@@ -101,7 +101,7 @@ A location the user has marked as a temporary dumping ground (an inbox, "unsorte
 _Avoid_: Inbox (unqualified), default location
 
 **Likely duplicate**:
-Two items that look like the same physical thing (same **Product barcode**, very similar name, or same serial number) until the user confirms or rejects it.
+Two or more items that look like the same physical thing (same **Product barcode**, very similar name, or same serial number) until the user confirms or rejects it.
 _Avoid_: Duplicate (unqualified), match
 
 **Unused tag**:
@@ -111,3 +111,11 @@ _Avoid_: Empty tag, orphan tag
 **Dismissal**:
 The user's decision that one **Data-quality problem** on one item, pair, tag or location is fine as it is and should not be flagged again.
 _Avoid_: Ignore, snooze, mute
+
+**Room walk**:
+Going through one **Room** with a phone, scanning things there to fix the **Data-quality problems** that are fixed at the item: no photo, not **Tagged**, sitting in a **Catch-all location**.
+_Avoid_: Room mode, tour, sweep
+
+**Photo fix**:
+Taking or using a photo of an existing item so the AI proposes a better name and fields for it, each accepted one at a time.
+_Avoid_: Enrichment, AI fix, auto-fill

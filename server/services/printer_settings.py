@@ -143,3 +143,38 @@ def _state(hint: int | None, ceiling: CeilingCheck) -> PrinterState:
         highest_asset_id=ceiling.highest,
         roll=printer.roll,
     )
+
+
+async def set_next_tag_number(
+    reader: AssetIdReader, token: str, ceiling: CeilingCheck, value: int, *, confirm: bool = False
+) -> PrinterState:
+    """Set the Next tag number (a tag number, 1 to 998,999).
+
+    Raises:
+        PrinterSettingsRefused: a backward move to or below Homebox's highest tag-range asset ID.
+        ConfirmRequired: any other backward move without ``confirm``.
+    """
+    if not 1 <= value <= TAG_NUMBER_MAX:
+        raise ValueError(f"The Next tag number must be a tag number, 000-001 to {format_asset_id(TAG_NUMBER_MAX)}")
+
+    highs = await _read_highest(reader, token, ceiling)
+    with _next_tag_number_lock:
+        settings = get_settings()
+        current = settings.printer.next_tag_number
+        if current is not None and value < current:
+            if value <= highs.highest_tag_number:
+                raise PrinterSettingsRefused(
+                    f"Homebox already holds tag number {format_asset_id(highs.highest_tag_number)}: "
+                    f"the Next tag number can't go back to {format_asset_id(value)}"
+                )
+            if not confirm:
+                raise ConfirmRequired("Numbers you skip back over may already be printed")
+        settings.printer.next_tag_number = value
+        save_settings(settings)
+
+    logger.info(f"Next tag number set to {format_asset_id(value)} (was {_formatted(current)})")
+    return _state(highs.highest_tag_number + 1, ceiling)
+
+
+def _formatted(number: int | None) -> str:
+    return format_asset_id(number) if number is not None else "unset"

@@ -181,3 +181,66 @@ def test_running_low_once_fewer_than_10000_tag_numbers_remain(
     assert body["next_tag_number"] == next_tag_number
     assert body["is_set"] is (next_tag_number is not None)
     assert body["running_low"] is running_low
+
+
+# ---------------------------------------------------------------------------
+# Setting the Next tag number
+# ---------------------------------------------------------------------------
+
+
+def _put(api: TestClient, value: int, *, confirm: bool = False):
+    return api.put("/printer/next-tag-number", json={"next_tag_number": value, "confirm": confirm})
+
+
+def test_first_set_stores_the_number(api: TestClient) -> None:
+    response = _put(api, 1281)
+
+    assert response.status_code == 200
+    assert response.json()["next_tag_number"] == 1281
+    assert response.json()["is_set"] is True
+    _restart()
+    assert persistent_settings.get_settings().printer.next_tag_number == 1281
+
+
+def test_moving_forward_is_always_allowed(api: TestClient, reader: _StubReader) -> None:
+    reader.highs = HighestAssetIds(highest=999_234, highest_tag_number=5000)
+    _set_stored(1281)
+
+    response = _put(api, 1300)
+
+    assert response.status_code == 200
+    assert response.json()["next_tag_number"] == 1300
+
+
+def test_moving_backward_at_or_below_homebox_highest_tag_number_is_refused(
+    api: TestClient, reader: _StubReader
+) -> None:
+    reader.highs = HighestAssetIds(highest=999_234, highest_tag_number=1250)
+    _set_stored(1281)
+
+    for value in (1250, 1200):
+        response = _put(api, value, confirm=True)
+        assert response.status_code == 409
+        assert "001-250" in response.json()["detail"]
+
+    assert persistent_settings.get_settings().printer.next_tag_number == 1281
+
+
+def test_moving_backward_above_homebox_highest_needs_a_confirm(api: TestClient, reader: _StubReader) -> None:
+    reader.highs = HighestAssetIds(highest=999_234, highest_tag_number=1250)
+    _set_stored(1281)
+
+    unconfirmed = _put(api, 1251)
+    assert unconfirmed.status_code == 428
+    assert unconfirmed.json()["detail"] == "Numbers you skip back over may already be printed"
+    assert persistent_settings.get_settings().printer.next_tag_number == 1281
+
+    confirmed = _put(api, 1251, confirm=True)
+    assert confirmed.status_code == 200
+    assert confirmed.json()["next_tag_number"] == 1251
+
+
+@pytest.mark.parametrize("value", [0, -1, 999_000, 999_001])
+def test_only_tag_numbers_can_be_set(api: TestClient, value: int) -> None:
+    assert _put(api, value).status_code == 422
+    assert persistent_settings.get_settings().printer.next_tag_number is None

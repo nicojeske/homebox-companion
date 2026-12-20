@@ -7,12 +7,21 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
 from homebox_companion.core.persistent_settings import RollSettings
 from server.services.asset_id_reader import AssetIdReader
-from server.services.printer_settings import CeilingCheck, PrinterState, get_ceiling_check, read_state
+from server.services.asset_ids import TAG_NUMBER_MAX
+from server.services.printer_settings import (
+    CeilingCheck,
+    ConfirmRequired,
+    PrinterSettingsRefused,
+    PrinterState,
+    get_ceiling_check,
+    read_state,
+    set_next_tag_number,
+)
 
 from ..dependencies import get_asset_id_reader, get_token
 
@@ -49,3 +58,29 @@ def _response(state: PrinterState) -> PrinterStateResponse:
 async def get_printer(token: Token, reader: Reader, ceiling: Ceiling) -> PrinterStateResponse:
     """The printer settings with the hint, running-low and ceiling state."""
     return _response(await read_state(reader, token, ceiling))
+
+
+class NextTagNumberRequest(BaseModel):
+    next_tag_number: int = Field(ge=1, le=TAG_NUMBER_MAX)
+    confirm: bool = False
+    """Confirms a backward move."""
+
+
+@router.put("/printer/next-tag-number")
+async def put_next_tag_number(
+    request: NextTagNumberRequest, token: Token, reader: Reader, ceiling: Ceiling
+) -> PrinterStateResponse:
+    """Set the Next tag number.
+
+    409 when a backward move reaches Homebox's highest tag-range asset ID, 428 when a
+    backward move needs ``confirm``.
+    """
+    try:
+        state = await set_next_tag_number(
+            reader, token, ceiling, request.next_tag_number, confirm=request.confirm
+        )
+    except PrinterSettingsRefused as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    except ConfirmRequired as e:
+        raise HTTPException(status_code=428, detail=str(e)) from e
+    return _response(state)

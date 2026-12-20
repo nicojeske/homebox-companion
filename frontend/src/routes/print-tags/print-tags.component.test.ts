@@ -68,4 +68,21 @@ describe('Print spare tags', () => {
 		);
 		expect(screen.getByRole('button', { name: /Print 10 rows/ })).toBeDisabled();
 	});
+
+	it.each([
+		['no tag numbers are left', 999_000, 'No tag numbers are left before 999-000.'],
+		['the batch does not fit', 998_990, 'Only 10 tag numbers are left before 999-000.'],
+	])('shows no range line when %s', async (_, from, reason) => {
+		mocks.get.mockResolvedValue({
+			...printerStateFixture,
+			next_tag_number: from,
+			reserve_from: from,
+			running_low: true,
+		});
+		render(PrintTags);
+
+		await waitFor(() => expect(screen.getByText(reason)).toBeInTheDocument());
+		expect(screen.queryByText(/No range yet/)).not.toBeInTheDocument();
+		expect(screen.queryByText(/^Prints/)).not.toBeInTheDocument();
+	});
 });

@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from server.services.asset_id_reader import AssetIdReader, HighestAssetIds
 
 RUNNING_LOW_BELOW = 10_000
-"""Warn once fewer than this many tag numbers remain (Next tag number above 989-000)."""
+"""Warn once fewer than this many tag numbers remain (the next print starts above 989-000)."""
 
 MAX_RESERVE = 100
 """Most numbers one reservation takes: a Print tags batch of 50 rows of two."""
@@ -75,7 +75,8 @@ class PrinterState(BaseModel):
     @computed_field
     @property
     def running_low(self) -> bool:
-        return self.next_tag_number is not None and AUTOMATIC_ZONE_START - self.next_tag_number < RUNNING_LOW_BELOW
+        """Fewer than 10,000 tag numbers remain from where the next print starts."""
+        return self.reserve_from is not None and AUTOMATIC_ZONE_START - self.reserve_from < RUNNING_LOW_BELOW
 
     @computed_field
     @property

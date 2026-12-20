@@ -11,7 +11,6 @@
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { device } from '$lib/stores/device.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
-	import { formatAssetId } from '$lib/utils/assetId';
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
@@ -37,10 +36,18 @@
 		})
 	);
 	const words = $derived(entries ? guideWords(entries) : undefined);
-	/** Typed detail under a divider: Print tags shows the Next tag number. */
-	const nextTag = $derived(printerSettings.state?.next_tag_number ?? null);
+	/** Typed detail under a divider: Print tags shows the number the next print takes. */
+	const nextTag = $derived(printerSettings.nextTag);
 	const details = $derived<Record<string, string | undefined>>({
-		printTags: nextTag !== null ? `next ${formatAssetId(nextTag)}` : undefined,
+		printTags: printerSettings.noneLeft
+			? 'none left'
+			: nextTag !== null
+				? `next ${nextTag}`
+				: undefined,
+	});
+	/** Why a divider's detail needs a look. */
+	const looks = $derived<Record<string, string | undefined>>({
+		printTags: printerSettings.noneLeft ? 'no tag numbers are left before 999-000' : undefined,
 	});
 
 	onMount(() => {
@@ -98,6 +105,7 @@
 					<ShortcutDivider
 						tab={s.tabLabel}
 						detail={details[s.id]}
+						look={looks[s.id]}
 						icon={s.icon}
 						label={s.label}
 						href={resolveNavHref(s.href)}

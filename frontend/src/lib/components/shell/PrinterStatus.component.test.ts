@@ -66,7 +66,10 @@ describe('PrinterStatus', () => {
 
 	it.each([
 		['unset', serverState({ next_tag_number: null, is_set: false, reserve_from: null })],
-		['running low', serverState({ next_tag_number: 990_000, running_low: true })],
+		[
+			'running low',
+			serverState({ next_tag_number: 990_000, reserve_from: 990_000, running_low: true }),
+		],
 	])('needs a look when the number is %s, paired or not, never in failure red', (_, state) => {
 		for (const paired of [true, false]) {
 			document.body.innerHTML = '';
@@ -76,6 +79,28 @@ describe('PrinterStatus', () => {
 			expect(statusLine().querySelector('.text-late-red')).toBeNull();
 			expect(statusLine().querySelector('.bg-ok-green')).toBeNull();
 		}
+	});
+
+	it('shows the number the next print takes, past what Homebox already holds', () => {
+		setup({ state: serverState({ next_tag_number: 1600, hint: 2001, reserve_from: 2001 }) });
+		expect(statusLine()).toHaveTextContent(/M110 · next 002-001$/);
+	});
+
+	it('says none left, with a look, once the next print would reach 999-000', () => {
+		for (const paired of [true, false]) {
+			document.body.innerHTML = '';
+			setup({
+				paired,
+				state: serverState({ next_tag_number: 999_000, reserve_from: 999_000, running_low: true }),
+			});
+			expect(statusLine()).toHaveClass('border-dashed');
+			expect(statusLine()).toHaveAccessibleDescription(/no tag numbers are left/i);
+		}
+		document.body.innerHTML = '';
+		setup({
+			state: serverState({ next_tag_number: 999_000, reserve_from: 999_000, running_low: true }),
+		});
+		expect(statusLine()).toHaveTextContent(/M110 · none left$/);
 	});
 
 	it('shows the unset number in words', () => {
@@ -102,7 +127,7 @@ describe('PrinterStatus', () => {
 		device.paired = { name: 'M110', transport: 'web-serial' };
 		flushSync();
 		expect(statusLine()).toHaveTextContent('M110 · next 001-281');
-		settings.state = serverState({ next_tag_number: 1283 });
+		settings.state = serverState({ next_tag_number: 1283, reserve_from: 1283 });
 		flushSync();
 		expect(statusLine()).toHaveTextContent('M110 · next 001-283');
 		device.paired = null;

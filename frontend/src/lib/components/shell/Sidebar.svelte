@@ -15,8 +15,8 @@
 	} from '$lib/navigation/config';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { device } from '$lib/stores/device.svelte';
-	import { formatAssetId } from '$lib/utils/assetId';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
+	import { TriangleAlert } from 'lucide-svelte';
 	import PrinterStatus from './PrinterStatus.svelte';
 
 	interface Props {
@@ -29,11 +29,12 @@
 	const body = $derived(sections.filter((s) => s.group !== 'foot'));
 	const foot = $derived(sections.find((s) => s.group === 'foot'));
 
-	/** Typed detail at the right of an entry: Print tags shows the Next tag number. */
-	const nextTag = $derived(printerSettings.state?.next_tag_number ?? null);
+	/** Typed detail at the right of an entry: Print tags shows the number the next print takes. */
 	const details = $derived<Partial<Record<NavEntry['id'], string>>>({
-		printTags: nextTag !== null ? formatAssetId(nextTag) : undefined,
+		printTags: printerSettings.nextTag ?? undefined,
 	});
+	/** Why Print tags needs a look: no tag numbers are left before 999-000. */
+	const noneLeft = $derived(printerSettings.noneLeft);
 
 	// DESIGN's 40px rows on a mouse; 44px touch targets on a wide touch device
 	const ROW = $derived(
@@ -76,7 +77,12 @@
 		>
 			<entry.icon size={18} aria-hidden="true" />
 			<span class="flex-1">{entry.label}</span>
-			{#if details[entry.id]}
+			{#if entry.id === 'printTags' && noneLeft}
+				<span class="flex shrink-0 items-center gap-xs text-label font-bold text-ink">
+					<TriangleAlert size={14} class="text-ink-faded" aria-hidden="true" />none left
+					<span class="sr-only">(needs a look: no tag numbers are left before 999-000)</span>
+				</span>
+			{:else if details[entry.id]}
 				<span class="shrink-0 font-record text-guide-word font-normal text-ink-faded"
 					>{details[entry.id]}</span
 				>

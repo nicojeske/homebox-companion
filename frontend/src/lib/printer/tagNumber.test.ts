@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compactForm, parseTagNumber, printedLines, SAMPLE_TAG } from './tagNumber';
+import { compactForm, printedLines, SAMPLE_TAG } from './tagNumber';
 
 describe('tag numbers', () => {
 	it('encodes the compact form with no leading zeros', () => {
@@ -14,13 +14,9 @@ describe('tag numbers', () => {
 		expect(printedLines(10_000)).toEqual(['010', '000']);
 	});
 
-	it('parses a printed asset ID', () => {
-		expect(parseTagNumber('001-281')).toBe(1281);
-		expect(parseTagNumber('1-281')).toBeNull();
-	});
-
-	it('rejects values outside the printed form', () => {
+	it('rejects anything but a tag number or the sample', () => {
 		expect(() => compactForm(-1)).toThrow(RangeError);
+		expect(() => compactForm(999_000)).toThrow(RangeError);
 		expect(() => compactForm(1_000_000)).toThrow(RangeError);
 		expect(() => printedLines(1.5)).toThrow(RangeError);
 	});

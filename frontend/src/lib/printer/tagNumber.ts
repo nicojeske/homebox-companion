@@ -3,16 +3,14 @@
  * (001-281 is 1281), its printed halves, and the compact form encoded in the Data Matrix.
  */
 
-import { compactAssetId, formatAssetId } from '$lib/utils/assetId';
+import { TAG_NUMBER_MAX, compactAssetId, formatAssetId } from '$lib/utils/assetId';
 
 /** The sample tag (000-000) used for test prints. Never a real number. */
 export const SAMPLE_TAG = 0;
 
-/** Highest value that fits the printed `%03d-%03d` form. */
-const MAX_TAG = 999_999;
-
+/** Only tag numbers (000-001 to 998-999) and the sample 000-000 are ever printed. */
 function assertTag(value: number): void {
-	if (!Number.isInteger(value) || value < 0 || value > MAX_TAG) {
+	if (!Number.isInteger(value) || value < SAMPLE_TAG || value > TAG_NUMBER_MAX) {
 		throw new RangeError(`Not a tag number: ${value}`);
 	}
 }
@@ -28,10 +26,4 @@ export function printedLines(value: number): [string, string] {
 	assertTag(value);
 	const [high, low] = formatAssetId(value).split('-');
 	return [high, low];
-}
-
-/** `"001-281"` -> `1281`; null when the text is not a `NNN-NNN` asset ID. */
-export function parseTagNumber(text: string): number | null {
-	const match = /^(\d{3})-(\d{3})$/.exec(text.trim());
-	return match ? Number(match[1]) * 1000 + Number(match[2]) : null;
 }

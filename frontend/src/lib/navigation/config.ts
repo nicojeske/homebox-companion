@@ -4,7 +4,16 @@ import { STATUS_TO_ROUTE } from '$lib/utils/routeGuard';
 import type { ScanStatus } from '$lib/types';
 import type { DeviceKind } from '$lib/stores/device.svelte';
 import type { PartIcon } from '$lib/components/partStyles';
-import { House, Layers, MessageSquare, ScanLine, Search, Settings, Truck } from 'lucide-svelte';
+import {
+	House,
+	Layers,
+	MessageSquare,
+	Printer,
+	ScanLine,
+	Search,
+	Settings,
+	Truck,
+} from 'lucide-svelte';
 
 // Type-safe route type for dynamic paths
 type AppRoute = Parameters<typeof resolve>[0];
@@ -26,7 +35,15 @@ export function getScanHref(workflowStatus: ScanStatus): string {
 // ---------------------------------------------------------------------------
 
 /** Every place the shell links to. Later specs add theirs here (see the order notes below). */
-export type NavId = 'home' | 'search' | 'scan' | 'move' | 'scanShelf' | 'chat' | 'settings';
+export type NavId =
+	| 'home'
+	| 'search'
+	| 'scan'
+	| 'move'
+	| 'scanShelf'
+	| 'printTags'
+	| 'chat'
+	| 'settings';
 
 /** Groups of the desktop sidebar, top to bottom. */
 export type SidebarGroup = 'top' | 'do' | 'check' | 'find' | 'ask' | 'foot';
@@ -46,6 +63,8 @@ export interface NavDestination {
 	activeRoutes: readonly string[];
 	/** Only on touch devices (scanning, the move task, onboarding). */
 	touchOnly?: boolean;
+	/** Only where this browser can reach the printer (`NavContext.printing`). */
+	needsPrinting?: boolean;
 	/** Disabled in explicit demo mode, with the reasons shown. */
 	demoDisabled?: { tooltip: string; message: string };
 	/** Where the desktop sidebar lists it. */
@@ -60,6 +79,8 @@ export interface NavContext {
 	demo: boolean;
 	/** Where Scan a shelf resumes the onboarding (`getScanHref(scanWorkflow.state.status)`). */
 	scanShelfHref: string;
+	/** This browser can reach the printer (`printerSettings.printingAvailable`). */
+	printing: boolean;
 }
 
 /** A destination resolved for the current context. */
@@ -124,6 +145,17 @@ export const NAV_DESTINATIONS: Readonly<Record<NavId, NavDestination>> = {
 		touchOnly: true,
 		sidebarGroup: 'do',
 	},
+	printTags: {
+		id: 'printTags',
+		label: 'Print tags',
+		tabLabel: 'Print',
+		title: 'Print spare tags',
+		href: '/print-tags',
+		icon: Printer,
+		activeRoutes: ['/print-tags'],
+		needsPrinting: true,
+		sidebarGroup: 'do',
+	},
 	chat: {
 		id: 'chat',
 		label: 'Chat',
@@ -175,7 +207,7 @@ export const PHONE_TAB_SLOTS: readonly TabSlotConfig[] = [
  * Move things, Scan a shelf, Lent out, Gone, Locations, Print tags, Chat, Settings.
  * A later spec inserts its id at that position; touch-only entries drop out on mouse.
  */
-export const MORE_SHEET: readonly NavId[] = ['move', 'scanShelf', 'chat', 'settings'];
+export const MORE_SHEET: readonly NavId[] = ['move', 'scanShelf', 'printTags', 'chat', 'settings'];
 
 /** A column of the phone tab bar, resolved for the current context. */
 export type TabSlot =
@@ -188,6 +220,7 @@ export type TabSlot =
 export function resolveDestination(id: NavId, ctx: NavContext): NavEntry | null {
 	const d = NAV_DESTINATIONS[id];
 	if (d.touchOnly && ctx.deviceKind !== 'touch') return null;
+	if (d.needsPrinting && !ctx.printing) return null;
 	const disabled = ctx.demo && d.demoDisabled !== undefined;
 	return {
 		id: d.id,
@@ -245,12 +278,13 @@ const SIDEBAR_GROUPS: readonly { group: SidebarGroup; label: string | null }[] =
 
 /**
  * Order inside a sidebar group when it differs from declaration order: Scan sits last in Do,
- * as the group's button. Later specs add their ids here (Lent out, Gone, Locations, Print tags).
+ * as the group's button. Later specs add their ids here (Lent out, Gone, Locations).
  */
 const SIDEBAR_ORDER: readonly NavId[] = [
 	'home',
 	'move',
 	'scanShelf',
+	'printTags',
 	'scan',
 	'search',
 	'chat',

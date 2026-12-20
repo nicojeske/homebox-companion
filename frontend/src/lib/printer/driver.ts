@@ -18,7 +18,10 @@ export type PrintFailure = 'connect' | 'write' | 'no-reply' | 'rejected';
 export class PrintError extends Error {
 	constructor(
 		readonly failure: PrintFailure,
-		/** Rows that printed (confirmed done) before the failure; the failed row is this index. */
+		/**
+		 * Rows that printed (confirmed done) before the failure; the failed row is this index.
+		 * Counted from the start of the whole print, so a resumed print includes `firstRow`.
+		 */
 		readonly printedRows: number,
 		message: string
 	) {
@@ -28,6 +31,11 @@ export class PrintError extends Error {
 }
 
 export interface PrintOptions {
+	/**
+	 * Index of the first of `rows` in the whole print, when a print resumes part way through:
+	 * row indexes in `onRowPrinted`, PrintError and messages count from the whole print.
+	 */
+	firstRow?: number;
 	/** Called once a row is confirmed printed, with its index. */
 	onRowPrinted?: (index: number) => void;
 	/** Called once the link is open, with the printer's name. */
@@ -79,7 +87,9 @@ export async function printRows(
 	options.onConnected?.(printerName);
 
 	try {
-		for (const [index, row] of (await pendingRows).entries()) {
+		const firstRow = options.firstRow ?? 0;
+		for (const [offset, row] of (await pendingRows).entries()) {
+			const index = firstRow + offset;
 			const label = `row ${index + 1}`;
 			try {
 				await link.writeJob(buildM110Job(row, roll));

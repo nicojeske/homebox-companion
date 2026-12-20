@@ -27,6 +27,7 @@
 	} from '$lib/printer/rollGeometry';
 	import { formatAssetId } from '$lib/utils/assetId';
 	import { printerDevice } from '$lib/workflows/printerDevice.svelte';
+	import { tagPrint } from '$lib/workflows/tagPrint.svelte';
 	import { PRINTING_NEEDS_CHROME, printerSettings } from '$lib/workflows/printerSettings.svelte';
 
 	const settings = $derived(printerSettings.state);
@@ -148,6 +149,16 @@
 					>
 						Ruler print
 					</Button>
+					{#if tagPrint.lastPrint}
+						<Button
+							variant="line"
+							size="sm"
+							onclick={() => tagPrint.reprintLast().catch(() => {})}
+							disabled={printerDevice.busy !== null}
+						>
+							Reprint last
+						</Button>
+					{/if}
 					{#if paired}
 						<Button
 							variant="text"

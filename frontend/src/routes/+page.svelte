@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Home (spec #37): a search field, the shortcut dividers (touch only) and Recently added. Two
+	 * Home (spec #37): a search field, the shortcut dividers and Recently added. Two
 	 * columns from 1024px: search and shortcuts on the left, Recently added on the right.
 	 */
 	import { onMount } from 'svelte';
@@ -11,7 +11,9 @@
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { device } from '$lib/stores/device.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
+	import { formatAssetId } from '$lib/utils/assetId';
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
+	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
 	import SearchField from '$lib/components/SearchField.svelte';
@@ -31,10 +33,15 @@
 			deviceKind: device.kind,
 			demo: getIsDemoModeExplicit(),
 			scanShelfHref: getScanHref(scanWorkflow.state.status),
+			printing: printerSettings.printingAvailable,
 		})
 	);
 	const words = $derived(entries ? guideWords(entries) : undefined);
-	const TAB_LABELS: Record<string, string> = { move: 'Move', scanShelf: 'Shelf' };
+	/** Typed detail under a divider: Print tags shows the Next tag number. */
+	const nextTag = $derived(printerSettings.state?.next_tag_number ?? null);
+	const details = $derived<Record<string, string | undefined>>({
+		printTags: nextTag !== null ? `next ${formatAssetId(nextTag)}` : undefined,
+	});
 
 	onMount(() => {
 		const controller = new AbortController();
@@ -43,6 +50,7 @@
 			// Wait for auth initialization so an expired token is cleared before the guard runs
 			await getInitPromise();
 			if (!routeGuards.home()) return;
+			if (printerSettings.printingAvailable) void printerSettings.ensureLoaded();
 			try {
 				const recent = await itemsApi.recent(controller.signal);
 				entries = recent.map(recentEntry);
@@ -88,7 +96,8 @@
 			<div class="grid grid-cols-3 gap-sm">
 				{#each shortcuts as s (s.id)}
 					<ShortcutDivider
-						tab={TAB_LABELS[s.id] ?? s.tabLabel}
+						tab={s.tabLabel}
+						detail={details[s.id]}
 						icon={s.icon}
 						label={s.label}
 						href={resolveNavHref(s.href)}

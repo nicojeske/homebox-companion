@@ -29,6 +29,12 @@
 
 	const unchanged = $derived(current !== null && text.trim() === formatAssetId(current));
 
+	const backwardMessage = $derived(
+		current !== null && printerSettings.pendingBackward !== null
+			? `Numbers you skip back over may already be printed. The Next tag number moves from ${formatAssetId(current)} to ${formatAssetId(printerSettings.pendingBackward)}.`
+			: 'Numbers you skip back over may already be printed.'
+	);
+
 	onMount(() => {
 		printerSettings.load();
 	});
@@ -157,10 +163,8 @@
 <ConfirmDialog
 	open={printerSettings.pendingBackward !== null}
 	title="Move the Next tag number back?"
-	message="Numbers you skip back over may already be printed."
-	confirmLabel={printerSettings.pendingBackward !== null
-		? `Move back to ${formatAssetId(printerSettings.pendingBackward)}`
-		: 'Move back'}
+	message={backwardMessage}
+	confirmLabel="Move back"
 	onConfirm={() => printerSettings.confirmBackward()}
 	onCancel={() => printerSettings.cancelBackward()}
 />

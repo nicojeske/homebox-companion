@@ -22,7 +22,7 @@ import subprocess
 from pathlib import Path
 
 import httpx
-from playwright.sync_api import Browser, sync_playwright
+from playwright.sync_api import Browser, sync_playwright  # ty: ignore[unresolved-import]
 
 HERE = Path(__file__).resolve().parent
 PRESETS = {

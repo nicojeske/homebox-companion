@@ -318,7 +318,9 @@ async def get_token(
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Invalid authorization format")
 
-    raw_token = authorization[7:]
+    raw_token = authorization[7:].strip()
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Bearer token required")
 
     # Skip companion-side re-validation when disabled (token still forwarded to Homebox)
     if settings.auth_disabled:

@@ -249,11 +249,10 @@ async def test_get_item_by_asset_id_parent_field_shape(
         item_id = created["id"]
         cleanup_items.append(item_id)
 
-        # Ensure it has an asset ID assigned before looking it up by asset ID.
-        await client.ensure_asset_ids(token)
+        # Homebox auto-assigns an asset ID on create; probe by it.
         full_item = await client.get_item(token, item_id)
         asset_id = full_item.get("assetId")
-        assert asset_id, "Item has no assetId after ensure_asset_ids — cannot probe by-asset-id lookup"
+        assert asset_id, "Item has no auto-assigned assetId — cannot probe by-asset-id lookup"
 
         by_asset = await client.get_item_by_asset_id(token, asset_id)
         print(f"\n[Q6] GET /assets/{{assetId}} item keys: {sorted(by_asset.keys())}")

@@ -70,9 +70,7 @@ def _wait_for_homebox(base_url: str, timeout: float = 60.0, interval: float = 1.
         except httpx.HTTPError as exc:
             last_err = exc
         time.sleep(interval)
-    raise RuntimeError(
-        f"Homebox container did not become ready within {timeout}s. Last error: {last_err}"
-    )
+    raise RuntimeError(f"Homebox container did not become ready within {timeout}s. Last error: {last_err}")
 
 
 # ---------------------------------------------------------------------------
@@ -184,14 +182,22 @@ def homebox_container(
     try:
         result = subprocess.run(
             [
-                "docker", "run", "-d",
-                "--name", container_name,
+                "docker",
+                "run",
+                "-d",
+                "--name",
+                container_name,
                 "--add-host=host.docker.internal:host-gateway",
-                "-p", f"{host_port}:{HOMEBOX_CONTAINER_PORT}",
-                "-e", "HBOX_DEMO=true",
-                "-e", "HBOX_MODE=production",
-                "-e", "HBOX_AUTH_API_KEY_PEPPER=homebox-companion-test-pepper-value-at-least-32-bytes",
-                "-e", f"HBOX_LABEL_MAKER_PRINT_COMMAND={print_cmd}",
+                "-p",
+                f"{host_port}:{HOMEBOX_CONTAINER_PORT}",
+                "-e",
+                "HBOX_DEMO=true",
+                "-e",
+                "HBOX_MODE=production",
+                "-e",
+                "HBOX_AUTH_API_KEY_PEPPER=homebox-companion-test-pepper-value-at-least-32-bytes",
+                "-e",
+                f"HBOX_LABEL_MAKER_PRINT_COMMAND={print_cmd}",
                 HOMEBOX_IMAGE,
             ],
             capture_output=True,
@@ -211,7 +217,7 @@ def homebox_container(
             ["docker", "inspect", "--format", "{{.Config.Image}} [{{.Image}}]", container_name],
             capture_output=True,
             text=True,
-            check=False
+            check=False,
         )
         image_info = inspect_proc.stdout.strip() if inspect_proc.returncode == 0 else "unknown"
         logger.info(f"Verified Homebox container started using image: {image_info}")

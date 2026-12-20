@@ -7,12 +7,14 @@
 #   scripts/live/orca.sh <page-id> fresh      unregister service workers, clear caches, reload
 #   scripts/live/orca.sh <page-id> audit      run audit.mjs on the page, print its JSON
 #   scripts/live/orca.sh <page-id> eval <js>  print the value of a JS expression
+#   scripts/live/orca.sh <page-id> printer <serial|none|off>  set the stub printer's mode, then
+#                                             reload (needs up.sh --printer-stub)
 #
 # <page-id> is result.browserPageId from `orca tab create --url <app-url> --json`, run without
 # --worktree so the tab lands in the Orca workspace your terminal belongs to.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-[[ $# -ge 2 ]] || { sed -n '2,12p' "$0"; exit 2; }
+[[ $# -ge 2 ]] || { sed -n '2,14p' "$0"; exit 2; }
 page=$1 cmd=$2
 shift 2
 
@@ -31,5 +33,12 @@ case "$cmd" in
 	fresh) js "$UNSW"; orca reload --page "$page" --json >/dev/null; settle "${1:-}" ;;
 	audit) js "$(node "$here/audit.mjs")" ;;
 	eval) js "$1" ;;
+	printer)
+		case $1 in
+			serial | none) js "localStorage.setItem('__printerStub','$1')" >/dev/null ;;
+			off) js "localStorage.removeItem('__printerStub')" >/dev/null ;;
+			*) echo "printer mode: serial, none or off" >&2; exit 2 ;;
+		esac
+		orca reload --page "$page" --json >/dev/null; settle "${2:-}" ;;
 	*) echo "unknown command: $cmd" >&2; exit 2 ;;
 esac

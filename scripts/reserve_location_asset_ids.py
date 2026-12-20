@@ -130,17 +130,13 @@ async def main() -> None:
     parser.add_argument(
         "--end", type=int, default=999999, help="Last asset ID in the reserved block, inclusive (default: 999999)"
     )
-    parser.add_argument(
-        "--apply", action="store_true", help="Actually write changes (default: dry-run preview only)"
-    )
+    parser.add_argument("--apply", action="store_true", help="Actually write changes (default: dry-run preview only)")
     parser.add_argument(
         "--leave-existing",
         action="store_true",
         help="Don't move locations that already have a non-zero asset ID outside the range",
     )
-    parser.add_argument(
-        "--username", default=None, help="Homebox username/email (skip if HBC_HOMEBOX_API_KEY is set)"
-    )
+    parser.add_argument("--username", default=None, help="Homebox username/email (skip if HBC_HOMEBOX_API_KEY is set)")
     parser.add_argument("--password", default=None, help="Homebox password (prompted if omitted and needed)")
     args = parser.parse_args()
 

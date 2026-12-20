@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Bitmap } from './bitmap';
 import { PrintError, printRows } from './driver';
 import { FakePrinterLink } from './fakeLink';
+import { PickerDismissedError } from './link';
 
 const hex = (bytes: Uint8Array) =>
 	Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(' ');
@@ -75,6 +76,15 @@ describe('printRows', () => {
 		expect(link.jobs).toHaveLength(0);
 	});
 
+	it('says so plainly when the picker was closed without a printer', async () => {
+		const link = new FakePrinterLink({ connectError: new PickerDismissedError() });
+
+		const error = await printRows(link, rows(1), roll, fast).catch((e) => e);
+
+		expect(error.failure).toBe('connect');
+		expect(error.message).toBe('No printer was chosen.');
+	});
+
 	it('reports a failed write and closes the link', async () => {
 		const link = new FakePrinterLink({ writeErrorAtJob: 1 });
 
@@ -83,6 +93,30 @@ describe('printRows', () => {
 		expect(error.failure).toBe('write');
 		expect(error.printedRows).toBe(1);
 		expect(link.isOpen).toBe(false);
+	});
+
+	it('connects first and takes rows still being drawn, so the picker keeps the click', async () => {
+		const link = new FakePrinterLink();
+		let drawn!: (rows: Bitmap[]) => void;
+		const drawing = new Promise<Bitmap[]>((resolve) => (drawn = resolve));
+
+		const printing = printRows(link, drawing, roll, fast);
+		await Promise.resolve();
+		expect(link.connectCount).toBe(1);
+		drawn(rows(2));
+
+		await printing;
+		expect(link.jobs).toHaveLength(2);
+	});
+
+	it('closes the link when drawing the rows fails', async () => {
+		const link = new FakePrinterLink();
+
+		await expect(
+			printRows(link, Promise.reject(new Error('font missing')), roll, fast)
+		).rejects.toThrow('font missing');
+		expect(link.isOpen).toBe(false);
+		expect(link.jobs).toHaveLength(0);
 	});
 
 	it('asks for the battery after the print and returns the reading', async () => {

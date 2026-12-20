@@ -9,6 +9,14 @@ import { BATTERY_QUERY, readReplies, type M110Job, type M110Replies } from './m1
 /** The browser API a link runs over. Picked by feature detection (`transport.ts`), no setting. */
 export type PrinterTransport = 'web-serial';
 
+/** The user closed the printer picker without choosing a printer. */
+export class PickerDismissedError extends Error {
+	constructor(options?: ErrorOptions) {
+		super('No printer was chosen', options);
+		this.name = 'PickerDismissedError';
+	}
+}
+
 /** How the printer answered a job. */
 export type JobReply = 'done' | 'rejected' | 'timeout';
 
@@ -16,7 +24,7 @@ export interface PrinterLink {
 	/**
 	 * Open the link to this browser's remembered printer, or show the picker when there is none
 	 * (or the browser cannot reopen it). Must run inside the user's click. Resolves with the
-	 * printer's name.
+	 * printer's name; rejects with PickerDismissedError when the picker is closed unchosen.
 	 */
 	connect(): Promise<string>;
 	/** Send one job (one row). */
@@ -36,7 +44,10 @@ export interface PrinterTransportAdapter {
 	readonly transport: PrinterTransport;
 	/** Shown in Settings → Printer, e.g. "Web Serial". */
 	readonly label: string;
-	/** Show the picker (always) and remember the chosen printer. Resolves with its name. */
+	/**
+	 * Show the picker (always) and remember the chosen printer. Resolves with its name; rejects
+	 * with PickerDismissedError when the picker is closed without a choice.
+	 */
 	pick(): Promise<string>;
 	/** Make this browser forget the remembered printer, so the next print shows the picker. */
 	forget(): Promise<void>;

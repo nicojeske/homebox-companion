@@ -1,5 +1,5 @@
 import type { Bitmap } from './bitmap';
-import type { PrinterLink } from './link';
+import { PickerDismissedError, type PrinterLink } from './link';
 import { buildM110Job } from './m110';
 import type { RollSettings } from './rollGeometry';
 
@@ -46,13 +46,23 @@ function reason(error: unknown): string {
 	return error instanceof Error && error.message ? error.message : String(error);
 }
 
-/** Print `rows`, one job each, waiting for the printer's done reply after every row. */
+/**
+ * Print `rows`, one job each, waiting for the printer's done reply after every row.
+ *
+ * The link connects first: the picker may need the user's click, which only lasts a few
+ * seconds, so pass rows that take a while (rendering, reserving numbers) as a promise and they
+ * are awaited once the link is open. If that promise rejects, its error is rethrown as is.
+ */
 export async function printRows(
 	link: PrinterLink,
-	rows: Bitmap[],
+	rows: Bitmap[] | Promise<Bitmap[]>,
 	roll: Pick<RollSettings, 'speed' | 'density'>,
 	options: PrintOptions = {}
 ): Promise<PrintOutcome> {
+	const pendingRows = Promise.resolve(rows);
+	// Awaited after connecting; keep a rejection meanwhile from counting as unhandled.
+	pendingRows.catch(() => {});
+
 	let printerName: string;
 	try {
 		printerName = await link.connect();
@@ -61,13 +71,15 @@ export async function printRows(
 		throw new PrintError(
 			'connect',
 			0,
-			`Couldn't connect to the printer (${reason(error)}). Check it is on and in range.`
+			error instanceof PickerDismissedError
+				? 'No printer was chosen.'
+				: `Couldn't connect to the printer (${reason(error)}). Check it is on and in range.`
 		);
 	}
 	options.onConnected?.(printerName);
 
 	try {
-		for (const [index, row] of rows.entries()) {
+		for (const [index, row] of (await pendingRows).entries()) {
 			const label = `row ${index + 1}`;
 			try {
 				await link.writeJob(buildM110Job(row, roll));

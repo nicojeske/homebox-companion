@@ -1,4 +1,9 @@
-import { ByteStreamLink, type PrinterTransport } from './link';
+import {
+	ByteStreamLink,
+	PickerDismissedError,
+	type PrinterTransport,
+	type PrinterTransportAdapter,
+} from './link';
 import { BATTERY_QUERY, type M110Job } from './m110';
 
 /**
@@ -87,4 +92,42 @@ export class FakePrinterLink extends ByteStreamLink {
 			}
 		}
 	}
+}
+
+export interface FakeTransport extends PrinterTransportAdapter {
+	/** Every link handed out, in order (one per print). */
+	readonly links: FakePrinterLink[];
+	pickCount: number;
+	forgetCount: number;
+}
+
+/**
+ * A transport whose links are FakePrinterLinks with `options`. `picked` is the name the picker
+ * returns; null means the picker is dismissed.
+ */
+export function fakePrinterTransport(
+	options: FakePrinterOptions = {},
+	picked: string | null = 'M110'
+): FakeTransport {
+	const transport: FakeTransport = {
+		transport: 'web-serial',
+		label: 'Web Serial',
+		links: [],
+		pickCount: 0,
+		forgetCount: 0,
+		async pick() {
+			transport.pickCount++;
+			if (picked === null) throw new PickerDismissedError();
+			return picked;
+		},
+		async forget() {
+			transport.forgetCount++;
+		},
+		link() {
+			const link = new FakePrinterLink(options);
+			transport.links.push(link);
+			return link;
+		},
+	};
+	return transport;
 }

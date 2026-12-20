@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Bitmap } from './bitmap';
+import { PickerDismissedError } from './link';
 import { buildM110Job, jobBytes } from './m110';
 import {
 	SPP_SERVICE_CLASS_ID,
@@ -91,8 +92,8 @@ describe('Web Serial printer link', () => {
 	it('says no printer was chosen when the picker is dismissed', async () => {
 		const serial = fakeSerial([]);
 
-		await expect(webSerialTransport(serial).link().connect()).rejects.toThrow(
-			'No printer was chosen'
+		await expect(webSerialTransport(serial).link().connect()).rejects.toBeInstanceOf(
+			PickerDismissedError
 		);
 	});
 

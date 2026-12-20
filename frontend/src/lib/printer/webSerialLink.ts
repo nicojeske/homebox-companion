@@ -1,4 +1,4 @@
-import { ByteStreamLink, type PrinterTransportAdapter } from './link';
+import { ByteStreamLink, PickerDismissedError, type PrinterTransportAdapter } from './link';
 import { jobBytes, type M110Job } from './m110';
 
 /**
@@ -57,7 +57,7 @@ async function requestPrinterPort(serial: SerialLike): Promise<SerialPortLike> {
 		return await serial.requestPort(PORT_REQUEST);
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'NotFoundError') {
-			throw new Error('No printer was chosen', { cause: error });
+			throw new PickerDismissedError({ cause: error });
 		}
 		throw error;
 	}

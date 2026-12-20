@@ -62,3 +62,6 @@ tests/label_print/
 # Antigravity
 .gemini/
 diff_*.txt
+
+# Live environment state (scripts/live/up.sh)
+.live-env/

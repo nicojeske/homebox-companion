@@ -102,11 +102,12 @@ export interface FakeTransport extends PrinterTransportAdapter {
 }
 
 /**
- * A transport whose links are FakePrinterLinks with `options`. `picked` is the name the picker
- * returns; null means the picker is dismissed.
+ * A transport whose links are FakePrinterLinks with `options` (or, given a function, the options
+ * for the n-th link handed out, counted from 0). `picked` is the name the picker returns; null
+ * means the picker is dismissed.
  */
 export function fakePrinterTransport(
-	options: FakePrinterOptions = {},
+	options: FakePrinterOptions | ((linkIndex: number) => FakePrinterOptions) = {},
 	picked: string | null = 'M110'
 ): FakeTransport {
 	const transport: FakeTransport = {
@@ -124,7 +125,9 @@ export function fakePrinterTransport(
 			transport.forgetCount++;
 		},
 		link() {
-			const link = new FakePrinterLink(options);
+			const link = new FakePrinterLink(
+				typeof options === 'function' ? options(transport.links.length) : options
+			);
 			transport.links.push(link);
 			return link;
 		},

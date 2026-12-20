@@ -56,6 +56,21 @@ describe('printRows', () => {
 		expect(link.isOpen).toBe(false);
 	});
 
+	it('numbers rows from firstRow when a print resumes part way through', async () => {
+		const link = new FakePrinterLink({ replies: ['done', 'silent'] });
+		const printed: number[] = [];
+
+		const error = await printRows(link, rows(3), roll, {
+			...fast,
+			firstRow: 4,
+			onRowPrinted: (index) => printed.push(index),
+		}).catch((e) => e);
+
+		expect(printed).toEqual([4]);
+		expect(error.printedRows).toBe(5);
+		expect(error.message).toMatch(/didn't confirm row 6/);
+	});
+
 	it('reports a job the printer rejected', async () => {
 		const link = new FakePrinterLink({ replies: ['rejected'] });
 

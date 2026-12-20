@@ -138,7 +138,7 @@ export class PrinterDeviceService {
 	 */
 	async print(
 		rows: Bitmap[] | Promise<Bitmap[]>,
-		options: Pick<PrintOptions, 'onRowPrinted'> = {}
+		options: Pick<PrintOptions, 'onRowPrinted' | 'firstRow'> = {}
 	): Promise<PrintOutcome> {
 		const transport = this.#env.transport;
 		if (!transport) throw new Error('This browser cannot reach the printer');

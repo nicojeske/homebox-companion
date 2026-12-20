@@ -40,9 +40,10 @@ const PAIRS: [text: string, background: string, why: string][] = [
 	['on-brass', 'brass-fill', 'primary button, scan disc and taskbar text'],
 	['oak', 'ink', 'inverted toast and count badge'],
 	['ink', 'tab-ledge', 'section divider tab label'],
-	['ink-faded', 'tab-ledge', 'count after a section tab label'],
+	['ink-faded', 'tab-ledge', 'count after a section tab label; photo stand-in glyph'],
 	['ink', 'brass-wash', 'destination path and selected row name'],
 	['ink-faded', 'brass-wash', 'selected row sub-line'],
+	['oak', 'ink-faded', 'quantity pill on a drawer entry'],
 ];
 
 describe.each(THEMES)('%s theme contrast', (theme) => {

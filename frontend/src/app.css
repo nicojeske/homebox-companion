@@ -24,6 +24,11 @@
 		touch-action: manipulation;
 	}
 
+	/* Native checkboxes, radios and ranges take brass, the one action colour. */
+	:root {
+		accent-color: rgb(var(--color-brass-fill));
+	}
+
 	/* Custom scrollbar */
 	::-webkit-scrollbar {
 		width: 6px;
@@ -58,22 +63,23 @@
 @layer components {
 	/* Icon button - compact */
 	.btn-icon {
-		@apply rounded-lg p-2 text-neutral-400 transition-colors duration-150 hover:bg-neutral-800 hover:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-primary-500/50 active:bg-neutral-700;
+		@apply rounded-control p-sm text-ink-faded transition-colors duration-150 hover:bg-oak-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink;
 	}
 
-	/* Input styles */
+	/* Input styles (night drawer: raised oak, 1px Card Edge, 6px corners, brass focus).
+	   Add font-record where the value is a typed record (item name, field value). */
 	.input {
-		@apply w-full rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 text-neutral-200 transition-all duration-150 placeholder:text-neutral-500 focus:border-primary-500 focus:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:border-neutral-800 disabled:bg-neutral-950 disabled:text-neutral-600;
+		@apply min-h-touch w-full rounded-control border border-card-edge bg-oak-raised px-gutter py-md font-interface text-body text-ink transition-colors duration-150 placeholder:text-ink-faded focus:border-brass-ink focus:outline-none focus:ring-1 focus:ring-brass-ink disabled:cursor-not-allowed disabled:opacity-60;
 	}
 
 	/* Compact input variant for modals and dense UIs */
 	.input-sm {
-		@apply w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-200 transition-all duration-150 placeholder:text-neutral-500 focus:border-primary-500 focus:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-primary-500/20 disabled:cursor-not-allowed disabled:border-neutral-800 disabled:bg-neutral-950 disabled:text-neutral-600;
+		@apply w-full rounded-control border border-card-edge bg-oak-raised px-md py-sm font-interface text-label text-ink transition-colors duration-150 placeholder:text-ink-faded focus:border-brass-ink focus:outline-none focus:ring-1 focus:ring-brass-ink disabled:cursor-not-allowed disabled:opacity-60;
 	}
 
 	/* Input error state */
 	.input-error {
-		@apply border-error-500 focus:border-error-500 focus:ring-error-500/20;
+		@apply border-late-red focus:border-late-red focus:ring-late-red;
 	}
 
 	/* Expandable input - base styles for use with expandable action */
@@ -84,54 +90,54 @@
 
 	/* Label styles */
 	.label {
-		@apply mb-2 block text-body-sm font-medium text-neutral-300;
+		@apply mb-sm block font-interface text-label font-medium text-ink-faded;
 	}
 
 	/* Compact label for modals and dense UIs */
 	.label-sm {
-		@apply mb-1 block text-xs font-medium text-neutral-400;
+		@apply mb-xs block font-interface text-caption text-ink-faded;
 	}
 
-	/* Label chip / badge styles */
+	/* Tag chips: the Chip.svelte look as classes (raised oak, Card Edge, 6px, 36px, 14px 700) */
 	.label-chip {
-		@apply cursor-pointer rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-sm text-neutral-300 transition-all duration-150 hover:border-neutral-600 hover:bg-neutral-800;
+		@apply inline-flex min-h-9 cursor-pointer items-center gap-[6px] rounded-control border border-card-edge bg-oak-raised px-gutter font-interface text-section-tab font-bold text-ink transition-colors duration-150 hover:border-ink-pencil focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink disabled:cursor-not-allowed disabled:opacity-50;
 	}
 
 	.label-chip-selected {
-		@apply rounded-lg border-2 border-primary-500 bg-primary-500/20 px-3 py-1.5 text-sm font-medium text-primary-300 shadow-sm ring-2 ring-primary-500/20;
+		@apply inline-flex min-h-9 items-center gap-[6px] rounded-control border border-brass-ink bg-brass-wash px-gutter font-interface text-section-tab font-bold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink;
 	}
 
-	/* AI-chosen tag chip - visually distinct from a manually selected tag */
+	/* AI-chosen tag chip: the dashed Pencil "worth a look" outline, never a sparkles glyph */
 	.label-chip-ai {
-		@apply flex cursor-pointer items-center gap-1 rounded-lg border-2 border-warning-500 bg-warning-500/20 px-3 py-1.5 text-sm font-medium text-warning-300 shadow-sm ring-2 ring-warning-500/20 transition-all duration-150 hover:bg-warning-500/30;
+		@apply inline-flex min-h-9 cursor-pointer items-center gap-[6px] rounded-control border border-dashed border-ink-pencil bg-oak-raised px-gutter font-interface text-section-tab font-medium text-ink transition-colors duration-150 hover:border-ink-faded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink disabled:cursor-not-allowed disabled:opacity-50;
 	}
 
 	/* Touch-target icon button */
 	.btn-icon-touch {
-		@apply flex min-h-touch min-w-touch items-center justify-center rounded-lg p-2 text-neutral-400 transition-all hover:bg-neutral-700 hover:text-neutral-100;
+		@apply flex min-h-touch min-w-touch items-center justify-center rounded-control p-sm text-ink-faded transition-colors hover:bg-oak-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink;
 	}
 
 	/* Keyboard shortcut key badge (desktop hint rows) */
 	.kbd {
-		@apply rounded border border-neutral-600 bg-neutral-800 px-1.5 py-0.5 font-mono text-xs text-neutral-300;
+		@apply rounded-tag border border-ink-pencil px-[6px] font-interface text-caption text-ink-pencil;
 	}
 
 	/* Card base styles - use for lightweight card-like containers without importing Card.svelte */
 	.card {
-		@apply rounded-xl border border-neutral-700 bg-neutral-900 p-4 shadow-sm;
+		@apply rounded-card border border-card-edge bg-card-stock p-gutter text-ink;
 	}
 
 	.card-interactive {
-		@apply card cursor-pointer transition-all hover:border-neutral-600 hover:bg-neutral-800 hover:shadow-md active:scale-[0.99];
+		@apply card cursor-pointer transition-colors hover:border-ink-pencil;
 	}
 
 	/* Selectable list item - used in picker modals for item/parent selection */
 	.selectable-item {
-		@apply flex w-full items-center gap-3 rounded-xl border border-neutral-700 bg-neutral-800 p-3 text-left transition-all hover:border-neutral-600;
+		@apply flex min-h-touch w-full items-center gap-md rounded-control border border-card-edge bg-card-stock p-md text-left font-interface text-ink transition-colors hover:border-ink-pencil focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink;
 	}
 
 	.selectable-item-selected {
-		@apply border-primary-500/50 bg-primary-500/10;
+		@apply border-brass-ink bg-brass-wash;
 	}
 
 	/* Input with leading icon - adds left padding for icon placement */
@@ -361,16 +367,9 @@
 		}
 	}
 
-	/* Skeleton loading animation */
+	/* Skeleton placeholder: flat Card Edge (card stock is flat, no gradient shimmer) */
 	.skeleton {
-		@apply animate-shimmer rounded bg-neutral-800;
-		background: linear-gradient(
-			90deg,
-			theme('colors.neutral.800') 25%,
-			theme('colors.neutral.700') 50%,
-			theme('colors.neutral.800') 75%
-		);
-		background-size: 200% 100%;
+		@apply rounded-tag bg-card-edge motion-safe:animate-pulse;
 	}
 
 	/* Checkmark draw animation for success pages */
@@ -419,17 +418,17 @@
 	}
 
 	.slider-primary::-webkit-slider-runnable-track {
-		@apply h-2 w-full rounded bg-neutral-800;
+		@apply h-2 w-full rounded-tag bg-card-edge;
 	}
 
 	.slider-primary::-webkit-slider-thumb {
 		-webkit-appearance: none;
 		appearance: none;
-		@apply -mt-[7px] h-[22px] w-[22px] cursor-pointer rounded-full bg-primary-500 shadow-md transition-all duration-fast;
+		@apply -mt-[7px] h-[22px] w-[22px] cursor-pointer rounded-round bg-brass-fill transition-transform duration-150;
 	}
 
 	.slider-primary::-webkit-slider-thumb:hover {
-		@apply scale-[1.15] shadow-primary-glow;
+		@apply scale-110;
 	}
 
 	.slider-primary::-webkit-slider-thumb:active {
@@ -437,27 +436,23 @@
 	}
 
 	.slider-primary::-moz-range-track {
-		@apply h-2 w-full rounded bg-neutral-800;
+		@apply h-2 w-full rounded-tag bg-card-edge;
 	}
 
 	.slider-primary::-moz-range-thumb {
-		@apply h-[22px] w-[22px] cursor-pointer rounded-full border-0 bg-primary-500 shadow-md;
-	}
-
-	.slider-primary::-moz-range-thumb:hover {
-		@apply shadow-primary-glow;
+		@apply h-[22px] w-[22px] cursor-pointer rounded-round border-0 bg-brass-fill;
 	}
 
 	.slider-primary:focus {
 		outline: none;
 	}
 
-	.slider-primary:focus::-webkit-slider-thumb {
-		@apply shadow-primary-ring;
+	.slider-primary:focus-visible::-webkit-slider-thumb {
+		@apply outline outline-2 outline-offset-2 outline-brass-ink;
 	}
 
-	.slider-primary:focus::-moz-range-thumb {
-		@apply shadow-primary-ring;
+	.slider-primary:focus-visible::-moz-range-thumb {
+		@apply outline outline-2 outline-offset-2 outline-brass-ink;
 	}
 
 	/* Animation delay utilities - for staggered entrance animations */

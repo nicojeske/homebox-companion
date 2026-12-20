@@ -1,7 +1,12 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { X } from 'lucide-svelte';
+	import { FOCUS_RING } from './partStyles';
 
+	/**
+	 * A dialog drawn as an index card (DESIGN.md, Components > Index card): card stock on an oak
+	 * scrim, the title in the head line above the inset red rule, the footer behind a ruled line.
+	 */
 	interface Props {
 		open: boolean;
 		title?: string;
@@ -20,6 +25,8 @@
 		children,
 		footer,
 	}: Props = $props();
+
+	const titleId = `modal-title-${Math.random().toString(36).slice(2, 9)}`;
 
 	function handleClose() {
 		open = false;
@@ -45,20 +52,25 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-neutral-950/60 p-4 backdrop-blur-sm"
+		class="scrim-in fixed inset-0 z-50 flex items-center justify-center bg-oak/75 p-lg"
 		onclick={handleBackdropClick}
 	>
 		<div
-			class="animate-scale-in overflow-hidden rounded-2xl border border-neutral-700 bg-neutral-800 shadow-xl {compact
-				? 'w-full max-w-xs'
-				: 'w-full max-w-lg'}"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby={title && !compact ? titleId : undefined}
+			class="dialog-in w-full overflow-hidden rounded-card border border-card-edge bg-card-stock font-interface text-body text-ink shadow-toast-lift {compact
+				? 'max-w-xs'
+				: 'max-w-lg'}"
 		>
 			{#if title && !compact}
-				<div class="flex items-center justify-between border-b border-neutral-700 px-6 py-4">
-					<h3 class="text-lg font-semibold text-neutral-200">{title}</h3>
+				<div
+					class="mx-lg mt-xs flex min-h-touch items-center justify-between gap-sm border-b-[1.5px] border-red-rule"
+				>
+					<h3 id={titleId} class="text-section-tab font-bold">{title}</h3>
 					<button
 						type="button"
-						class="min-h-touch min-w-touch rounded-lg p-2 text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-neutral-200"
+						class="-mr-md flex min-h-touch min-w-touch items-center justify-center rounded-control text-ink-faded transition-colors hover:text-ink {FOCUS_RING}"
 						onclick={handleClose}
 						aria-label="Close"
 					>
@@ -67,28 +79,52 @@
 				</div>
 			{/if}
 
-			<div class="relative max-h-screen overflow-y-auto {compact ? 'p-4 pr-10' : 'p-6'}">
+			<div class="relative max-h-screen overflow-y-auto {compact ? 'p-lg pr-10' : 'p-lg'}">
 				{#if compact}
-					<!-- Simple close button for compact mode -->
 					<button
 						type="button"
-						class="absolute right-2 top-2 rounded-lg p-1.5 text-neutral-500 transition-colors hover:bg-neutral-700 hover:text-neutral-300"
+						class="absolute right-0 top-0 flex min-h-touch min-w-touch items-center justify-center rounded-control text-ink-faded transition-colors hover:text-ink {FOCUS_RING}"
 						onclick={handleClose}
 						aria-label="Close"
 					>
-						<X size={16} />
+						<X size={18} />
 					</button>
 				{/if}
 				{@render children()}
 			</div>
 
 			{#if footer && !compact}
-				<div
-					class="flex items-center justify-end gap-3 border-t border-neutral-700 bg-neutral-800/50 px-6 py-4"
-				>
+				<div class="flex items-center justify-end gap-md border-t border-ruled-line px-lg py-md">
 					{@render footer()}
 				</div>
 			{/if}
 		</div>
 	</div>
 {/if}
+
+<style>
+	/* Short ease-out only (DESIGN.md Motion); none under reduced motion. */
+	.scrim-in {
+		animation: scrim-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+	}
+	.dialog-in {
+		animation: dialog-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+	}
+	@keyframes scrim-in {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes dialog-in {
+		from {
+			opacity: 0;
+			transform: translateY(12px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.scrim-in,
+		.dialog-in {
+			animation: none;
+		}
+	}
+</style>

@@ -38,6 +38,7 @@ npm run lint             # ESLint (Svelte + Tailwind)
 npm run lint:fix         # ESLint with auto-fix
 npm run format:check     # Prettier format check
 npm run format           # Prettier auto-format
+npm test                 # Vitest: unit tests are *.test.ts (node); component tests are *.component.test.ts beside the component (jsdom, @testing-library/svelte)
 ```
 
 ---

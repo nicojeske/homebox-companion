@@ -28,10 +28,15 @@ from ..schemas.items import (
     ItemSearchResult,
     ItemTagRef,
     ItemUpdateRequest,
+    RecentItem,
+    RecentItemsResponse,
     normalize_asset_id,
 )
 
 router = APIRouter()
+
+# How many items Home's Recently added drawer shows.
+RECENT_ITEMS_LIMIT = 8
 
 
 def _resolve_parent_ref(raw: dict[str, Any]) -> dict[str, Any]:
@@ -265,6 +270,46 @@ async def list_items(
         pageSize=response.get("pageSize") or page_size or len(results),
         total=response.get("total", len(results)),
     )
+
+
+@router.get("/items/recent")
+async def list_recent_items(
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+) -> RecentItemsResponse:
+    """The last items created in Homebox, newest first, for Home's Recently added drawer.
+
+    Homebox sorts by creation date itself (``orderBy=createdAt``, confirmed live in
+    tests/test_recently_added_live.py). Each item's location path is fetched
+    concurrently; a failed path fetch leaves that entry's path empty.
+    Registered before ``/items/{item_id}`` so "recent" isn't read as an item id.
+    """
+    response = await client.list_items(token, order_by="createdAt", page_size=RECENT_ITEMS_LIMIT)
+    raw_items = response.get("items", [])[:RECENT_ITEMS_LIMIT]
+
+    path_results = await asyncio.gather(
+        *(client.get_item_path(token, item["id"]) for item in raw_items),
+        return_exceptions=True,
+    )
+
+    items: list[RecentItem] = []
+    for item, path_result in zip(raw_items, path_results, strict=True):
+        raw_path: list[dict[str, Any]] = []
+        if isinstance(path_result, BaseException):
+            logger.warning(f"Failed to fetch path for recent item {item['id']}, path will be empty: {path_result}")
+        else:
+            raw_path = path_result
+        items.append(
+            RecentItem(
+                id=item["id"],
+                name=item.get("name", ""),
+                assetId=item.get("assetId") or None,
+                thumbnailId=item.get("imageId"),
+                # The path ends with the item itself (see _build_item_detail).
+                path=[ItemPathSegment(id=seg["id"], name=seg.get("name", "")) for seg in raw_path[:-1]],
+            )
+        )
+    return RecentItemsResponse(items=items)
 
 
 @router.post("/items")

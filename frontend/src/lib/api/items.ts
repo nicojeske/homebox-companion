@@ -10,6 +10,8 @@ import type {
 	ItemDetail,
 	ItemListResponse,
 	ItemSummary,
+	RecentItem,
+	RecentItemsResponse,
 } from '../types';
 
 export type { BlobUrlResult };
@@ -105,6 +107,10 @@ export const items = {
 		});
 		return request<ItemListResponse>(`/items${query}`, { signal: options.signal });
 	},
+
+	/** The last 8 items created in Homebox, newest first (Home's Recently added drawer). */
+	recent: (signal?: AbortSignal): Promise<RecentItem[]> =>
+		request<RecentItemsResponse>('/items/recent', { signal }).then((res) => res.items),
 
 	create: (data: BatchCreateRequest, options: CreateOptions = {}) =>
 		request<BatchCreateResponse>('/items', {

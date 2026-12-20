@@ -15,7 +15,6 @@ import os
 import re
 import threading
 from enum import StrEnum
-from functools import lru_cache
 from pathlib import Path
 from typing import Self
 
@@ -333,8 +332,15 @@ def load_settings() -> PersistentSettings:
         return bootstrap_from_env()
 
 
-# Lock for thread-safe settings file access
-_settings_lock = threading.Lock()
+# Guards settings.yaml and the cache below: every write, every cache fill and every
+# cache clear happens under it. Reentrant because loading can save (bootstrap, migration).
+_settings_lock = threading.RLock()
+
+# The loaded settings, or None until the next load. Filled and cleared only under
+# _settings_lock, so a load that read the file before a save can never store its stale
+# result after that save cleared the cache (functools.lru_cache stores without a lock,
+# which let two tag-number reservations read the same Next tag number).
+_cached_settings: PersistentSettings | None = None
 
 
 def save_settings(settings: PersistentSettings) -> None:
@@ -362,7 +368,7 @@ def save_settings(settings: PersistentSettings) -> None:
         logger.debug("Settings saved to settings.yaml")
 
         # Clear cache inside lock to prevent race conditions
-        _get_settings_cached.cache_clear()
+        _clear_cache_locked()
 
         # Invalidate LLM Router so it rebuilds with new profiles
         from .llm_router import invalidate_router
@@ -370,10 +376,18 @@ def save_settings(settings: PersistentSettings) -> None:
         invalidate_router()
 
 
-@lru_cache(maxsize=1)
+def _clear_cache_locked() -> None:
+    global _cached_settings
+    _cached_settings = None
+
+
 def _get_settings_cached() -> PersistentSettings:
-    """Internal cached settings loader."""
-    return load_settings()
+    """Internal cached settings loader: loads and stores under the settings lock."""
+    global _cached_settings
+    with _settings_lock:
+        if _cached_settings is None:
+            _cached_settings = load_settings()
+        return _cached_settings
 
 
 def get_settings() -> PersistentSettings:
@@ -387,7 +401,8 @@ def get_settings() -> PersistentSettings:
 
 def clear_settings_cache() -> None:
     """Clear the settings cache to force reload on next access."""
-    _get_settings_cached.cache_clear()
+    with _settings_lock:
+        _clear_cache_locked()
 
 
 def get_fallback_profile() -> ModelProfile | None:

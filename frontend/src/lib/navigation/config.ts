@@ -6,25 +6,6 @@ import type { DeviceKind } from '$lib/stores/device.svelte';
 import type { PartIcon } from '$lib/components/partStyles';
 import { House, Layers, MessageSquare, ScanLine, Search, Settings, Truck } from 'lucide-svelte';
 
-/**
- * Old flat nav item, still used by the wide layout's `HeaderNav` until the desktop sidebar (#53)
- * replaces it. New shell code uses `NAV_DESTINATIONS` / `phoneNav()` below.
- */
-export interface NavItem {
-	id: string;
-	label: string;
-	href: string;
-	icon: 'scan' | 'settings' | 'chat' | 'move' | 'browse';
-	/** Routes that should highlight this nav item as active */
-	activeRoutes: string[];
-	/** Whether this item is disabled */
-	disabled?: boolean;
-	/** Tooltip shown on hover when disabled */
-	disabledTooltip?: string;
-	/** Full message shown in toast when disabled item is clicked */
-	disabledMessage?: string;
-}
-
 // Type-safe route type for dynamic paths
 type AppRoute = Parameters<typeof resolve>[0];
 
@@ -39,64 +20,6 @@ export function getScanHref(workflowStatus: ScanStatus): string {
 	return STATUS_TO_ROUTE[workflowStatus];
 }
 
-/**
- * Build the navigation items array.
- * @param scanHref - The current href for the scan tab (depends on workflow state)
- * @param isDemoModeExplicit - Whether demo mode is explicitly enabled (disables chat)
- * @param deviceKind - `device.kind`; Scan and Move only exist on touch devices
- */
-export function getNavItems(
-	scanHref: string,
-	isDemoModeExplicit: boolean,
-	deviceKind: DeviceKind
-): NavItem[] {
-	const items: NavItem[] = [
-		{
-			id: 'chat',
-			label: 'Chat',
-			href: '/chat',
-			icon: 'chat',
-			activeRoutes: ['/chat'],
-			disabled: isDemoModeExplicit,
-			disabledTooltip: 'Chat is disabled in demo mode',
-			disabledMessage:
-				'Chat is disabled in demo mode. Self-host your own instance to use this feature.',
-		},
-		{
-			id: 'scan',
-			label: 'Scan',
-			href: scanHref,
-			icon: 'scan',
-			activeRoutes: ['/location', '/capture', '/review', '/summary', '/success'],
-		},
-		{
-			id: 'browse',
-			label: 'Browse',
-			href: '/browse',
-			icon: 'browse',
-			// '/items' (the detail/edit page reached from a browse result) and '/scan'
-			// (scan-to-open, reached from browse's scan button) stay under the Browse
-			// tab too, so neither highlights none of the bottom-nav icons.
-			activeRoutes: ['/browse', '/items', '/scan'],
-		},
-		{
-			id: 'settings',
-			label: 'Settings',
-			href: '/settings',
-			icon: 'settings',
-			activeRoutes: ['/settings'],
-		},
-		{
-			id: 'move',
-			label: 'Move',
-			href: '/relocate',
-			icon: 'move',
-			activeRoutes: ['/relocate'],
-		},
-	];
-	return deviceKind === 'touch' ? items : items.filter((i) => i.id !== 'scan' && i.id !== 'move');
-}
-
 // ---------------------------------------------------------------------------
 // Shell navigation (spec #37): one list of destinations, placed by the phone
 // tab bar and More sheet (#52) and by the desktop sidebar (#53).
@@ -105,7 +28,7 @@ export function getNavItems(
 /** Every place the shell links to. Later specs add theirs here (see the order notes below). */
 export type NavId = 'home' | 'search' | 'scan' | 'move' | 'scanShelf' | 'chat' | 'settings';
 
-/** Groups of the desktop sidebar (#53), top to bottom. */
+/** Groups of the desktop sidebar, top to bottom. */
 export type SidebarGroup = 'top' | 'do' | 'check' | 'find' | 'ask' | 'foot';
 
 export interface NavDestination {
@@ -125,7 +48,7 @@ export interface NavDestination {
 	touchOnly?: boolean;
 	/** Disabled in explicit demo mode, with the reasons shown. */
 	demoDisabled?: { tooltip: string; message: string };
-	/** Where the desktop sidebar (#53) lists it. */
+	/** Where the desktop sidebar lists it. */
 	sidebarGroup: SidebarGroup;
 }
 
@@ -304,6 +227,56 @@ export function phoneNav(ctx: NavContext): { tabs: TabSlot[]; more: NavEntry[] }
 	};
 }
 
+/** One block of the desktop sidebar: a divider tab (`label`, none for Home and the foot) and its entries. */
+export interface SidebarSection {
+	group: SidebarGroup;
+	label: string | null;
+	entries: NavEntry[];
+}
+
+const SIDEBAR_GROUPS: readonly { group: SidebarGroup; label: string | null }[] = [
+	{ group: 'top', label: null },
+	{ group: 'do', label: 'Do' },
+	{ group: 'check', label: 'Check' },
+	{ group: 'find', label: 'Find' },
+	{ group: 'ask', label: 'Ask' },
+	{ group: 'foot', label: null },
+];
+
+/**
+ * Order inside a sidebar group when it differs from declaration order: Scan sits last in Do,
+ * as the group's button. Later specs add their ids here (Lent out, Gone, Locations, Print tags).
+ */
+const SIDEBAR_ORDER: readonly NavId[] = [
+	'home',
+	'move',
+	'scanShelf',
+	'scan',
+	'search',
+	'chat',
+	'settings',
+];
+
+/**
+ * The desktop sidebar for the current device and demo mode: destinations grouped by their
+ * `sidebarGroup`, in group order. Entries missing on this device (touch-only ones on a mouse)
+ * drop out, and a group left with no entries is left out entirely.
+ */
+export function sidebarNav(ctx: NavContext): SidebarSection[] {
+	const ids = [
+		...SIDEBAR_ORDER,
+		...(Object.keys(NAV_DESTINATIONS) as NavId[]).filter((id) => !SIDEBAR_ORDER.includes(id)),
+	];
+	const entries = ids
+		.map((id) => resolveDestination(id, ctx))
+		.filter((e): e is NavEntry => e !== null);
+	return SIDEBAR_GROUPS.map(({ group, label }) => ({
+		group,
+		label,
+		entries: entries.filter((e) => e.sidebarGroup === group),
+	})).filter((s) => s.entries.length > 0);
+}
+
 /** Whether `path` belongs to one of `routes`: `'/'` matches only itself, others by whole segments. */
 export function matchesRoute(routes: readonly string[], path: string): boolean {
 	return routes.some((r) =>
@@ -348,13 +321,6 @@ export function headerTitle(path: string): string {
 }
 
 /**
- * Check if a nav item should be highlighted as active based on current path.
- */
-export function isNavItemActive(item: NavItem, currentPath: string): boolean {
-	return item.activeRoutes.some((route) => currentPath.startsWith(route));
-}
-
-/**
  * Resolve a nav item's href for use in links.
  */
 export function resolveNavHref(href: string): string {
@@ -365,7 +331,7 @@ export function resolveNavHref(href: string): string {
 /**
  * Handle click on a disabled nav item - shows toast with the item's disabled message.
  */
-export function handleDisabledNavClick(item: Pick<NavItem, 'disabledMessage'>): void {
+export function handleDisabledNavClick(item: Pick<NavEntry, 'disabledMessage'>): void {
 	if (item.disabledMessage) {
 		showToast(item.disabledMessage, 'warning');
 	}

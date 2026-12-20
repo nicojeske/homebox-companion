@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Bitmap } from './bitmap';
 import { renderDataMatrix } from './dataMatrix';
 import { DEFAULT_ROLL, HEAD_DOTS, labelX } from './rollGeometry';
-import { composeTagRow, composeTestRow } from './tagRow';
+import { composeRulerRow, composeTagRow, composeTestRow } from './tagRow';
 import { SAMPLE_TAG } from './tagNumber';
 import type { TextRasterizer } from './textRaster';
 
@@ -85,5 +85,38 @@ describe('tag row', () => {
 		expect(row.get(x0 + 80, 0)).toBe(1); // top edge
 		const sample = renderDataMatrix('a0', 5);
 		expect(row.get(x0 + 12, 13)).toBe(sample.get(0, 0));
+	});
+});
+
+describe('ruler row', () => {
+	const roll = { offset: 58, gap: 16, height: 75 };
+	const row = composeRulerRow(roll, stubText);
+
+	it('spans the whole 384-dot head at the roll row height', () => {
+		expect(row.width).toBe(HEAD_DOTS);
+		expect(row.height).toBe(75);
+		expect(row.pack().length).toBe(48 * 75);
+	});
+
+	it('draws a baseline across every dot of the head', () => {
+		for (let x = 0; x < HEAD_DOTS; x++) expect(row.get(x, 0)).toBe(1);
+	});
+
+	it('ticks every 10 dots, longer every 50 and 100, from edge to edge', () => {
+		const tickHeight = (x: number) => {
+			let h = 0;
+			while (row.get(x, h)) h++;
+			return h;
+		};
+		expect(tickHeight(0)).toBe(36);
+		expect(tickHeight(10)).toBe(12);
+		expect(tickHeight(50)).toBe(24);
+		expect(tickHeight(100)).toBe(36);
+		expect(tickHeight(HEAD_DOTS - 1)).toBe(36);
+		expect(row.get(5, 6)).toBe(0);
+	});
+
+	it('does not depend on the x-offset and carries no tag', () => {
+		expect(composeRulerRow({ ...roll, offset: 10 }, stubText).pack()).toEqual(row.pack());
 	});
 });

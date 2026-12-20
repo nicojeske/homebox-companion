@@ -118,7 +118,7 @@ class RollSettings(BaseModel):
 
     x_offset: int = Field(default=58, ge=0, le=383, description="Dots from the head's left edge to the left label.")
     gap: int = Field(default=16, ge=0, le=383, description="Dots between the two labels.")
-    row_height: int = Field(default=75, ge=1, le=1000, description="Dot rows per printed row.")
+    row_height: int = Field(default=75, ge=30, le=300, description="Dot rows per printed row.")
     density: int = Field(default=6, ge=1, le=15, description="Print density, 1 to 15.")
     speed: int = Field(default=1, ge=1, le=5, description="Print speed.")
 

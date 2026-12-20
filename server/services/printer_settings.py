@@ -176,6 +176,19 @@ async def set_next_tag_number(
     return _state(highs.highest_tag_number + 1, ceiling)
 
 
+async def set_roll(roll: RollSettings, reader: AssetIdReader, token: str, ceiling: CeilingCheck) -> PrinterState:
+    """Replace the shared roll settings (already range-checked by ``RollSettings``).
+
+    The next print on every device uses them.
+    """
+    with _next_tag_number_lock:
+        settings = get_settings()
+        settings.printer.roll = roll
+        save_settings(settings)
+    logger.info(f"Roll settings set to {roll.model_dump()}")
+    return await read_state(reader, token, ceiling)
+
+
 def _formatted(number: int | None) -> str:
     return format_asset_id(number) if number is not None else "unset"
 

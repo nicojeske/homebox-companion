@@ -170,7 +170,7 @@ class RelocateLocationWorkflow {
 		}
 
 		if (locationId === this.targetLocation.id) {
-			showToast('A location can\'t be moved into itself.', 'warning');
+			showToast("A location can't be moved into itself.", 'warning');
 			return;
 		}
 
@@ -186,10 +186,7 @@ class RelocateLocationWorkflow {
 			//    being moved (would make the location its own ancestor).
 			const tree = (await locations.tree()) as LocationTreeNode[];
 			if (isDescendantOf(tree, locationId, this.targetLocation.id)) {
-				showToast(
-					"Can't move a location into one of its own children.",
-					'warning'
-				);
+				showToast("Can't move a location into one of its own children.", 'warning');
 				return;
 			}
 
@@ -343,7 +340,11 @@ function findNodeName(nodes: LocationTreeNode[], id: string): string | null {
  * `locations.get()` response, since the tree structure is the reliable source
  * of truth for "current parent".
  */
-function findParentId(nodes: LocationTreeNode[], id: string, parentId: string | null = null): string | null {
+function findParentId(
+	nodes: LocationTreeNode[],
+	id: string,
+	parentId: string | null = null
+): string | null {
 	for (const node of nodes) {
 		if (node.id === id) return parentId;
 		const found = findParentId((node.children ?? []) as LocationTreeNode[], id, node.id);

@@ -27,6 +27,16 @@
 	/* Native checkboxes, radios and ranges take brass, the one action colour. */
 	:root {
 		accent-color: rgb(var(--color-brass-fill));
+		/* Phone tab bar height (TabBar.svelte: h-16) and what fixed bottom things must clear */
+		--tab-bar-height: 4rem;
+		--tab-bar-clear: var(--tab-bar-height);
+	}
+
+	/* On touch the 62px scan disc rises 30px (+5px ring) above the bar: clear it too. */
+	@media (pointer: coarse) {
+		:root {
+			--tab-bar-clear: calc(var(--tab-bar-height) + 36px);
+		}
 	}
 
 	/* Custom scrollbar */
@@ -351,17 +361,25 @@
 		padding-top: env(safe-area-inset-top, 0px);
 	}
 
-	/* Position above bottom navigation with safe area */
+	/*
+	 * Position above the phone tab bar (lib/components/shell/TabBar.svelte), safe area included.
+	 * Toasts, banners and the fixed action panels of capture/review/summary/chat use it. On touch
+	 * it also clears the scan disc raised out of the bar, so the disc never covers a button.
+	 */
 	.bottom-nav-offset {
-		/* Height of bottom nav (h-16 = 4rem) + iOS safe area */
-		bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+		bottom: calc(var(--tab-bar-clear) + env(safe-area-inset-bottom, 0px));
 		/* Ensure proper stacking and prevent layout shifts on iOS Safari */
 		transform: translateZ(0);
 		-webkit-transform: translateZ(0);
 	}
 
-	/* On tablet/desktop, bottom nav is hidden so reset to bottom: 0 */
-	@screen md {
+	/* Bottom padding for the main column so the last content scrolls clear of the tab bar */
+	.pb-tab-bar {
+		padding-bottom: calc(var(--tab-bar-clear) + env(safe-area-inset-bottom, 0px) + 1.5rem);
+	}
+
+	/* The wide layout (device.isWide, 1024px) has no tab bar, so reset to bottom: 0 */
+	@screen lg {
 		.bottom-nav-offset {
 			bottom: 0;
 		}

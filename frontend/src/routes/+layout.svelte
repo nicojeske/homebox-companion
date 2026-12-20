@@ -5,14 +5,21 @@
 	import '$lib/theme/fonts.css';
 	import Toast from '$lib/components/Toast.svelte';
 	import SessionExpiredModal from '$lib/components/SessionExpiredModal.svelte';
-	import BottomNav from '$lib/components/BottomNav.svelte';
 	import HeaderNav from '$lib/components/HeaderNav.svelte';
+	import PhoneHeader from '$lib/components/shell/PhoneHeader.svelte';
+	import TabBar from '$lib/components/shell/TabBar.svelte';
+	import MoreSheet from '$lib/components/shell/MoreSheet.svelte';
 	import CollectionSelector from '$lib/components/CollectionSelector.svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { collectionStore } from '$lib/stores/collection.svelte';
 	import { uiStore, showToast } from '$lib/stores/ui.svelte';
 	import { pwaInstallStore } from '$lib/stores/pwaInstall.svelte';
+	import { device } from '$lib/stores/device.svelte';
+	import { shell } from '$lib/stores/shell.svelte';
+	import { scanWorkflow } from '$lib/workflows/scan.svelte';
+	import { getIsDemoModeExplicit } from '$lib/api/settings';
+	import { getScanHref, headerTitle, phoneNav } from '$lib/navigation/config';
 	// Imported for its effect: keeps <html data-theme> and theme-color in step with the system
 	// setting and the Appearance choice (the first paint is set by app.html).
 	import '$lib/stores/theme.svelte';
@@ -24,6 +31,7 @@
 	import { browser } from '$app/environment';
 	import { afterNavigate, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -34,6 +42,19 @@
 	let latestVersion = $derived(uiStore.latestVersion);
 	let updateDismissed = $derived(uiStore.updateDismissed);
 	let canInstall = $derived(pwaInstallStore.canInstall);
+
+	// Phone shell (spec #37): below 1024px when signed in. The wide layout keeps today's header
+	// with HeaderNav until the desktop sidebar (#53) replaces it.
+	let phoneShell = $derived(isAuthenticated && !device.isWide);
+	let path = $derived(page.url.pathname);
+	let nav = $derived(
+		phoneNav({
+			deviceKind: device.kind,
+			demo: getIsDemoModeExplicit(),
+			scanShelfHref: getScanHref(scanWorkflow.state.status),
+		})
+	);
+	let title = $derived(shell.titleOverride ?? headerTitle(path));
 
 	let installBannerBusy = $state(false);
 
@@ -170,67 +191,77 @@
 </script>
 
 <div class="flex min-h-dvh min-h-screen flex-col bg-neutral-950">
-	<!-- Header with safe area background - fixed to ensure consistent z-index with pull-to-refresh -->
-	<!-- view-transition-name: header excludes this element from the root page transition, preventing jitter -->
-	<div
-		class="glass fixed left-0 right-0 top-0 z-40 border-b border-neutral-700"
-		style="view-transition-name: header;"
-	>
-		<div class="pt-safe">
-			<AppContainer class="flex h-14 items-center justify-center px-4 md:justify-between">
-				<!-- Left: Logo and title -->
-				<a
-					href={resolve(isAuthenticated ? '/' : '/login')}
-					class="flex items-center gap-2 overflow-visible font-semibold text-neutral-200"
-				>
-					<svg
-						class="h-7 w-7 shrink-0 text-primary"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-						stroke-width="2"
+	{#if phoneShell}
+		<PhoneHeader {title} />
+	{:else}
+		<!-- Header with safe area background - fixed to ensure consistent z-index with pull-to-refresh -->
+		<!-- view-transition-name: header excludes this element from the root page transition, preventing jitter -->
+		<div
+			class="glass fixed left-0 right-0 top-0 z-40 border-b border-neutral-700"
+			style="view-transition-name: header;"
+		>
+			<div class="pt-safe">
+				<AppContainer class="flex h-14 items-center justify-center px-4 md:justify-between">
+					<!-- Left: Logo and title -->
+					<a
+						href={resolve(isAuthenticated ? '/' : '/login')}
+						class="flex items-center gap-2 overflow-visible font-semibold text-neutral-200"
 					>
-						<path
-							d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
-						/>
-						<polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-						<line x1="12" y1="22.08" x2="12" y2="12" />
-					</svg>
-					<span class="whitespace-nowrap text-lg">Homebox Companion</span>
-				</a>
+						<svg
+							class="h-7 w-7 shrink-0 text-primary"
+							fill="none"
+							stroke="currentColor"
+							viewBox="0 0 24 24"
+							stroke-width="2"
+						>
+							<path
+								d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
+							/>
+							<polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+							<line x1="12" y1="22.08" x2="12" y2="12" />
+						</svg>
+						<span class="whitespace-nowrap text-lg">Homebox Companion</span>
+					</a>
 
-				<!-- Right: Navigation (desktop/tablet only) -->
-				{#if isAuthenticated}
-					<div class="hidden items-center gap-3 md:flex">
-						<CollectionSelector />
-						<HeaderNav />
-					</div>
-				{/if}
-			</AppContainer>
+					<!-- Right: Navigation (wide layout only; the phone shell has its own header) -->
+					{#if isAuthenticated}
+						<div class="flex items-center gap-3">
+							<CollectionSelector />
+							<HeaderNav />
+						</div>
+					{/if}
+				</AppContainer>
+			</div>
 		</div>
-	</div>
+	{/if}
 
 	<!-- Spacer for fixed header -->
 	<div class="pt-safe h-14 shrink-0"></div>
 
-	<!-- Mobile collection selector (below header, above content) -->
-	{#if isAuthenticated && collectionStore.hasMultiple}
-		<div class="flex justify-center border-b border-neutral-800 bg-neutral-950 px-4 py-2 md:hidden">
+	<!-- Phone collection selector (below header, above content) -->
+	{#if phoneShell && collectionStore.hasMultiple}
+		<div class="flex justify-center border-b border-card-edge bg-oak px-lg py-sm">
 			<CollectionSelector />
 		</div>
 	{/if}
 
-	<!-- Main content - add bottom padding when nav is visible -->
+	<!-- Main content: the phone shell centres one column and clears the tab bar -->
 	<main class="flex-1">
-		<AppContainer class="px-4 py-6 {isAuthenticated ? 'pb-24 md:pb-6' : ''}">
-			{@render children()}
-		</AppContainer>
+		{#if phoneShell}
+			<div class="pb-tab-bar mx-auto w-full max-w-xl px-gutter pt-section">
+				{@render children()}
+			</div>
+		{:else}
+			<AppContainer class="px-4 py-6">
+				{@render children()}
+			</AppContainer>
+		{/if}
 	</main>
 
 	<!-- Offline banner - positioned above bottom nav when authenticated -->
 	{#if !isOnline}
 		<div
-			class="fixed left-0 right-0 z-40 flex items-center justify-center gap-2 border-t border-warning/30 bg-warning/20 px-4 py-3 text-sm text-warning-500 {isAuthenticated
+			class="fixed left-0 right-0 z-40 flex items-center justify-center gap-2 border-t border-warning/30 bg-warning/20 px-4 py-3 text-sm text-warning-500 {phoneShell
 				? 'bottom-nav-offset'
 				: 'bottom-0'}"
 		>
@@ -242,7 +273,7 @@
 	<!-- Install banner - offered once the browser signals the app can be installed -->
 	{#if canInstall && isOnline}
 		<div
-			class="fixed left-0 right-0 z-40 flex items-center justify-center gap-3 border-t border-primary-500/30 bg-primary-500/20 px-4 py-3 text-body-sm text-primary-400 {isAuthenticated
+			class="fixed left-0 right-0 z-40 flex items-center justify-center gap-3 border-t border-primary-500/30 bg-primary-500/20 px-4 py-3 text-body-sm text-primary-400 {phoneShell
 				? 'bottom-nav-offset'
 				: 'bottom-0'}"
 		>
@@ -309,9 +340,10 @@
 		</footer>
 	{/if}
 
-	<!-- Bottom Navigation - only when authenticated -->
-	{#if isAuthenticated}
-		<BottomNav />
+	<!-- Phone tab bar and More sheet -->
+	{#if phoneShell}
+		<TabBar {nav} {path} />
+		<MoreSheet entries={nav.more} {path} />
 	{/if}
 
 	<!-- Toast notifications -->

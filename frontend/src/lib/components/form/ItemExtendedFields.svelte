@@ -50,17 +50,20 @@
 	const gridGap = $derived(size === 'sm' ? 'gap-2.5' : 'gap-3');
 </script>
 
-<div class="border-t border-neutral-700 pt-4">
+<div class="border-t border-ruled-line pt-4">
 	<button
 		type="button"
-		class="flex w-full items-center gap-2 text-sm text-neutral-400 hover:text-neutral-200"
+		class="flex w-full items-center gap-sm text-body text-ink-faded hover:text-ink"
 		onclick={onToggle}
 		aria-expanded={expanded}
 	>
 		<ChevronDown class="transition-transform {expanded ? 'rotate-180' : ''}" size={16} />
 		<span>Extended Fields</span>
 		{#if hasData}
-			<span class="rounded bg-primary-500/20 px-1.5 py-0.5 text-xs text-primary-300">Has data</span>
+			<span
+				class="rounded-tag border border-card-edge bg-oak-raised px-sm py-hairline text-caption text-ink-faded"
+				>Has data</span
+			>
 		{/if}
 	</button>
 

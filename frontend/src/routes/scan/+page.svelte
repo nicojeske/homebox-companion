@@ -15,6 +15,10 @@
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import QrScanner from '$lib/components/QrScanner.svelte';
+	import Button from '$lib/components/Button.svelte';
+	import Card from '$lib/components/Card.svelte';
+	import SectionTab from '$lib/components/SectionTab.svelte';
+	import { device } from '$lib/stores/device.svelte';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
 	import { scanToOpen } from '$lib/services/scanToOpen.svelte';
 	import { createLogger } from '$lib/utils/logger';
@@ -104,106 +108,91 @@
 </script>
 
 <AppContainer>
-	<div class="flex min-h-screen flex-col gap-4 pb-24 pt-4">
-		<!-- ------------------------------------------------------------------ -->
-		<!-- Header                                                              -->
-		<!-- ------------------------------------------------------------------ -->
-		<div class="px-1">
+	<div class="flex min-h-screen flex-col gap-lg pb-section pt-sm">
+		<!-- Header -->
+		<div>
 			<BackLink href="/browse" label="Back to Browse" />
-			<h1 class="text-xl font-semibold text-neutral-100">Scan</h1>
-			<p class="text-body-sm text-neutral-500">
+			<h1 class="font-interface text-headline text-ink {device.isWide ? '' : 'sr-only'}">Scan</h1>
+			<p class="font-interface text-body text-ink-faded">
 				Scan an item's asset tag to open it, or a location tag to browse its contents.
 			</p>
 		</div>
 
-		<!-- ------------------------------------------------------------------ -->
-		<!-- BLE Scanner Status                                                  -->
-		<!-- ------------------------------------------------------------------ -->
-		<div class="rounded-2xl border border-neutral-700 bg-neutral-800/60 p-4">
-			<p class="mb-3 text-xs font-medium uppercase tracking-wider text-neutral-500">Scanner</p>
-
-			{#if !bleScanner.isSupported}
-				<div class="flex items-center gap-3 text-neutral-400">
-					<BluetoothOff size={20} class="shrink-0 text-neutral-500" />
-					<p class="text-sm">Web Bluetooth not supported in this browser. Use the camera below.</p>
-				</div>
-			{:else if bleScanner.connected}
-				<div class="flex items-center justify-between">
-					<div class="flex items-center gap-3">
-						<BluetoothConnected size={20} class="shrink-0 text-primary-400" />
-						<p class="text-sm text-neutral-200">Scanner connected</p>
-					</div>
-					<button
-						type="button"
-						onclick={disconnectScanner}
-						class="rounded-lg px-3 py-1.5 text-sm text-neutral-400 transition-colors hover:bg-neutral-700/50 hover:text-neutral-200"
-					>
-						Disconnect
-					</button>
-				</div>
-			{:else}
-				<div class="flex items-center justify-between">
-					<div class="flex items-center gap-3">
-						<Bluetooth size={20} class="shrink-0 text-neutral-500" />
-						<p class="text-sm text-neutral-400">
-							{bleScanner.connecting ? 'Connecting…' : 'No scanner connected'}
+		<!-- BLE Scanner status -->
+		<div>
+			<SectionTab label="Scanner" flush />
+			<Card>
+				{#if !bleScanner.isSupported}
+					<div class="flex items-center gap-md text-ink-faded">
+						<BluetoothOff size={20} class="shrink-0" />
+						<p class="font-interface text-body">
+							Web Bluetooth not supported in this browser. Use the camera below.
 						</p>
 					</div>
-					<button
-						type="button"
-						onclick={connectScanner}
-						disabled={bleScanner.connecting}
-						class="rounded-lg bg-primary-500/10 px-3 py-1.5 text-sm font-medium text-primary-400 transition-colors hover:bg-primary-500/20 disabled:opacity-50"
-					>
-						{bleScanner.connecting ? 'Connecting…' : 'Connect Scanner'}
-					</button>
-				</div>
-				{#if bleScanner.error}
-					<p class="mt-2 text-xs text-red-400">{bleScanner.error}</p>
+				{:else if bleScanner.connected}
+					<div class="flex items-center justify-between gap-md">
+						<div class="flex items-center gap-md">
+							<BluetoothConnected size={20} class="shrink-0 text-ink" />
+							<p class="font-interface text-body text-ink">Scanner connected</p>
+						</div>
+						<Button variant="text" onclick={disconnectScanner}>Disconnect</Button>
+					</div>
+				{:else}
+					<div class="flex items-center justify-between gap-md">
+						<div class="flex items-center gap-md">
+							<Bluetooth size={20} class="shrink-0 text-ink-faded" />
+							<p class="font-interface text-body text-ink-faded">
+								{bleScanner.connecting ? 'Connecting…' : 'No scanner connected'}
+							</p>
+						</div>
+						<Button variant="line" onclick={connectScanner} disabled={bleScanner.connecting}>
+							{bleScanner.connecting ? 'Connecting…' : 'Connect Scanner'}
+						</Button>
+					</div>
+					{#if bleScanner.error}
+						<p class="mt-sm font-interface text-label text-late-red">{bleScanner.error}</p>
+					{/if}
 				{/if}
-			{/if}
 
-			<!-- Camera fallback -->
-			<div class="mt-3 border-t border-neutral-700/50 pt-3">
-				<button
-					type="button"
-					onclick={openCamera}
-					disabled={scanToOpen.processing}
-					class="flex items-center gap-2 text-sm text-neutral-400 transition-colors hover:text-neutral-200 disabled:opacity-50"
-				>
-					<Camera size={16} />
-					Scan with camera
-				</button>
-			</div>
+				<!-- Camera fallback -->
+				<div class="mt-md border-t border-ruled-line pt-md">
+					<Button variant="line" full onclick={openCamera} disabled={scanToOpen.processing}>
+						<Camera size={16} />
+						Scan with camera
+					</Button>
+				</div>
+			</Card>
 		</div>
 
-		<!-- ------------------------------------------------------------------ -->
-		<!-- Hint                                                                -->
-		<!-- ------------------------------------------------------------------ -->
-		<div class="rounded-2xl border border-neutral-700 bg-neutral-800/60 p-4">
-			<p class="mb-3 text-xs font-medium uppercase tracking-wider text-neutral-500">
-				What you can scan
-			</p>
-			<div class="flex flex-col gap-3">
-				<div class="flex items-center gap-3">
-					<Package size={20} class="shrink-0 text-neutral-500" />
-					<p class="text-sm text-neutral-400">Item tag &rarr; opens the item's detail page</p>
+		<!-- Hint -->
+		<div>
+			<SectionTab label="What you can scan" flush />
+			<Card>
+				<div class="flex flex-col gap-md">
+					<div class="flex items-center gap-md">
+						<Package size={20} class="shrink-0 text-ink-faded" />
+						<p class="font-interface text-body text-ink">
+							Item tag &rarr; opens the item's detail page
+						</p>
+					</div>
+					<div class="flex items-center gap-md">
+						<MapPin size={20} class="shrink-0 text-ink-faded" />
+						<p class="font-interface text-body text-ink">
+							Location tag &rarr; opens Browse filtered to it
+						</p>
+					</div>
+					<div class="flex items-center gap-md">
+						<ScanLine size={20} class="shrink-0 text-ink-faded" />
+						<p class="font-interface text-body text-ink">
+							Anything else &rarr; searched as free text in Browse
+						</p>
+					</div>
 				</div>
-				<div class="flex items-center gap-3">
-					<MapPin size={20} class="shrink-0 text-neutral-500" />
-					<p class="text-sm text-neutral-400">Location tag &rarr; opens Browse filtered to it</p>
-				</div>
-				<div class="flex items-center gap-3">
-					<ScanLine size={20} class="shrink-0 text-neutral-500" />
-					<p class="text-sm text-neutral-400">
-						Anything else &rarr; searched as free text in Browse
-					</p>
-				</div>
-			</div>
+			</Card>
 		</div>
 
 		{#if scanToOpen.processing}
-			<p class="px-1 text-sm text-neutral-500">Looking that up…</p>
+			<p class="font-interface text-label text-ink-faded">Looking that up…</p>
 		{/if}
 	</div>
 </AppContainer>

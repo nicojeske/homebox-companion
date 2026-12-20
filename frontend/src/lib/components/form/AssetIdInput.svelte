@@ -126,13 +126,13 @@
 
 <div>
 	{#if showLabel}
-		<div class="mb-1 flex items-baseline gap-2">
-			<label for="asset-id-input" class="text-body-sm font-medium text-neutral-300">Asset ID</label>
-			<span class="text-xs text-neutral-500">Optional – auto-assigned if blank</span>
+		<div class="mb-xs flex items-baseline gap-sm">
+			<label for="asset-id-input" class="label">Asset ID</label>
+			<span class="text-label text-ink-faded">Optional – auto-assigned if blank</span>
 		</div>
 	{/if}
 
-	<div class="flex items-center gap-2">
+	<div class="flex items-center gap-sm">
 		<div class="relative flex-1">
 			<input
 				type="text"
@@ -143,7 +143,7 @@
 				onkeydown={handleKeydown}
 				{placeholder}
 				{disabled}
-				class="input w-full text-body-sm"
+				class="input w-full font-record"
 			/>
 		</div>
 
@@ -151,11 +151,11 @@
 			type="button"
 			onclick={() => (showScanner = true)}
 			{disabled}
-			class="flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-600 bg-neutral-800 text-neutral-400 transition-colors hover:border-neutral-500 hover:bg-neutral-700 hover:text-neutral-200 disabled:opacity-50"
+			class="btn-icon-touch shrink-0 rounded-control border border-card-edge bg-oak-raised text-ink-faded transition-colors hover:border-ink-pencil hover:bg-oak-raised hover:text-ink disabled:opacity-50"
 			aria-label="Scan QR code"
 			title="Scan QR code"
 		>
-			<QrCode size={18} strokeWidth={1.5} />
+			<QrCode size={18} />
 		</button>
 	</div>
 </div>

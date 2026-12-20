@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Search, Package, Check, X } from 'lucide-svelte';
+	import { Search, Check, X } from 'lucide-svelte';
 	import { onMount, onDestroy } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
@@ -7,6 +7,7 @@
 	import { createLogger } from '$lib/utils/logger';
 	import type { ItemSummary } from '$lib/types';
 	import Button from './Button.svelte';
+	import ItemPhoto from './ItemPhoto.svelte';
 	import Loader from './Loader.svelte';
 	import Modal from './Modal.svelte';
 
@@ -131,10 +132,10 @@
 
 <Modal open={true} title="Select Container Item" onclose={onClose}>
 	<!-- Search -->
-	<div class="mb-4">
+	<div class="mb-lg">
 		<div class="relative">
-			<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-				<Search class="text-neutral-500" size={20} strokeWidth={1.5} />
+			<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-md">
+				<Search class="text-ink-faded" size={20} />
 			</div>
 			<input
 				type="text"
@@ -146,18 +147,18 @@
 	</div>
 
 	<!-- Items list -->
-	<div class="max-h-64 space-y-2 overflow-y-auto">
+	<div class="max-h-64 space-y-sm overflow-y-auto">
 		{#if isLoading}
 			<div class="flex items-center justify-center py-12">
 				<Loader size="lg" />
 			</div>
 		{:else if filteredItems.length === 0}
-			<div class="py-12 text-center text-neutral-500">
+			<div class="py-isolate text-center text-ink-faded">
 				{#if searchQuery}
 					<p>No items found for "{searchQuery}"</p>
 				{:else}
 					<p>No items in this location</p>
-					<p class="mt-2 text-body-sm">Add some items first</p>
+					<p class="mt-sm text-label">Add some items first</p>
 				{/if}
 			</div>
 		{:else}
@@ -169,29 +170,19 @@
 					onclick={() => selectItem(item)}
 				>
 					<!-- Thumbnail -->
-					<div class="h-14 w-14 flex-shrink-0 overflow-hidden rounded-lg bg-neutral-700">
-						{#if thumbnailUrl}
-							<img src={thumbnailUrl} alt="" class="h-full w-full object-cover" />
-						{:else}
-							<div class="flex h-full w-full items-center justify-center">
-								<Package class="text-neutral-500" size={28} strokeWidth={1} />
-							</div>
-						{/if}
-					</div>
+					<ItemPhoto src={thumbnailUrl} alt="" size="entry" />
 
 					<div class="min-w-0 flex-1">
-						<p class="truncate font-medium text-neutral-100">
+						<p class="truncate font-record text-typed-entry text-ink">
 							{item.name}
 						</p>
-						<p class="text-body-sm text-neutral-500">
+						<p class="text-label text-ink-faded">
 							Quantity: {item.quantity}
 						</p>
 					</div>
 
 					{#if selectedItemId === item.id}
-						<div class="flex h-6 w-6 items-center justify-center text-primary-400">
-							<Check class="text-primary-400" size={20} strokeWidth={2.5} />
-						</div>
+						<Check class="shrink-0 text-ink" size={20} />
 					{/if}
 				</button>
 			{/each}
@@ -200,12 +191,12 @@
 
 	{#snippet footer()}
 		{#if currentItemId}
-			<Button variant="secondary" onclick={clearSelection}>
-				<X size={20} strokeWidth={1.5} />
+			<Button variant="line" onclick={clearSelection}>
+				<X size={20} />
 				<span>Clear Selection</span>
 			</Button>
 		{/if}
-		<Button variant="ghost" onclick={onClose}>
+		<Button variant="text" onclick={onClose}>
 			<span>Cancel</span>
 		</Button>
 	{/snippet}

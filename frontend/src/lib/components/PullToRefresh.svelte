@@ -172,7 +172,7 @@
         Uses absolute positioning with negative top to sit above the content.
         Since it's inside the wrapper, it moves WITH the content when pulling.
         The header (fixed, z-40) covers this (z-30), creating the "reveal" effect.
-        Opacity fade handles the transparent glass header.
+        Opacity fade handles the transparent header.
     -->
 	{#if enabled}
 		<div
@@ -180,18 +180,18 @@
 			style="top: -3rem; transform: translateX(-50%); opacity: {Math.min(pullDistance / 40, 1)}"
 		>
 			<div
-				class="flex h-10 w-10 items-center justify-center rounded-full shadow-lg transition-colors duration-200
+				class="flex h-10 w-10 items-center justify-center rounded-round shadow-card-lift transition-colors duration-200
                     {isRefreshing || shouldTrigger
-					? 'border border-primary-500/50 bg-primary-600/20 text-primary-400'
-					: 'border border-neutral-600/50 bg-neutral-800/95 text-neutral-400'}"
+					? 'border border-brass-ink bg-brass-wash text-ink'
+					: 'border border-card-edge bg-oak-raised text-ink-faded'}"
 				style="transform: rotate({arrowRotation}deg)"
 			>
 				{#if isRefreshing}
 					<!-- Spinner -->
-					<LoaderCircle class="animate-spin" size={24} strokeWidth={2} />
+					<LoaderCircle class="animate-spin" size={24} />
 				{:else}
 					<!-- Arrow -->
-					<ArrowUp size={24} strokeWidth={2} />
+					<ArrowUp size={24} />
 				{/if}
 			</div>
 		</div>

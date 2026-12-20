@@ -13,6 +13,7 @@
 	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
 	import { createLogger } from '$lib/utils/logger';
 	import type { ItemAttachmentRef } from '$lib/types';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from './partStyles';
 
 	const log = createLogger({ prefix: 'AttachmentGallery' });
 
@@ -108,13 +109,13 @@
 	}
 </script>
 
-<div class="space-y-3">
+<div class="space-y-md font-interface text-ink">
 	<div class="flex items-center justify-between">
 		<span class="label">Photos</span>
 		{#if !disabled}
 			<button
 				type="button"
-				class="inline-flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-body-sm text-neutral-300 transition-colors hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
+				class="relative inline-flex min-h-9 items-center gap-[6px] rounded-control border border-dashed border-ink-pencil bg-oak-raised px-gutter text-section-tab text-ink-faded transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 {FOCUS_RING} {TOUCH_HIT_AREA}"
 				onclick={() => fileInput?.click()}
 				disabled={uploading}
 			>
@@ -133,43 +134,49 @@
 
 	{#if attachments.length === 0}
 		<div
-			class="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-700 py-8 text-neutral-500"
+			class="flex flex-col items-center justify-center gap-sm rounded-card border border-dashed border-ink-pencil py-section text-ink-faded"
 		>
-			<ImageIcon size={28} strokeWidth={1.5} />
-			<p class="text-body-sm">No photos yet</p>
+			<ImageIcon size={28} />
+			<p class="text-label">No photos yet</p>
 		</div>
 	{:else}
-		<div class="grid grid-cols-3 gap-2 sm:grid-cols-4">
+		<div class="grid grid-cols-3 gap-sm sm:grid-cols-4">
 			{#each attachments as attachment (attachment.id)}
-				<div
-					class="group relative aspect-square overflow-hidden rounded-xl border border-neutral-700 bg-neutral-800"
-				>
+				<div class="group relative aspect-square">
 					{#if thumbnailUrls[attachment.id]}
 						<img
 							src={thumbnailUrls[attachment.id]}
 							alt={attachment.title}
-							class="h-full w-full object-cover"
+							class="h-full w-full rounded-tag object-cover"
 						/>
 					{:else}
-						<div class="flex h-full w-full items-center justify-center">
-							<ImageIcon class="text-neutral-600" size={24} strokeWidth={1} />
+						<div
+							class="grid h-full w-full place-items-center rounded-tag bg-tab-ledge text-ink-faded"
+							aria-hidden="true"
+						>
+							<ImageIcon size={24} />
 						</div>
 					{/if}
 
 					{#if attachment.primary}
-						<div class="absolute left-1 top-1 rounded-full bg-primary-600 p-1">
-							<Star size={12} class="fill-current text-white" />
+						<div
+							data-theme="night"
+							class="absolute left-xs top-xs rounded-round bg-oak/80 p-xs"
+							title="Primary photo"
+						>
+							<Star size={12} class="fill-current text-brass-ink" />
 						</div>
 					{/if}
 
 					{#if !disabled}
 						<div
-							class="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-neutral-950/70 p-1 opacity-0 transition-opacity group-hover:opacity-100"
+							data-theme="night"
+							class="absolute inset-x-0 bottom-0 flex items-center justify-center gap-xs rounded-b-tag bg-oak/80 p-xs opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100"
 						>
 							{#if !attachment.primary}
 								<button
 									type="button"
-									class="min-h-touch min-w-touch rounded-lg p-1.5 text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-warning-400 disabled:cursor-not-allowed disabled:opacity-50"
+									class="btn-icon-touch disabled:cursor-not-allowed disabled:opacity-50"
 									onclick={() => handleSetPrimary(attachment.id)}
 									disabled={pendingId === attachment.id}
 									aria-label="Set as primary photo"
@@ -180,7 +187,7 @@
 							{/if}
 							<button
 								type="button"
-								class="hover:text-error-400 min-h-touch min-w-touch rounded-lg p-1.5 text-neutral-300 transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+								class="btn-icon-touch hover:text-late-red disabled:cursor-not-allowed disabled:opacity-50"
 								onclick={() => handleDelete(attachment.id)}
 								disabled={pendingId === attachment.id}
 								aria-label="Delete photo"

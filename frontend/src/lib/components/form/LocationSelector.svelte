@@ -46,8 +46,8 @@
 		</select>
 	{:else}
 		<!-- Fallback when locations haven't loaded -->
-		<div class="rounded-lg bg-neutral-800/50 px-2.5 py-1.5">
-			<span class="text-sm text-neutral-300">{fallbackDisplay}</span>
+		<div class="rounded-control border border-card-edge bg-oak-raised px-md py-sm">
+			<span class="text-body text-ink-faded">{fallbackDisplay}</span>
 		</div>
 	{/if}
 </div>

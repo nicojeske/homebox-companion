@@ -2,20 +2,18 @@
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import {
-		Search,
-		X,
-		MapPin,
-		Tag as TagIcon,
-		Package,
-		ChevronRight,
-		ScanLine,
-	} from 'lucide-svelte';
+	import { Search, X, MapPin, Tag as TagIcon, Package, ScanLine } from 'lucide-svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
 	import Loader from '$lib/components/Loader.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import BleScannerChip from '$lib/components/BleScannerChip.svelte';
+	import Button from '$lib/components/Button.svelte';
+	import Chip from '$lib/components/Chip.svelte';
+	import SectionTab from '$lib/components/SectionTab.svelte';
+	import DrawerList from '$lib/components/DrawerList.svelte';
+	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { browseWorkflow } from '$lib/workflows/browse.svelte';
 	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
 	import { device } from '$lib/stores/device.svelte';
@@ -147,79 +145,71 @@
 
 <AppContainer>
 	<PullToRefresh onRefresh={handleRefresh}>
-		<div class="flex min-h-screen flex-col gap-4 pb-24 pt-4">
-			<!-- Header -->
-			<div class="flex items-center justify-between gap-3 px-1">
+		<div class="flex min-h-screen flex-col gap-lg pb-section pt-sm">
+			<!-- Header: the phone shell header already names the screen -->
+			<div class="flex items-center justify-between gap-md">
 				<div>
-					<h1 class="text-xl font-semibold text-neutral-100">Browse</h1>
-					<p class="text-body-sm text-neutral-500">Search items, locations, and tags</p>
+					<h1 class="font-interface text-headline text-ink {device.isWide ? '' : 'sr-only'}">
+						Browse
+					</h1>
+					<p class="font-interface text-label text-ink-faded {device.isWide ? '' : 'sr-only'}">
+						Search items, locations, and tags
+					</p>
 				</div>
 				{#if device.isTouch}
-					<div class="flex shrink-0 items-center gap-2">
+					<div class="flex shrink-0 items-center gap-sm">
 						<BleScannerChip />
 						<a
 							href={resolve('/scan')}
 							aria-label="Scan a tag"
 							title="Scan a tag"
-							class="flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-full border border-neutral-700 bg-neutral-800/60 text-neutral-300 transition-colors hover:border-neutral-600 hover:bg-neutral-700/50 hover:text-neutral-100"
+							class="flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-control border border-card-edge bg-oak-raised text-ink transition-colors hover:border-ink-pencil {FOCUS_RING}"
 						>
-							<ScanLine size={20} strokeWidth={1.5} />
+							<ScanLine size={20} />
 						</a>
 					</div>
 				{/if}
 			</div>
 
 			<!-- Search input -->
-			<div class="px-1">
-				<div class="relative">
-					<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-						<Search class="text-neutral-500" size={20} strokeWidth={1.5} />
-					</div>
-					<input
-						bind:this={searchInputEl}
-						type="text"
-						placeholder="Search everything..."
-						value={browseWorkflow.query}
-						oninput={(e) => handleQueryInput(e.currentTarget.value)}
-						class="input-with-icon"
-					/>
-					{#if browseWorkflow.query}
-						<button
-							type="button"
-							onclick={clearQuery}
-							class="absolute inset-y-0 right-0 flex items-center pr-3 text-neutral-500 hover:text-neutral-300"
-							aria-label="Clear search"
-						>
-							<X size={18} strokeWidth={1.5} />
-						</button>
-					{/if}
+			<div class="relative">
+				<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-md">
+					<Search class="text-ink-faded" size={20} />
 				</div>
+				<input
+					bind:this={searchInputEl}
+					type="text"
+					placeholder="Search everything..."
+					value={browseWorkflow.query}
+					oninput={(e) => handleQueryInput(e.currentTarget.value)}
+					class="input-with-icon"
+				/>
+				{#if browseWorkflow.query}
+					<button
+						type="button"
+						onclick={clearQuery}
+						class="btn-icon-touch absolute inset-y-0 right-0"
+						aria-label="Clear search"
+					>
+						<X size={18} />
+					</button>
+				{/if}
 			</div>
 
 			<!-- Active filter chips -->
 			{#if browseWorkflow.locationFilter || browseWorkflow.tagFilter}
-				<div class="flex flex-wrap gap-2 px-1">
+				<div class="flex flex-wrap gap-sm">
 					{#if browseWorkflow.locationFilter}
-						<button
-							type="button"
-							onclick={removeLocationFilter}
-							class="flex items-center gap-1.5 rounded-full border border-primary-500/30 bg-primary-500/10 px-3 py-1 text-xs font-medium text-primary-300 transition-colors hover:bg-primary-500/20"
-						>
-							<MapPin size={12} />
+						<Chip selected icon={MapPin} onclick={removeLocationFilter}>
 							{browseWorkflow.locationFilter.name}
 							<X size={12} />
-						</button>
+						</Chip>
 					{/if}
 					{#if browseWorkflow.tagFilter}
-						<button
-							type="button"
-							onclick={removeTagFilter}
-							class="flex items-center gap-1.5 rounded-full border border-primary-500/30 bg-primary-500/10 px-3 py-1 text-xs font-medium text-primary-300 transition-colors hover:bg-primary-500/20"
-						>
-							<TagIcon size={12} />
+						<Chip selected icon={TagIcon} onclick={removeTagFilter}>
 							{browseWorkflow.tagFilter.name}
 							<X size={12} />
-						</button>
+						</Chip>
 					{/if}
 				</div>
 			{/if}
@@ -227,20 +217,17 @@
 			<!-- Location matches -->
 			{#if browseWorkflow.matchingLocations.length > 0}
 				<div>
-					<p class="mb-2 px-1 text-xs font-medium uppercase tracking-wider text-neutral-500">
-						Locations
-					</p>
-					<div class="flex flex-wrap gap-2 px-1">
+					<SectionTab label="Locations" flush />
+					<div class="flex flex-wrap gap-sm">
 						{#each browseWorkflow.matchingLocations as flat (flat.location.id)}
-							<button
-								type="button"
-								onclick={() => selectLocation({ id: flat.location.id, name: flat.location.name })}
-								class="flex items-center gap-1.5 rounded-full border border-neutral-700 bg-neutral-800/60 px-3 py-1.5 text-xs text-neutral-300 transition-colors hover:border-neutral-600 hover:bg-neutral-700/50"
-								title={flat.path}
-							>
-								<MapPin size={12} class="text-neutral-500" />
-								{flat.displayName}
-							</button>
+							<span title={flat.path}>
+								<Chip
+									icon={MapPin}
+									onclick={() => selectLocation({ id: flat.location.id, name: flat.location.name })}
+								>
+									{flat.displayName}
+								</Chip>
+							</span>
 						{/each}
 					</div>
 				</div>
@@ -249,19 +236,12 @@
 			<!-- Tag matches -->
 			{#if browseWorkflow.matchingTags.length > 0}
 				<div>
-					<p class="mb-2 px-1 text-xs font-medium uppercase tracking-wider text-neutral-500">
-						Tags
-					</p>
-					<div class="flex flex-wrap gap-2 px-1">
+					<SectionTab label="Tags" flush />
+					<div class="flex flex-wrap gap-sm">
 						{#each browseWorkflow.matchingTags as tag (tag.id)}
-							<button
-								type="button"
-								onclick={() => selectTag({ id: tag.id, name: tag.name })}
-								class="flex items-center gap-1.5 rounded-full border border-neutral-700 bg-neutral-800/60 px-3 py-1.5 text-xs text-neutral-300 transition-colors hover:border-neutral-600 hover:bg-neutral-700/50"
-							>
-								<TagIcon size={12} class="text-neutral-500" />
+							<Chip icon={TagIcon} onclick={() => selectTag({ id: tag.id, name: tag.name })}>
 								{tag.name}
-							</button>
+							</Chip>
 						{/each}
 					</div>
 				</div>
@@ -270,22 +250,19 @@
 			<!-- Items -->
 			<div>
 				{#if browseWorkflow.items.length > 0}
-					<p class="mb-2 px-1 text-xs font-medium uppercase tracking-wider text-neutral-500">
-						Items
-						{#if browseWorkflow.total > 0}
-							<span class="text-neutral-600">({browseWorkflow.total})</span>
-						{/if}
-					</p>
+					<SectionTab
+						label="Items"
+						count={browseWorkflow.total > 0 ? browseWorkflow.total : undefined}
+						flush
+					/>
 				{/if}
 
 				{#if browseWorkflow.isLoading && browseWorkflow.items.length === 0}
-					<div class="flex flex-col gap-2">
+					<div class="flex flex-col gap-sm">
 						{#each Array(6) as _, i (i)}
-							<div
-								class="flex items-center gap-3 rounded-2xl border border-neutral-700 bg-neutral-800/60 p-3"
-							>
-								<Skeleton width="3.5rem" height="3.5rem" rounded="xl" />
-								<div class="flex-1 space-y-2">
+							<div class="flex items-center gap-md border-b border-ruled-line py-[10px]">
+								<Skeleton width="42px" height="42px" rounded="md" />
+								<div class="flex-1 space-y-sm">
 									<Skeleton width="60%" height="0.9rem" />
 									<Skeleton width="40%" height="0.75rem" />
 								</div>
@@ -294,63 +271,50 @@
 					</div>
 				{:else if browseWorkflow.error}
 					<div
-						class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-neutral-700 py-12 text-neutral-500"
+						class="flex flex-col items-center gap-sm rounded-card border border-dashed border-card-edge py-isolate text-ink-faded"
 					>
-						<p class="text-sm">{browseWorkflow.error}</p>
+						<p class="font-interface text-body">{browseWorkflow.error}</p>
 					</div>
 				{:else if browseWorkflow.items.length === 0}
 					<div
-						class="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-neutral-700 py-12 text-neutral-600"
+						class="flex flex-col items-center gap-md rounded-card border border-dashed border-card-edge py-isolate text-ink-faded"
 					>
-						<Package size={32} strokeWidth={1.5} />
+						<Package size={32} />
 						{#if browseWorkflow.hasSearched}
-							<p class="text-sm">No items found.</p>
+							<p class="font-interface text-body">No items found.</p>
 						{:else}
-							<p class="text-sm">Search for an item, location, or tag.</p>
+							<p class="font-interface text-body">Search for an item, location, or tag.</p>
 						{/if}
 					</div>
 				{:else}
-					<ul class="flex flex-col gap-2">
+					<DrawerList ariaLabel="Items">
 						{#each browseWorkflow.items as item (item.id)}
-							<li
-								class="flex items-center gap-3 rounded-2xl border border-neutral-700 bg-neutral-800/60 p-3"
-							>
-								<!-- Thumbnail -->
-								<div class="h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl bg-neutral-700">
-									{#if thumbnailUrls[item.id]}
-										<img src={thumbnailUrls[item.id]} alt="" class="h-full w-full object-cover" />
-									{:else}
-										<div class="flex h-full w-full items-center justify-center">
-											<Package class="text-neutral-500" size={24} strokeWidth={1} />
-										</div>
-									{/if}
-								</div>
-
+							<li class="flex items-center gap-md py-[10px]">
+								<ItemPhoto src={thumbnailUrls[item.id]} alt="" size="entry" />
 								<div class="min-w-0 flex-1">
 									<a
 										href={resolve('/items/[id]', { id: item.id })}
-										class="flex min-w-0 items-center gap-1.5 text-left"
+										class="block min-w-0 rounded-tag {FOCUS_RING}"
 									>
-										<p
-											class="truncate font-medium text-neutral-100 transition-colors hover:text-primary-300"
-										>
-											{item.name}
-										</p>
-										<ChevronRight size={14} class="shrink-0 text-neutral-600" />
-									</a>
-									<p class="truncate text-body-sm text-neutral-500">
-										Qty: {item.quantity}
+										<span class="line-clamp-2 font-record text-typed-entry text-ink">
+											{item.name}{#if item.quantity > 1}<span
+													class="ml-sm rounded-tag bg-ink-faded px-[6px] py-px align-[2px] font-interface text-caption font-bold text-oak"
+													>{item.quantity} pcs</span
+												>{/if}
+										</span>
 										{#if item.location}
-											· {item.location.name}
+											<span class="block truncate text-label text-ink-faded"
+												>{item.location.name}</span
+											>
 										{/if}
-									</p>
+									</a>
 									{#if item.tags.length > 0}
-										<div class="mt-1 flex flex-wrap gap-1">
+										<div class="mt-xs flex flex-wrap gap-xs">
 											{#each item.tags as tag (tag.id)}
 												<button
 													type="button"
 													onclick={() => selectTag(tag)}
-													class="rounded-full bg-neutral-700/50 px-2 py-0.5 text-[0.65rem] text-neutral-400 transition-colors hover:bg-neutral-700 hover:text-neutral-200"
+													class="relative rounded-tag border border-card-edge bg-oak-raised px-[6px] py-px font-interface text-caption text-ink-faded transition-colors hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
 												>
 													{tag.name}
 												</button>
@@ -360,22 +324,21 @@
 								</div>
 							</li>
 						{/each}
-					</ul>
+					</DrawerList>
 
 					{#if browseWorkflow.hasMore}
-						<div class="mt-3 flex justify-center">
-							<button
-								type="button"
+						<div class="mt-md flex justify-center">
+							<Button
+								variant="line"
 								onclick={() => browseWorkflow.loadMore()}
 								disabled={browseWorkflow.isLoadingMore}
-								class="rounded-lg bg-neutral-800 px-4 py-2 text-sm text-neutral-300 transition-colors hover:bg-neutral-700 disabled:opacity-50"
 							>
 								{#if browseWorkflow.isLoadingMore}
 									<Loader size="sm" />
 								{:else}
 									Load more ({browseWorkflow.items.length} of {browseWorkflow.total})
 								{/if}
-							</button>
+							</Button>
 						</div>
 					{/if}
 				{/if}

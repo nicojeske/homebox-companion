@@ -4,6 +4,7 @@
 	// heic2any is lazy-loaded in convertHeicIfNeeded() to save ~350KB initial bundle
 	import { X, TriangleAlert, Camera } from 'lucide-svelte';
 	import { qrLogger as log } from '$lib/utils/logger';
+	import Button from './Button.svelte';
 
 	interface Props {
 		onScan: (decodedText: string) => void;
@@ -335,73 +336,51 @@
 	class="hidden"
 />
 
-<!-- Full-screen modal overlay -->
-<div class="fixed inset-0 z-overlay flex flex-col bg-neutral-950">
+<!-- Full-screen camera view: stays dark in both themes (it shows a picture, not a surface) -->
+<div
+	data-theme="night"
+	class="fixed inset-0 z-overlay flex flex-col bg-oak font-interface text-ink"
+>
 	<!-- Header -->
-	<div class="flex items-center justify-between bg-neutral-950/80 p-4">
-		<h2 class="font-semibold text-neutral-100">{title}</h2>
-		<button
-			type="button"
-			onclick={handleClose}
-			class="p-2 text-neutral-400 transition-colors hover:text-neutral-100"
-			aria-label="Close scanner"
-		>
+	<div class="flex items-center justify-between bg-oak/80 p-lg">
+		<h2 class="text-section-tab text-ink">{title}</h2>
+		<button type="button" onclick={handleClose} class="btn-icon-touch" aria-label="Close scanner">
 			<X size={24} />
 		</button>
 	</div>
 
 	<!-- Scanner area -->
-	<div class="flex flex-1 items-center justify-center p-4">
+	<div class="flex flex-1 items-center justify-center p-lg">
 		{#if cameraFailed}
-			<div class="max-w-sm p-6 text-center">
+			<div class="max-w-sm p-section text-center">
 				<div
-					class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/20"
+					class="mx-auto mb-lg flex h-16 w-16 items-center justify-center rounded-round bg-oak-raised"
 				>
-					<TriangleAlert class="text-amber-400" size={32} />
+					<TriangleAlert class="text-late-red" size={32} />
 				</div>
-				<p class="mb-2 text-neutral-300">{error}</p>
+				<p class="mb-sm text-body text-ink">{error}</p>
 				{#if errorDebugCode}
-					<p class="mb-4 font-mono text-xs text-neutral-500">Error code: {errorDebugCode}</p>
+					<p class="mb-lg font-record text-label text-ink-faded">Error code: {errorDebugCode}</p>
 				{/if}
 
 				<!-- Action buttons -->
-				<div class="flex flex-col gap-3">
+				<div class="flex flex-col gap-md">
 					<!-- File upload button (always available as fallback) -->
-					<button
-						type="button"
-						onclick={triggerFileUpload}
-						disabled={isProcessingFile}
-						class="flex items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-3 text-neutral-100 transition-colors hover:bg-primary-500 disabled:opacity-50"
-					>
+					<Button full loading={isProcessingFile} onclick={triggerFileUpload}>
 						{#if isProcessingFile}
-							<div
-								class="h-5 w-5 animate-spin rounded-full border-2 border-neutral-100 border-t-transparent"
-							></div>
 							<span>Processing...</span>
 						{:else}
 							<Camera size={20} />
 							<span>Take Photo</span>
 						{/if}
-					</button>
+					</Button>
 
 					<!-- Retry camera button (not shown for HTTPS issues) -->
 					{#if !isInsecureContext}
-						<button
-							type="button"
-							onclick={handleRetryCamera}
-							class="rounded-lg bg-neutral-800 px-4 py-2 text-neutral-100 transition-colors hover:bg-neutral-700"
-						>
-							Try Camera Again
-						</button>
+						<Button variant="line" full onclick={handleRetryCamera}>Try Camera Again</Button>
 					{/if}
 
-					<button
-						type="button"
-						onclick={handleClose}
-						class="px-4 py-2 text-neutral-500 transition-colors hover:text-neutral-100"
-					>
-						Cancel
-					</button>
+					<Button variant="text" full onclick={handleClose}>Cancel</Button>
 				</div>
 			</div>
 		{:else}
@@ -409,7 +388,7 @@
 				<!-- Video element for QR scanner -->
 				<video
 					bind:this={videoElement}
-					class="rounded-xl bg-neutral-950"
+					class="rounded-card bg-oak"
 					style="width: min(90vw, 400px); height: min(90vw, 400px); object-fit: cover;"
 				>
 					<track kind="captions" label="No captions available" />
@@ -417,14 +396,12 @@
 
 				<!-- Scanning overlay -->
 				{#if isStarting}
-					<div
-						class="absolute inset-0 flex items-center justify-center rounded-xl bg-neutral-950/50"
-					>
+					<div class="absolute inset-0 flex items-center justify-center rounded-card bg-oak/50">
 						<div class="text-center">
 							<div
-								class="mx-auto mb-2 h-8 w-8 animate-spin rounded-full border-2 border-neutral-100 border-t-transparent"
+								class="mx-auto mb-sm h-8 w-8 animate-spin rounded-round border-2 border-ink border-t-transparent"
 							></div>
-							<p class="text-body-sm text-neutral-300">Starting camera...</p>
+							<p class="text-label text-ink">Starting camera...</p>
 						</div>
 					</div>
 				{/if}
@@ -433,28 +410,28 @@
 	</div>
 
 	<!-- Footer with instructions -->
-	<div class="bg-neutral-950/80 p-4 text-center">
+	<div class="bg-oak/80 p-lg text-center">
 		{#if cameraFailed}
-			<p class="text-body-sm text-neutral-500">Take a photo of the QR code</p>
+			<p class="text-label text-ink-faded">Take a photo of the QR code</p>
 		{:else}
-			<p class="text-body-sm text-neutral-500">Point your camera at a Homebox location QR code</p>
+			<p class="text-label text-ink-faded">Point your camera at a Homebox location QR code</p>
 		{/if}
 	</div>
 </div>
 
 <style>
-	/* Style the qr-scanner overlay - uses CSS custom property for primary color */
+	/* Style the qr-scanner overlay: brass finder corners (Night values, the view is always dark) */
 	:global(.scan-region-highlight) {
-		border: 2px solid theme('colors.primary.500') !important;
+		border: 2px solid rgb(var(--color-brass-ink)) !important;
 		border-radius: 0.5rem;
 	}
 
 	:global(.scan-region-highlight-svg) {
-		stroke: theme('colors.primary.500') !important;
+		stroke: rgb(var(--color-brass-ink)) !important;
 	}
 
 	:global(.code-outline-highlight) {
-		stroke: theme('colors.primary.500') !important;
+		stroke: rgb(var(--color-brass-ink)) !important;
 		stroke-width: 3px;
 	}
 </style>

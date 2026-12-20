@@ -26,9 +26,9 @@
 <!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
 <a
 	href={resolveNavHref(href)}
-	class="group mb-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm transition-all duration-200 {disabled
-		? 'cursor-not-allowed border border-neutral-800 bg-neutral-900/50 text-neutral-600 opacity-50'
-		: 'border border-transparent bg-neutral-700/50 text-neutral-400 hover:border-neutral-700/50 hover:bg-neutral-700 hover:text-neutral-200'}"
+	class="group relative mb-lg inline-flex min-h-9 items-center gap-xs rounded-control px-md font-interface text-section-tab transition-colors after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-[''] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink {disabled
+		? 'cursor-not-allowed text-ink-pencil opacity-50'
+		: 'text-ink-faded hover:bg-oak-raised hover:text-ink'}"
 	onclick={handleClick}
 	aria-disabled={disabled}
 >

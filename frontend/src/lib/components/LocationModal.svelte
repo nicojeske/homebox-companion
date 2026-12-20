@@ -85,71 +85,64 @@
 </script>
 
 <Modal bind:open {title} onclose={handleClose}>
-	<form onsubmit={handleSubmit} class="space-y-4">
+	<form onsubmit={handleSubmit} class="space-y-lg">
 		{#if mode === 'create' && parentLocation}
-			<div class="rounded-lg border border-neutral-700 bg-neutral-700 p-3">
-				<p class="text-sm text-neutral-400">Creating inside:</p>
-				<p class="flex items-center gap-2 font-medium text-neutral-200">
-					<MapPin class="text-primary" size={16} />
+			<div class="rounded-card border border-card-edge bg-oak-raised p-md">
+				<p class="text-label text-ink-faded">Creating inside:</p>
+				<p class="flex items-center gap-sm font-bold text-ink">
+					<MapPin class="text-ink-faded" size={16} />
 					{parentLocation.name}
 				</p>
 			</div>
 		{:else if mode === 'create'}
-			<div class="rounded-lg border border-neutral-700 bg-neutral-700 p-3">
-				<p class="text-sm text-neutral-400">Creating at:</p>
-				<p class="flex items-center gap-2 font-medium text-neutral-200">
-					<Home class="text-primary" size={16} />
+			<div class="rounded-card border border-card-edge bg-oak-raised p-md">
+				<p class="text-label text-ink-faded">Creating at:</p>
+				<p class="flex items-center gap-sm font-bold text-ink">
+					<Home class="text-ink-faded" size={16} />
 					Root level
 				</p>
 			</div>
 		{/if}
 
 		<div>
-			<label for="location-name" class="mb-1 block text-sm font-medium text-neutral-200">
-				Name <span class="text-error">*</span>
+			<label for="location-name" class="label">
+				Name <span class="text-late-red">*</span>
 			</label>
 			<input
 				id="location-name"
 				type="text"
 				bind:value={name}
 				placeholder="e.g., Living Room, Drawer 1, Shelf A"
-				class="placeholder:text-neutral-200-dim w-full rounded-xl border border-neutral-700 bg-neutral-950 px-4 py-3 text-neutral-200 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+				class="input"
 				disabled={isSaving}
 			/>
 		</div>
 
 		<div>
-			<label for="location-description" class="mb-1 block text-sm font-medium text-neutral-200">
-				Description
-			</label>
+			<label for="location-description" class="label"> Description </label>
 			<textarea
 				id="location-description"
 				bind:value={description}
 				placeholder="e.g., Second drawer from top, left side of garage"
 				rows="3"
-				class="placeholder:text-neutral-200-dim w-full resize-none rounded-xl border border-neutral-700 bg-neutral-950 px-4 py-3 text-neutral-200 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/50"
+				class="input resize-none"
 				disabled={isSaving}
 			></textarea>
 		</div>
 
 		{#if error}
-			<div class="rounded-lg border border-error/30 bg-error/10 p-3">
-				<p class="text-sm text-error">{error}</p>
+			<div class="rounded-card border border-late-red bg-late-red/10 p-md">
+				<p class="text-label text-late-red">{error}</p>
 			</div>
 		{/if}
 
-		<div class="flex gap-3 pt-2">
-			<Button variant="secondary" full onclick={handleClose} disabled={isSaving}>Cancel</Button>
+		<div class="flex gap-md pt-sm">
+			<Button variant="line" full onclick={handleClose} disabled={isSaving}>Cancel</Button>
 			<Button variant="primary" full type="submit" disabled={isSaving || !name.trim()}>
 				{#if saveState === 'saving'}
-					<div
-						class="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white"
-					></div>
 					<span>Saving...</span>
 				{:else if saveState === 'success'}
-					<div class="flex h-8 w-8 items-center justify-center rounded-full bg-success-500/20">
-						<Check class="text-success-500" size={20} strokeWidth={2.5} />
-					</div>
+					<Check size={20} />
 					<span>Saved!</span>
 				{:else}
 					<Check size={20} />

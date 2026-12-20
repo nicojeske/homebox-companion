@@ -23,7 +23,7 @@
 <!-- Info icon button using Unicode character -->
 <button
 	type="button"
-	class="-my-2 -ml-2 inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center text-sm leading-none text-neutral-500 transition-colors hover:text-neutral-400"
+	class="-my-2 -ml-2 inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center text-body leading-none text-ink-faded transition-colors hover:text-ink"
 	onclick={handleOpen}
 	aria-label="Show info"
 >
@@ -32,5 +32,5 @@
 
 <!-- Compact modal -->
 <Modal bind:open={showPopup} compact>
-	<p class="text-body-sm text-neutral-300">{text}</p>
+	<p class="text-label text-ink-faded">{text}</p>
 </Modal>

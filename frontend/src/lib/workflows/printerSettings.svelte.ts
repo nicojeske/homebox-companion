@@ -107,6 +107,18 @@ export class PrinterSettingsService {
 		return warnings;
 	}
 
+	#loadOnce: Promise<void> | null = null;
+
+	/** Load unless already loaded or loading: for print spots that only need `canPrint`. */
+	ensureLoaded(): Promise<void> {
+		if (this.state) return Promise.resolve();
+		this.#loadOnce ??= this.load().finally(() => {
+			this.#loadOnce = null;
+		});
+		return this.#loadOnce;
+	}
+
+	/** (Re)load from the server; Settings > Printer does this on every visit. */
 	async load(): Promise<void> {
 		this.loading = true;
 		this.loadError = null;

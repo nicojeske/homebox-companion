@@ -195,3 +195,15 @@ describe('reserving tag numbers', () => {
 		expect(service.state?.running_low).toBe(true);
 	});
 });
+
+describe('ensureLoaded', () => {
+	it('loads once for every print spot that asks', async () => {
+		vi.mocked(printer.get).mockResolvedValue(serverState());
+
+		await Promise.all([service.ensureLoaded(), service.ensureLoaded()]);
+		await service.ensureLoaded();
+
+		expect(printer.get).toHaveBeenCalledTimes(1);
+		expect(service.canPrint).toBe(true);
+	});
+});

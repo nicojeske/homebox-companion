@@ -40,6 +40,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 let settings: PrinterSettingsService;
 let storage: ReturnType<typeof memoryStorage>;
 let rendered: RollGeometry[];
+let ruled: RollGeometry[];
 
 beforeEach(async () => {
 	vi.clearAllMocks();
@@ -48,6 +49,7 @@ beforeEach(async () => {
 	await settings.load();
 	storage = memoryStorage();
 	rendered = [];
+	ruled = [];
 });
 
 function device(
@@ -63,6 +65,10 @@ function device(
 			transport,
 			renderTestRow: async (geometry) => {
 				rendered.push(geometry);
+				return new Bitmap(384, geometry.height);
+			},
+			renderRulerRow: async (geometry) => {
+				ruled.push(geometry);
 				return new Bitmap(384, geometry.height);
 			},
 			doneTimeoutMs: 30,
@@ -111,6 +117,16 @@ describe('printer setup, per browser', () => {
 		expect(transport.forgetCount).toBe(1);
 		expect(service.paired).toBeNull();
 		expect(service.battery).toBeNull();
+		expect(device().service.paired).toBeNull();
+	});
+
+	it('a printer set up over another transport is not set up over this one', () => {
+		// E.g. set up over Web Bluetooth, then Chrome gained Web Serial: its port was never chosen.
+		storage.setItem(
+			PRINTER_STORAGE_KEY,
+			JSON.stringify({ paired: { name: 'Q199E', transport: 'web-bluetooth' }, battery: null })
+		);
+
 		expect(device().service.paired).toBeNull();
 	});
 
@@ -191,6 +207,55 @@ describe('Test print', () => {
 		await Promise.all([service.testPrint(), service.testPrint()]);
 
 		expect(transport.links).toHaveLength(1);
+	});
+});
+
+describe('Ruler print', () => {
+	it('prints one ruler row with the roll settings and no tag', async () => {
+		const { service, transport } = device();
+		await service.setUp();
+
+		await service.rulerPrint();
+
+		expect(ruled).toEqual([{ offset: 50, gap: 20, height: 75 }]);
+		expect(rendered).toEqual([]);
+		expect(transport.links[0].jobs).toHaveLength(1);
+		expect(service.error).toBeNull();
+	});
+
+	it('never reserves a number or moves the Next tag number, even while it is unset', async () => {
+		vi.mocked(printer.get).mockResolvedValue({
+			...serverState,
+			next_tag_number: null,
+			is_set: false,
+		});
+		await settings.load();
+		const { service } = device();
+
+		await service.rulerPrint();
+
+		expect(printer.reserve).not.toHaveBeenCalled();
+		expect(printer.setNextTagNumber).not.toHaveBeenCalled();
+		expect(settings.state?.next_tag_number).toBeNull();
+	});
+
+	it('uses the x-offset saved last', async () => {
+		const { service } = device();
+		settings.state = { ...serverState, roll: { ...serverState.roll, x_offset: 40 } };
+
+		await service.rulerPrint();
+
+		expect(ruled[0].offset).toBe(40);
+	});
+
+	it('ends with a clear error when the printer cannot be reached', async () => {
+		const { service } = device({
+			link: { connectError: new Error('Failed to open serial port.') },
+		});
+
+		await service.rulerPrint();
+
+		expect(service.error).toMatch(/Couldn't connect to the printer/);
 	});
 });
 

@@ -60,3 +60,6 @@ config/field_preferences.json
 # Antigravity
 .gemini/
 diff_*.txt
+
+# Live environment state (scripts/live/up.sh)
+.live-env/

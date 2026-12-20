@@ -1,0 +1,31 @@
+---
+name: live-env
+description: >
+  Live environment: run the app against a seeded throwaway Homebox and check it in a browser.
+  Use when a change needs seeing in the running app with real data, when checking UI in a
+  browser (layout, theme, touch targets, palette), or for a live review of a spec or branch.
+---
+
+# Live environment
+
+Scripts live in `scripts/live/`; each has its usage in its header comment.
+
+## Steps
+
+1. **Up.** From the worktree root: `scripts/live/up.sh --fake-llm` (add `--demo` for demo mode, `--no-build` to reuse the last build). It starts a Homebox container, seeds it, builds the frontend into `server/static`, serves it, and prints the app URL, both logins and the Capture test photo. Done when that block prints.
+2. **Open.** Driving Orca's browser is the `orca-cli` skill. Create the tab with `orca tab create --url <app-url> --json` and keep `result.browserPageId`. Navigate and reload only through `scripts/live/orca.sh <page> go <url>` / `reload`, which lock out Dark Reader. Sign in as the reviewer user through the login form.
+3. **Check.** On every page you judge, run `scripts/live/orca.sh <page> audit` in both themes and on each layout the change touches. Every list in the JSON is a finding; `darkReader` must be `null` or the result is void. The 44px target floor is a touch rule: on mouse layouts `smallTargets` is information.
+4. **Playwright-only checks**, when the change touches them: first paint (`pw.py first-paint <app-url>`: `body-inserted` must already show the final theme) and anything Bluetooth (`pw.py page <app-url> <path> --login --ble --shot <png>`). Run both through `uv run --no-sync --with playwright python scripts/live/pw.py ...`.
+5. **Down.** `scripts/live/down.sh`, then close your Orca tab. Done when `docker ps` shows no `hbc-live-*` container and the printed ports are gone from `ss -ltnp`.
+
+## Gotchas
+
+- **Item entity type**: a freshly registered Homebox group has only the Location type, so item creation fails until an `Item` type exists (`POST /api/v1/entity-types {"name":"Item","isLocation":false}`). `seed.py` creates it for both seeded users; do the same for any user you register by hand. Registration also creates default top-level locations (Garage, Kitchen, Office, ...), which the seed reuses.
+- **Pepper**: Homebox 0.26 will not start without `HBOX_AUTH_API_KEY_PEPPER` (32+ bytes). `up.sh` passes the one from `tests/conftest.py`.
+- **Dark Reader** runs in Orca's browser and repaints Day brown. `<meta name="darkreader-lock">` stops it; it must be re-added after every load, which `orca.sh go/reload/fresh` do. A raw `orca goto` skips it.
+- **Stale build**: the service worker keeps serving the previous bundle after a rebuild. In a tab that saw an earlier build, run `orca.sh <page> fresh` before judging anything. Playwright contexts start clean.
+- **Ports**: other agents and services hold ports here. `up.sh` picks free ones, or refuses a `--hb-port`/`--app-port` already in use. One environment per worktree; its state is in `.live-env/`.
+- **Touch**: layouts switch on `pointer: coarse`, which a resized window never gets. Orca: `orca viewport --page <page> --width 390 --height 844 --mobile` (`--reset` after). Playwright: `pw.py page --preset touch390` or `touch1280`; the `mouse800`/`mouse1440` presets give the mouse layouts. Check `coarse` in the audit output.
+- **Web Bluetooth** is absent in Orca's browser, so the BLE indicator never renders there; use `pw.py page --ble`, which stubs `navigator.bluetooth`.
+- **Orca workspace**: a tab created with `--worktree` for a worktree Orca has not opened stays `loaded: false`, and every `--page` command on it returns `browser_tab_not_found`. Create tabs without `--worktree`, so they land in your terminal's workspace.
+- **Fake LLM** returns the same two detected items for any photo and one canned chat reply; it cannot call tools, so chat approvals need a real model (export `HBC_LLM_*` and drop `--fake-llm`).

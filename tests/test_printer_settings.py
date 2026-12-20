@@ -248,6 +248,58 @@ def test_only_tag_numbers_can_be_set(api: TestClient, value: int) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Roll settings
+# ---------------------------------------------------------------------------
+
+
+def test_roll_settings_are_saved_and_read_back_by_any_device(api: TestClient) -> None:
+    roll = {"x_offset": 40, "gap": 20, "row_height": 80, "density": 9, "speed": 3}
+
+    response = api.put("/printer/roll", json=roll)
+
+    assert response.status_code == 200
+    assert response.json()["roll"] == roll
+    assert api.get("/printer").json()["roll"] == roll
+    _restart()
+    assert persistent_settings.get_settings().printer.roll.model_dump() == roll
+
+
+def test_saving_the_defaults_resets_the_roll_settings(api: TestClient) -> None:
+    api.put("/printer/roll", json={"x_offset": 40, "gap": 20, "row_height": 80, "density": 9, "speed": 3})
+
+    assert api.put("/printer/roll", json=_ROLL_DEFAULTS).json()["roll"] == _ROLL_DEFAULTS
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("x_offset", -1),
+        ("x_offset", 384),
+        ("gap", -1),
+        ("row_height", 29),
+        ("row_height", 301),
+        ("density", 0),
+        ("density", 16),
+        ("speed", 0),
+        ("speed", 6),
+    ],
+)
+def test_a_roll_setting_out_of_range_is_refused_and_nothing_changes(api: TestClient, field: str, value: int) -> None:
+    response = api.put("/printer/roll", json={**_ROLL_DEFAULTS, field: value})
+
+    assert response.status_code == 422
+    assert api.get("/printer").json()["roll"] == _ROLL_DEFAULTS
+
+
+def test_saving_the_roll_keeps_the_next_tag_number(api: TestClient) -> None:
+    _set_stored(1281)
+
+    api.put("/printer/roll", json=_ROLL_DEFAULTS)
+
+    assert api.get("/printer").json()["next_tag_number"] == 1281
+
+
+# ---------------------------------------------------------------------------
 # Reserving tag numbers
 # ---------------------------------------------------------------------------
 

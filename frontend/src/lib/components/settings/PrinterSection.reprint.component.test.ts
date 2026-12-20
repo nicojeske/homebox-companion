@@ -17,7 +17,7 @@ vi.mock('$lib/printer/transport', async () => {
 vi.mock('$lib/printer/tagRow', async () => {
 	const { Bitmap } = await import('$lib/printer/bitmap');
 	const row = async () => new Bitmap(384, 75);
-	return { renderTagRow: row, renderTestRow: row };
+	return { renderTagRow: row, renderTestRow: row, renderRulerRow: row };
 });
 vi.mock('$lib/api/printer', () => ({
 	CONFIRM_REQUIRED_STATUS: 428,

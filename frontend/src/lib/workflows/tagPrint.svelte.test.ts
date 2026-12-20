@@ -62,6 +62,7 @@ function setup(link: FakePrinterOptions | ((linkIndex: number) => FakePrinterOpt
 			storage: null,
 			transport,
 			renderTestRow: async () => new Bitmap(384, 75),
+			renderRulerRow: async () => new Bitmap(384, 75),
 			doneTimeoutMs: 30,
 			batteryTimeoutMs: 30,
 		},

@@ -49,6 +49,8 @@ export interface PrinterDeviceEnv {
 	transport: PrinterTransportAdapter | null;
 	/** Draws the Test print row (the renderer is loaded on demand: it is large). */
 	renderTestRow: (roll: RollGeometry) => Promise<Bitmap>;
+	/** Draws the Ruler print row (dot ruler across the head, no tag). */
+	renderRulerRow: (roll: RollGeometry) => Promise<Bitmap>;
 	doneTimeoutMs?: number;
 	batteryTimeoutMs?: number;
 }
@@ -89,11 +91,18 @@ export class PrinterDeviceService {
 		this.#env = env;
 		this.#settings = settings;
 		const stored = readStored(env.storage);
-		this.paired = stored.paired;
+		// A printer chosen over another transport (the browser gained Web Serial since) was never
+		// chosen over this one: the next print shows the picker, so it is not set up here.
+		this.paired = stored.paired?.transport === env.transport?.transport ? stored.paired : null;
 		this.battery = stored.battery;
 	}
 
-	/** "Web Serial" (the transport in use); null in a browser that cannot print. */
+	/** The transport in use; null in a browser that cannot print. */
+	get transport(): PrinterTransport | null {
+		return this.#env.transport?.transport ?? null;
+	}
+
+	/** "Web Serial" or "Web Bluetooth" (the transport in use); null in a browser that cannot print. */
 	get transportLabel(): string | null {
 		return this.#env.transport?.label ?? null;
 	}
@@ -162,15 +171,27 @@ export class PrinterDeviceService {
 	}
 
 	/** Test print: the label frames and the 000-000 sample tag. Never touches the Next tag number. */
-	async testPrint(): Promise<void> {
+	testPrint(): Promise<void> {
+		return this.#printSample(this.#env.renderTestRow, 'The Test print failed');
+	}
+
+	/**
+	 * Ruler print: one row with a dot ruler across the whole head and no tag, to find a new
+	 * x-offset. Never reserves a number, so it works before the Next tag number is set.
+	 */
+	rulerPrint(): Promise<void> {
+		return this.#printSample(this.#env.renderRulerRow, 'The Ruler print failed');
+	}
+
+	async #printSample(render: (roll: RollGeometry) => Promise<Bitmap>, fallback: string) {
 		if (this.busy) return;
 		this.error = null;
 		try {
-			const row = this.#env.renderTestRow(this.#settings.rollGeometry);
+			const row = render(this.#settings.rollGeometry);
 			await this.print(row.then((r) => [r]));
 		} catch (error) {
-			if (!(error instanceof PrintError)) log.error('Test print failed:', error);
-			this.error = message(error, 'The Test print failed');
+			if (!(error instanceof PrintError)) log.error(`${fallback}:`, error);
+			this.error = message(error, fallback);
 		}
 	}
 
@@ -202,6 +223,7 @@ export const printerDevice = new PrinterDeviceService(
 		storage: browserStorage(),
 		transport: printerTransport(),
 		renderTestRow: async (roll) => (await import('$lib/printer/tagRow')).renderTestRow(roll),
+		renderRulerRow: async (roll) => (await import('$lib/printer/tagRow')).renderRulerRow(roll),
 	},
 	printerSettings
 );

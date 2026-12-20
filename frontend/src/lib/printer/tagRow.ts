@@ -96,3 +96,43 @@ export function composeTestRow(roll: RollGeometry, rasterize: TextRasterizer): B
 export async function renderTestRow(roll: RollGeometry = DEFAULT_ROLL): Promise<Bitmap> {
 	return composeTestRow(roll, await createCanvasRasterizer());
 }
+
+/** A ruler tick every this many dots, longer every MEDIUM and LONG ticks, numbered every LONG. */
+const RULER_TICK_EVERY = 10;
+const RULER_MEDIUM_EVERY = 50;
+const RULER_LONG_EVERY = 100;
+const RULER_TICK_LENGTH = { short: 12, medium: 24, long: 36 };
+const RULER_BASELINE = 2;
+const RULER_NUMBER_FONT_PX = 20;
+const RULER_NUMBER_GAP = 4;
+
+/**
+ * The Ruler print row: a dot ruler across the whole 384-dot head and no tag. Ticks every 10
+ * dots, longer every 50, and the dot position written every 100 (so 100, 200, 300), hanging
+ * from a baseline at the top. Print it on the roll, read off where a label's left edge falls
+ * and put that number into the x-offset.
+ */
+export function composeRulerRow(roll: RollGeometry, rasterize: TextRasterizer): Bitmap {
+	const row = new Bitmap(HEAD_DOTS, roll.height);
+	row.fillRect(0, 0, HEAD_DOTS, RULER_BASELINE);
+	for (let x = 0; x < HEAD_DOTS; x += RULER_TICK_EVERY) {
+		const length =
+			x % RULER_LONG_EVERY === 0
+				? RULER_TICK_LENGTH.long
+				: x % RULER_MEDIUM_EVERY === 0
+					? RULER_TICK_LENGTH.medium
+					: RULER_TICK_LENGTH.short;
+		row.fillRect(x, 0, 2, length);
+	}
+	row.fillRect(HEAD_DOTS - 2, 0, 2, RULER_TICK_LENGTH.long);
+	for (let x = RULER_LONG_EVERY; x < HEAD_DOTS; x += RULER_LONG_EVERY) {
+		const label = rasterize(String(x), RULER_NUMBER_FONT_PX);
+		row.blit(label, x - Math.round(label.width / 2), RULER_TICK_LENGTH.long + RULER_NUMBER_GAP);
+	}
+	return row;
+}
+
+/** The Ruler print row, drawn with the bundled font. Never carries a tag number. */
+export async function renderRulerRow(roll: RollGeometry = DEFAULT_ROLL): Promise<Bitmap> {
+	return composeRulerRow(roll, await createCanvasRasterizer());
+}

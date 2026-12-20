@@ -5,23 +5,8 @@
 	// Derive toasts from store for reactive template usage
 	let toasts = $derived(uiStore.toasts);
 
-	// Updated color styles with new design tokens
-	const typeStyles = {
-		info: 'bg-primary-600/20 border-primary-500/30 text-primary-300',
-		success: 'bg-success-500/20 border-success-500/30 text-success-500',
-		warning: 'bg-warning-500/20 border-warning-500/30 text-warning-500',
-		error: 'bg-error-500/20 border-error-500/30 text-error-500',
-		update: 'bg-warning-900/90 border-warning-500/40 text-warning-500',
-	};
-
-	// Progress bar colors for each type
-	const progressColors = {
-		info: 'bg-primary-500',
-		success: 'bg-success-500',
-		warning: 'bg-warning-500',
-		error: 'bg-error-500',
-		update: 'bg-warning-500',
-	};
+	// The cream toast (DESIGN.md: ink fill, oak text, toast lift). Every type looks the same;
+	// the icon and the words carry the type (The Words Carry It Rule).
 </script>
 
 <!-- aria-live region for screen readers -->
@@ -35,40 +20,36 @@
 
 {#if toasts.length > 0}
 	<div
-		class="pointer-events-none fixed left-4 right-4 top-4 z-50 flex flex-col gap-2 md:left-auto md:right-4 md:w-96"
+		class="bottom-nav-offset pointer-events-none fixed inset-x-md z-50 mb-md flex flex-col gap-sm md:left-auto md:right-lg md:w-96"
 	>
 		{#each toasts as toast (toast.id)}
 			<div
-				class="pointer-events-auto flex flex-col overflow-hidden rounded-xl border shadow-lg backdrop-blur-lg
-					{typeStyles[toast.type]}
+				class="pointer-events-auto flex flex-col overflow-hidden rounded-control bg-ink font-interface text-oak shadow-toast-lift
 					{toast.exiting ? 'toast-exit' : 'toast-enter'}"
 				style="view-transition-name: toast-{toast.id};"
 				role="alert"
 			>
-				<!-- Toast content -->
-				<div class="flex items-center gap-3 px-4 py-2">
+				<div class="flex items-center gap-[10px] py-xs pl-gutter pr-xs">
 					{#if toast.type === 'info'}
-						<Info class="shrink-0" size={20} />
+						<Info class="shrink-0" size={18} />
 					{:else if toast.type === 'success'}
-						<CheckCircle class="shrink-0" size={20} />
+						<CheckCircle class="shrink-0" size={18} />
 					{:else if toast.type === 'warning'}
-						<TriangleAlert class="shrink-0" size={20} />
+						<TriangleAlert class="shrink-0" size={18} />
 					{:else if toast.type === 'error'}
-						<XCircle class="shrink-0" size={20} />
+						<XCircle class="shrink-0" size={18} />
 					{:else if toast.type === 'update'}
-						<Download class="shrink-0" size={20} />
+						<Download class="shrink-0" size={18} />
 					{/if}
-					<div class="flex flex-1 items-center gap-2">
-						<p class="text-sm font-medium">{toast.message}</p>
+					<div class="flex flex-1 items-center gap-sm">
+						<p class="text-label font-semibold">{toast.message}</p>
 						{#if toast.action}
 							<!-- eslint-disable svelte/no-navigation-without-resolve -->
 							<a
 								href={toast.action.href}
 								target="_blank"
 								rel="noopener noreferrer"
-								class="shrink-0 text-sm underline transition-colors {toast.type === 'update'
-									? 'text-primary-400 hover:text-primary-300'
-									: 'hover:opacity-80'}"
+								class="shrink-0 rounded-tag text-label font-extrabold underline underline-offset-[3px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oak"
 							>
 								{toast.action.label}
 							</a>
@@ -77,7 +58,7 @@
 					</div>
 					<button
 						type="button"
-						class="flex min-h-touch min-w-touch items-center justify-center rounded-lg p-1.5 transition-colors hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white/30"
+						class="flex min-h-touch min-w-touch items-center justify-center rounded-control transition-colors hover:bg-oak/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-oak"
 						aria-label="Dismiss notification"
 						onclick={() => dismissToast(toast.id)}
 					>
@@ -87,9 +68,9 @@
 
 				<!-- Auto-dismiss progress bar (only for non-persistent toasts) -->
 				{#if !toast.exiting && !toast.persistent}
-					<div class="h-0.5 w-full bg-black/20">
+					<div class="h-0.5 w-full bg-oak/15">
 						<div
-							class="h-full {progressColors[toast.type]} toast-progress"
+							class="toast-progress h-full bg-oak/50"
 							style="--duration: {TOAST_DURATION_MS}ms;"
 						></div>
 					</div>
@@ -100,16 +81,46 @@
 {/if}
 
 <style>
+	/* Short ease-out only (DESIGN.md Motion): up into place above the tab bar, fade down out. */
 	.toast-enter {
-		@apply animate-toast-in;
+		animation: toast-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 	}
 
 	.toast-exit {
-		@apply animate-toast-out;
+		animation: toast-out 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 	}
 
-	/* Progress bar animation */
 	.toast-progress {
-		@apply animate-progress-shrink;
+		animation: toast-progress var(--duration, 4000ms) linear forwards;
+	}
+
+	@keyframes toast-in {
+		from {
+			opacity: 0;
+			transform: translateY(12px);
+		}
+	}
+
+	@keyframes toast-out {
+		to {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+	}
+
+	@keyframes toast-progress {
+		from {
+			width: 100%;
+		}
+		to {
+			width: 0%;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.toast-enter,
+		.toast-exit {
+			animation: none;
+		}
 	}
 </style>

@@ -215,7 +215,7 @@ Colour is scarce, and every colour means something. Brass is the one action and 
 - Loan and withdrawn status is a rotated rubber stamp, always with words.
 - Scans are confirmed physically: a card pulls up out of the drawer, or files behind a divider.
 
-**Scope.** The phone layout was checked at 390px wide and the desk layout at 1440px, both in the dark theme and in the light **Day reading room** theme (see Day theme under Colors, and Desk layout under Layout). Both were decided in [What do the desktop layout and a light theme look like in the night-drawer look?](https://github.com/nicojeske/homebox-companion/issues/25); the reference build is `/prototype-desk` on branch `prototype/desk-light` (variant A, theme `day`). Selection chrome for bulk actions (phone and desk) is described under Components, from [Write the Move task & bulk actions spec](https://github.com/nicojeske/homebox-companion/issues/33) and the desk variant C bar on `prototype/desk-light`, but not prototyped. The prototype's photos are stand-in icon tiles, so it is also not yet settled how real item photos sit on a card.
+**Scope.** The phone layout was checked at 390px wide and the desk layout at 1440px, both in the dark theme and in the light **Day reading room** theme (see Day theme under Colors, and Desk layout under Layout). Both were decided in [What do the desktop layout and a light theme look like in the night-drawer look?](https://github.com/nicojeske/homebox-companion/issues/25); the reference build is `/prototype-desk` on branch `prototype/desk-light` (variant A, theme `day`). Selection chrome for bulk actions (phone and desk) is described under Components, from [Write the Move task & bulk actions spec](https://github.com/nicojeske/homebox-companion/issues/33) and the desk variant C bar on `prototype/desk-light`, but not prototyped. How real item photos sit on a card and in a drawer is set under Components (Item photos).
 
 ## Colors
 
@@ -388,6 +388,13 @@ The core object.
   - a one-line Label sub-line (the path) that truncates;
   - the call number on the right.
 - On the item page, the details drawer uses the same shell for key and value rows (a 110px label column and 46px rows).
+
+### Item photos
+The real-photo rule. A photo is the owner's own picture of the thing, so it is shown as taken.
+- **Drawer entry:** a 42px square crop (object-cover, so the photo fills the square and the overflow is cut), 3px corners.
+- **Full card:** one square photo of about 96px beside the typed name, top right of the card body. Tapping it opens the gallery. Any further photos go in the photo strip below the field lines.
+- **No photo:** a stand-in tile of the same size and corners with a lucide glyph at about half its size: the section-tab fill (`bg-tab-ledge`) with a Faded Ink glyph, so it is dark in Night and pale in Day. A photo that fails to load falls back to the same tile.
+- **Never tinted or filtered.** No overlay, opacity, blend mode, filter, grayscale or sepia on a real photo, in either theme. The camera view and photo editors stay dark around the photo, not on it.
 
 ### Slip
 - A raised oak block (1px border, 4px corners) holding a loan or disposal sentence at 16px and its undo action as a full-width primary button (Returned, Not gone after all). The border takes the status ink: blue when lent, red when overdue, and Card Edge when withdrawn.

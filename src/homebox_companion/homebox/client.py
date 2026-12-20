@@ -667,9 +667,8 @@ class HomeboxClient:
         # Homebox's entity update is a full replace (SetAssetID is unconditional,
         # same as for items — see create_items' comment on this), so an omitted
         # assetId would silently reset the location back to zero — undoing any
-        # asset ID it was given (e.g. by ensure-asset-ids, or reserved manually)
-        # and re-exposing it to future asset ID sweeps. Fetch it fresh and echo
-        # it back so a plain rename/move never touches it.
+        # asset ID it was given and would be left with zero. Fetch it fresh and
+        # echo it back so a plain rename/move never touches it.
         current = await self.client.get(
             f"{self.base_url}/entities/{location_id}",
             headers=self._auth_headers(token),
@@ -1300,53 +1299,6 @@ class HomeboxClient:
         if response.status_code == 404:
             raise FileNotFoundError(f"Attachment {attachment_id} not found for item {item_id}")
         self._ensure_success(response, "Delete attachment")
-
-    @_rate_limited
-    async def print_label(self, token: str, item_id: str) -> str:
-        """Trigger server-side label printing for an item.
-
-        Calls the undocumented Homebox labelmaker endpoint with ?print=true
-        to execute the configured HBOX_LABEL_MAKER_PRINT_COMMAND on the server.
-
-        Args:
-            token: The bearer token from login.
-            item_id: The UUID of the item to print a label for.
-
-        Returns:
-            The text response from Homebox (typically "Printed!").
-
-        Raises:
-            HomeboxAPIError: If the labelmaker endpoint is not available or
-                the print command is not configured on the Homebox server.
-        """
-        response = await self.client.get(
-            f"{self.base_url}/labelmaker/item/{item_id}",
-            params={"print": "true"},
-            headers=self._raw_auth_headers(token, accept="text/plain"),
-        )
-        self._ensure_success(response, "Print label")
-        return response.text
-
-    async def ensure_asset_ids(self, token: str) -> int:
-        """Ensure all items have asset IDs assigned.
-
-        Calls the Homebox action to assign sequential asset IDs to all items
-        that don't currently have one. This is idempotent - items that already
-        have asset IDs are not affected.
-
-        Args:
-            token: The bearer token from login.
-
-        Returns:
-            Number of items that were assigned asset IDs.
-        """
-        response = await self.client.post(
-            f"{self.base_url}/actions/ensure-asset-ids",
-            headers=self._auth_headers(token),
-        )
-        self._ensure_success(response, "Ensure asset IDs")
-        result = response.json()
-        return result.get("completed", 0)
 
     @staticmethod
     def _ensure_success(response: httpx.Response, context: str) -> None:

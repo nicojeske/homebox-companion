@@ -960,32 +960,6 @@ class UploadAttachmentTool:
         return ToolResult(success=True, data=result)
 
 
-@register_tool
-@dataclass(frozen=True)
-class EnsureAssetIdsTool:
-    """Ensure all items have asset IDs assigned."""
-
-    name: str = "ensure_asset_ids"
-    description: str = (
-        "Ensure all items have asset IDs assigned. Assigns sequential asset IDs "
-        "to all items that don't currently have one. Idempotent - existing IDs are not affected."
-    )
-    permission: ToolPermission = ToolPermission.WRITE
-
-    class Params(ToolParams):
-        pass  # No parameters needed
-
-    async def execute(
-        self,
-        client: HomeboxClient,
-        token: str,
-        params: Params,
-    ) -> ToolResult:
-        count = await client.ensure_asset_ids(token)
-        logger.info(f"ensure_asset_ids assigned IDs to {count} items")
-        return ToolResult(success=True, data={"items_updated": count})
-
-
 # =============================================================================
 # DESTRUCTIVE TOOLS
 # =============================================================================

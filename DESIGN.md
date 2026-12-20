@@ -215,7 +215,7 @@ Colour is scarce, and every colour means something. Brass is the one action and 
 - Loan and withdrawn status is a rotated rubber stamp, always with words.
 - Scans are confirmed physically: a card pulls up out of the drawer, or files behind a divider.
 
-**Scope.** This system has been checked only at a 390px phone width and only in a dark theme. The desk scene (wide layouts, multi-column views, bulk actions) and any light theme are undefined. Nothing here implies how they should look, so design them as a deliberate extension. The prototype's photos are stand-in icon tiles, so it is also not yet settled how real item photos sit on a card.
+**Scope.** The phone layout was checked at 390px wide and the desk layout at 1440px, both in the dark theme and in the light **Day reading room** theme (see Day theme under Colors, and Desk layout under Layout). Both were decided in [What do the desktop layout and a light theme look like in the night-drawer look?](https://github.com/nicojeske/homebox-companion/issues/25); the reference build is `/prototype-desk` on branch `prototype/desk-light` (variant A, theme `day`). Bulk-selection chrome on the desk is not drawn yet. The prototype's photos are stand-in icon tiles, so it is also not yet settled how real item photos sit on a card.
 
 ## Colors
 
@@ -250,6 +250,36 @@ A warm, near-monochrome cabinet of oak and card stock, written in cream ink. It 
 **The One Job Rule.** Each status ink has exactly one meaning: blue is lent or due, red is overdue, failure or delete, green is scan success, and grey is withdrawn. Never use a status ink for decoration, emphasis or a different state.
 
 **The Words Carry It Rule.** Status is always written, never shown by colour alone. The stamp says DUE 1 DEC 2026 or OVERDUE · 19 DAYS, and the slip says it in a sentence. Colour backs up the words.
+
+### Day theme: "Day reading room"
+The same cabinet by daylight: a blond-oak ground, cream card stock and typewriter-black ink. Every role above keeps its job and only its value changes. The theme follows the device's light or dark setting by default, and Settings offers System / Dark / Light, remembered per device.
+
+| Role | Night (dark) | Day |
+|---|---|---|
+| Ground (Oak) | #15120e | #e8dcc4 |
+| Raised | #1f1a14 | #f2e9d8 |
+| Card Stock | #2b261e | #fbf6ea |
+| Section tab and ledge | #3d3529 | #d6c6a3 |
+| Card Edge (1px borders) | #3d3529 | #d2c3a3 |
+| Ruled Line | #37322a | #e6dccb |
+| Ink | #f2ead9 | #1d1913 |
+| Faded Ink | #c8bca4 | #4d4334 |
+| Pencil | #978c77 | #665a46 |
+| Brass fill (buttons, disc, taskbar, task frame) | #d9b46c | #c99d48 |
+| Brass as text or outline | #d9b46c | #6f4e0e |
+| Text on brass | #15120e | #1d1913 |
+| Brass wash (destination divider, selected row) | 16% brass in card stock | 22% brass in card stock |
+| Library-Slip Blue | #8fb8e8 | #22599c |
+| Late Red | #ff6b57 | #a82a17 |
+| Withdrawn Grey | #a8a090 | #5f594d |
+| Scan Green | #78d49e | #187040 |
+| Card Red Rule | #c0503f | #c0503f |
+
+- **Two brasses.** By day a single brass cannot be both a fill and readable text, so it splits into a fill (oak-black text on it, 7:1) and a deep brass for text, outlines and focus rings (at least 4.9:1). Both are still the one action colour.
+- **Contrast.** Every ink passes 4.5:1 on ground, raised and stock. Scan Green and the Red Rule are not text colours.
+- **Shadows** turn warm and light: card lift `0 1px 0 rgba(70,50,20,.10), 0 6px 14px rgba(70,50,20,.14)`, pop `0 10px 24px rgba(50,35,10,.25)`.
+- **Photo stand-ins** flip to pale tiles with a dark glyph. Toasts and count badges stay inverted (ink fill, ground text).
+- **The camera view stays dark** in both themes: it shows a picture, not a surface.
 
 ## Typography
 
@@ -286,7 +316,17 @@ Section divider tabs set the vertical rhythm: 24px above each tab and 8px betwee
 
 A task mode changes the frame, not the layout. The whole screen gets a 3px brass inset frame, and a brass taskbar under the header says what scans do now and offers Done.
 
-Wide layouts are not defined.
+### Desk layout: "Cabinet panes"
+On a mouse device with a wide window, the night drawer widens into fixed panes rather than changing its parts. Each pane scrolls on its own.
+
+- **Sidebar** (252px, Raised): a brand line, the full-width brass **Add item**, Home, then the Do / Check / Find / Ask groups, each headed by a small filled divider tab (24px, 12px Caption 800) on a 3px ledge. Entries are 40px rows with a 18px icon, label and right-aligned count. Lent out also shows "1 late" in Late Red, and Print tags shows the next number typed. The active entry gets the brass wash, with no side bar. At the foot sit a printer status line (a green dot, "M110 ready · next 001-312") and Settings.
+- **Top bar** across the content: the Headline title and a search field (44px tall, up to 560px wide) with the "/" key hint.
+- **Home:** two columns. Left: Needs attention (the two attention cards), Resume draft, Shortcuts (one row of three dividers), Recent places. Right: Recently added as a drawer with guide words.
+- **List and detail** (Search, Lent out, Gone): a list pane (380–460px) with filter chips over a drawer list, where the open entry gets the brass wash. The detail pane holds the item's full index card (up to 620px wide), its action chips, slip and Needs a look, with a × to close and a link to the item page.
+- **Item page:** two columns. Left (380–520px): the full card, action chips, slip, Needs a look. Right: Details as a two-column ruled form on card stock (a 120px label column, typed values, 46px lines). Name and Notes span both columns. A click turns a line into an input with Save and Cancel. Empty fields are dashed "+ Field" buttons. Below come Tag and tags (Reprint), Photos with a drop, paste or choose zone, and Delete item isolated at the foot.
+- **Cleanup:** three panes. Kinds (240px, in two drawers, Walk a room and At the desk, with counts or a check) | the kind's list (340–400px, grouped by room with Select all and 1 by 1) | the fix (compare: two cards side by side, each with Keep this one).
+
+Gutters are 24–28px at the pane edges. Section tabs, cards, drawers and every component keep their phone sizes, so nothing is scaled up. Scanning, the move task and onboarding follow the device kind, not the width.
 
 ## Elevation & Depth
 
@@ -397,4 +437,4 @@ The core object.
 - **Don't** put a rod notch on anything except a full card (the item card or the pulled card).
 - **Don't** set paths, counts or labels in Courier Prime, or typed record values in Libre Franklin.
 - **Don't** use a sparkles glyph for AI features, or a scan-bracket glyph for anything except code scanning.
-- **Don't** infer a light theme or a wide desk layout from this document. Both are undefined.
+- **Don't** invent a third theme or tint the dark theme's values by hand. Night and Day share every role, and only the token values differ.

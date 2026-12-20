@@ -13,6 +13,13 @@
 	} from 'lucide-svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import QrScanner from '$lib/components/QrScanner.svelte';
+	import Button from '$lib/components/Button.svelte';
+	import Card from '$lib/components/Card.svelte';
+	import Chip from '$lib/components/Chip.svelte';
+	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
+	import SectionTab from '$lib/components/SectionTab.svelte';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { device } from '$lib/stores/device.svelte';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
 	import { relocateWorkflow, type MoveLogEntry } from '$lib/workflows/relocate.svelte';
 	import { relocateLocationWorkflow } from '$lib/workflows/relocateLocation.svelte';
@@ -258,218 +265,163 @@
 </script>
 
 <AppContainer>
-	<div class="flex min-h-screen flex-col gap-4 pb-24 pt-4">
-		<!-- ------------------------------------------------------------------ -->
-		<!-- Header                                                              -->
-		<!-- ------------------------------------------------------------------ -->
-		<div class="flex items-center justify-between px-1">
-			<h1 class="text-xl font-semibold text-neutral-100">
+	<div class="flex min-h-screen flex-col gap-lg pb-section pt-sm">
+		<!-- Header -->
+		<div class="flex items-center justify-between gap-md">
+			<h1 class="font-interface text-headline text-ink {device.isWide ? '' : 'sr-only'}">
 				{mode === 'items' ? 'Move Items' : 'Move Locations'}
 			</h1>
 			{#if activeWorkflow.moveLog.length > 0}
-				<button
-					type="button"
-					onclick={clearLog}
-					class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-neutral-400 transition-colors hover:bg-neutral-700/50 hover:text-neutral-200"
-					title="Clear move log"
-				>
+				<Button variant="text" onclick={clearLog}>
 					<Trash2 size={14} />
 					Clear log
-				</button>
+				</Button>
 			{/if}
 		</div>
 
-		<!-- ------------------------------------------------------------------ -->
-		<!-- Mode Toggle                                                         -->
-		<!-- ------------------------------------------------------------------ -->
-		<div class="flex gap-1 rounded-xl border border-neutral-700 bg-neutral-800/60 p-1">
-			<button
-				type="button"
-				onclick={() => (mode = 'items')}
-				class="flex-1 rounded-lg py-1.5 text-sm font-medium transition-colors {mode === 'items'
-					? 'bg-primary-500/20 text-primary-300'
-					: 'text-neutral-400 hover:text-neutral-200'}"
-			>
-				Items
-			</button>
-			<button
-				type="button"
-				onclick={() => (mode = 'locations')}
-				class="flex-1 rounded-lg py-1.5 text-sm font-medium transition-colors {mode === 'locations'
-					? 'bg-primary-500/20 text-primary-300'
-					: 'text-neutral-400 hover:text-neutral-200'}"
-			>
-				Locations
-			</button>
+		<!-- Mode toggle -->
+		<div class="grid grid-cols-2 gap-sm">
+			<Chip selected={mode === 'items'} onclick={() => (mode = 'items')}>Items</Chip>
+			<Chip selected={mode === 'locations'} onclick={() => (mode = 'locations')}>Locations</Chip>
 		</div>
 
-		<!-- ------------------------------------------------------------------ -->
-		<!-- BLE Scanner Status                                                  -->
-		<!-- ------------------------------------------------------------------ -->
-		<div class="rounded-2xl border border-neutral-700 bg-neutral-800/60 p-4">
-			<p class="mb-3 text-xs font-medium uppercase tracking-wider text-neutral-500">Scanner</p>
-
-			{#if !bleScanner.isSupported}
-				<div class="flex items-center gap-3 text-neutral-400">
-					<BluetoothOff size={20} class="shrink-0 text-neutral-500" />
-					<p class="text-sm">Web Bluetooth not supported in this browser. Use the camera below.</p>
-				</div>
-			{:else if bleScanner.connected}
-				<div class="flex items-center justify-between">
-					<div class="flex items-center gap-3">
-						<BluetoothConnected size={20} class="shrink-0 text-primary-400" />
-						<p class="text-sm text-neutral-200">Scanner connected</p>
-					</div>
-					<button
-						type="button"
-						onclick={disconnectScanner}
-						class="rounded-lg px-3 py-1.5 text-sm text-neutral-400 transition-colors hover:bg-neutral-700/50 hover:text-neutral-200"
-					>
-						Disconnect
-					</button>
-				</div>
-			{:else}
-				<div class="flex items-center justify-between">
-					<div class="flex items-center gap-3">
-						<Bluetooth size={20} class="shrink-0 text-neutral-500" />
-						<p class="text-sm text-neutral-400">
-							{bleScanner.connecting ? 'Connecting…' : 'No scanner connected'}
+		<!-- BLE Scanner status -->
+		<div>
+			<SectionTab label="Scanner" flush />
+			<Card>
+				{#if !bleScanner.isSupported}
+					<div class="flex items-center gap-md text-ink-faded">
+						<BluetoothOff size={20} class="shrink-0" />
+						<p class="font-interface text-body">
+							Web Bluetooth not supported in this browser. Use the camera below.
 						</p>
 					</div>
-					<button
-						type="button"
-						onclick={connectScanner}
-						disabled={bleScanner.connecting}
-						class="rounded-lg bg-primary-500/10 px-3 py-1.5 text-sm font-medium text-primary-400 transition-colors hover:bg-primary-500/20 disabled:opacity-50"
-					>
-						{bleScanner.connecting ? 'Connecting…' : 'Connect Scanner'}
-					</button>
-				</div>
-				{#if bleScanner.error}
-					<p class="mt-2 text-xs text-red-400">{bleScanner.error}</p>
+				{:else if bleScanner.connected}
+					<div class="flex items-center justify-between gap-md">
+						<div class="flex items-center gap-md">
+							<BluetoothConnected size={20} class="shrink-0 text-ink" />
+							<p class="font-interface text-body text-ink">Scanner connected</p>
+						</div>
+						<Button variant="text" onclick={disconnectScanner}>Disconnect</Button>
+					</div>
+				{:else}
+					<div class="flex items-center justify-between gap-md">
+						<div class="flex items-center gap-md">
+							<Bluetooth size={20} class="shrink-0 text-ink-faded" />
+							<p class="font-interface text-body text-ink-faded">
+								{bleScanner.connecting ? 'Connecting…' : 'No scanner connected'}
+							</p>
+						</div>
+						<Button variant="line" onclick={connectScanner} disabled={bleScanner.connecting}>
+							{bleScanner.connecting ? 'Connecting…' : 'Connect Scanner'}
+						</Button>
+					</div>
+					{#if bleScanner.error}
+						<p class="mt-sm font-interface text-label text-late-red">{bleScanner.error}</p>
+					{/if}
 				{/if}
-			{/if}
 
-			<!-- Camera fallback -->
-			<div class="mt-3 border-t border-neutral-700/50 pt-3">
-				<button
-					type="button"
-					onclick={openCamera}
-					disabled={isProcessingQr || activeWorkflow.processing}
-					class="flex items-center gap-2 text-sm text-neutral-400 transition-colors hover:text-neutral-200 disabled:opacity-50"
-				>
-					<Camera size={16} />
-					Scan with camera
-				</button>
-			</div>
+				<!-- Camera fallback -->
+				<div class="mt-md border-t border-ruled-line pt-md">
+					<Button
+						variant="line"
+						full
+						onclick={openCamera}
+						disabled={isProcessingQr || activeWorkflow.processing}
+					>
+						<Camera size={16} />
+						Scan with camera
+					</Button>
+				</div>
+			</Card>
 		</div>
 
-		<!-- ------------------------------------------------------------------ -->
-		<!-- Target Location                                                      -->
-		<!-- ------------------------------------------------------------------ -->
-		<div
-			class="rounded-2xl border {activeWorkflow.targetLocation
-				? 'border-primary-500/30 bg-primary-500/5'
-				: 'border-neutral-700 bg-neutral-800/60'} p-4"
-		>
-			<p class="mb-2 text-xs font-medium uppercase tracking-wider text-neutral-500">
-				Destination Location
-			</p>
-
-			{#if activeWorkflow.targetLocation}
-				<div class="flex items-center justify-between">
-					<div class="flex min-w-0 items-center gap-3">
-						<MapPin size={20} class="shrink-0 text-primary-400" />
-						<div class="min-w-0">
-							{#if activeWorkflow.targetLocationPath.length > 0}
-								<p class="mb-0.5 flex flex-wrap items-center gap-x-1 text-xs text-neutral-400">
-									{#each activeWorkflow.targetLocationPath as ancestor, i (i)}
-										{#if i > 0}
-											<ChevronRight size={12} class="shrink-0 text-neutral-600" />
-										{/if}
-										<span>{ancestor}</span>
-									{/each}
-								</p>
-							{/if}
-							<span class="text-base font-medium text-neutral-100">
-								{activeWorkflow.targetLocation.name}
-							</span>
+		<!-- Target location -->
+		<div>
+			<SectionTab label="Destination Location" flush />
+			<Card variant={activeWorkflow.targetLocation ? 'selected' : 'default'}>
+				{#if activeWorkflow.targetLocation}
+					<div class="flex items-center justify-between gap-md">
+						<div class="flex min-w-0 items-center gap-md">
+							<MapPin size={20} class="shrink-0 text-ink" />
+							<div class="min-w-0">
+								{#if activeWorkflow.targetLocationPath.length > 0}
+									<p
+										class="mb-hairline flex flex-wrap items-center gap-x-xs font-interface text-label text-ink-faded"
+									>
+										{#each activeWorkflow.targetLocationPath as ancestor, i (i)}
+											{#if i > 0}
+												<ChevronRight size={12} class="shrink-0" />
+											{/if}
+											<span>{ancestor}</span>
+										{/each}
+									</p>
+								{/if}
+								<span class="font-record text-card-name text-ink">
+									{activeWorkflow.targetLocation.name}
+								</span>
+							</div>
 						</div>
+						<Button variant="text" onclick={() => activeWorkflow.clearTargetLocation()}
+							>Clear</Button
+						>
 					</div>
-					<button
-						type="button"
-						onclick={() => activeWorkflow.clearTargetLocation()}
-						class="rounded-lg px-3 py-1.5 text-sm text-neutral-400 transition-colors hover:bg-neutral-700/50 hover:text-neutral-200"
-					>
-						Clear
-					</button>
-				</div>
-			{:else}
-				<div class="flex items-center gap-3 text-neutral-500">
-					<MapPin size={20} class="shrink-0" />
-					<p class="text-sm">
-						{mode === 'items'
-							? 'Scan a location QR code to set the destination.'
-							: 'Scan a location QR code to set the destination, then scan another location to move it here.'}
-					</p>
-				</div>
-			{/if}
+				{:else}
+					<div class="flex items-center gap-md text-ink-faded">
+						<MapPin size={20} class="shrink-0" />
+						<p class="font-interface text-body">
+							{mode === 'items'
+								? 'Scan a location QR code to set the destination.'
+								: 'Scan a location QR code to set the destination, then scan another location to move it here.'}
+						</p>
+					</div>
+				{/if}
+			</Card>
 		</div>
 
 		{#if mode === 'items'}
-			<!-- ------------------------------------------------------------------ -->
-			<!-- Item Move Log                                                       -->
-			<!-- ------------------------------------------------------------------ -->
+			<!-- Item move log -->
 			{#if relocateWorkflow.moveLog.length > 0}
 				<div>
-					<p class="mb-2 px-1 text-xs font-medium uppercase tracking-wider text-neutral-500">
-						{relocateWorkflow.moveLog.length}
-						{relocateWorkflow.moveLog.length === 1 ? 'item' : 'items'} moved this session
-					</p>
+					<SectionTab
+						label="{relocateWorkflow.moveLog.length} {relocateWorkflow.moveLog.length === 1
+							? 'item'
+							: 'items'} moved this session"
+						flush
+					/>
 
-					<ul class="flex flex-col gap-2">
+					<ul
+						class="divide-y divide-ruled-line rounded-card border border-card-edge bg-card-stock px-md py-hairline font-interface text-ink"
+					>
 						{#each relocateWorkflow.moveLog as entry, index (entry.itemId + entry.movedAt.toISOString())}
 							<li
-								class="flex items-center gap-3 rounded-2xl border {entry.undone
-									? 'border-neutral-700/50 bg-neutral-800/30 opacity-60'
-									: 'border-neutral-700 bg-neutral-800/60'} p-3 transition-opacity"
+								class="flex items-center gap-md py-[10px] transition-opacity {entry.undone
+									? 'opacity-60'
+									: ''}"
 							>
-								<!-- Thumbnail -->
-								<div class="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-neutral-700">
-									{#if thumbnailUrls[entry.itemId]}
-										<img
-											src={thumbnailUrls[entry.itemId]}
-											alt={entry.itemName}
-											class="h-full w-full object-cover"
-										/>
-									{:else}
-										<div class="flex h-full w-full items-center justify-center text-neutral-500">
-											<Package size={20} />
-										</div>
-									{/if}
-								</div>
+								<ItemPhoto src={thumbnailUrls[entry.itemId]} alt={entry.itemName} size="entry" />
 
 								<!-- Item info (clickable) -->
 								<button
 									type="button"
 									onclick={() => openItemInHomebox(entry)}
 									disabled={entry.undone}
-									class="min-w-0 flex-1 text-left disabled:cursor-default"
+									class="min-w-0 flex-1 rounded-tag text-left disabled:cursor-default {FOCUS_RING}"
 									title={entry.undone ? 'Item was undone' : 'Click to open in Homebox'}
 								>
 									<p
-										class="truncate text-sm font-medium {entry.undone
-											? 'text-neutral-500 line-through'
-											: 'text-neutral-100 hover:text-primary-300'} transition-colors"
+										class="truncate font-record text-typed-entry {entry.undone
+											? 'text-ink-faded line-through'
+											: 'text-ink'}"
 									>
 										{entry.itemName}
 									</p>
-									<p class="truncate text-xs text-neutral-400">
+									<p class="truncate text-label text-ink-faded">
 										{entry.previousLocationName ?? '—'}
 										→
 										{entry.targetLocationName}
 									</p>
-									<p class="text-xs text-neutral-600">{formatTime(entry.movedAt)}</p>
+									<p class="text-caption text-ink-pencil">{formatTime(entry.movedAt)}</p>
 								</button>
 
 								<!-- Undo button -->
@@ -477,9 +429,9 @@
 									type="button"
 									onclick={() => handleUndo(index)}
 									disabled={entry.undone || relocateWorkflow.processing}
-									class="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium {entry.undone
-										? 'cursor-default text-neutral-600'
-										: 'text-neutral-400 hover:bg-neutral-700/50 hover:text-neutral-200'} transition-colors disabled:opacity-50"
+									class="relative flex min-h-9 shrink-0 items-center gap-xs rounded-control px-md font-interface text-label font-bold transition-colors disabled:opacity-50 {FOCUS_RING} {TOUCH_HIT_AREA} {entry.undone
+										? 'cursor-default text-ink-pencil'
+										: 'text-ink-faded hover:bg-oak-raised hover:text-ink'}"
 									title={entry.undone ? 'Already undone' : 'Undo this move'}
 								>
 									<RotateCcw size={12} />
@@ -492,11 +444,11 @@
 			{:else}
 				<!-- Empty state -->
 				<div
-					class="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-neutral-700 py-12 text-neutral-600"
+					class="flex flex-col items-center justify-center gap-md rounded-card border border-dashed border-card-edge py-isolate text-ink-faded"
 				>
-					<Package size={32} strokeWidth={1.5} />
-					<p class="text-sm">No items moved yet.</p>
-					<p class="text-xs text-neutral-700">
+					<Package size={32} />
+					<p class="font-interface text-body">No items moved yet.</p>
+					<p class="font-interface text-label text-ink-pencil">
 						{#if relocateWorkflow.targetLocation}
 							Scan an item QR code to move it.
 						{:else}
@@ -506,45 +458,43 @@
 				</div>
 			{/if}
 		{:else}
-			<!-- ------------------------------------------------------------------ -->
-			<!-- Location Move Log                                                   -->
-			<!-- ------------------------------------------------------------------ -->
+			<!-- Location move log -->
 			{#if relocateLocationWorkflow.moveLog.length > 0}
 				<div>
-					<p class="mb-2 px-1 text-xs font-medium uppercase tracking-wider text-neutral-500">
-						{relocateLocationWorkflow.moveLog.length}
-						{relocateLocationWorkflow.moveLog.length === 1 ? 'location' : 'locations'} moved this session
-					</p>
+					<SectionTab
+						label="{relocateLocationWorkflow.moveLog.length} {relocateLocationWorkflow.moveLog
+							.length === 1
+							? 'location'
+							: 'locations'} moved this session"
+						flush
+					/>
 
-					<ul class="flex flex-col gap-2">
+					<ul
+						class="divide-y divide-ruled-line rounded-card border border-card-edge bg-card-stock px-md py-hairline font-interface text-ink"
+					>
 						{#each relocateLocationWorkflow.moveLog as entry, index (entry.locationId + entry.movedAt.toISOString())}
 							<li
-								class="flex items-center gap-3 rounded-2xl border {entry.undone
-									? 'border-neutral-700/50 bg-neutral-800/30 opacity-60'
-									: 'border-neutral-700 bg-neutral-800/60'} p-3 transition-opacity"
+								class="flex items-center gap-md py-[10px] transition-opacity {entry.undone
+									? 'opacity-60'
+									: ''}"
 							>
-								<!-- Icon -->
-								<div
-									class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-neutral-700 text-neutral-500"
-								>
-									<MapPin size={20} />
-								</div>
+								<ItemPhoto icon={MapPin} size="entry" />
 
 								<!-- Location info -->
 								<div class="min-w-0 flex-1">
 									<p
-										class="truncate text-sm font-medium {entry.undone
-											? 'text-neutral-500 line-through'
-											: 'text-neutral-100'} transition-colors"
+										class="truncate font-record text-typed-entry {entry.undone
+											? 'text-ink-faded line-through'
+											: 'text-ink'}"
 									>
 										{entry.locationName}
 									</p>
-									<p class="truncate text-xs text-neutral-400">
+									<p class="truncate text-label text-ink-faded">
 										{entry.previousParentName ?? 'Top level'}
 										→
 										{entry.targetLocationName}
 									</p>
-									<p class="text-xs text-neutral-600">{formatTime(entry.movedAt)}</p>
+									<p class="text-caption text-ink-pencil">{formatTime(entry.movedAt)}</p>
 								</div>
 
 								<!-- Undo button -->
@@ -552,9 +502,9 @@
 									type="button"
 									onclick={() => handleUndo(index)}
 									disabled={entry.undone || relocateLocationWorkflow.processing}
-									class="flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium {entry.undone
-										? 'cursor-default text-neutral-600'
-										: 'text-neutral-400 hover:bg-neutral-700/50 hover:text-neutral-200'} transition-colors disabled:opacity-50"
+									class="relative flex min-h-9 shrink-0 items-center gap-xs rounded-control px-md font-interface text-label font-bold transition-colors disabled:opacity-50 {FOCUS_RING} {TOUCH_HIT_AREA} {entry.undone
+										? 'cursor-default text-ink-pencil'
+										: 'text-ink-faded hover:bg-oak-raised hover:text-ink'}"
 									title={entry.undone ? 'Already undone' : 'Undo this move'}
 								>
 									<RotateCcw size={12} />
@@ -567,11 +517,11 @@
 			{:else}
 				<!-- Empty state -->
 				<div
-					class="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-neutral-700 py-12 text-neutral-600"
+					class="flex flex-col items-center justify-center gap-md rounded-card border border-dashed border-card-edge py-isolate text-ink-faded"
 				>
-					<MapPin size={32} strokeWidth={1.5} />
-					<p class="text-sm">No locations moved yet.</p>
-					<p class="text-xs text-neutral-700">
+					<MapPin size={32} />
+					<p class="font-interface text-body">No locations moved yet.</p>
+					<p class="font-interface text-label text-ink-pencil">
 						{#if relocateLocationWorkflow.targetLocation}
 							Scan a location QR code to move it here.
 						{:else}
@@ -584,9 +534,9 @@
 
 		<!-- Processing indicator -->
 		{#if activeWorkflow.processing}
-			<div class="fixed bottom-20 left-1/2 -translate-x-1/2">
+			<div class="bottom-nav-offset fixed left-1/2 -translate-x-1/2">
 				<div
-					class="rounded-full border border-neutral-700 bg-neutral-800 px-4 py-2 text-sm text-neutral-300 shadow-lg"
+					class="rounded-card border border-card-edge bg-ink px-lg py-sm font-interface text-body text-oak shadow-toast-lift"
 				>
 					Processing…
 				</div>

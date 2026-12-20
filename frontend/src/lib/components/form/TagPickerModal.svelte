@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Search, Check, Sparkles, Plus } from 'lucide-svelte';
+	import { Search, Check, Images, Plus } from 'lucide-svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { tagStore } from '$lib/stores/tags.svelte';
 	import Modal from '../Modal.svelte';
@@ -99,10 +99,10 @@
 </script>
 
 <Modal bind:open title="Select Tags" onclose={onClose}>
-	<div class="space-y-4">
+	<div class="space-y-lg">
 		<div class="relative">
 			<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-				<Search class="text-neutral-500" size={20} strokeWidth={1.5} />
+				<Search class="text-ink-faded" size={20} />
 			</div>
 			<input
 				type="text"
@@ -114,11 +114,11 @@
 
 		{#if visibleSuggestions.length > 0}
 			<div>
-				<span class="label-sm flex items-center gap-1">
-					<Sparkles size={14} class="text-warning-400" />
+				<span class="label-sm flex items-center gap-xs">
+					<Images size={14} class="text-ink-faded" />
 					Suggested by AI
 				</span>
-				<div class="flex flex-wrap gap-2" role="group" aria-label="Suggested new tags">
+				<div class="flex flex-wrap gap-sm" role="group" aria-label="Suggested new tags">
 					{#each visibleSuggestions as name (name)}
 						{@const isPending = pendingSuggestions.has(name)}
 						<button
@@ -142,13 +142,13 @@
 			</div>
 		{/if}
 
-		<div class="max-h-72 space-y-2 overflow-y-auto">
+		<div class="max-h-72 space-y-sm overflow-y-auto">
 			{#if tagStore.loading}
 				<div class="flex items-center justify-center py-8">
 					<Loader size="lg" />
 				</div>
 			{:else if filteredTags.length === 0 && query === ''}
-				<div class="py-8 text-center text-neutral-500">
+				<div class="py-8 text-center font-interface text-body text-ink-faded">
 					<p>No tags yet</p>
 				</div>
 			{:else}
@@ -158,24 +158,24 @@
 					<button
 						type="button"
 						class="selectable-item {isSelected ? 'selectable-item-selected' : ''} {isAiChosen
-							? 'border-warning-500/50'
+							? 'border-dashed border-ink-pencil'
 							: ''}"
 						onclick={() => onToggle(tag.id)}
 						aria-pressed={isSelected}
 					>
-						<div class="flex min-w-0 flex-1 items-center gap-2">
-							<span class="truncate font-medium text-neutral-100">{tag.name}</span>
+						<div class="flex min-w-0 flex-1 items-center gap-sm">
+							<span class="truncate font-interface text-body font-medium text-ink">{tag.name}</span>
 							{#if isAiChosen}
 								<span
-									class="flex flex-shrink-0 items-center gap-1 rounded-full bg-warning-500/15 px-2 py-0.5 text-xs font-medium text-warning-300"
+									class="flex flex-shrink-0 items-center gap-xs rounded-tag border border-dashed border-ink-pencil px-sm py-hairline font-interface text-caption text-ink-faded"
 								>
-									<Sparkles size={12} />
+									<Images size={12} />
 									AI
 								</span>
 							{/if}
 						</div>
 						{#if isSelected}
-							<Check class="flex-shrink-0 text-primary-400" size={20} strokeWidth={2.5} />
+							<Check class="flex-shrink-0 text-brass-ink" size={20} />
 						{/if}
 					</button>
 				{/each}
@@ -189,11 +189,11 @@
 					disabled={creatingCustomTag}
 				>
 					<div
-						class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-neutral-700"
+						class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-control bg-tab-ledge"
 					>
-						<Plus size={18} class="text-neutral-300" />
+						<Plus size={18} class="text-ink-faded" />
 					</div>
-					<span class="min-w-0 flex-1 truncate text-neutral-200">
+					<span class="min-w-0 flex-1 truncate font-interface text-body text-ink">
 						{creatingCustomTag ? 'Creating...' : `Create tag "${searchQuery.trim()}"`}
 					</span>
 				</button>

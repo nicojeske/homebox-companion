@@ -17,6 +17,10 @@
 	import type { Location } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
+	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
+	import DrawerList from '$lib/components/DrawerList.svelte';
+	import SectionTab from '$lib/components/SectionTab.svelte';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import StepIndicator from '$lib/components/StepIndicator.svelte';
 	import LocationModal from '$lib/components/LocationModal.svelte';
 	import ItemPickerModal from '$lib/components/ItemPickerModal.svelte';
@@ -380,11 +384,11 @@
 	onRefresh={handlePullRefresh}
 	enabled={!locationNavigator.isLoading && !showLocationModal && !showItemPicker && !showQrScanner}
 >
-	<div class="animate-in">
+	<div class="animate-in font-interface text-ink">
 		<StepIndicator currentStep={1} />
 
-		<h2 class="mb-1 text-h2 text-neutral-100">Select Location</h2>
-		<p class="mb-6 text-body-sm text-neutral-400">Choose where your items will be stored</p>
+		<h2 class="mb-xs text-headline font-bold">Select location</h2>
+		<p class="mb-section text-body text-ink-faded">Choose where your items will be stored</p>
 
 		{#if hasRecovery && recoverySummary && !locationStore.selected}
 			<RecoveryBanner
@@ -401,21 +405,21 @@
 
 		{#if locationNavigator.isLoading}
 			<!-- Skeleton loading state -->
-			<div class="space-y-3">
+			<div class="space-y-md">
 				<!-- Search skeleton -->
-				<div class="mb-4 flex gap-2">
+				<div class="mb-lg flex gap-sm">
 					<Skeleton width="100%" height="48px" rounded="xl" />
 					<Skeleton width="48px" height="48px" rounded="xl" />
 				</div>
 
-				<!-- Location card skeletons -->
+				<!-- Location row skeletons -->
 				{#each Array(6) as _, i (i)}
 					<div
-						class="flex items-center gap-3 rounded-xl border border-neutral-800 bg-neutral-900/50 p-4"
+						class="flex items-center gap-md rounded-card border border-card-edge bg-card-stock p-md"
 						style="animation-delay: {i * 50}ms;"
 					>
-						<Skeleton width="44px" height="44px" rounded="lg" />
-						<div class="flex-1 space-y-2">
+						<Skeleton width="42px" height="42px" rounded="sm" />
+						<div class="flex-1 space-y-sm">
 							<Skeleton width="60%" height="16px" rounded="md" />
 							<Skeleton width="40%" height="12px" rounded="md" />
 						</div>
@@ -424,65 +428,65 @@
 				{/each}
 
 				<!-- Create button skeleton -->
-				<Skeleton width="100%" height="44px" rounded="xl" class="mt-4" />
+				<Skeleton width="100%" height="44px" rounded="xl" class="mt-lg" />
 			</div>
 		{:else if locationStore.selected}
 			<!-- SELECTED STATE -->
-			<div class="space-y-4">
-				<!-- Selected location card with ring highlight -->
+			<div class="space-y-lg">
+				<!-- Selected location as an index card -->
 				<div
-					class="rounded-xl border border-primary-500 bg-neutral-900 p-4 shadow-md ring-2 ring-primary-500/30"
+					class="rounded-card border border-brass-ink bg-brass-wash p-lg shadow-card-lift"
+					aria-label="Selected location"
 				>
-					<div class="flex items-center gap-3">
-						<div class="rounded-lg bg-primary-500/20 p-3">
-							<MapPin class="text-primary-400" size={24} strokeWidth={1.5} />
-						</div>
+					<div class="flex items-center gap-md">
+						<ItemPhoto size="entry" icon={MapPin} />
 						<div class="min-w-0 flex-1">
-							<p class="text-body-sm text-neutral-400">Selected location:</p>
-							<p class="text-body font-semibold text-neutral-100">
+							<p class="text-label text-ink-faded">Selected location</p>
+							<p class="font-record text-typed-entry text-ink">
 								{locationStore.selected.name}
 							</p>
 							{#if locationStore.selectedPath !== locationStore.selected.name}
-								<p class="text-body-sm text-neutral-500">
+								<p class="text-label text-ink-faded">
 									{locationStore.selectedPath}
 								</p>
 							{/if}
 							{#if locationStore.selected.description}
-								<p class="mt-1 text-body-sm text-neutral-400">
+								<p class="mt-xs text-body text-ink-faded">
 									{locationStore.selected.description}
 								</p>
 							{/if}
 						</div>
 						<button
 							type="button"
-							class="rounded-lg p-2 text-neutral-400 transition-colors hover:bg-primary-500/10 hover:text-primary-400"
+							class="flex min-h-touch min-w-touch items-center justify-center rounded-control text-ink-faded transition-colors hover:text-brass-ink {FOCUS_RING}"
 							onclick={openEditModal}
 							title="Edit location"
+							aria-label="Edit location"
 						>
-							<SquarePen size={20} strokeWidth={1.5} />
+							<SquarePen size={20} />
 						</button>
 					</div>
 				</div>
 
 				<!-- Continue to Capture -->
 				<Button variant="primary" full onclick={continueToCapture}>
-					<span>Continue to Capture</span>
-					<ArrowRight size={20} strokeWidth={1.5} />
+					<span>Continue to capture</span>
+					<ArrowRight size={20} />
 				</Button>
 
 				<!-- Assign to Container Item -->
 				<Button
-					variant="secondary"
+					variant="line"
 					full
 					onclick={openItemPicker}
 					disabled={(locationStore.selected?.itemCount ?? 0) === 0}
 				>
-					<Package size={20} strokeWidth={1.5} />
+					<Package size={20} />
 					<span>
 						{#if scanWorkflow.state.parentItemName}
 							Inside: {scanWorkflow.state.parentItemName}
 						{:else}
-							Place Inside an Item ({locationStore.selected?.itemCount ?? 0})
+							Place inside an item ({locationStore.selected?.itemCount ?? 0})
 						{/if}
 					</span>
 				</Button>
@@ -491,84 +495,69 @@
 			<!-- SELECTION STATE -->
 
 			<!-- BLE Scanner -->
-			<div class="mb-4 rounded-2xl border border-neutral-700 bg-neutral-800/60 p-4">
-				<p class="mb-3 text-xs font-medium uppercase tracking-wider text-neutral-500">Scanner</p>
+			<div class="mb-lg rounded-card border border-card-edge bg-card-stock p-lg">
+				<p class="mb-md text-stamp font-bold uppercase text-ink-faded">Scanner</p>
 
 				{#if !bleScanner.isSupported}
-					<div class="flex items-center gap-3 text-neutral-400">
-						<BluetoothOff size={20} class="shrink-0 text-neutral-500" />
-						<p class="text-sm">Web Bluetooth not supported. Use the camera below.</p>
+					<div class="flex items-center gap-md text-ink-faded">
+						<BluetoothOff size={20} class="shrink-0" />
+						<p class="text-body">Web Bluetooth not supported. Use the camera below.</p>
 					</div>
 				{:else if bleScanner.connected}
 					<div class="flex items-center justify-between">
-						<div class="flex items-center gap-3">
-							<BluetoothConnected size={20} class="shrink-0 text-primary-400" />
-							<p class="text-sm text-neutral-200">Scanner connected</p>
+						<div class="flex items-center gap-md">
+							<BluetoothConnected size={20} class="shrink-0 text-ink" />
+							<p class="text-body text-ink">Scanner connected</p>
 						</div>
-						<button
-							type="button"
-							onclick={disconnectScanner}
-							class="rounded-lg px-3 py-1.5 text-sm text-neutral-400 transition-colors hover:bg-neutral-700/50 hover:text-neutral-200"
-						>
-							Disconnect
-						</button>
+						<Button variant="text" onclick={disconnectScanner}>Disconnect</Button>
 					</div>
 				{:else}
-					<div class="flex items-center justify-between">
-						<div class="flex items-center gap-3">
-							<Bluetooth size={20} class="shrink-0 text-neutral-500" />
-							<p class="text-sm text-neutral-400">
+					<div class="flex items-center justify-between gap-md">
+						<div class="flex items-center gap-md">
+							<Bluetooth size={20} class="shrink-0 text-ink-faded" />
+							<p class="text-body text-ink-faded">
 								{bleScanner.connecting ? 'Connecting…' : 'No scanner connected'}
 							</p>
 						</div>
-						<button
-							type="button"
-							onclick={connectScanner}
-							disabled={bleScanner.connecting}
-							class="rounded-lg bg-primary-500/10 px-3 py-1.5 text-sm font-medium text-primary-400 transition-colors hover:bg-primary-500/20 disabled:opacity-50"
-						>
-							{bleScanner.connecting ? 'Connecting…' : 'Connect Scanner'}
-						</button>
+						<Button variant="line" onclick={connectScanner} disabled={bleScanner.connecting}>
+							{bleScanner.connecting ? 'Connecting…' : 'Connect scanner'}
+						</Button>
 					</div>
 					{#if bleScanner.error}
-						<p class="mt-2 text-xs text-red-400">{bleScanner.error}</p>
+						<p class="mt-sm text-label text-late-red">{bleScanner.error}</p>
 					{/if}
 				{/if}
 
 				<!-- Camera fallback -->
-				<div class="mt-3 border-t border-neutral-700/50 pt-3">
-					<button
-						type="button"
-						onclick={openQrScanner}
-						disabled={isProcessingQr}
-						class="flex items-center gap-2 text-sm text-neutral-400 transition-colors hover:text-neutral-200 disabled:opacity-50"
-					>
+				<div class="mt-md border-t border-ruled-line pt-md">
+					<Button variant="text" onclick={openQrScanner} disabled={isProcessingQr}>
 						<Camera size={16} />
 						Scan with camera
-					</button>
+					</Button>
 				</div>
 			</div>
 
 			<!-- Search box -->
-			<div class="mb-4">
+			<div class="mb-lg">
 				<div class="relative flex-1">
-					<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
-						<Search class="text-neutral-500" size={20} strokeWidth={1.5} />
+					<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-lg">
+						<Search class="text-ink-faded" size={20} />
 					</div>
 					<input
 						type="text"
 						placeholder="Search all locations..."
+						aria-label="Search all locations"
 						bind:value={searchQuery}
-						class="h-12 w-full rounded-xl border border-neutral-600 bg-neutral-800 pl-11 pr-10 text-neutral-100 transition-all placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/50"
+						class="input pl-11 pr-11"
 					/>
 					{#if searchQuery}
 						<button
 							type="button"
-							class="absolute inset-y-0 right-0 flex items-center pr-4 text-neutral-400 transition-colors hover:text-neutral-200"
+							class="absolute inset-y-0 right-0 flex min-w-touch items-center justify-center text-ink-faded transition-colors hover:text-ink {FOCUS_RING}"
 							aria-label="Clear search"
 							onclick={() => (searchQuery = '')}
 						>
-							<X size={16} strokeWidth={1.5} />
+							<X size={16} />
 						</button>
 					{/if}
 				</div>
@@ -576,68 +565,66 @@
 
 			{#if isSearching}
 				<!-- SEARCH RESULTS -->
-				<div class="space-y-2">
+				<div>
 					{#if filteredLocations.length === 0}
-						<div class="py-8 text-center text-neutral-500">
-							<Search class="mx-auto mb-2 opacity-50" size={40} strokeWidth={1.5} />
-							<p>No locations found for "{searchQuery}"</p>
+						<div class="py-section text-center text-ink-faded">
+							<Search class="mx-auto mb-sm" size={40} />
+							<p class="text-body">No locations found for "{searchQuery}"</p>
 						</div>
 					{:else}
-						<p class="mb-2 text-body-sm text-neutral-400">
+						<p class="mb-sm text-label text-ink-faded">
 							{filteredLocations.length} location{filteredLocations.length !== 1 ? 's' : ''} found
 						</p>
-						{#each filteredLocations as item (item.location.id)}
-							<button
-								type="button"
-								class="group flex w-full items-center gap-3 rounded-xl border border-neutral-700 bg-neutral-900 p-4 text-left shadow-sm transition-all hover:border-neutral-600 hover:shadow-md"
-								onclick={() => selectFromSearch(item)}
-							>
-								<div
-									class="rounded-lg bg-neutral-800 p-2.5 transition-colors group-hover:bg-primary-500/20"
-								>
-									<MapPin
-										class="text-neutral-400 group-hover:text-primary-400"
-										size={20}
-										strokeWidth={1.5}
-									/>
-								</div>
-								<div class="min-w-0 flex-1">
-									<p class="font-medium text-neutral-100">
-										{item.displayName}
-									</p>
-									{#if item.displayName !== item.path}
-										<p class="truncate text-body-sm text-neutral-500">
-											{item.path}
-										</p>
-									{/if}
-								</div>
-								{#if item.location.itemCount !== undefined}
-									<span class="text-body-sm text-neutral-500">{item.location.itemCount} items</span>
-								{/if}
-							</button>
-						{/each}
+						<DrawerList ariaLabel="Search results">
+							{#each filteredLocations as item (item.location.id)}
+								<li class="-mx-md">
+									<button
+										type="button"
+										class="flex w-full items-center gap-md px-md py-[10px] text-left transition-colors hover:bg-oak-raised/60 {FOCUS_RING}"
+										onclick={() => selectFromSearch(item)}
+									>
+										<ItemPhoto size="entry" icon={MapPin} />
+										<div class="min-w-0 flex-1">
+											<p class="line-clamp-2 font-record text-typed-entry text-ink">
+												{item.displayName}
+											</p>
+											{#if item.displayName !== item.path}
+												<p class="truncate text-label text-ink-faded">
+													{item.path}
+												</p>
+											{/if}
+										</div>
+										{#if item.location.itemCount !== undefined}
+											<span class="shrink-0 text-label text-ink-faded"
+												>{item.location.itemCount} items</span
+											>
+										{/if}
+									</button>
+								</li>
+							{/each}
+						</DrawerList>
 					{/if}
 				</div>
 			{:else}
 				<!-- BROWSE MODE -->
 
 				{#if locationStore.path.length > 0}
-					<div class="mb-4 flex items-center gap-1 overflow-x-auto pb-2 text-sm">
+					<div class="mb-lg flex items-center gap-xs overflow-x-auto pb-sm text-body">
 						<button
 							type="button"
-							class="flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+							class="relative flex items-center gap-xs whitespace-nowrap rounded-control px-sm py-xs text-ink-faded transition-colors hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
 							onclick={() => locationNavigator.navigateToPath(-1)}
 						>
-							<Home size={16} strokeWidth={1.5} />
+							<Home size={16} />
 							<span>All</span>
 						</button>
 
 						{#each locationStore.path as pathItem (pathItem.id)}
 							{@const index = locationStore.path.indexOf(pathItem)}
-							<ChevronRight class="shrink-0 text-neutral-600" size={16} strokeWidth={1.5} />
+							<ChevronRight class="shrink-0 text-ink-pencil" size={16} />
 							<button
 								type="button"
-								class="whitespace-nowrap rounded-lg px-2 py-1 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-neutral-200"
+								class="relative whitespace-nowrap rounded-control px-sm py-xs text-ink-faded transition-colors hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
 								onclick={() => locationNavigator.navigateToPath(index)}
 							>
 								{pathItem.name}
@@ -648,102 +635,78 @@
 					<!-- Select current folder button -->
 					<button
 						type="button"
-						class="group mb-4 flex w-full items-center gap-3 rounded-xl border border-neutral-700 bg-neutral-900 p-4 text-left shadow-sm transition-all hover:border-primary-500 hover:bg-primary-500/5 hover:shadow-md"
+						class="group mb-lg flex w-full items-center gap-md rounded-card border border-card-edge bg-card-stock p-md text-left shadow-card-lift transition-colors hover:border-brass-ink {FOCUS_RING}"
 						aria-label="Select current location"
 						onclick={selectCurrentLocation}
 					>
-						<div
-							class="rounded-lg bg-neutral-800 p-2.5 transition-colors group-hover:bg-primary-500/20"
-						>
-							<MapPin
-								class="text-neutral-400 group-hover:text-primary-400"
-								size={20}
-								strokeWidth={1.5}
-							/>
-						</div>
+						<ItemPhoto size="entry" icon={MapPin} />
 						<div class="min-w-0 flex-1">
-							<p
-								class="font-medium text-neutral-100 transition-colors group-hover:text-primary-400"
-							>
+							<p class="font-record text-typed-entry text-ink">
 								Use "{locationStore.path[locationStore.path.length - 1].name}"
 							</p>
-							<p class="text-body-sm text-neutral-500">Select as item location</p>
+							<p class="text-label text-ink-faded">Select as item location</p>
 						</div>
-						<div
-							class="flex items-center gap-1 text-neutral-500 transition-colors group-hover:text-primary-400"
-						>
-							<span class="text-body-sm font-medium">Select</span>
-							<ArrowRight size={16} strokeWidth={1.5} />
+						<div class="flex items-center gap-xs text-brass-ink">
+							<span class="text-section-tab font-bold">Select</span>
+							<ArrowRight size={16} />
 						</div>
 					</button>
 				{/if}
 
 				<!-- Sublocations section -->
 				{#if locationStore.currentLevel.length > 0 && locationStore.path.length > 0}
-					<div class="mb-2 mt-2 flex items-center gap-2">
-						<div class="flex items-center gap-1.5 text-neutral-500">
-							<FolderOpen size={16} strokeWidth={1.5} />
-							<span class="text-body-sm font-medium"
-								>Inside {locationStore.path[locationStore.path.length - 1].name}</span
-							>
-						</div>
-						<div class="h-px flex-1 bg-neutral-800"></div>
-					</div>
+					<SectionTab
+						label="Inside {locationStore.path[locationStore.path.length - 1].name}"
+						level={3}
+					/>
 				{/if}
 
-				<!-- Location list with improved cards -->
-				<div class="space-y-2">
-					{#each locationStore.currentLevel as location (location.id)}
-						<button
-							type="button"
-							class="group flex w-full items-center gap-3 rounded-xl border border-neutral-700/70 bg-neutral-900/60 p-4 text-left shadow-sm transition-all hover:border-neutral-600 hover:bg-neutral-900 hover:shadow-md {locationStore
-								.path.length > 0
-								? 'ml-2'
-								: ''}"
-							onclick={() => locationNavigator.navigateInto(location)}
-						>
-							<div
-								class="rounded-lg bg-neutral-800 p-2.5 transition-colors group-hover:bg-primary-500/20"
-							>
-								<FolderOpen
-									class="text-neutral-400 group-hover:text-primary-400"
-									size={20}
-									strokeWidth={1.5}
-								/>
-							</div>
-							<div class="min-w-0 flex-1">
-								<p class="truncate font-medium text-neutral-100">
-									{location.name}
-								</p>
-								{#if location.description}
-									<p class="truncate text-body-sm text-neutral-500">
-										{location.description}
-									</p>
-								{/if}
-							</div>
-							{#if location.children && location.children.length > 0}
-								<div class="flex items-center gap-1 text-body-sm text-neutral-500">
-									<span>{location.children.length}</span>
-									<ChevronRight size={16} strokeWidth={1.5} />
-								</div>
-							{:else if location.itemCount !== undefined}
-								<span class="text-body-sm text-neutral-500">{location.itemCount} items</span>
-							{/if}
-						</button>
-					{/each}
+				<!-- Location list -->
+				<div class="space-y-md">
+					<DrawerList ariaLabel="Locations">
+						{#each locationStore.currentLevel as location (location.id)}
+							<li class="-mx-md">
+								<button
+									type="button"
+									class="flex w-full items-center gap-md px-md py-[10px] text-left transition-colors hover:bg-oak-raised/60 {FOCUS_RING}"
+									onclick={() => locationNavigator.navigateInto(location)}
+								>
+									<ItemPhoto size="entry" icon={FolderOpen} />
+									<div class="min-w-0 flex-1">
+										<p class="truncate font-record text-typed-entry text-ink">
+											{location.name}
+										</p>
+										{#if location.description}
+											<p class="truncate text-label text-ink-faded">
+												{location.description}
+											</p>
+										{/if}
+									</div>
+									{#if location.children && location.children.length > 0}
+										<div class="flex items-center gap-xs text-label text-ink-faded">
+											<span>{location.children.length}</span>
+											<ChevronRight size={16} />
+										</div>
+									{:else if location.itemCount !== undefined}
+										<span class="text-label text-ink-faded">{location.itemCount} items</span>
+									{/if}
+								</button>
+							</li>
+						{/each}
+					</DrawerList>
 
-					<!-- Create new location button (secondary style) -->
+					<!-- Create new location button -->
 					<Button
-						variant="secondary"
+						variant="line"
 						full
 						onclick={() => openCreateModal(locationNavigator.getCurrentParent())}
 					>
-						<Plus size={20} strokeWidth={1.5} />
+						<Plus size={20} />
 						<span>
 							{#if locationStore.path.length > 0}
-								Create Location in {locationStore.path[locationStore.path.length - 1].name}
+								Create location in {locationStore.path[locationStore.path.length - 1].name}
 							{:else}
-								Create New Location
+								Create new location
 							{/if}
 						</span>
 					</Button>

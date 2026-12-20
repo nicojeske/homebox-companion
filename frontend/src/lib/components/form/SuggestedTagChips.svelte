@@ -52,7 +52,7 @@
 {#if visibleSuggestions.length > 0}
 	<div>
 		<span class={labelClass}>Suggested Tags</span>
-		<div class="flex flex-wrap gap-2" role="group" aria-label="Suggested new tags">
+		<div class="flex flex-wrap gap-sm" role="group" aria-label="Suggested new tags">
 			{#each visibleSuggestions as name (name)}
 				{@const isPending = pending.has(name)}
 				<button
@@ -64,7 +64,7 @@
 				>
 					{#if isPending}
 						<span
-							class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+							class="inline-block h-3 w-3 animate-spin rounded-round border-2 border-current border-t-transparent"
 						></span>
 					{:else}
 						+

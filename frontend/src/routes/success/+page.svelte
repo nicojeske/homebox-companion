@@ -15,9 +15,6 @@
 	// Get submission result
 	const result = $derived(workflow.submissionResult);
 
-	// Animation state - stop ping after a few cycles
-	let showPing = $state(true);
-
 	// Modal state
 	let showItemsModal = $state(false);
 
@@ -27,12 +24,7 @@
 		// where we check isAuthenticated before initializeAuth clears expired tokens
 		await getInitPromise();
 
-		if (!routeGuards.success()) return;
-
-		// Stop the ping animation after 3 seconds
-		setTimeout(() => {
-			showPing = false;
-		}, 3000);
+		routeGuards.success();
 	});
 
 	function scanMore() {
@@ -61,84 +53,80 @@
 	<title>Success - Homebox Companion</title>
 </svelte:head>
 
-<div class="animate-in flex min-h-[60vh] flex-col items-center justify-center px-4 text-center">
-	<!-- Success animation with animated checkmark -->
-	<div class="relative mb-8 h-28 w-28">
-		<!-- Ping animation (stops after 3 seconds) -->
-		{#if showPing}
-			<div class="absolute inset-0 animate-ping rounded-full bg-success-500/20"></div>
-		{/if}
-		<!-- Outer glow ring - scales in -->
-		<div class="success-scale absolute inset-0 rounded-full bg-success-500/10"></div>
-		<!-- Inner circle - scales in with slight delay -->
-		<div class="success-scale absolute inset-2 rounded-full bg-success-500/20 delay-100"></div>
-		<!-- Checkmark icon with draw animation -->
+<div
+	class="animate-in flex min-h-[60vh] flex-col items-center justify-center px-lg text-center font-interface text-ink"
+>
+	<!-- Success mark: the check draws itself on a green disc -->
+	<div class="relative mb-section h-24 w-24">
+		<div class="success-scale absolute inset-0 rounded-round bg-ok-green"></div>
 		<div class="success-scale absolute inset-0 flex items-center justify-center delay-150">
-			<Check class="checkmark-draw h-14 w-14 text-success-500" strokeWidth={2.5} />
+			<Check class="checkmark-draw h-12 w-12 text-card-stock" strokeWidth={2.5} />
 		</div>
 	</div>
 
 	<!-- Heading -->
-	<h2 class="mb-3 text-h1 text-neutral-100">Success!</h2>
+	<h2 class="mb-sm text-headline font-bold">Success!</h2>
 
 	<!-- Specific feedback with count and location -->
 	{#if result}
-		<p class="mb-6 text-body text-neutral-300">
+		<p class="mb-section text-body text-ink-faded">
 			{result.itemCount} item{result.itemCount !== 1 ? 's' : ''} added to {result.locationName}
 		</p>
 
 		<!-- Statistics card -->
-		<div class="mb-8 w-full max-w-sm rounded-2xl border border-neutral-700 bg-neutral-900 p-4">
-			<div class="grid grid-cols-2 gap-4 text-center">
+		<div
+			class="mb-section w-full max-w-sm rounded-card border border-card-edge bg-card-stock p-lg shadow-card-lift"
+		>
+			<div class="grid grid-cols-2 gap-lg text-center">
 				<div>
-					<div class="text-2xl font-bold text-primary-400">
+					<div class="text-count font-bold tabular-nums">
 						{result.itemCount}
 					</div>
-					<div class="text-caption text-neutral-500">
+					<div class="text-label text-ink-faded">
 						Item{result.itemCount !== 1 ? 's' : ''}
 					</div>
 				</div>
 				<div>
-					<div class="text-2xl font-bold text-primary-400">
+					<div class="text-count font-bold tabular-nums">
 						{result.photoCount}
 					</div>
-					<div class="text-caption text-neutral-500">
+					<div class="text-label text-ink-faded">
 						Photo{result.photoCount !== 1 ? 's' : ''}
 					</div>
 				</div>
 			</div>
 		</div>
 	{:else}
-		<p class="mb-8 text-body text-neutral-400">Items have been added to your inventory</p>
+		<p class="mb-section text-body text-ink-faded">Items have been added to your inventory</p>
 	{/if}
 
 	<!-- Action buttons -->
-	<div class="w-full max-w-sm space-y-3">
+	<div class="w-full max-w-sm space-y-md">
 		<!-- Scan more (with location context) -->
 		<Button variant="primary" full onclick={scanMore}>
-			<Camera size={20} strokeWidth={1.5} />
+			<Camera size={20} />
 			<span>
 				{#if workflow.state.parentItemName}
-					Scan More in {workflow.state.parentItemName}
+					Scan more in {workflow.state.parentItemName}
 				{:else if result?.locationName}
-					Scan More in {result.locationName}
+					Scan more in {result.locationName}
 				{:else}
-					Scan More Items
+					Scan more items
 				{/if}
 			</span>
 		</Button>
 
 		<!-- Change location -->
-		<Button variant="secondary" full onclick={startOver}>
-			<MapPin size={20} strokeWidth={1.5} />
-			<span>Choose New Location</span>
+		<Button variant="line" full onclick={startOver}>
+			<MapPin size={20} />
+			<span>Choose new location</span>
 		</Button>
 
-		<!-- See Items (view created items with details) -->
+		<!-- See items (view created items with details) -->
 		{#if result?.createdItems && result.createdItems.length > 0}
-			<Button variant="secondary" full onclick={() => (showItemsModal = true)}>
-				<Eye size={20} strokeWidth={1.5} />
-				<span>See Items</span>
+			<Button variant="line" full onclick={() => (showItemsModal = true)}>
+				<Eye size={20} />
+				<span>See items</span>
 			</Button>
 		{/if}
 	</div>

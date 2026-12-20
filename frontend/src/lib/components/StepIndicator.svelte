@@ -11,29 +11,34 @@
 	const steps = $derived(Array.from({ length: totalSteps }, (_, i) => i + 1));
 </script>
 
-<div class="mb-6 flex items-center justify-center gap-2">
+<div
+	class="mb-section flex items-center justify-center gap-sm font-interface"
+	role="img"
+	aria-label="Step {currentStep} of {totalSteps}"
+>
 	{#each steps as step (step)}
 		{@const index = step - 1}
 		{#if index > 0}
 			<!-- Connecting line between steps -->
 			<span
-				class="h-[3px] max-w-12 flex-1 rounded-full transition-colors duration-300"
-				class:bg-success-600={step < currentStep}
-				class:bg-primary-600={step === currentStep}
-				class:bg-neutral-700={step > currentStep}
+				class="h-[2px] max-w-12 flex-1 transition-colors duration-300 {step <= currentStep
+					? step === currentStep
+						? 'bg-brass-fill'
+						: 'bg-ink-faded'
+					: 'bg-ruled-line'}"
 			></span>
 		{/if}
-		<!-- Step circle -->
+		<!-- Step marker -->
 		<span
-			class="flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold shadow-sm transition-all duration-300 {step ===
+			class="flex h-9 w-9 items-center justify-center rounded-round text-label font-bold tabular-nums transition-colors duration-300 {step ===
 			currentStep
-				? 'bg-primary-600 text-white ring-4 ring-primary-500/20'
+				? 'bg-brass-fill text-on-brass shadow-task-frame'
 				: step < currentStep
-					? 'bg-success-600 text-white'
-					: 'border border-neutral-700 bg-neutral-800 text-neutral-400'}"
+					? 'border border-ink-faded bg-tab-ledge text-ink'
+					: 'border border-card-edge bg-oak-raised text-ink-faded'}"
 		>
 			{#if step < currentStep}
-				<Check size={20} strokeWidth={2.5} />
+				<Check size={18} />
 			{:else}
 				{step}
 			{/if}

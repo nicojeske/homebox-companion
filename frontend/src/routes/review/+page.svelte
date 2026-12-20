@@ -38,7 +38,7 @@
 		ChevronLeft,
 		Check,
 		ExternalLink,
-		Sparkles,
+		Images,
 		Tags as TagsIcon,
 	} from 'lucide-svelte';
 
@@ -518,8 +518,8 @@
 <div class="animate-in pb-32">
 	<StepIndicator currentStep={3} />
 
-	<h2 class="mb-1 text-h2 text-neutral-100">Review Items</h2>
-	<p class="mb-6 text-body-sm text-neutral-400">Edit or skip detected items</p>
+	<h2 class="mb-xs font-interface text-headline text-ink">Review Items</h2>
+	<p class="mb-section font-interface text-body text-ink-faded">Edit or skip detected items</p>
 
 	<BackLink href="/capture" label="Back to Capture" onclick={goBack} disabled={isProcessing} />
 
@@ -527,25 +527,25 @@
 		{@const thumbnail = displayThumbnail}
 
 		<div
-			class="mb-4 overflow-hidden rounded-2xl border border-neutral-700 bg-neutral-900 shadow-md"
+			class="mb-lg overflow-hidden rounded-card border border-card-edge bg-card-stock text-ink shadow-card-lift"
 		>
 			<!-- Thumbnail section -->
 			{#if thumbnail}
-				<div class="group relative aspect-video bg-neutral-800">
+				<div class="group relative aspect-video bg-tab-ledge">
 					<img src={thumbnail} alt={editedItem.name} class="h-full w-full object-contain" />
 					<!-- Edit overlay - always visible on mobile, hover on desktop -->
 					<button
 						type="button"
-						class="absolute bottom-3 right-3 flex min-h-[44px] items-center gap-2 rounded-lg bg-black/70 px-3 py-2.5 text-sm text-white transition-all hover:bg-black/90 focus:outline-none focus:ring-2 focus:ring-white/50 md:opacity-0 md:group-hover:opacity-100"
+						class="absolute bottom-md right-md flex min-h-touch items-center gap-sm rounded-control bg-black/70 px-md py-sm font-interface text-label font-medium text-white transition-all hover:bg-black/90 focus:outline-none focus:ring-2 focus:ring-white/50 md:opacity-0 md:group-hover:opacity-100"
 						onclick={openThumbnailEditor}
 						aria-label="Edit thumbnail image"
 					>
-						<SquarePen size={16} strokeWidth={1.5} />
+						<SquarePen size={16} />
 						<span>Edit Thumbnail</span>
 					</button>
 					{#if editedItem.customThumbnail}
 						<span
-							class="absolute left-3 top-3 rounded bg-primary-600/90 px-2 py-1 text-xs font-medium text-white"
+							class="absolute left-md top-md rounded-tag bg-black/70 px-sm py-xs font-interface text-caption font-medium text-white"
 						>
 							Custom
 						</span>
@@ -554,11 +554,11 @@
 			{:else}
 				<!-- No image placeholder -->
 				<div
-					class="flex aspect-video flex-col items-center justify-center bg-neutral-800 text-neutral-500"
+					class="flex aspect-video flex-col items-center justify-center bg-tab-ledge text-ink-faded"
 				>
-					<ImageIcon class="mb-2 opacity-40" size={64} strokeWidth={1} />
-					<p class="text-body-sm">No image available</p>
-					<p class="mt-1 text-caption">Add photos below</p>
+					<ImageIcon class="mb-sm" size={64} />
+					<p class="font-interface text-body">No image available</p>
+					<p class="mt-xs font-interface text-caption">Add photos below</p>
 				</div>
 			{/if}
 
@@ -566,29 +566,29 @@
 			{#if editedItem.duplicate_match}
 				{@const duplicateUrl = getItemUrl(editedItem.duplicate_match.item_id)}
 				<div
-					class="mx-4 mt-4 flex flex-col gap-3 rounded-lg border border-warning-500/30 bg-warning-500/10 p-3"
+					class="mx-lg mt-lg flex flex-col gap-md rounded-card border border-dashed border-ink-pencil bg-oak-raised p-md"
 				>
-					<div class="flex items-center gap-3">
+					<div class="flex items-center gap-md">
 						<DuplicateWarningIcon match={editedItem.duplicate_match} />
-						<div class="text-body-sm">
-							<p class="font-medium text-warning-300">Possible Duplicate</p>
-							<p class="text-warning-200/80">This item may already exist in your inventory</p>
-							<p class="mt-0.5 text-xs text-warning-200/60">
+						<div class="font-interface text-label">
+							<p class="font-bold text-ink">Possible Duplicate</p>
+							<p class="text-ink-faded">This item may already exist in your inventory</p>
+							<p class="mt-hairline font-record text-caption text-ink-faded">
 								Serial number "{editedItem.duplicate_match.serial_number}" found in "{editedItem
 									.duplicate_match.item_name}"
 							</p>
 						</div>
 					</div>
-					<div class="flex gap-2">
+					<div class="flex flex-wrap gap-sm">
 						{#if duplicateUrl}
 							<!-- eslint-disable svelte/no-navigation-without-resolve -- External URL, not an app route -->
 							<a
 								href={duplicateUrl}
 								target="_blank"
 								rel="noopener noreferrer"
-								class="inline-flex items-center gap-1.5 rounded-lg border border-warning-500/40 bg-warning-500/10 px-3 py-1.5 text-xs font-medium text-warning-200 transition-colors hover:bg-warning-500/20"
+								class="relative inline-flex min-h-9 items-center gap-[6px] rounded-control border border-card-edge bg-card-stock px-md font-interface text-label font-medium text-ink transition-colors after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-[''] hover:border-ink-pencil focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 							>
-								<ExternalLink size={14} strokeWidth={1.5} />
+								<ExternalLink size={14} />
 								View in Homebox
 							</a>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -597,16 +597,16 @@
 							type="button"
 							onclick={skipItem}
 							disabled={isProcessing}
-							class="inline-flex items-center gap-1.5 rounded-lg border border-warning-500/40 bg-warning-500/10 px-3 py-1.5 text-xs font-medium text-warning-200 transition-colors hover:bg-warning-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+							class="relative inline-flex min-h-9 items-center gap-[6px] rounded-control border border-card-edge bg-card-stock px-md font-interface text-label font-medium text-ink transition-colors after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-[''] hover:border-ink-pencil focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink disabled:cursor-not-allowed disabled:opacity-50"
 						>
-							<ChevronsRight size={14} strokeWidth={1.5} />
+							<ChevronsRight size={14} />
 							Skip — already have this
 						</button>
 					</div>
 				</div>
 			{/if}
 
-			<div class="space-y-5 p-4">
+			<div class="space-y-section p-lg">
 				<!-- Core fields: name, quantity, description -->
 				<ItemCoreFields
 					bind:name={editedItem.name}
@@ -625,7 +625,7 @@
 				<!-- Tags -->
 				<div>
 					<span class="label">Tags</span>
-					<div class="flex flex-wrap items-center gap-2">
+					<div class="flex flex-wrap items-center gap-sm">
 						{#each editedItem.tag_ids ?? [] as tagId (tagId)}
 							{@const tagName = tagStore.getTagName(tagId)}
 							{#if tagName}
@@ -637,7 +637,7 @@
 									aria-label="Remove tag {tagName}"
 								>
 									{#if isAiChosen}
-										<Sparkles size={12} />
+										<Images size={12} />
 									{/if}
 									{tagName}
 								</button>
@@ -698,7 +698,7 @@
 			</div>
 		</div>
 	{:else}
-		<div class="py-12 text-center text-neutral-500">
+		<div class="py-12 text-center font-interface text-body text-ink-faded">
 			<p>No items to review</p>
 		</div>
 	{/if}
@@ -716,54 +716,54 @@
 
 <!-- Sticky action footer -->
 {#if editedItem}
-	<div
-		class="bottom-nav-offset fixed left-0 right-0 z-40 border-t border-neutral-700 bg-neutral-900/95 backdrop-blur-lg"
-	>
+	<div class="bottom-nav-offset fixed left-0 right-0 z-40 border-t border-card-edge bg-oak-raised">
 		<AppContainer>
 			<!-- Item counter in footer for mobile - positioned above bottom nav -->
-			<div class="flex items-center justify-center gap-2 py-3 md:hidden">
-				<span class="text-body-sm font-medium text-neutral-300">
+			<div class="flex items-center justify-center gap-sm py-md md:hidden">
+				<span class="font-interface text-label font-medium text-ink-faded">
 					Item {currentIndex + 1} of {detectedItems.length}
 				</span>
 				{#if isCurrentItemConfirmed}
 					<span
-						class="text-success-300 rounded-full bg-success-500/20 px-2 py-0.5 text-xs font-medium"
+						class="rounded-tag border border-ok-green px-sm py-hairline font-interface text-caption font-medium text-ink"
 					>
 						Confirmed
 					</span>
 				{/if}
 			</div>
 			<!-- Action buttons -->
-			<div class="flex gap-3 px-4 pb-4">
+			<div class="flex gap-md px-lg pb-lg">
 				<button
 					type="button"
 					onclick={previousItem}
 					disabled={isProcessing || !hasPrevious}
 					aria-label="Back to previous item"
 					title="Back to previous item"
-					class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-neutral-600 bg-neutral-800 text-neutral-300 transition-colors hover:border-neutral-500 hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-40"
+					class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control border border-card-edge bg-oak-raised text-ink-faded transition-colors hover:border-ink-pencil hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink disabled:cursor-not-allowed disabled:opacity-40"
 				>
-					<ChevronLeft size={20} strokeWidth={1.5} />
+					<ChevronLeft size={20} />
 				</button>
 				<div class="flex-1">
-					<Button variant="secondary" full onclick={skipItem} disabled={isProcessing}>
-						<ChevronsRight size={20} strokeWidth={1.5} />
+					<Button variant="line" full onclick={skipItem} disabled={isProcessing}>
+						<ChevronsRight size={20} />
 						<span>Skip</span>
 					</Button>
 				</div>
 				<div
-					class="flex flex-1 items-center gap-1"
+					class="flex flex-1 items-center gap-xs"
 					use:longpress={{ onLongPress: handleLongPressConfirm, disabled: isProcessing }}
 				>
 					<Button variant="primary" full onclick={confirmItem} disabled={isProcessing}>
-						<Check size={20} strokeWidth={2} />
+						<Check size={20} />
 						<span>Confirm</span>
 					</Button>
 					<InfoTooltip text="Long-press to confirm all remaining items at once." />
 				</div>
 			</div>
 			<!-- Keyboard shortcut hint - desktop only -->
-			<div class="hidden justify-center gap-4 pb-3 text-caption text-neutral-500 md:flex">
+			<div
+				class="hidden justify-center gap-lg pb-md font-interface text-caption text-ink-faded md:flex"
+			>
 				<span><kbd class="kbd">←</kbd> <kbd class="kbd">→</kbd> navigate</span>
 				<span><kbd class="kbd">Enter</kbd>/<kbd class="kbd">c</kbd> confirm</span>
 				<span><kbd class="kbd">s</kbd> skip</span>

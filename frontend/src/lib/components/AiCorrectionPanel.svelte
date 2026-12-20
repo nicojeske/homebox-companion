@@ -23,10 +23,10 @@
 	}
 </script>
 
-<div class="border-t border-neutral-700 pt-4">
+<div class="border-t border-card-edge pt-lg">
 	<button
 		type="button"
-		class="flex w-full items-center gap-2 text-sm text-neutral-400 hover:text-neutral-200"
+		class="flex min-h-touch w-full items-center gap-sm font-interface text-label text-ink-faded transition-colors hover:text-ink"
 		onclick={onToggle}
 	>
 		<ChevronDown class="transition-transform {expanded ? 'rotate-180' : ''}" size={16} />
@@ -34,11 +34,11 @@
 	</button>
 
 	{#if expanded}
-		<div class="mt-3 space-y-3" transition:slide={{ duration: 200 }}>
+		<div class="mt-md space-y-md" transition:slide={{ duration: 200 }}>
 			{#if loading}
 				<AnalysisProgressBar current={0} total={1} message="Correcting with AI..." />
 			{:else}
-				<p class="text-xs text-neutral-500">
+				<p class="font-interface text-caption text-ink-faded">
 					Tell the AI what's wrong and it will re-analyze the image
 				</p>
 				<textarea
@@ -48,7 +48,7 @@
 					class="input resize-none"
 				></textarea>
 				<Button
-					variant="secondary"
+					variant="line"
 					full
 					onclick={handleCorrect}
 					{loading}

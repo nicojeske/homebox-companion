@@ -33,12 +33,12 @@
 {#if tagStore.loading}
 	<div>
 		<span class={labelClass}>Tags</span>
-		<p class="text-sm text-neutral-500">Loading tags...</p>
+		<p class="text-body text-ink-faded">Loading tags...</p>
 	</div>
 {:else if tagStore.tags.length > 0}
 	<div>
 		<span class={labelClass}>Tags</span>
-		<div class="flex flex-wrap gap-2" role="group" aria-label="Select tags">
+		<div class="flex flex-wrap gap-sm" role="group" aria-label="Select tags">
 			{#each tagStore.tags as tag (tag.id)}
 				{@const isSelected = selectedIds.includes(tag.id)}
 				<button

@@ -19,9 +19,8 @@
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
-	import { items as itemsApi } from '$lib/api/items';
 	import { browseWorkflow } from '$lib/workflows/browse.svelte';
-	import { assetIdNumber, zoneRefusal } from '$lib/utils/assetId';
+	import { AssetIdRefusalCheck, type AssetIdHolder } from '$lib/workflows/assetIdRefusal.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 
 	interface Props {
@@ -71,47 +70,21 @@
 		onScannerToggle?.(showScanner);
 	});
 
-	// Inline refusals (ADR 0002): the automatic zone is decided here at once, a
-	// number held by another item or location takes a (debounced) ask of the server.
-	type Held = { id: string; name: string; isLocation: boolean };
-	let refusal = $state<{ message: string; holder: Held | null } | null>(null);
+	// Inline refusals (ADR 0002): the automatic zone at once, a held number once typing pauses.
+	const refusalCheck = new AssetIdRefusalCheck();
+	const refusal = $derived(refusalCheck.refusal);
 
 	$effect(() => {
-		const current = value;
-		const excluded = excludeItemId;
-		const zone = zoneRefusal(current);
-		if (zone) {
-			refusal = { message: zone, holder: null };
-			return;
-		}
-		if (!current || assetIdNumber(current) <= 0) {
-			refusal = null;
-			return;
-		}
-		const controller = new AbortController();
-		const timer = setTimeout(async () => {
-			try {
-				const check = await itemsApi.checkAssetId(current, excluded, controller.signal);
-				refusal = check.ok ? null : { message: check.message, holder: check.holder };
-			} catch {
-				// An unreachable check must not block typing; the server refuses the write anyway.
-				if (!controller.signal.aborted) refusal = null;
-			}
-		}, 400);
-		return () => {
-			clearTimeout(timer);
-			controller.abort();
-		};
+		refusalCheck.check(value, excludeItemId);
+		return () => refusalCheck.dispose();
 	});
 
 	$effect(() => {
 		onRefusalChange?.(refusal !== null);
 	});
 
-	async function openLocationHolder(holder: Held) {
-		browseWorkflow.reset();
-		browseWorkflow.setLocationFilter({ id: holder.id, name: holder.name });
-		await browseWorkflow.search();
+	async function openLocationHolder(holder: AssetIdHolder) {
+		await browseWorkflow.showLocation({ id: holder.id, name: holder.name });
 		await goto(resolve('/browse'));
 	}
 
@@ -224,7 +197,7 @@
 				{#if refusal.holder.isLocation}
 					<button
 						type="button"
-						class="rounded-control font-semibold underline underline-offset-2 {FOCUS_RING}"
+						class="inline-flex min-h-touch min-w-touch items-center rounded-control font-semibold underline underline-offset-2 {FOCUS_RING}"
 						onclick={() => refusal?.holder && openLocationHolder(refusal.holder)}
 					>
 						{refusal.holder.name}
@@ -232,7 +205,7 @@
 				{:else}
 					<a
 						href={resolve('/items/[id]', { id: refusal.holder.id })}
-						class="rounded-control font-semibold underline underline-offset-2 {FOCUS_RING}"
+						class="inline-flex min-h-touch min-w-touch items-center rounded-control font-semibold underline underline-offset-2 {FOCUS_RING}"
 					>
 						{refusal.holder.name}
 					</a>

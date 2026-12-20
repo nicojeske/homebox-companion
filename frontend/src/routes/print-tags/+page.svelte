@@ -7,9 +7,11 @@
 	import { onMount } from 'svelte';
 	import { Minus, Plus, TriangleAlert } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
+	import DrawerList from '$lib/components/DrawerList.svelte';
 	import IndexCard from '$lib/components/IndexCard.svelte';
 	import NeedsLookNote from '$lib/components/NeedsLookNote.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
+	import TagNumberText from '$lib/components/TagNumberText.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { formatAssetId } from '$lib/utils/assetId';
@@ -31,12 +33,13 @@
 	const lastPrint = $derived(tagPrint.lastPrint);
 	const disabledReason = $derived(printTags.disabledReason);
 
-	const STATUS_WORDS: Record<RowStatus, string> = {
-		waiting: 'Waiting',
-		printing: 'Printing…',
-		printed: 'Printed',
-		failed: "Didn't print",
-		skipped: 'Not printed (gap)',
+	/** How each row status reads: its words, their ink and the mark before them. */
+	const STATUS: Record<RowStatus, { words: string; tone: string; mark: 'dot' | 'spin' | null }> = {
+		waiting: { words: 'Waiting', tone: 'text-ink-pencil', mark: null },
+		printing: { words: 'Printing…', tone: 'text-ink', mark: 'spin' },
+		printed: { words: 'Printed', tone: 'text-ink', mark: 'dot' },
+		failed: { words: "Didn't print", tone: 'text-late-red', mark: null },
+		skipped: { words: 'Not printed (gap)', tone: 'text-ink-pencil', mark: null },
 	};
 
 	const STEPPER =
@@ -51,7 +54,7 @@
 	{#if !printerSettings.printingAvailable}
 		<NeedsLookNote>
 			<span class="flex items-start gap-sm">
-				<TriangleAlert size={18} class="mt-[2px] shrink-0 text-ink-faded" aria-hidden="true" />
+				<TriangleAlert size={18} class="mt-hairline shrink-0 text-ink-faded" aria-hidden="true" />
 				<span>{PRINTING_NEEDS_CHROME}</span>
 			</span>
 		</NeedsLookNote>
@@ -86,7 +89,7 @@
 							printTags.setRowCount(e.currentTarget.valueAsNumber);
 							e.currentTarget.value = String(printTags.rowCount);
 						}}
-						class="input w-24 text-center font-record"
+						class="input w-24 text-center font-interface"
 					/>
 					<button
 						type="button"
@@ -102,7 +105,9 @@
 
 				<p class="mt-md text-label text-ink-faded">
 					{#if printTags.range}
-						Prints <span class="font-record text-call-number text-ink">{printTags.range}</span>
+						Prints <span class="font-record text-call-number text-ink"
+							><TagNumberText text={printTags.range} /></span
+						>
 					{:else if printerSettings.state}
 						No range yet: the Next tag number is not set.
 					{:else if printerSettings.loadError}
@@ -183,40 +188,35 @@
 			</div>
 
 			{#if rows.length > 0}
-				<ol
-					class="mt-sm divide-y divide-ruled-line rounded-card border border-card-edge bg-card-stock px-md py-hairline"
-					aria-label="Rows"
-				>
-					{#each rows as row, index (index)}
-						<li class="flex min-h-touch items-center gap-md py-xs">
-							<span class="w-12 shrink-0 text-label text-ink-faded">Row {index + 1}</span>
-							<span
-								class="flex-1 font-record text-typed-entry {row.status === 'skipped'
-									? 'text-ink-pencil line-through'
-									: 'text-ink'}"
-							>
-								{formatAssetId(row.pair[0])} · {formatAssetId(row.pair[1])}
-							</span>
-							<span
-								class="flex shrink-0 items-center gap-xs text-label {row.status === 'failed'
-									? 'text-late-red'
-									: row.status === 'printed' || row.status === 'printing'
-										? 'text-ink'
-										: 'text-ink-pencil'}"
-							>
-								{#if row.status === 'printed'}
-									<span class="size-2 rounded-round bg-ok-green" aria-hidden="true"></span>
-								{:else if row.status === 'printing'}
-									<span
-										class="size-3 animate-spin rounded-round border-2 border-card-edge border-t-ink-faded"
-										aria-hidden="true"
-									></span>
-								{/if}
-								{STATUS_WORDS[row.status]}
-							</span>
-						</li>
-					{/each}
-				</ol>
+				<div class="mt-sm">
+					<DrawerList ariaLabel="Rows">
+						{#each rows as row, index (index)}
+							{@const status = STATUS[row.status]}
+							<li class="flex min-h-touch items-center gap-md py-xs">
+								<span class="w-12 shrink-0 text-label text-ink-faded">Row {index + 1}</span>
+								<span
+									class="flex-1 whitespace-nowrap font-record text-typed-entry {row.status ===
+									'skipped'
+										? 'text-ink-pencil line-through'
+										: 'text-ink'}"
+								>
+									{formatAssetId(row.pair[0])} · {formatAssetId(row.pair[1])}
+								</span>
+								<span class="flex shrink-0 items-center gap-xs text-label {status.tone}">
+									{#if status.mark === 'dot'}
+										<span class="size-2 rounded-round bg-ok-green" aria-hidden="true"></span>
+									{:else if status.mark === 'spin'}
+										<span
+											class="size-3 animate-spin rounded-round border-2 border-card-edge border-t-ink-faded"
+											aria-hidden="true"
+										></span>
+									{/if}
+									{status.words}
+								</span>
+							</li>
+						{/each}
+					</DrawerList>
+				</div>
 			{/if}
 		{/if}
 
@@ -225,7 +225,9 @@
 			{#if lastPrint}
 				<p class="text-label text-ink-faded">
 					The last print in this browser:
-					<span class="font-record text-call-number text-ink">{describeTags(lastPrint)}</span>
+					<span class="font-record text-call-number text-ink"
+						><TagNumberText text={describeTags(lastPrint)} /></span
+					>
 					({lastPrint.length}
 					{lastPrint.length === 1 ? 'row' : 'rows'}). Prints them again without taking new numbers.
 				</p>

@@ -12,6 +12,7 @@ import { customFields } from '$lib/api/settings';
 import { printer, type PrinterState } from '$lib/api/printer';
 import { Bitmap } from '$lib/printer/bitmap';
 import { fakePrinterTransport, type FakePrinterOptions } from '$lib/printer/fakeLink';
+import { PickerDismissedError } from '$lib/printer/link';
 import { uiStore } from '$lib/stores/ui.svelte';
 import { ItemDetailWorkflow } from './item-detail.svelte';
 import { PrinterDeviceService } from './printerDevice.svelte';
@@ -23,6 +24,7 @@ const serverState: PrinterState = {
 	is_set: true,
 	hint: 1281,
 	running_low: false,
+	reserve_from: 1281,
 	ceiling_warning: false,
 	highest_asset_id: 999_234,
 	roll: { x_offset: 58, gap: 16, row_height: 75, density: 6, speed: 1 },
@@ -35,7 +37,10 @@ function item(assetId: string | null) {
 	return { id: 'i1', name: 'Drill', assetId, attachments: [] };
 }
 
-async function setup(link: FakePrinterOptions = {}, assetId: string | null = null) {
+async function setup(
+	link: FakePrinterOptions | ((linkIndex: number) => FakePrinterOptions) = {},
+	assetId: string | null = null
+) {
 	const settings = new PrinterSettingsService({ printingAvailable: true });
 	await settings.load();
 	const device = new PrinterDeviceService(
@@ -81,7 +86,7 @@ beforeEach(() => {
 	vi.mocked(printer.get).mockResolvedValue(serverState);
 	vi.mocked(printer.reserve).mockImplementation(async (count) => ({
 		numbers: Array.from({ length: count }, (_, i) => 1281 + i),
-		next_tag_number: 1281 + count,
+		state: { ...serverState, next_tag_number: 1281 + count, reserve_from: 1281 + count },
 	}));
 	vi.mocked(itemsApi.update).mockImplementation(async () => {
 		order.push('written');
@@ -101,7 +106,7 @@ describe('Print tag on an untagged item', () => {
 		expect(itemsApi.update).toHaveBeenCalledWith('i1', { assetId: '001-281' });
 		expect(order).toEqual(['printed', 'written']);
 		const toast = uiStore.toasts.at(-1);
-		expect(toast?.message).toBe('Printed 001-281 for this item · spare 001-282');
+		expect(toast?.message).toBe('Printed 001-281 for this item ·\u00a0spare\u00a0001-282');
 		expect(toast?.action?.label).toBe('Reprint last');
 	});
 
@@ -115,6 +120,47 @@ describe('Print tag on an untagged item', () => {
 		expect(toast?.type).toBe('error');
 		expect(toast?.message).toContain('001-281 and 001-282');
 		expect(toast?.action?.label).toBe('Reprint last');
+	});
+});
+
+describe('after Print tag', () => {
+	it('a failed reload after a good write still says the number is on the item', async () => {
+		const workflow = await setup();
+		vi.mocked(itemsApi.get).mockRejectedValue(new Error('Network down'));
+
+		expect(await workflow.printTag()).toBe(true);
+
+		const toast = uiStore.toasts.at(-1);
+		expect(toast?.type).toBe('success');
+		expect(toast?.message).toBe('Printed 001-281 for this item ·\u00a0spare\u00a0001-282');
+	});
+
+	it("the failure toast's Reprint last retries this item's print and then writes its number", async () => {
+		const workflow = await setup((n) => (n === 0 ? { writeErrorAtJob: 0 } : {}));
+		await workflow.printTag();
+		drawn = [];
+		const toast = uiStore.toasts.at(-1)!;
+		expect(toast.action?.label).toBe('Reprint last');
+
+		if (toast.action && 'run' in toast.action) toast.action.run();
+
+		await vi.waitFor(() =>
+			expect(itemsApi.update).toHaveBeenCalledWith('i1', { assetId: '001-281' })
+		);
+		expect(drawn).toEqual([[1281, 1282]]);
+		expect(printer.reserve).toHaveBeenCalledTimes(1);
+		expect(uiStore.toasts.at(-1)?.message).toBe(
+			'Printed 001-281 for this item ·\u00a0spare\u00a0001-282'
+		);
+	});
+
+	it('a dismissed picker is no failure: no toast, nothing written', async () => {
+		const workflow = await setup({ connectError: new PickerDismissedError() });
+
+		expect(await workflow.printTag()).toBe(false);
+
+		expect(uiStore.toasts).toHaveLength(0);
+		expect(itemsApi.update).not.toHaveBeenCalled();
 	});
 });
 

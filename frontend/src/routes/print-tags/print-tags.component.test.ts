@@ -29,18 +29,24 @@ beforeEach(() => {
 	mocks.get.mockReset().mockResolvedValue(printerStateFixture);
 	mocks.reserve.mockReset().mockImplementation(async (count: number) => ({
 		numbers: Array.from({ length: count }, (_, i) => 1281 + i),
-		next_tag_number: 1281 + count,
+		state: { ...printerStateFixture, next_tag_number: 1281 + count, reserve_from: 1281 + count },
 	}));
 });
+
+/** The typed range after "Prints" (its numbers sit in no-wrap spans). */
+const range = (text: string) =>
+	screen.getByText(
+		(_, el) => el?.classList.contains('text-call-number') === true && el.textContent === text
+	);
 
 describe('Print spare tags', () => {
 	it('shows the range for the row count and prints the batch row by row', async () => {
 		render(PrintTags);
-		await waitFor(() => expect(screen.getByText('001-281 to 001-300')).toBeInTheDocument());
+		await waitFor(() => expect(range('001-281 to 001-300')).toBeInTheDocument());
 
 		await fireEvent.click(screen.getByRole('button', { name: 'One row fewer' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'One row fewer' }));
-		expect(screen.getByText('001-281 to 001-296')).toBeInTheDocument();
+		expect(range('001-281 to 001-296')).toBeInTheDocument();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Print 8 rows' }));
 
@@ -50,7 +56,7 @@ describe('Print spare tags', () => {
 		});
 		expect(mocks.reserve).toHaveBeenCalledWith(16);
 		expect(screen.getByText('8 of 8')).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Reprint last' })).toBeInTheDocument();
+		expect(await screen.findByRole('button', { name: 'Reprint last' })).toBeInTheDocument();
 	});
 
 	it('disables printing with the Settings hint until the Next tag number is set', async () => {

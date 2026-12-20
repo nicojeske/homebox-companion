@@ -112,7 +112,7 @@ class CustomFieldDefinition(BaseModel):
 class RollSettings(BaseModel):
     """Where the labels sit on the M110's roll and how it prints, shared by every device.
 
-    The defaults are the frontend renderer's (``frontend/src/lib/printer/rollDefaults.json``);
+    The defaults and ranges are the frontend's (``frontend/src/lib/printer/rollSettings.json``);
     ``tests/test_printer_settings.py`` checks the two agree.
     """
 

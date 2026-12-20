@@ -20,9 +20,10 @@ from homebox_companion import HomeboxConnectionError
 from homebox_companion.core import persistent_settings
 from server.services.asset_id_reader import HighestAssetIds
 
-_ROLL_DEFAULTS = json.loads(
-    (Path(__file__).resolve().parents[1] / "frontend/src/lib/printer/rollDefaults.json").read_text(encoding="utf-8")
-)
+_FRONTEND = Path(__file__).resolve().parents[1] / "frontend/src/lib"
+_ROLL_SPEC = json.loads((_FRONTEND / "printer/rollSettings.json").read_text(encoding="utf-8"))
+_ROLL_DEFAULTS = {key: spec["default"] for key, spec in _ROLL_SPEC.items()}
+_SHARED_MESSAGES = json.loads((_FRONTEND / "utils/sharedMessages.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
@@ -56,6 +57,23 @@ def test_roll_settings_default_to_the_frontend_renderer_values(settings_file: Pa
     }
     # The frontend renderer reads the same file, so the two cannot drift apart.
     assert roll.model_dump() == _ROLL_DEFAULTS
+
+
+def test_roll_ranges_are_the_frontend_form_ranges() -> None:
+    """The frontend's roll form checks the same ranges (``rollSettings.json``)."""
+    from annotated_types import Ge, Le
+
+    for key, field in persistent_settings.RollSettings.model_fields.items():
+        bounds = {type(m): m for m in field.metadata}
+        assert (bounds[Ge].ge, bounds[Le].le) == (_ROLL_SPEC[key]["min"], _ROLL_SPEC[key]["max"]), key
+    assert set(persistent_settings.RollSettings.model_fields) == set(_ROLL_SPEC)
+
+
+def test_refusals_the_frontend_shows_before_asking_use_the_server_wording() -> None:
+    from server.services.asset_id_refusal import ZONE_MESSAGE
+    from server.services.printer_settings import NOT_SET_MESSAGE
+
+    assert _SHARED_MESSAGES == {"automaticZone": ZONE_MESSAGE, "nextTagNumberNotSet": NOT_SET_MESSAGE}
 
 
 def test_printer_settings_persist_across_restarts(settings_file: Path) -> None:
@@ -126,6 +144,7 @@ def test_state_on_first_boot(api: TestClient, reader: _StubReader) -> None:
         "is_set": False,
         "hint": 1281,
         "running_low": False,
+        "reserve_from": None,
         "ceiling_warning": False,
         "highest_asset_id": 999_234,
         "roll": _ROLL_DEFAULTS,
@@ -146,13 +165,63 @@ def test_ceiling_warning_when_homebox_highest_is_below_999_000(api: TestClient, 
     assert body["highest_asset_id"] == 1500
 
 
-def test_ceiling_check_is_kept_from_the_first_read_after_start(api: TestClient, reader: _StubReader) -> None:
+def test_the_ceiling_warning_follows_each_read_and_agrees_with_the_hint(api: TestClient, reader: _StubReader) -> None:
+    reader.highs = HighestAssetIds(highest=1500, highest_tag_number=1500)
+    assert api.get("/printer").json()["ceiling_warning"] is True
+
+    reader.highs = HighestAssetIds(highest=2024, highest_tag_number=2024)
+    body = api.get("/printer").json()
+    assert body["highest_asset_id"] == 2024
+    assert body["hint"] == 2025
+
+    reader.highs = HighestAssetIds(highest=999_234, highest_tag_number=2024)
+    assert api.get("/printer").json()["ceiling_warning"] is False
+
+
+def test_a_failed_read_keeps_the_last_ceiling_answer(api: TestClient, reader: _StubReader) -> None:
     reader.highs = HighestAssetIds(highest=1500, highest_tag_number=1500)
     api.get("/printer")
 
-    reader.highs = HighestAssetIds(highest=999_234, highest_tag_number=1500)
+    reader.fail = True
+    body = api.get("/printer").json()
 
-    assert api.get("/printer").json()["ceiling_warning"] is True
+    assert body["hint"] is None
+    assert body["ceiling_warning"] is True
+    assert body["highest_asset_id"] == 1500
+
+
+def test_the_ceiling_is_checked_at_startup_with_a_server_credential(reader: _StubReader) -> None:
+    from server.services.printer_settings import CeilingCheck, check_ceiling_at_startup
+
+    reader.highs = HighestAssetIds(highest=1500, highest_tag_number=1500)
+    ceiling = CeilingCheck()
+
+    asyncio.run(check_ceiling_at_startup(reader, "api-key", ceiling))  # ty: ignore[invalid-argument-type]
+
+    assert ceiling.warning is True
+    assert ceiling.highest == 1500
+
+
+def test_without_a_server_credential_the_startup_check_waits_for_a_user(reader: _StubReader) -> None:
+    from server.services.printer_settings import CeilingCheck, check_ceiling_at_startup
+
+    ceiling = CeilingCheck()
+
+    asyncio.run(check_ceiling_at_startup(reader, None, ceiling))  # ty: ignore[invalid-argument-type]
+
+    assert reader.calls == 0
+    assert ceiling.highest is None
+
+
+def test_a_failed_startup_check_does_not_stop_the_server(reader: _StubReader) -> None:
+    from server.services.printer_settings import CeilingCheck, check_ceiling_at_startup
+
+    reader.fail = True
+    ceiling = CeilingCheck()
+
+    asyncio.run(check_ceiling_at_startup(reader, "api-key", ceiling))  # ty: ignore[invalid-argument-type]
+
+    assert ceiling.highest is None
 
 
 def test_a_failed_read_leaves_the_ceiling_unchecked_until_the_next_read(api: TestClient, reader: _StubReader) -> None:
@@ -200,6 +269,39 @@ def test_first_set_stores_the_number(api: TestClient) -> None:
     assert response.json()["next_tag_number"] == 1281
     assert response.json()["is_set"] is True
     _restart()
+    assert persistent_settings.get_settings().printer.next_tag_number == 1281
+
+
+def test_a_first_set_at_or_below_homebox_highest_tag_number_is_refused(api: TestClient, reader: _StubReader) -> None:
+    reader.highs = HighestAssetIds(highest=999_234, highest_tag_number=23)
+
+    for value in (10, 23):
+        response = _put(api, value)
+        assert response.status_code == 409
+        assert response.json()[
+            "detail"
+        ] == "Homebox already holds tag number 000-023: the Next tag number can't be " + (
+            "000-010" if value == 10 else "000-023"
+        )
+
+    assert persistent_settings.get_settings().printer.next_tag_number is None
+    assert _put(api, 24).status_code == 200
+
+
+def test_a_failed_write_leaves_the_next_tag_number_as_it_was(api: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from server.services import printer_settings
+
+    _set_stored(1281)
+
+    def broken_save(settings: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(printer_settings, "save_settings", broken_save)
+    with pytest.raises(OSError):
+        _put(api, 1300)
+    with pytest.raises(OSError):
+        _reserve(api, 2)
+
     assert persistent_settings.get_settings().printer.next_tag_number == 1281
 
 
@@ -315,8 +417,10 @@ def test_reserve_returns_consecutive_numbers_and_moves_on_by_exactly_n(api: Test
     second = _reserve(api, 3)
 
     assert first.status_code == 200
-    assert first.json() == {"numbers": [1281, 1282], "next_tag_number": 1283}
-    assert second.json() == {"numbers": [1283, 1284, 1285], "next_tag_number": 1286}
+    assert first.json()["numbers"] == [1281, 1282]
+    assert first.json()["state"]["next_tag_number"] == 1283
+    assert second.json()["numbers"] == [1283, 1284, 1285]
+    assert second.json()["state"]["next_tag_number"] == 1286
     _restart()
     assert persistent_settings.get_settings().printer.next_tag_number == 1286
 
@@ -327,7 +431,17 @@ def test_reserve_bumps_past_homebox_highest_tag_number_when_behind(api: TestClie
 
     response = _reserve(api, 2)
 
-    assert response.json() == {"numbers": [1301, 1302], "next_tag_number": 1303}
+    assert response.json()["numbers"] == [1301, 1302]
+    assert response.json()["state"]["next_tag_number"] == 1303
+
+
+def test_the_state_says_where_the_next_reservation_starts(api: TestClient, reader: _StubReader) -> None:
+    reader.highs = HighestAssetIds(highest=999_234, highest_tag_number=1300)
+    _set_stored(1281)
+
+    assert api.get("/printer").json()["reserve_from"] == 1301
+    _set_stored(1400)
+    assert api.get("/printer").json()["reserve_from"] == 1400
 
 
 def test_reserve_does_not_bump_when_ahead(api: TestClient, reader: _StubReader) -> None:
@@ -350,11 +464,15 @@ def test_reserve_refuses_when_a_number_would_reach_999_000(api: TestClient) -> N
 
     refused = _reserve(api, 3)  # 998-998, 998-999, 999-000
     assert refused.status_code == 409
-    assert "999-000" in refused.json()["detail"]
+    assert refused.json()["detail"] == (
+        "Only 2 tag numbers are left before 999-000, this print needs 3: 999-000 and up are automatic asset IDs"
+    )
     assert persistent_settings.get_settings().printer.next_tag_number == 998_998
 
     assert _reserve(api, 2).json()["numbers"] == [998_998, 998_999]
-    assert _reserve(api, 1).status_code == 409
+    exhausted = _reserve(api, 1)
+    assert exhausted.status_code == 409
+    assert exhausted.json()["detail"].startswith("No tag numbers are left before 999-000")
 
 
 def test_reserve_refuses_when_the_bump_would_reach_999_000(api: TestClient, reader: _StubReader) -> None:
@@ -371,15 +489,14 @@ def test_reserve_takes_1_to_100_numbers(api: TestClient, count: int) -> None:
 
 
 def test_concurrent_reservations_never_overlap(settings_file: Path, reader: _StubReader) -> None:
-    from server.services.printer_settings import CeilingCheck, reserve
+    from server.services.printer_settings import CeilingCheck, PrinterSettingsService
 
     _set_stored(1281)
-    ceiling = CeilingCheck()
+    service = PrinterSettingsService(reader, "token", CeilingCheck())  # ty: ignore[invalid-argument-type]
 
     async def run() -> list[list[int]]:
-        return await asyncio.gather(
-            *(reserve(reader, "token", ceiling, 2) for _ in range(20))  # ty: ignore[invalid-argument-type]
-        )
+        reservations = await asyncio.gather(*(service.reserve(2) for _ in range(20)))
+        return [numbers for numbers, _ in reservations]
 
     batches = asyncio.run(run())
 

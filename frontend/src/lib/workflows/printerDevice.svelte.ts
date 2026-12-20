@@ -18,6 +18,8 @@ import {
 } from '$lib/printer/link';
 import type { RollGeometry } from '$lib/printer/rollGeometry';
 import { printerTransport } from '$lib/printer/transport';
+import { browserStorage } from '$lib/utils/browserStorage';
+import { errorMessage } from '$lib/utils/errorMessage';
 import { createLogger } from '$lib/utils/logger';
 import { printerSettings, type PrinterSettingsService } from './printerSettings.svelte';
 
@@ -65,10 +67,6 @@ function readStored(storage: PrinterDeviceEnv['storage']): StoredPrinter {
 	} catch {
 		return { paired: null, battery: null };
 	}
-}
-
-function message(error: unknown, fallback: string): string {
-	return error instanceof Error && error.message ? error.message : fallback;
 }
 
 export class PrinterDeviceService {
@@ -119,7 +117,7 @@ export class PrinterDeviceService {
 		} catch (error) {
 			if (!(error instanceof PickerDismissedError)) {
 				log.error('Printer set up failed:', error);
-				this.error = message(error, "The printer couldn't be set up");
+				this.error = errorMessage(error, "The printer couldn't be set up");
 			}
 		} finally {
 			this.busy = null;
@@ -170,28 +168,37 @@ export class PrinterDeviceService {
 		}
 	}
 
-	/** Test print: the label frames and the 000-000 sample tag. Never touches the Next tag number. */
-	testPrint(): Promise<void> {
+	/**
+	 * Test print: the label frames and the 000-000 sample tag. Never touches the Next tag number.
+	 * Resolves true once the row went out; false when it failed (see `error`) or another print ran.
+	 */
+	testPrint(): Promise<boolean> {
 		return this.#printSample(this.#env.renderTestRow, 'The Test print failed');
 	}
 
 	/**
 	 * Ruler print: one row with a dot ruler across the whole head and no tag, to find a new
-	 * x-offset. Never reserves a number, so it works before the Next tag number is set.
+	 * x-offset. Never reserves a number, so it works before the Next tag number is set. Resolves
+	 * like `testPrint`.
 	 */
-	rulerPrint(): Promise<void> {
+	rulerPrint(): Promise<boolean> {
 		return this.#printSample(this.#env.renderRulerRow, 'The Ruler print failed');
 	}
 
-	async #printSample(render: (roll: RollGeometry) => Promise<Bitmap>, fallback: string) {
-		if (this.busy) return;
+	async #printSample(
+		render: (roll: RollGeometry) => Promise<Bitmap>,
+		fallback: string
+	): Promise<boolean> {
+		if (this.busy) return false;
 		this.error = null;
 		try {
 			const row = render(this.#settings.rollGeometry);
 			await this.print(row.then((r) => [r]));
+			return true;
 		} catch (error) {
 			if (!(error instanceof PrintError)) log.error(`${fallback}:`, error);
-			this.error = message(error, fallback);
+			this.error = errorMessage(error, fallback);
+			return false;
 		}
 	}
 
@@ -207,14 +214,6 @@ export class PrinterDeviceService {
 		} catch {
 			// Private mode or full storage: the printer is just not remembered.
 		}
-	}
-}
-
-function browserStorage(): PrinterDeviceEnv['storage'] {
-	try {
-		return typeof localStorage === 'undefined' ? null : localStorage;
-	} catch {
-		return null;
 	}
 }
 

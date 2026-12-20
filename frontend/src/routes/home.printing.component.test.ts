@@ -32,6 +32,7 @@ vi.mock('$lib/api/printer', () => ({
 }));
 
 import Home from './+page.svelte';
+import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 
 describe('Home shortcut row where the browser can print', () => {
 	beforeEach(() => {
@@ -45,5 +46,34 @@ describe('Home shortcut row where the browser can print', () => {
 		expect(screen.getByText('Shortcuts')).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: /Print tags/ })).toHaveAttribute('href', '/print-tags');
 		expect(screen.queryByText('Move things')).not.toBeInTheDocument();
+	});
+
+	it('shows the number the next print takes, past what Homebox already holds', async () => {
+		render(Home);
+		await waitFor(() => expect(printerSettings.state).not.toBeNull());
+		printerSettings.state = {
+			...printerStateFixture,
+			next_tag_number: 1600,
+			hint: 2001,
+			reserve_from: 2001,
+		};
+
+		await waitFor(() => expect(screen.getByText('next 002-001')).toBeInTheDocument());
+	});
+
+	it('says none left, with a warning mark, once the next print would reach 999-000', async () => {
+		render(Home);
+		await waitFor(() => expect(printerSettings.state).not.toBeNull());
+		printerSettings.state = {
+			...printerStateFixture,
+			next_tag_number: 999_000,
+			reserve_from: 999_000,
+			running_low: true,
+		};
+
+		await waitFor(() => expect(screen.getByText('none left')).toBeInTheDocument());
+		expect(screen.getByRole('link', { name: /Print tags/ })).toHaveAccessibleName(
+			/needs a look: no tag numbers are left/i
+		);
 	});
 });

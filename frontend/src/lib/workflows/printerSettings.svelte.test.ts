@@ -101,6 +101,37 @@ describe('roll settings', () => {
 	});
 });
 
+describe('the next tag', () => {
+	it('is the number the next print takes, past Homebox when it holds higher', async () => {
+		vi.mocked(printer.get).mockResolvedValue(
+			serverState({ next_tag_number: 1600, hint: 2001, reserve_from: 2001 })
+		);
+		await service.load();
+
+		expect(service.nextTag).toBe('002-001');
+		expect(service.noneLeft).toBe(false);
+	});
+
+	it('is none left once the next print would reach 999-000', async () => {
+		vi.mocked(printer.get).mockResolvedValue(
+			serverState({ next_tag_number: 999_000, reserve_from: 999_000, running_low: true })
+		);
+		await service.load();
+
+		expect(service.nextTag).toBeNull();
+		expect(service.noneLeft).toBe(true);
+	});
+
+	it('is nothing while unset or not loaded', async () => {
+		expect(service.nextTag).toBeNull();
+		vi.mocked(printer.get).mockResolvedValue(unset);
+		await service.load();
+
+		expect(service.nextTag).toBeNull();
+		expect(service.noneLeft).toBe(false);
+	});
+});
+
 describe('warnings', () => {
 	it('names the not-set, ceiling and running-low problems', async () => {
 		vi.mocked(printer.get).mockResolvedValue(
@@ -119,11 +150,22 @@ describe('warnings', () => {
 
 	it('says how many tag numbers are left when running low', async () => {
 		vi.mocked(printer.get).mockResolvedValue(
-			serverState({ next_tag_number: 995_000, running_low: true })
+			serverState({ next_tag_number: 1600, reserve_from: 995_000, running_low: true })
 		);
 		await service.load();
 
 		expect(service.warnings[0].message).toContain('4,000');
+	});
+
+	it('says no tag numbers are left once the next print would reach 999-000', async () => {
+		vi.mocked(printer.get).mockResolvedValue(
+			serverState({ next_tag_number: 999_000, reserve_from: 999_000, running_low: true })
+		);
+		await service.load();
+
+		expect(service.warnings).toEqual([
+			{ kind: 'none-left', message: 'No tag numbers are left before 999-000.' },
+		]);
 	});
 
 	it('are none when all is well', async () => {

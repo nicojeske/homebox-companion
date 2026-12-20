@@ -13,7 +13,11 @@ import { showToast } from '$lib/stores/ui.svelte';
 import { AUTOMATIC_ZONE_START, formatAssetId } from '$lib/utils/assetId';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { printerDevice, type PrinterDeviceService } from './printerDevice.svelte';
-import { printerSettings, type PrinterSettingsService } from './printerSettings.svelte';
+import {
+	numbersLeft,
+	printerSettings,
+	type PrinterSettingsService,
+} from './printerSettings.svelte';
 import {
 	TagPrintError,
 	describeTags,
@@ -44,12 +48,6 @@ export interface Batch {
 	phase: 'printing' | 'failed' | 'done' | 'stopped';
 	/** Why the batch stopped, when it failed. */
 	error: string | null;
-}
-
-/** How many tag numbers are left before 999-000, in words (the server says it the same way). */
-export function numbersLeft(left: number): string {
-	if (left <= 0) return 'No tag numbers are left before 999-000';
-	return `Only ${left.toLocaleString('en-US')} tag ${left === 1 ? 'number is' : 'numbers are'} left before 999-000`;
 }
 
 export class PrintTagsService {

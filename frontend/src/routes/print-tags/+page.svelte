@@ -103,19 +103,22 @@
 					<span class="text-caption font-normal text-ink-pencil">{MIN_ROWS} to {MAX_ROWS}</span>
 				</div>
 
-				<p class="mt-md text-label text-ink-faded">
-					{#if printTags.range}
-						Prints <span class="font-record text-call-number text-ink"
-							><TagNumberText text={printTags.range} /></span
-						>
-					{:else if printerSettings.state}
-						No range yet: the Next tag number is not set.
-					{:else if printerSettings.loadError}
-						The Next tag number didn't load.
-					{:else}
-						Loading the Next tag number…
-					{/if}
-				</p>
+				<!-- No range line once the batch does not fit: the disabled reason says why. -->
+				{#if printTags.range || !printerSettings.state?.is_set}
+					<p class="mt-md text-label text-ink-faded">
+						{#if printTags.range}
+							Prints <span class="font-record text-call-number text-ink"
+								><TagNumberText text={printTags.range} /></span
+							>
+						{:else if printerSettings.state}
+							No range yet: the Next tag number is not set.
+						{:else if printerSettings.loadError}
+							The Next tag number didn't load.
+						{:else}
+							Loading the Next tag number…
+						{/if}
+					</p>
+				{/if}
 
 				<div class="mt-md">
 					<Button

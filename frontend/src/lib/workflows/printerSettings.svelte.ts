@@ -39,7 +39,13 @@ export const PRINTING_NEEDS_CHROME =
 
 const NOT_A_TAG_NUMBER = `Enter a tag number from ${formatAssetId(1)} to ${formatAssetId(TAG_NUMBER_MAX)}`;
 
-export type PrinterWarningKind = 'ceiling' | 'running-low' | 'not-set';
+/** How many tag numbers are left before 999-000, in words (the server says it the same way). */
+export function numbersLeft(left: number): string {
+	if (left <= 0) return 'No tag numbers are left before 999-000';
+	return `Only ${left.toLocaleString('en-US')} tag ${left === 1 ? 'number is' : 'numbers are'} left before 999-000`;
+}
+
+export type PrinterWarningKind = 'ceiling' | 'running-low' | 'none-left' | 'not-set';
 
 export interface PrinterWarning {
 	kind: PrinterWarningKind;
@@ -105,6 +111,21 @@ export class PrinterSettingsService {
 		return rollGeometry(this.roll);
 	}
 
+	/**
+	 * The tag number the next print takes, typed ("002-001"): the Next tag number, or past
+	 * Homebox's highest tag number when that is higher. Null while not loaded, unset, or none left.
+	 */
+	get nextTag(): string | null {
+		const from = this.state?.reserve_from ?? null;
+		return from !== null && !this.noneLeft ? formatAssetId(from) : null;
+	}
+
+	/** The next print would reach 999-000: no tag numbers are left. */
+	get noneLeft(): boolean {
+		const from = this.state?.reserve_from ?? null;
+		return from !== null && from >= AUTOMATIC_ZONE_START;
+	}
+
 	/** The warnings Settings > Printer shows (and the sidebar status line reflects). */
 	get warnings(): PrinterWarning[] {
 		const state = this.state;
@@ -118,8 +139,10 @@ export class PrinterSettingsService {
 					'Automatic asset IDs can land on tag numbers that are still on the sheet.',
 			});
 		}
-		if (state.running_low && state.next_tag_number !== null) {
-			const left = AUTOMATIC_ZONE_START - state.next_tag_number;
+		if (this.noneLeft) {
+			warnings.push({ kind: 'none-left', message: `${numbersLeft(0)}.` });
+		} else if (state.running_low && state.reserve_from !== null) {
+			const left = AUTOMATIC_ZONE_START - state.reserve_from;
 			warnings.push({
 				kind: 'running-low',
 				message: `Fewer than 10,000 tag numbers left: ${left.toLocaleString('en-US')} before 999-000.`,

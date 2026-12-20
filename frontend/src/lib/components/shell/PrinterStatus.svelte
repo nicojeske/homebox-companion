@@ -1,18 +1,17 @@
 <script lang="ts">
 	/**
-	 * The sidebar foot's printer status line: a green dot and "M110 · next 001-281" when this
-	 * browser has a printer paired, "Set up printer" (to Settings > Printer) when it has none,
-	 * nothing where the browser cannot print. When the Next tag number is unset or running low the
-	 * line takes the needs-a-look treatment (dashed Pencil edge, warning mark), paired or not: it
-	 * is not a failure, so never Late Red. Reads the shared `printerSettings` and `printerDevice`
-	 * state, so a print from any screen, a new Next tag number, Set up and Forget all show here
-	 * without a reload.
+	 * The sidebar foot's printer status line: a green dot and "M110 · next 001-281" (the number the
+	 * next print takes) when this browser has a printer paired, "Set up printer" (to Settings >
+	 * Printer) when it has none, nothing where the browser cannot print. When the Next tag number is
+	 * unset, running low or used up ("none left") the line takes the needs-a-look treatment (dashed
+	 * Pencil edge, warning mark), paired or not: it is not a failure, so never Late Red. Reads the
+	 * shared `printerSettings` and `printerDevice` state, so a print from any screen, a new Next tag
+	 * number, Set up and Forget all show here without a reload.
 	 */
 	import { onMount } from 'svelte';
 	import { Printer, TriangleAlert } from 'lucide-svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { FOCUS_RING } from '$lib/components/partStyles';
-	import { formatAssetId } from '$lib/utils/assetId';
 	import { printerDevice, type PrinterDeviceService } from '$lib/workflows/printerDevice.svelte';
 	import {
 		printerSettings,
@@ -36,14 +35,16 @@
 	const look = $derived.by(() => {
 		const kinds = settings.warnings.map((w) => w.kind);
 		if (kinds.includes('not-set')) return 'the Next tag number is not set';
+		if (kinds.includes('none-left')) return 'no tag numbers are left before 999-000';
 		if (kinds.includes('running-low')) return 'fewer than 10,000 tag numbers are left';
 		return null;
 	});
-	const next = $derived(
-		state?.is_set && state.next_tag_number !== null ? formatAssetId(state.next_tag_number) : null
+	/** The number the next print takes (past what Homebox holds), typed. */
+	const next = $derived(settings.nextTag);
+	/** The words after "M110": " · next " before the typed number, none left, or not set. */
+	const nextWords = $derived(
+		!state ? '' : next ? ' · next ' : settings.noneLeft ? ' · none left' : ' · next not set'
 	);
-	/** The words after "M110": " · next " before the typed number, or that it is not set. */
-	const nextWords = $derived(!state ? '' : next ? ' · next ' : ' · next not set');
 </script>
 
 {#if settings.printingAvailable}

@@ -253,6 +253,16 @@ def test_running_low_once_fewer_than_10000_tag_numbers_remain(
     assert body["running_low"] is running_low
 
 
+def test_running_low_counts_from_where_the_next_print_starts(api: TestClient, reader: _StubReader) -> None:
+    _set_stored(1600)
+    reader.highs = HighestAssetIds(highest=999_234, highest_tag_number=995_000)
+
+    body = api.get("/printer").json()
+
+    assert body["reserve_from"] == 995_001
+    assert body["running_low"] is True
+
+
 # ---------------------------------------------------------------------------
 # Setting the Next tag number
 # ---------------------------------------------------------------------------

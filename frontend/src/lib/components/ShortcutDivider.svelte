@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { TriangleAlert } from 'lucide-svelte';
 	import { FOCUS_RING, type PartIcon } from './partStyles';
 
 	/**
@@ -15,11 +16,16 @@
 		label: string;
 		/** Typed detail under the label: "next 001-312". */
 		detail?: string;
+		/**
+		 * Why the detail needs a look ("no tag numbers are left before 999-000"): the detail then
+		 * reads as words in Ink with a warning mark, never Late Red.
+		 */
+		look?: string;
 		href?: string;
 		onclick?: () => void;
 	}
 
-	let { tab, icon: Icon, label, detail, href, onclick }: Props = $props();
+	let { tab, icon: Icon, label, detail, look, href, onclick }: Props = $props();
 </script>
 
 <svelte:element
@@ -40,7 +46,12 @@
 		class="flex min-h-16 flex-1 flex-col justify-end gap-hairline rounded-card rounded-tl-none border border-card-edge bg-card-stock px-md py-[10px] text-section-tab font-bold leading-tight transition-colors group-hover:border-ink-pencil"
 	>
 		{label}
-		{#if detail}
+		{#if detail && look}
+			<span class="flex items-center gap-xs whitespace-nowrap text-label text-ink">
+				<TriangleAlert size={14} class="shrink-0 text-ink-faded" aria-hidden="true" />{detail}
+				<span class="sr-only">(needs a look: {look})</span>
+			</span>
+		{:else if detail}
 			<span class="whitespace-nowrap font-record text-guide-word text-ink-faded">{detail}</span>
 		{/if}
 	</span>

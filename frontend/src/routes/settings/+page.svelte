@@ -7,10 +7,8 @@
 	 * - Section components: UI rendering for each settings area
 	 */
 	import { AlertTriangle } from 'lucide-svelte';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import { applyRouteGuard } from '$lib/utils/routeGuard';
 	import { onMount, onDestroy } from 'svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { settingsService } from '$lib/workflows/settings.svelte';
 
@@ -26,10 +24,7 @@
 		// where we check isAuthenticated before initializeAuth clears expired tokens
 		await getInitPromise();
 
-		if (!authStore.isAuthenticated) {
-			goto(resolve('/'));
-			return;
-		}
+		if (!applyRouteGuard({ auth: true })) return;
 
 		await settingsService.initialize();
 	});

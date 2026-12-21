@@ -16,14 +16,17 @@ from __future__ import annotations
 
 import base64
 import binascii
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 from pydantic import Field, field_validator
 
+from ..homebox.payloads import entity_update_payload
 from ..homebox.views import CompactItemView, ItemView, LocationView, add_tree_urls
+from .item_states import GoneDetails, GoneReason, ItemStateRefused, ItemStates, StateChanged, current_item_states
 from .types import Tool, ToolParams, ToolPermission, ToolResult, current_today
 
 if TYPE_CHECKING:
@@ -97,15 +100,16 @@ STATE_TOOL_NAMES = ("lend_item", "return_item", "mark_gone", "undo_gone")
 
 
 def _state_dict(item: dict) -> dict[str, Any]:
-    """The state of a full item (GET /entities/{id}) for a tool result: status, loan or gone block."""
-    from server.services.item_state import read_item_state
-
-    return read_item_state(item, current_today()).model_dump(exclude_none=True)
+    """The state of a full item (GET /entities/{id}) for a tool result: status, loan or gone block
+    (empty without an item state service)."""
+    states = current_item_states()
+    return states.read(item, current_today()) if states else {}
 
 
 def _with_state(view: dict, raw: dict) -> dict:
     """``view`` plus the item's ``state``, read from the full item ``raw``."""
-    return {**view, "state": _state_dict(raw)}
+    state = _state_dict(raw)
+    return {**view, "state": state} if state else view
 
 
 def _with_list_state(view: dict, raw: dict) -> dict:
@@ -705,15 +709,21 @@ class GetAttachmentTool:
 # =============================================================================
 
 
-def _state_error(e: Exception) -> ToolResult:
-    """The service's reason (HTTPException.detail) is what the user reads."""
-    return ToolResult(success=False, error=str(getattr(e, "detail", None) or e))
+def _item_states() -> ItemStates:
+    states = current_item_states()
+    if states is None:
+        raise ItemStateRefused("Item state changes are not available here")
+    return states
 
 
-def _state_result(result: Any) -> ToolResult:
-    return ToolResult(
-        success=True, data={"message": result.message, "state": result.state.model_dump(exclude_none=True)}
-    )
+async def _change_state(tool_name: str, change: Callable[[ItemStates], Awaitable[StateChanged]]) -> ToolResult:
+    """Make a change through the item state service; its reason for a refusal is what the user reads."""
+    try:
+        result = await change(_item_states())
+    except ItemStateRefused as e:
+        return ToolResult(success=False, error=str(e))
+    logger.info(f"{tool_name}: {result.message}")
+    return ToolResult(success=True, data={"message": result.message, "state": result.state})
 
 
 @register_tool
@@ -747,25 +757,11 @@ class LendItemTool:
             return _iso_date(v)
 
     async def execute(self, client: HomeboxClient, token: str, params: Params) -> ToolResult:
-        from fastapi import HTTPException
-
-        from server.dependencies import get_borrowers
-        from server.services.item_state import Lend, lend_with_borrowers
-
         due = date.fromisoformat(params.due_back) if params.due_back else None
-        try:
-            result = await lend_with_borrowers(
-                client,
-                token,
-                params.item_id,
-                Lend(params.borrower, due_back=due),
-                get_borrowers(),
-                today=current_today(),
-            )
-        except HTTPException as e:
-            return _state_error(e)
-        logger.info(f"lend_item: {result.message}")
-        return _state_result(result)
+        return await _change_state(
+            self.name,
+            lambda states: states.lend(client, token, params.item_id, params.borrower, due, current_today()),
+        )
 
 
 @register_tool
@@ -781,16 +777,9 @@ class ReturnItemTool:
         item_id: str = Field(description="ID of the item that came back")
 
     async def execute(self, client: HomeboxClient, token: str, params: Params) -> ToolResult:
-        from fastapi import HTTPException
-
-        from server.services.item_state import Returned, change_item_state
-
-        try:
-            result = await change_item_state(client, token, params.item_id, Returned(), today=current_today())
-        except HTTPException as e:
-            return _state_error(e)
-        logger.info(f"return_item: {result.message}")
-        return _state_result(result)
+        return await _change_state(
+            self.name, lambda states: states.returned(client, token, params.item_id, current_today())
+        )
 
 
 @register_tool
@@ -808,7 +797,7 @@ class MarkGoneTool:
 
     class Params(ToolParams):
         item_id: str = Field(description="ID of the item that is gone")
-        reason: Literal["Sold", "Given away", "Thrown away", "Lost"] = Field(description="Why it is gone")
+        reason: GoneReason = Field(description="Why it is gone")
         date: str | None = Field(default=None, description="Optional day it left, YYYY-MM-DD (default today)")
         buyer: str | None = Field(default=None, description="Who bought it (Sold only)")
         price: float | None = Field(default=None, ge=0, description="What it sold for (Sold only)")
@@ -821,11 +810,7 @@ class MarkGoneTool:
             return _iso_date(v)
 
     async def execute(self, client: HomeboxClient, token: str, params: Params) -> ToolResult:
-        from fastapi import HTTPException
-
-        from server.services.item_state import Gone, change_item_state
-
-        change = Gone(
+        details = GoneDetails(
             reason=params.reason,
             gone_date=date.fromisoformat(params.date) if params.date else None,
             buyer=params.buyer,
@@ -833,12 +818,9 @@ class MarkGoneTool:
             recipient=params.recipient,
             note=params.note,
         )
-        try:
-            result = await change_item_state(client, token, params.item_id, change, today=current_today())
-        except HTTPException as e:
-            return _state_error(e)
-        logger.info(f"mark_gone: {result.message}")
-        return _state_result(result)
+        return await _change_state(
+            self.name, lambda states: states.gone(client, token, params.item_id, details, current_today())
+        )
 
 
 @register_tool
@@ -854,16 +836,9 @@ class UndoGoneTool:
         item_id: str = Field(description="ID of the gone item")
 
     async def execute(self, client: HomeboxClient, token: str, params: Params) -> ToolResult:
-        from fastapi import HTTPException
-
-        from server.services.item_state import NotGone, change_item_state
-
-        try:
-            result = await change_item_state(client, token, params.item_id, NotGone(), today=current_today())
-        except HTTPException as e:
-            return _state_error(e)
-        logger.info(f"undo_gone: {result.message}")
-        return _state_result(result)
+        return await _change_state(
+            self.name, lambda states: states.not_gone(client, token, params.item_id, current_today())
+        )
 
 
 # =============================================================================
@@ -951,9 +926,6 @@ class UpdateItemTool:
         )
         notes: str | None = Field(default=None, description="Optional new notes text")
         insured: bool | None = Field(default=None, description="Optional insurance status")
-        archived: bool | None = Field(
-            default=None, description="Raw archive flag; to mark an item gone or bring it back use mark_gone/undo_gone"
-        )
         manufacturer: str | None = Field(default=None, description="Optional new manufacturer")
         model_number: str | None = Field(default=None, alias="modelNumber", description="Optional new model number")
         serial_number: str | None = Field(default=None, alias="serialNumber", description="Optional new serial number")
@@ -979,9 +951,7 @@ class UpdateItemTool:
         current = await client.get_item(token, params.item_id)
 
         # Homebox's PUT is a full replace: start from the item as it is, so what this tool has no
-        # parameter for survives (custom fields such as the loan, the sold fields, warranty, ...).
-        from server.services.entity_writes import entity_update_payload
-
+        # parameter for survives (custom fields such as the loan, archived, the sold fields, ...).
         base = entity_update_payload(current)
 
         # Build update payload preserving unchanged fields from current item
@@ -991,7 +961,6 @@ class UpdateItemTool:
             "description": (params.description if params.description is not None else current.get("description", "")),
             "quantity": params.quantity if params.quantity is not None else current.get("quantity", 1),
             "insured": params.insured if params.insured is not None else current.get("insured", False),
-            "archived": params.archived if params.archived is not None else current.get("archived", False),
             "assetId": current.get("assetId", ""),
             "notes": params.notes if params.notes is not None else current.get("notes", ""),
             "manufacturer": params.manufacturer if params.manufacturer is not None else current.get("manufacturer", ""),

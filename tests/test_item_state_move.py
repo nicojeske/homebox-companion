@@ -107,10 +107,33 @@ def test_move_refuses_a_destination_that_is_not_a_location_or_the_current_one() 
     assert stub.update_calls == []
 
 
+def test_move_to_where_a_lent_item_sits_ends_the_loan() -> None:
+    stub = _Place(_item(**LENT))
+
+    result = _run(stub, Move("loc-a"))
+
+    assert result.message == "Returned"
+    assert not {"Lent to", "Lent since", "Due back"} & _texts(stub.item).keys()
+    assert _parent(stub) == "loc-a"
+    assert result.state.status == "home"
+
+
+def test_move_to_where_a_gone_item_sits_brings_it_back() -> None:
+    stub = _Place(_gone_item())
+    _run(stub, Gone("Lost"))
+
+    result = _run(stub, Move("loc-a"))
+
+    assert result.message == "Not gone after all"
+    assert stub.item["archived"] is False
+    assert _parent(stub) == "loc-a"
+    assert result.state.status == "home"
+
+
 def test_move_endpoint() -> None:
     client, _ = _make(_item())
     place = _Place(_item())
-    client.app.dependency_overrides[get_client] = lambda: place  # ty: ignore[unresolved-attribute]
+    client.app.dependency_overrides[get_client] = lambda: place
 
     response = client.post("/items/item-1/state/move", json={"locationId": "loc-b"}, headers=DEVICE_TODAY)
 

@@ -52,6 +52,10 @@ _Avoid_: QR scan, handy scan
 A Homebox category name put on items to group them across locations (Electronics, Camping), unrelated to the **Asset tag** stuck on an item.
 _Avoid_: Label, category, Homebox tag
 
+**Tag picker**:
+The one control for choosing an item's **Tags**: type to find an existing **Tag**, create a new one (with a warning when it nearly matches one), or pick a recent one.
+_Avoid_: Tag selector, label picker
+
 **Room**:
 A top-level location, the first level of the location tree, whatever it really is (a kitchen, the attic, the car). Everything else sits inside a room.
 _Avoid_: Area, zone, top location
@@ -81,6 +85,22 @@ _Avoid_: Checked out, borrowed (for your own things)
 **Borrower**:
 The person an item is **Lent out** to.
 _Avoid_: Lendee, holder
+
+**Returned**:
+Said of a **Lent out** item once it is back from its **Borrower**, which ends the loan.
+_Avoid_: Checked in, given back
+
+**Not gone after all**:
+Bringing a **Gone** item back into the household, as if it had never left (it was found, or marked **Gone** by mistake).
+_Avoid_: Restore, unarchive, undo gone
+
+**Item state**:
+Whether an item is at home, **Lent out** or **Gone**, with the details that go with it (the **Borrower** and dates, or why and when it went).
+_Avoid_: Status (unqualified), archived flag
+
+**Item state service**:
+The one place that changes an **Item state** (Lend, **Returned**, **Gone**, **Not gone after all**, Move), the same way for the item page, the chat assistant, the **Move task** and **Bulk actions**, each change undoable right after.
+_Avoid_: Archive logic, state machine
 
 **Move task**:
 Scanning items one after another so each goes to the same **Destination**, without leaving the screen.
@@ -123,3 +143,7 @@ _Avoid_: Room mode, tour, sweep
 **Photo fix**:
 Taking or using a photo of an existing item so the AI proposes a better name and fields for it, each accepted one at a time.
 _Avoid_: Enrichment, AI fix, auto-fill
+
+**Fill empty fields from photos**:
+Asking the AI to read an item's existing photos and offer values only for its empty fields (and **Tags**), never overwriting one; the narrower step a **Photo fix** builds on once it has its photo.
+_Avoid_: Auto-fill, AI fill, enrichment

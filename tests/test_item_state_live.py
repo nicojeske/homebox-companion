@@ -18,7 +18,7 @@ import pytest
 from fastapi import HTTPException
 
 from homebox_companion import HomeboxClient, ItemCreate
-from server.services.entity_writes import entity_update_payload
+from homebox_companion.homebox.payloads import entity_update_payload
 from server.services.item_state import Gone, Lend, NotGone, Returned, Undo, change_item_state, read_item_state
 
 pytestmark = pytest.mark.live

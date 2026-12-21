@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Any, get_args
 from fastapi import HTTPException
 from loguru import logger
 
+from homebox_companion.homebox.payloads import entity_update_payload, parent_ref
 from server.schemas.item_state import (
     GoneReason,
     GoneState,
@@ -44,15 +45,8 @@ from server.schemas.item_state import (
     StateUndo,
     StateWrite,
 )
-from server.services.entity_writes import (
-    entity_update_payload,
-    get_entity_or_404,
-    is_location,
-    parent_ref,
-    require_unchanged,
-)
-from server.services.item_fields import merge_custom_fields
-from server.services.product_barcodes import (
+from server.services.borrowers import Borrowers, borrower_key, lent_to_values
+from server.services.companion_fields import (
     DUE_BACK_FIELD,
     GONE_DATE_FIELD,
     GONE_REASON_FIELD,
@@ -60,10 +54,11 @@ from server.services.product_barcodes import (
     LENT_TO_FIELD,
     STATE_FIELDS,
 )
+from server.services.entity_writes import get_entity_or_404, is_location, require_unchanged
+from server.services.item_fields import merge_custom_fields
 
 if TYPE_CHECKING:
     from homebox_companion import HomeboxClient
-    from server.services.borrowers import Borrowers
 
 UNDOABLE_FIELDS = frozenset(STATE_FIELDS)
 """Custom fields an Undo may write back: the ones state changes touch."""
@@ -75,9 +70,10 @@ UNDOABLE_ENTITY_KEYS = frozenset({"archived", "soldDate", "soldTo", "soldPrice",
 class Lend:
     """Lend the item (at home: a new loan; lent out: replaces the loan).
 
-    ``lent_since`` omitted: kept when the borrower stays the same (case and surrounding spaces
-    ignored), else today. ``due_back`` omitted: no due date. The borrower is written as given
-    (trimmed); the Borrower list's spelling rule is the caller's (#89).
+    ``lent_since`` omitted: kept when the borrower stays the same (``borrower_key``: case and
+    spaces ignored), else today. ``due_back`` omitted: no due date; a past one, even before Lent
+    since, is allowed (the loan reads overdue). The borrower is written as given (trimmed); the
+    Borrower list's spelling rule is the caller's (``lend_with_borrowers``).
     """
 
     borrower: str
@@ -216,7 +212,7 @@ def _lend(item: dict[str, Any], change: Lend, today: date) -> tuple[StateWrite, 
         lend, _ = _lend(_without_loan(item), change, today)  # as at home: a new loan
         return StateWrite(fields={**back.fields, **lend.fields}, entity=back.entity), f"Back and lent to {borrower}"
     current = _text(item, LENT_TO_FIELD)
-    same_borrower = current is not None and current.casefold() == borrower.casefold()
+    same_borrower = current is not None and borrower_key(current) == borrower_key(borrower)
     since = change.lent_since or (_date(_text(item, LENT_SINCE_FIELD)) if same_borrower else None) or today
     write = StateWrite(
         fields={
@@ -308,14 +304,21 @@ def _not_gone(item: dict[str, Any]) -> tuple[StateWrite, str]:
 
 
 def _move(item: dict[str, Any], change: Move) -> tuple[StateWrite, str]:
-    if parent_ref(item).get("id") == change.location_id and not item.get("archived"):
-        raise HTTPException(status_code=409, detail=f"{_name(item)} is already in {change.location_name}")
+    """The destination wins. Already there: a lent item is just returned, a gone item just comes
+    back; only an item at home there has nothing to change (409)."""
+    stays = parent_ref(item).get("id") == change.location_id
     entity: dict[str, Any] = {"parentId": change.location_id}
     if item.get("archived"):
         back = _back(item)
-        return StateWrite(fields=back.fields, entity={**back.entity, **entity}), "Back and moved"
+        return StateWrite(fields=back.fields, entity={**back.entity, **entity}), (
+            "Not gone after all" if stays else "Back and moved"
+        )
     if _text(item, LENT_TO_FIELD):
-        return StateWrite(fields=dict.fromkeys(_LOAN_FIELDS), entity=entity), "Returned and moved"
+        return StateWrite(fields=dict.fromkeys(_LOAN_FIELDS), entity=entity), (
+            "Returned" if stays else "Returned and moved"
+        )
+    if stays:
+        raise HTTPException(status_code=409, detail=f"{_name(item)} is already in {change.location_name}")
     return StateWrite(entity=entity), f"Moved to {change.location_name}"
 
 
@@ -418,9 +421,7 @@ async def lend_with_borrowers(
     """Lend through the Borrower list: the known spelling is written, the name is remembered once
     the loan was made. Every Lend goes through here (item page, chat, bulk actions)."""
 
-    async def seed() -> list[str]:
-        return await client.get_field_values(token, LENT_TO_FIELD)
-
+    seed = lent_to_values(client, token)
     borrower = await borrowers.resolve(change.borrower, seed)
     result = await change_item_state(client, token, item_id, replace(change, borrower=borrower), today=today)
     await borrowers.record(borrower, seed)

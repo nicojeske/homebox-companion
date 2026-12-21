@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from loguru import logger
 from pydantic import ValidationError
 
+from .item_states import _item_states
 from .tools import STATE_TOOL_NAMES, get_tools, state_tool_summary
 from .types import (
     DisplayInfo,
@@ -32,6 +33,7 @@ from .types import (
 
 if TYPE_CHECKING:
     from ..homebox.client import HomeboxClient
+    from .item_states import ItemStates
 
 
 # Cache TTL for tool schemas (5 minutes)
@@ -57,13 +59,16 @@ class ToolExecutor:
         ...     result = await executor.execute("list_items", {"page": 1}, token)
     """
 
-    def __init__(self, client: HomeboxClient):
+    def __init__(self, client: HomeboxClient, item_states: ItemStates | None = None):
         """Initialize the executor with a Homebox client.
 
         Args:
             client: HomeboxClient instance for tool API calls.
+            item_states: The app's item state service, for the state tools and the state in item
+                results (without it, state is left out and state changes fail).
         """
         self._client = client
+        self._item_states = item_states
         self._schema_cache: tuple[list[dict[str, Any]], float] | None = None
 
     @property
@@ -209,6 +214,7 @@ class ToolExecutor:
         location: str | None = None
         summary: str | None = None
 
+        states = _item_states.set(self._item_states)
         try:
             if tool_name in STATE_TOOL_NAMES and "item_id" in tool_args:
                 item = await self._client.get_item(token, tool_args["item_id"])
@@ -255,6 +261,8 @@ class ToolExecutor:
 
         except Exception as e:
             logger.debug(f"Failed to fetch display info for {tool_name}: {e}")
+        finally:
+            _item_states.reset(states)
 
         # Log successful display info resolution
         if target_name:
@@ -328,6 +336,7 @@ class ToolExecutor:
         # Execute the tool
         logger.info(f"Executing tool: {tool_name}")
         ctx = _local_today.set(today)
+        states = _item_states.set(self._item_states)
         try:
             result = await tool.execute(self._client, token, validated_params)
             return result
@@ -335,4 +344,5 @@ class ToolExecutor:
             logger.exception(f"Tool {tool_name} execution failed")
             return ToolResult(success=False, error=str(e))
         finally:
+            _item_states.reset(states)
             _local_today.reset(ctx)

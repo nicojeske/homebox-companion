@@ -16,6 +16,7 @@ from homebox_companion.chat.llm_client import LLMClient
 from homebox_companion.mcp.executor import ToolExecutor
 from homebox_companion.mcp.types import ToolPermission
 from server.services.borrowers import Borrowers
+from server.services.item_state_tools import ItemStateTools
 from tests.test_item_state import LENT, _Homebox, _item, _texts
 
 TODAY = date(2026, 12, 19)
@@ -27,15 +28,18 @@ class _ChatHomebox(_Homebox):
         return {"items": [self.item], "page": 1, "pageSize": 50, "total": 1}
 
 
+_BORROWERS: list[Borrowers] = []
+
+
 @pytest.fixture(autouse=True)
-def _borrower_list(monkeypatch: pytest.MonkeyPatch) -> Borrowers:
-    borrowers = Borrowers(Path(tempfile.mkdtemp()) / "borrowers.json")
-    monkeypatch.setattr("server.dependencies.get_borrowers", lambda: borrowers)
-    return borrowers
+def _borrower_list() -> Borrowers:
+    _BORROWERS[:] = [Borrowers(Path(tempfile.mkdtemp()) / "borrowers.json")]
+    return _BORROWERS[0]
 
 
 def _executor(stub: _Homebox) -> ToolExecutor:
-    return ToolExecutor(stub)  # ty: ignore[invalid-argument-type]
+    """The executor as the app builds it: the item state service handed in by the server."""
+    return ToolExecutor(stub, item_states=ItemStateTools(lambda: _BORROWERS[0]))  # ty: ignore[invalid-argument-type]
 
 
 def _run(executor: ToolExecutor, name: str, params: dict[str, Any], today: date | None = TODAY):
@@ -79,6 +83,17 @@ def test_api_mcp_does_not_list_or_run_the_new_tools() -> None:
     assert not set(STATE_TOOLS) & set(listed)
     for name in STATE_TOOLS:
         assert client.post(f"/mcp/v1/tools/{name}", json={"token": "t", "item_id": "item-1"}).status_code == 403
+
+
+def test_without_an_item_state_service_state_is_left_out_and_changes_fail() -> None:
+    stub = _Homebox(_item(**LENT))
+    bare = ToolExecutor(stub)  # ty: ignore[invalid-argument-type]
+
+    lend = _run(bare, "lend_item", {"item_id": "item-1", "borrower": "Jonas"})
+
+    assert (lend.success, lend.error) == (False, "Item state changes are not available here")
+    assert "state" not in _run(bare, "get_item", {"item_id": "item-1"}).data
+    assert stub.update_calls == []
 
 
 # ---- lend_item ------------------------------------------------------------------------------
@@ -231,6 +246,16 @@ def test_update_item_keeps_the_loan_archived_and_the_sold_fields(make: Any) -> N
     assert sent["fields"] == source["fields"]
     for key in ("archived", "soldTo", "soldPrice", "soldDate"):
         assert sent[key] == source[key]
+
+
+def test_update_item_cannot_archive_or_unarchive() -> None:
+    stub = _Homebox(_item())
+    executor = _executor(stub)
+
+    schemas = {s["function"]["name"]: s["function"] for s in executor.get_tool_schemas()}
+    assert "archived" not in schemas["update_item"]["parameters"]["properties"]
+    assert not _run(executor, "update_item", {"item_id": "item-1", "archived": True}).success
+    assert stub.update_calls == []
 
 
 # ---- approval text and system prompt --------------------------------------------------------

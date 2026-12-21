@@ -688,9 +688,10 @@ export class ItemDetailWorkflow {
 	 * Add photos to the item, one after another, through the server's upload (which compresses
 	 * large photos to the configured image quality). The item reloads after each, so the strip
 	 * shows it at once. Files that are not images are left out; the first failure stops and its
-	 * reason goes to `photoError`. True when every image was added.
+	 * reason goes to `photoError`. True when every image was added. `photoFix`: also run the Photo fix
+	 * on the first photo of an item without photos (only the No photo fix asks for it).
 	 */
-	async addPhotos(files: Iterable<File>): Promise<boolean> {
+	async addPhotos(files: Iterable<File>, opts: { photoFix?: boolean } = {}): Promise<boolean> {
 		if (!this._item || this._photosUploading) return false;
 		const { images } = imageFiles(files);
 		if (images.length === 0) {
@@ -706,9 +707,9 @@ export class ItemDetailWorkflow {
 				await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
 			}
 			refreshAfterItemWrite();
-			// The first photo of a No photo item is read at once (the Photo fix, spec #45); the
-			// upload counts whatever it finds.
-			if (wasBare && this._item && this._aiUnavailable === null) {
+			// Only a fix asks for the Photo fix (the No photo fix's Take/Add photo): nothing is
+			// enriched on its own, so a photo added from the strip, dropped or pasted is just a photo.
+			if (opts.photoFix && wasBare && this._item && this._aiUnavailable === null) {
 				void this.runFill(fillPhotoCount(this._item), true);
 			}
 			return true;

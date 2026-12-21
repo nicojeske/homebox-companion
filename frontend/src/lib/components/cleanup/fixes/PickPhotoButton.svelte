@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * A line Button that takes a photo for the open item: the camera on touch, a file picker on
-	 * a mouse device. The workflow uploads it (and, for an item without photos, reads it).
+	 * a mouse device. The workflow uploads it and, for an item without photos, runs the Photo fix on it.
 	 */
 	import Button from '$lib/components/Button.svelte';
 	import { device } from '$lib/stores/device.svelte';
@@ -19,7 +19,7 @@
 		const el = event.currentTarget as HTMLInputElement;
 		const files = Array.from(el.files ?? []);
 		el.value = ''; // the same file can be chosen again
-		if (files.length > 0) void itemDetailWorkflow.addPhotos(files);
+		if (files.length > 0) void itemDetailWorkflow.addPhotos(files, { photoFix: true });
 	}
 </script>
 

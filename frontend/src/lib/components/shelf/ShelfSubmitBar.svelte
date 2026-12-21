@@ -9,15 +9,16 @@
 	 * Review's sticky bar (spec #46, #171): Submit all n with progress ("Adding 4 of 12…"), the
 	 * blockers line above it ("2 need a look before Submit all (Likely duplicate, No name)"),
 	 * "k failed · Retry failed" after a run that had failures, and Done when every item exists
-	 * but some photos did not upload (the cards keep their own Retry). Print n (#179) joins it.
+	 * or the failed cards were left out (cards with photos owed keep their own Retry). Print n (#179) joins it.
 	 */
 	const state = $derived(shelfSession.record ? submitState(shelfSession.record) : null);
 	const line = $derived(state ? blockerLine(state) : null);
 	const failed = $derived(state?.failed.length ?? 0);
-	const photosOnly = $derived(!!state?.allAdded && state.photoIssues.length > 0);
+	/** Every item exists (some photos may be owed, or the failed cards were left out): Done opens. */
+	const allAdded = $derived(!!state?.allAdded);
 
 	async function go(): Promise<void> {
-		if (photosOnly) return void (await openDone());
+		if (allAdded) return void (await openDone());
 		if ((await shelfSubmit.run()) === 'done') await openDone();
 	}
 </script>
@@ -35,12 +36,12 @@
 			variant="primary"
 			full
 			loading={shelfSubmit.running}
-			disabled={shelfSubmit.running || (!photosOnly && state.blocked.length > 0)}
+			disabled={shelfSubmit.running || (!allAdded && state.blocked.length > 0)}
 			onclick={() => void go()}
 		>
 			{#if shelfSubmit.running && shelfSubmit.progress}
 				Adding {shelfSubmit.progress.current} of {shelfSubmit.progress.total}…
-			{:else if photosOnly}
+			{:else if allAdded}
 				Done
 			{:else if failed > 0}
 				Retry failed

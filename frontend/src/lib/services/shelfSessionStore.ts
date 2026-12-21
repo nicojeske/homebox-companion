@@ -74,9 +74,28 @@ export interface ShelfCardSubmit {
 	error?: string;
 }
 
+/**
+ * Why a card is left out (spec #46): "removed" (× on Review, #172); "have" (#177: the card is
+ * an item already in Homebox and Submit all updates it: `will` is the line "moves here, +1
+ * photo, +tag", `plan` is the update #177 applies); "same" (#178: the card is the same thing as
+ * card `cardId`, which absorbed it). Put back reverses any of them.
+ */
+export type ShelfLeftOutReason =
+	| { kind: 'removed' }
+	| { kind: 'have'; itemId: string; itemName: string; will: string; plan?: unknown }
+	| { kind: 'same'; cardId: string };
+
+/**
+ * A left-out entry keeps the whole card (it is no longer in `cards`, so Submit all, Print n and
+ * the duplicate checks never see it) and where it stood, so Put back restores it in place.
+ */
 export interface ShelfLeftOutRecord {
+	/** The card's id. */
 	id: string;
-	reason: string;
+	card: ShelfCardRecord;
+	/** The card's place among its tile's cards when it left, for Put back. */
+	slot: number;
+	reason: ShelfLeftOutReason;
 }
 
 export interface ShelfSessionRecord {

@@ -34,17 +34,6 @@ describe('submit state', () => {
 		expect(blockerLine(submitState(record))).toBeNull();
 	});
 
-	it('a left-out card neither blocks nor counts', () => {
-		const record = {
-			...newSessionRecord('l', 'review', 0),
-			cards: [make('a', ''), make('b', 'X')],
-			leftOut: [{ id: 'a', reason: 'removed' }],
-		};
-		const state = submitState(record);
-		expect(state.blocked).toEqual([]);
-		expect(state.included.map((c) => c.id)).toEqual(['b']);
-	});
-
 	it('tells failed, photo-issue and finished cards apart', () => {
 		const record = {
 			...newSessionRecord('l', 'review', 0),

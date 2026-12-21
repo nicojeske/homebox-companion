@@ -25,11 +25,10 @@ function card(
 	return { ...c, id, ...over };
 }
 
-function setup(cards: ShelfCardRecord[], leftOut: string[] = []) {
+function setup(cards: ShelfCardRecord[]) {
 	const record: ShelfSessionRecord = {
 		...newSessionRecord('shelf', 'review', 0),
 		cards,
-		leftOut: leftOut.map((id) => ({ id, reason: 'removed' })),
 	};
 	const calls: string[] = [];
 	const bodies: QuickAddRequest[] = [];
@@ -109,14 +108,6 @@ describe('Submit all runner', () => {
 		t.calls.length = 0;
 		expect(await t.submit.run()).toBe('done');
 		expect(t.calls).toEqual(['create Two']);
-	});
-
-	it('left-out cards are not sent', async () => {
-		const t = setup([card('a', 'One'), card('b', 'Two')], ['b']);
-
-		expect(await t.submit.run()).toBe('done');
-
-		expect(t.calls).toEqual(['create One']);
 	});
 
 	it('failed photos keep the item and Retry uploads only those', async () => {

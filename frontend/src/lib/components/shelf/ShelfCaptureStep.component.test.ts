@@ -45,6 +45,7 @@ vi.mock('$lib/workflows/shelfSession.svelte', async (orig) => {
 	};
 });
 
+import { setTileResult } from '$lib/shelf/tiles';
 import ShelfCaptureStep from './ShelfCaptureStep.svelte';
 
 function store() {
@@ -162,5 +163,29 @@ describe('ShelfCaptureStep Find items', () => {
 		expect(screen.getByText(/Reading tile 2 of 3/)).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 		expect(oncancel).toHaveBeenCalled();
+	});
+
+	it('a read tile shows a check, cannot switch kind, and asks before it is removed', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: /);
+		const s = session.current as ShelfSession;
+		const tile = s.record!.tiles[0];
+		s.update((r) => {
+			setTileResult(r, tile.id, {
+				cards: [{ id: 'c1', tileId: tile.id, photoIds: tile.photoIds } as never],
+			});
+		});
+		await screen.findByRole('img', { name: 'Read' });
+		expect(screen.getByLabelText('Tile 1 options')).toBeDisabled();
+		expect(screen.queryByRole('button', { name: 'Add photo to tile 1' })).toBeNull();
+
+		await fireEvent.click(screen.getByLabelText(/Tile 1: 1 photo,/));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Remove photo 1' }));
+		expect(await screen.findByText(/its 1 card goes with it/)).toBeInTheDocument();
+		expect(s.record!.tiles).toHaveLength(1);
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove tile' }));
+		await waitFor(() => expect(s.record!.tiles).toHaveLength(0));
+		expect(s.record!.cards).toHaveLength(0);
 	});
 });

@@ -28,10 +28,9 @@ export function cardBlockers(card: ShelfCardRecord): BlockerKind[] {
 	return hasName(card) ? [] : ['noName'];
 }
 
-/** The cards that go: every card the person did not leave out (list order). */
+/** The cards that go: left-out cards have left `record.cards` (#172), so these are all of them, in list order. */
 export function includedCards(record: ShelfSessionRecord): ShelfCardRecord[] {
-	const out = new Set(record.leftOut.map((l) => l.id));
-	return record.cards.filter((c) => !out.has(c.id));
+	return record.cards;
 }
 
 export interface SubmitState {

@@ -14,8 +14,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 
 from homebox_companion import HomeboxClient
-from server.services.borrowers import Borrowers
-from server.services.companion_fields import LENT_TO_FIELD
+from server.services.borrowers import Borrowers, lent_to_values
 
 from ..dependencies import get_borrowers, get_client, get_token
 
@@ -26,13 +25,6 @@ class BorrowerSuggestions(BaseModel):
     names: list[str]
 
 
-def _seed(client: HomeboxClient, token: str):  # noqa: ANN202
-    async def seed() -> list[str]:
-        return await client.get_field_values(token, LENT_TO_FIELD)
-
-    return seed
-
-
 @router.get("/borrowers")
 async def list_borrowers(
     token: Annotated[str, Depends(get_token)],
@@ -41,7 +33,7 @@ async def list_borrowers(
     q: str = "",
 ) -> BorrowerSuggestions:
     """Suggestions for who an item is lent to."""
-    return BorrowerSuggestions(names=await borrowers.suggest(q, _seed(client, token)))
+    return BorrowerSuggestions(names=await borrowers.suggest(q, lent_to_values(client, token)))
 
 
 @router.delete("/borrowers", status_code=204)
@@ -52,5 +44,5 @@ async def remove_borrower(
     name: Annotated[str, Query(min_length=1)],
 ) -> Response:
     """Remove a name from the list; items lent to it keep it."""
-    await borrowers.remove(name, _seed(client, token))
+    await borrowers.remove(name, lent_to_values(client, token))
     return Response(status_code=204)

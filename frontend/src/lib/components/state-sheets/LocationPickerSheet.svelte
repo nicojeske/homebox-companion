@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Check } from 'lucide-svelte';
+	import { Check, QrCode } from 'lucide-svelte';
 	import { entities } from '$lib/api/entities';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { locationFromCode } from '$lib/scan/locationTask';
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
@@ -17,7 +18,9 @@
 	 * The location picker (spec #40, Move): the location tree with type-ahead, in a sheet. Picking
 	 * a row calls `onpick`; true closes the sheet. On touch devices, while it is open it holds the
 	 * scans as a task ("Moving"): a location tag, label or asset ID tag picks that location, any
-	 * other code gets the router's warning with Open. Standalone: the item page's Move chip, and later bulk Move.
+	 * other code gets the router's warning with Open. The camera button beside the search opens the
+	 * full-screen camera above the sheet (the tab bar's Scan button is under it), reading into the
+	 * task. Standalone: the item page's Move chip, and later bulk Move.
 	 */
 	interface Props {
 		open: boolean;
@@ -93,14 +96,27 @@
 		<p class="text-label text-ink-faded">{itemName}</p>
 		<div class="space-y-xs">
 			<label for="move-location-search" class="block text-label font-bold">Move to</label>
-			<input
-				id="move-location-search"
-				class="input"
-				type="search"
-				autocomplete="off"
-				placeholder="Type a location"
-				bind:value={query}
-			/>
+			<div class="flex items-center gap-sm">
+				<input
+					id="move-location-search"
+					class="input"
+					type="search"
+					autocomplete="off"
+					placeholder="Type a location"
+					bind:value={query}
+				/>
+				{#if device.isTouch}
+					<button
+						type="button"
+						onclick={() => cameraScan.open()}
+						class="btn-icon-touch shrink-0 rounded-control border border-card-edge bg-oak-raised text-ink-faded transition-colors hover:border-ink-pencil hover:text-ink"
+						aria-label="Scan a location tag"
+						title="Scan a location tag"
+					>
+						<QrCode size={18} />
+					</button>
+				{/if}
+			</div>
 		</div>
 		{#if device.isTouch}
 			<p class="text-label text-ink-faded">Or scan a location tag.</p>

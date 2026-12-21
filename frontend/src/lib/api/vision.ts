@@ -37,7 +37,7 @@ export interface CorrectOptions {
  * Build headers for vision API requests.
  * In demo mode, includes field preferences for AI customization.
  */
-async function buildVisionHeaders(): Promise<Record<string, string>> {
+export async function buildVisionHeaders(): Promise<Record<string, string>> {
 	const headers: Record<string, string> = {};
 
 	// Add field preferences header in demo mode

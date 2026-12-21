@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from homebox_companion import settings
+from homebox_companion.core.llm_utils import resolve_llm_credentials
 
 router = APIRouter()
 
@@ -23,6 +24,8 @@ class ConfigResponse(BaseModel):
     capture_max_images: int
     capture_max_file_size_mb: int
     skip_login: bool
+    llm_configured: bool
+    """An LLM API key is set (profile or env): the AI features can run."""
 
 
 @router.get("/config", response_model=ConfigResponse)
@@ -43,4 +46,5 @@ async def get_config() -> ConfigResponse:
         capture_max_images=settings.capture_max_images,
         capture_max_file_size_mb=settings.capture_max_file_size_mb,
         skip_login=settings.skip_login,
+        llm_configured=bool(resolve_llm_credentials().api_key),
     )

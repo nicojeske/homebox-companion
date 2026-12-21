@@ -2,7 +2,8 @@
 """Fake OpenAI-compatible LLM for live checks (started by `up.sh --fake-llm`).
 
 Every non-streamed completion returns the same two detected items, so Capture > Review >
-Summary > Success can be walked. Every streamed completion (Chat) returns one canned reply.
+Summary > Success can be walked (a single-item analysis, such as the item page's Fill empty fields
+from photos, gets one flat item with every field filled). Every streamed completion (Chat) returns one canned reply.
 It cannot call tools, so chat approvals stay untestable with it.
 """
 
@@ -29,6 +30,19 @@ DETECTIONS = {
             "tagIds": [],
         },
     ]
+}
+# One item's photos analysed on its own (the item page's "Fill empty fields from photos"): a single flat item.
+ANALYSIS = {
+    "name": "Cordless Screwdriver Bosch IXO",
+    "description": "Blue and green cordless screwdriver with charging cable",
+    "manufacturer": "Bosch",
+    "modelNumber": "IXO 6",
+    "serialNumber": "SN-4711",
+    "purchasePrice": 39.9,
+    "purchaseFrom": "Hardware store",
+    "notes": "Charger and two bits in the case",
+    "tagIds": [],
+    "suggestedTags": ["Power Tools", "Garage Stuff"],
 }
 CHAT_REPLY = "I am a fake model used for a live check. You have a few locations: Garage, Kitchen and Office."
 
@@ -59,6 +73,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(f"data: {json.dumps({**chunk, 'choices': [choice]})}\n\n".encode())
             self.wfile.write(b"data: [DONE]\n\n")
             return
+        analysis = any("Analyze all images" in str(m.get("content")) for m in body.get("messages", []))
         self._json(
             {
                 "id": "x",
@@ -68,7 +83,7 @@ class Handler(BaseHTTPRequestHandler):
                 "choices": [
                     {
                         "index": 0,
-                        "message": {"role": "assistant", "content": json.dumps(DETECTIONS)},
+                        "message": {"role": "assistant", "content": json.dumps(ANALYSIS if analysis else DETECTIONS)},
                         "finish_reason": "stop",
                     }
                 ],

@@ -9,6 +9,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import CleanupView from '$lib/components/cleanup/CleanupView.svelte';
+	import RoomWalkView from '$lib/components/cleanup/RoomWalkView.svelte';
 	import OneAtATimeView from '$lib/components/cleanup/OneAtATimeView.svelte';
 	import { parseQueueScope } from '$lib/cleanup/queue';
 	import { cleanupHref, kindById } from '$lib/cleanup/kinds';
@@ -17,6 +18,7 @@
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { cleanupPage } from '$lib/workflows/cleanup.svelte';
 	import { oneAtATime } from '$lib/workflows/oneAtATime.svelte';
+	import { roomWalk } from '$lib/workflows/roomWalk.svelte';
 
 	let { children }: { children?: Snippet } = $props();
 
@@ -28,12 +30,15 @@
 	const subject = $derived(page.params.subject);
 	// `/cleanup/one-at-a-time` is its own route (a static segment wins over `[kind]`).
 	const walking = $derived(page.route.id?.endsWith('/one-at-a-time') ?? false);
+	// `/cleanup/walk/<room>` too (touch devices only): a static segment wins over `[kind]`.
+	const walkRoom = $derived(page.route.id?.endsWith('/walk/[room]') ? page.params.room : undefined);
 	const queueScope = $derived(parseQueueScope(page.url.searchParams));
 
 	onMount(() => {
 		let gone = false;
 		void getInitPromise().then(() => {
-			if (!gone && routeGuards.cleanup()) ready = true;
+			if (gone) return;
+			if (walkRoom ? routeGuards.cleanupWalk() : routeGuards.cleanup()) ready = true;
 		});
 		return () => {
 			gone = true;
@@ -64,7 +69,9 @@
 <h1 class="sr-only">Cleanup</h1>
 
 {#if ready}
-	{#if walking}
+	{#if walkRoom}
+		<RoomWalkView walk={roomWalk} roomId={walkRoom} />
+	{:else if walking}
 		<OneAtATimeView page={cleanupPage} queue={oneAtATime} scope={queueScope} />
 	{:else}
 		<CleanupView page={cleanupPage} {kind} {subject} />

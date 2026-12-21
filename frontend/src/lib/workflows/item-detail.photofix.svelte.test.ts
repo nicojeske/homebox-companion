@@ -46,7 +46,7 @@ describe('the first photo of an item without photos (No photo fix)', () => {
 		const workflow = await open([]);
 		mocks.get.mockResolvedValue({ ...base, attachments: [PHOTO] });
 
-		expect(await workflow.addPhotos([file])).toBe(true);
+		expect(await workflow.addPhotos([file], { photoFix: true })).toBe(true);
 
 		expect(mocks.upload).toHaveBeenCalledWith('i1', file);
 		expect(mocks.refresh).toHaveBeenCalledTimes(1);
@@ -62,7 +62,7 @@ describe('the first photo of an item without photos (No photo fix)', () => {
 		mocks.get.mockResolvedValue({ ...base, attachments: [PHOTO] });
 		mocks.fill.mockResolvedValue({ suggestions: { tags: [] }, replacements: {} });
 
-		expect(await workflow.addPhotos([file])).toBe(true);
+		expect(await workflow.addPhotos([file], { photoFix: true })).toBe(true);
 
 		await vi.waitFor(() => expect(workflow.fillEmpty).toBe(true));
 		expect(mocks.refresh).toHaveBeenCalledTimes(1);
@@ -70,15 +70,26 @@ describe('the first photo of an item without photos (No photo fix)', () => {
 
 	it('does not run the Photo fix when an item already has photos, or when AI is not set up', async () => {
 		const withPhoto = await open([PHOTO]);
-		await withPhoto.addPhotos([file]);
+		await withPhoto.addPhotos([file], { photoFix: true });
 		expect(mocks.fill).not.toHaveBeenCalled();
 
 		mocks.config.mockResolvedValue({ llm_configured: false });
 		const noAi = await open([]);
 		await noAi.checkAi();
-		await noAi.addPhotos([file]);
+		await noAi.addPhotos([file], { photoFix: true });
 		expect(mocks.fill).not.toHaveBeenCalled();
 		expect(mocks.refresh).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not read a first photo on its own (strip, drop, paste): only the fixes ask for it', async () => {
+		const workflow = await open([]);
+		mocks.get.mockResolvedValue({ ...base, attachments: [PHOTO] });
+
+		expect(await workflow.addPhotos([file])).toBe(true);
+
+		expect(mocks.upload).toHaveBeenCalledWith('i1', file);
+		expect(mocks.fill).not.toHaveBeenCalled();
+		expect(workflow.fillStatus).toBe('idle');
 	});
 
 	it('does not refresh or fix when the upload fails', async () => {

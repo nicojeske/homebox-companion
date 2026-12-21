@@ -205,6 +205,7 @@ class ToolExecutorHolder:
         from homebox_companion.mcp.executor import ToolExecutor
         from server.services.item_state_tools import ItemStateTools
         from server.services.location_tools import LocationTools
+        from server.services.tag_tools import TagTools
 
         current_client_id = id(client)
 
@@ -216,6 +217,7 @@ class ToolExecutorHolder:
                 client,
                 item_states=ItemStateTools(get_borrowers),
                 locations=LocationTools(get_catch_all),
+                tags=TagTools(),
                 search_index=_search_index_for_tools,
             )
             self._client_id = current_client_id

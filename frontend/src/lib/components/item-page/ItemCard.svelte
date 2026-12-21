@@ -142,7 +142,7 @@
 							<EditPencil class="ml-xs inline align-baseline" />
 						</button>
 					</h1>
-					{#if itemDetailWorkflow.fillReplacements.name !== undefined}
+					{#if !itemDetailWorkflow.fillInBlock && itemDetailWorkflow.fillReplacements.name !== undefined}
 						<div class="mt-xs">
 							<ReplacePill
 								label="Name"

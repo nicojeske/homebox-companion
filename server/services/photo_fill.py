@@ -1,6 +1,6 @@
 """Read an item's photos with the vision model and offer values for its empty fields.
 
-Reusable by any caller that has the item (the item page's "Fill empty fields from photos", later
+Reusable by any caller that has the item (the item page's "Suggest from photos", later
 Cleanup's photo fix). Never writes: it returns suggestions, and the caller decides what to save.
 """
 

@@ -6,6 +6,7 @@
 	 * row per printed tag with its photo, name and number large (catalogue mono), in print order,
 	 * a spare partner as "spare". It stays open until closed. There is no Undo.
 	 */
+	import { afterNavigate } from '$app/navigation';
 	import Button from '$lib/components/Button.svelte';
 	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -15,6 +16,12 @@
 	import { formatAssetId } from '$lib/utils/assetId';
 
 	let { service = bulkPrintTags }: { service?: BulkPrintTagsService } = $props();
+
+	// The list is for the screen it was printed on: going elsewhere closes it (never mid-print:
+	// `close()` refuses while rows print).
+	afterNavigate(() => {
+		if (service.open) service.close();
+	});
 
 	const run = $derived(service.run);
 	const total = $derived(run?.pairs?.length ?? 0);

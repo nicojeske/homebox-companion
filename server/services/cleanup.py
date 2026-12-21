@@ -1,12 +1,13 @@
 """The problems service (spec #45, Cleanup; ticket #147): every open **Data-quality problem** of a
 Homebox group, computed from its Search index, the Catch-all set and the Dismissals.
 
-Item kinds today (``ITEM_PROBLEMS``, rules in ``item_problems.py``): No photo, Not tagged, Vague
-name, In a catch-all. Desk kinds are **groups** (``Group``, ``Cleanup.groups``): Likely duplicate
-(finder in ``duplicate_groups.py``). A new group kind (Shared asset ID, Messy tags and locations)
-plugs in as a finder that reads the index and the held dismissals and answers ``Group`` s, a kind
-registered in ``dismissals.KINDS``, and one line in ``_build`` (``groups[kind] = ...``); the cache,
-scope, counts (each group counts 1, under its kind) and Dismissals here stay as they are.
+Item kinds (``ITEM_PROBLEMS``, rules in ``item_problems.py``): No photo, Not tagged, Vague name, In
+a catch-all. Desk kinds are **groups** (``Group``, ``Cleanup.groups``): Likely duplicate
+(``duplicate_groups.py``), Shared asset ID (``shared_asset_ids.py``), Messy tags (``messy_tags.py``)
+and Messy locations (``messy_locations.py``). A new group kind plugs in as a finder that reads the
+index and the held dismissals and answers ``Group`` s, a kind registered in ``dismissals.KINDS``,
+and one line in ``_build`` (``groups[kind] = ...``); the cache, scope, counts (each group counts 1,
+under its kind) and Dismissals here stay as they are.
 
 - ``Cleanup`` is the one entry point. It reads: ``overview`` (counts), ``rows``, ``item`` (one item's
   open and dismissed problems), ``dismissed``; and it is the only writer of Dismissals: ``dismiss``
@@ -21,6 +22,7 @@ scope, counts (each group counts 1, under its kind) and Dismissals here stay as 
 
 from __future__ import annotations
 
+import time
 import weakref
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable, Mapping
@@ -32,6 +34,7 @@ from homebox_companion.core import config
 from homebox_companion.search import SearchIndex
 from homebox_companion.search.places import place_facts
 
+from . import location_asset_ids as location_ids
 from .catch_all import CatchAllLocations, flagged_in
 from .dismissals import Dismissal, Dismissals, existing_in
 from .duplicate_groups import duplicate_groups
@@ -41,11 +44,10 @@ from .messy_tags import TagGroup, messy_tags
 from .shared_asset_ids import shared_asset_ids
 
 __all__ = [
-    "GROUP_KINDS",
     "NO_ROOM",
     "Cleanup",
     "Group",
-    "ItemState",
+    "ProblemsOfItem",
     "Member",
     "Overview",
     "PlaceMember",
@@ -56,8 +58,6 @@ __all__ = [
 NO_ROOM = "none"
 """The ``room`` of items whose location chain reaches no Room (no location at all)."""
 NO_ROOM_NAME = "No room"
-GROUP_KINDS = ("duplicate", "location", "messy_tag", "shared_asset_id")
-"""The kinds of ``Cleanup.groups`` (a desk kind's groups), by the server's name for them."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,13 +100,15 @@ class Member:
 @dataclass(frozen=True, slots=True)
 class PlaceMember:
     """One location of a Messy locations group. ``path``: names, Rooms first, itself last.
-    ``item_count``: items in it and below it (gone ones not), ``gone_count`` the gone ones."""
+    ``item_count``: items in it and below it (gone ones not), ``gone_count`` the gone ones,
+    ``sub_count`` the locations directly under it."""
 
     id: str
     name: str
     path: tuple[str, ...]
     item_count: int
     gone_count: int
+    sub_count: int
     inside: frozenset[str] = frozenset()
 
 
@@ -146,7 +148,7 @@ class Overview:
 
 
 @dataclass(frozen=True, slots=True)
-class ItemState:
+class ProblemsOfItem:
     """One item's problems: ``open`` as findings, ``dismissed`` as kinds, and the ids of the
     Likely duplicate group it is in (itself included; empty when in none)."""
 
@@ -166,7 +168,7 @@ class Snapshot:
 
     rows: dict[str, list[ProblemRow]]
     groups: dict[str, list[Group | TagGroup]]
-    items: dict[str, ItemState]
+    items: dict[str, ProblemsOfItem]
     dismissed: list[Dismissal]
 
 
@@ -175,6 +177,16 @@ _caches: weakref.WeakKeyDictionary[Dismissals, dict[str, tuple[weakref.ref[Searc
 )
 """The newest snapshot per group, per store (a store belongs to one process-wide ``Cleanup``), with
 the index it was built from: a different index object (a rebuilt one) never reads it."""
+
+
+_LOCATION_IDS_TTL = 30.0
+_location_ids: weakref.WeakKeyDictionary[
+    Dismissals, dict[str, tuple[float, frozenset[str], int, Mapping[str, str]]]
+] = weakref.WeakKeyDictionary()
+"""The locations' asset IDs per group, with when they were read and which locations existed then. They
+are read from Homebox (not in the index), and every item write rebuilds the snapshot: without this a
+bulk run of N writes would read them N times. A new or deleted location reads them again at once;
+otherwise they are up to ``_LOCATION_IDS_TTL`` seconds old (only a location's own tag changes them)."""
 
 
 class Cleanup:
@@ -192,7 +204,7 @@ class Cleanup:
         location_asset_ids: Callable[[], Awaitable[Mapping[str, str]]] | None = None,
     ) -> None:
         """``location_asset_ids``: reads ``{location id: asset ID}`` from Homebox (locations are not
-        in the index); called once per rebuild of a snapshot. Without it only items hold asset IDs."""
+        in the index); cached (see ``_location_ids``). Without it only items hold asset IDs."""
         self._dismissals = dismissals
         self._catch_all = catch_all
         self._location_asset_ids = location_asset_ids
@@ -227,15 +239,15 @@ class Cleanup:
         return [row for kind in ITEM_PROBLEMS for row in _scoped(snapshot.rows.get(kind, []), scope)]
 
     async def groups(self, index: SearchIndex, kind: str, *, scope: str | None = None) -> list[Group | TagGroup]:
-        """The open groups of a desk ``kind`` (``GROUP_KINDS``; unknown kind: none) with a member
+        """The open groups of a desk ``kind`` (``GroupKind`` in ``schemas.cleanup``; unknown kind: none) with a member
         inside ``scope`` (a location id, nested), in list order."""
         return _scoped((await self._snapshot(index)).groups.get(kind, []), scope)
 
-    async def item(self, index: SearchIndex, item_id: str) -> ItemState | None:
+    async def item(self, index: SearchIndex, item_id: str) -> ProblemsOfItem | None:
         """The item's open and dismissed problems; ``None`` when the index lacks it."""
         if item_id not in index.items:
             return None
-        return (await self._snapshot(index)).items.get(item_id, ItemState())
+        return (await self._snapshot(index)).items.get(item_id, ProblemsOfItem())
 
     async def dismissed(self, index: SearchIndex) -> list[Dismissal]:
         """The dismissals in effect, of every kind."""
@@ -252,14 +264,22 @@ class Cleanup:
 
     # -- computing ---------------------------------------------------------------------------
 
-    async def _read_locations(self) -> Mapping[str, str]:
+    async def _read_locations(self, index: SearchIndex) -> Mapping[str, str]:
         if self._location_asset_ids is None:
             return {}
+        known = frozenset(index.locations)
+        cached = _location_ids.setdefault(self._dismissals, {}).get(index.group_id)
+        fresh = cached and cached[1] == known and cached[2] == location_ids.generation()
+        if cached and fresh and time.monotonic() - cached[0] < _LOCATION_IDS_TTL:
+            return cached[3]
+        generation = location_ids.generation()
         try:
-            return await self._location_asset_ids()
+            found = await self._location_asset_ids()
         except Exception as e:  # noqa: BLE001 - a Homebox hiccup leaves location holders out until the next rebuild
             logger.warning(f"Could not read the locations' asset IDs for Shared asset ID: {e!r}")
             return {}
+        _location_ids[self._dismissals][index.group_id] = (time.monotonic(), known, generation, found)
+        return found
 
     async def _snapshot(self, index: SearchIndex) -> Snapshot:
         stored = await self._dismissals.all(index.group_id, existing_in(index))
@@ -268,7 +288,7 @@ class Cleanup:
         cached = _caches.setdefault(self._dismissals, {}).get(index.group_id)
         if cached and cached[0]() is index and cached[1] == key:
             return cached[2]
-        snapshot = _build(index, flagged, stored, await self._read_locations())
+        snapshot = _build(index, flagged, stored, await self._read_locations(index))
         _caches[self._dismissals][index.group_id] = (weakref.ref(index), key, snapshot)
         return snapshot
 
@@ -295,9 +315,9 @@ def _build(
     held = {entry.key for entry in dismissed}
     names = name_counts(index)
     rows: dict[str, list[ProblemRow]] = {kind: [] for kind in ITEM_PROBLEMS}
-    items: dict[str, ItemState] = {}
+    items: dict[str, ProblemsOfItem] = {}
     for item in sorted(index.items.values(), key=lambda i: (i.name.casefold(), i.id)):
-        state = ItemState()
+        state = ProblemsOfItem()
         for finding in item_findings(index, item, flagged, names):
             if (finding.kind, (item.id,)) in held:
                 state.dismissed.append(finding.kind)
@@ -316,7 +336,7 @@ def _build(
     for group in duplicates:
         ids = tuple(member.item_id for member in group.members)
         for member in ids:
-            items[member] = replace(items.get(member, ItemState()), duplicate_group=ids)
+            items[member] = replace(items.get(member, ProblemsOfItem()), duplicate_group=ids)
     for asset_id, holders in shared_asset_ids(index, locations).items():
         is_dismissed = ("shared_asset_id", (asset_id,)) in held
         members = tuple(
@@ -330,7 +350,7 @@ def _build(
         for member in members:
             if not member.is_location:
                 items[member.item_id] = replace(
-                    items.get(member.item_id, ItemState()),
+                    items.get(member.item_id, ProblemsOfItem()),
                     shared_asset_id=asset_id,
                     shared_with=len(members),
                     shared_dismissed=is_dismissed,
@@ -369,6 +389,7 @@ def _location_groups(
     index: SearchIndex, flagged: frozenset[str], held: set[tuple[str, tuple[str, ...]]]
 ) -> list[Group]:
     facts = place_facts(index, flagged)
+    subs = Counter(location.parent_id for location in index.locations.values())
 
     def place(location_id: str) -> PlaceMember:
         fact = facts[location_id]
@@ -378,6 +399,7 @@ def _location_groups(
             path=tuple(p.name for p in fact.path),
             item_count=fact.nested_count,
             gone_count=fact.gone_count,
+            sub_count=subs[location_id],
             inside=frozenset(p.id for p in fact.path),
         )
 

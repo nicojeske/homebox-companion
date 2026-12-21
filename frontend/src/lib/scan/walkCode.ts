@@ -15,7 +15,7 @@ import { foreignCodeMessage } from './task';
 export type WalkCode =
 	| { kind: 'location'; locationId: string }
 	/** `roomId`: the top-level location the item is in; null when it could not be read. */
-	| { kind: 'item'; itemId: string; name: string; roomId: string | null }
+	| { kind: 'item'; itemId: string; name: string; roomId: string | null; assetId?: string }
 	| { kind: 'spare'; assetId: string }
 	| { notForTask: string | null };
 
@@ -39,7 +39,13 @@ export async function classifyWalkCode(
 				const [only] = holders;
 				return only.isLocation
 					? { kind: 'location', locationId: only.id }
-					: { kind: 'item', itemId: only.id, name: only.name, roomId: roomOf(only) };
+					: {
+							kind: 'item',
+							itemId: only.id,
+							name: only.name,
+							roomId: roomOf(only),
+							assetId: code.assetId,
+						};
 			}
 			if (
 				holders.length === 0 &&

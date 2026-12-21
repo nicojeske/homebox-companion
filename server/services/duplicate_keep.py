@@ -1,11 +1,13 @@
 """The duplicate keep (spec #45, Cleanup): one call that keeps one item of a Likely duplicate group.
 
-Four steps, in this order, and the deletes last: ``attachments`` (copy each listed attachment of a
+Five steps, in this order, and the deletes last: ``attachments`` (copy each listed attachment of a
 deleted item onto the kept one with its ``type`` and title; the first copied photo is made primary
 exactly when the kept item has no primary photo; then wait for every image's thumbnail, so nothing
 is deleted while Homebox still works on one), ``asset_ids`` (clear the deleted items' asset IDs, so
 the number the kept item takes is free), ``write`` (the kept item's one GET-merge-PUT through the
-item state service: fills, takes, the union of Tags, the Asset ID) and ``delete``.
+item state service: fills, takes, the union of Tags, the Asset ID), ``children`` (the items inside a
+deleted duplicate, a container, move into the kept item with their state kept, gone ones too, so
+the delete orphans nothing) and ``delete``.
 
 A step that fails stops the run: the later ones are ``skipped`` and nothing was deleted. The caller
 retries with the ``done`` steps (not run again) and, for a failed ``attachments`` step, the
@@ -28,7 +30,7 @@ from server.schemas.cleanup import KeepMove, KeepRequest, KeepResponse, KeepStep
 from server.services.asset_ids import is_tagged
 from server.services.companion_fields import DUE_BACK_FIELD, LENT_SINCE_FIELD, LENT_TO_FIELD
 from server.services.entity_writes import get_entity_or_404, is_missing, put_asset_id
-from server.services.item_state import Keep, change_item_state
+from server.services.item_state import Keep, Relocate, change_item_state
 
 if TYPE_CHECKING:
     from homebox_companion import HomeboxClient
@@ -144,6 +146,39 @@ async def _clear_asset_ids(client: HomeboxClient, token: str, request: KeepReque
             await put_asset_id(client, token, item, 0)
 
 
+async def _children(client: HomeboxClient, token: str, parent_id: str) -> list[str]:
+    """The ids of everything directly inside ``parent_id`` (gone ones too), page by page."""
+    found: list[str] = []
+    page = 1
+    while True:
+        answer = await client.list_items(token, location_id=parent_id, page=page, page_size=100, include_archived=True)
+        batch = answer.get("items") or []
+        found.extend(str(entry["id"]) for entry in batch)
+        if not batch or len(found) >= int(answer.get("total") or 0):
+            return found
+        page += 1
+
+
+async def _move_children(client: HomeboxClient, token: str, request: KeepRequest, today: date) -> None:
+    """Put what sits inside a deleted duplicate into the kept item, keeping loans and gone state. An
+    item that is in the kept item already (an earlier attempt) is skipped."""
+    for parent_id in request.deleteIds:
+        try:
+            children = await _children(client, token, parent_id)
+        except HomeboxAPIError as error:
+            if is_missing(error):
+                continue
+            raise
+        for child_id in children:
+            if child_id in (request.keptId, *request.deleteIds):
+                continue
+            try:
+                await change_item_state(client, token, child_id, Relocate(request.keptId, container=True), today=today)
+            except HTTPException as error:
+                if error.status_code != 409:
+                    raise
+
+
 async def _delete(client: HomeboxClient, token: str, request: KeepRequest) -> None:
     for item_id in request.deleteIds:
         try:
@@ -168,10 +203,19 @@ async def keep_duplicates(client: HomeboxClient, token: str, request: KeepReques
     async def write() -> None:
         await change_item_state(client, token, request.keptId, keep, today=today)
 
+    async def children() -> None:
+        await _move_children(client, token, request, today)
+
     async def delete() -> None:
         await _delete(client, token, request)
 
-    runners = {"attachments": attachments, "asset_ids": asset_ids, "write": write, "delete": delete}
+    runners = {
+        "attachments": attachments,
+        "asset_ids": asset_ids,
+        "write": write,
+        "children": children,
+        "delete": delete,
+    }
     results: list[KeepStepResult] = []
     failed = False
     for step in STEPS:

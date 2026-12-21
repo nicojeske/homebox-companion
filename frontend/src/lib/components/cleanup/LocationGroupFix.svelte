@@ -3,19 +3,17 @@
 	 * The fix pane of a Messy locations group (spec #45, #162): the sibling locations of a set, or
 	 * the one empty location. Each place shows where it is and what is in it, links to its page,
 	 * renames inline (Enter or leaving the box saves) and, when nothing is in it, deletes after a
-	 * confirm. Both go through the location service (`PATCH` / `DELETE /api/locations/<id>`); a
-	 * refusal is shown as the server words it. The merge buttons come with the Merge locations
-	 * ticket. The kind's dismissal ("Leave it") is above, as in every group pane.
+	 * confirm. Both go through the CleanupPage workflow (the location service behind `PATCH` /
+	 * `DELETE /api/locations/<id>`); a refusal is shown as the server words it. Merging opens the
+	 * merge flow (`onmerge`). The kind's dismissal ("Leave it") is above, as in every group pane.
 	 */
 	import { Trash2, X } from 'lucide-svelte';
-	import { locations } from '$lib/api/locations';
 	import type { GroupPlace, ProblemGroup } from '$lib/api/cleanup';
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { groupReasonText } from '$lib/cleanup/groups';
 	import { resolveNavHref } from '$lib/navigation/config';
-	import { refreshAfterLocationWrite } from '$lib/services/locationWrite';
 	import { undoableToast } from '$lib/services/undoableToast';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { errorMessage } from '$lib/utils/errorMessage';
@@ -26,23 +24,28 @@
 		/** The desk's ×. */
 		onclose?: () => void;
 		ondismiss: (group: ProblemGroup) => void;
-		/** A write went through: read the list again. */
+		/** Rename / delete through the CleanupPage workflow (it reads the list again); they throw the server's refusal. */
+		onrename: (id: string, name: string) => Promise<unknown>;
+		ondelete: (id: string) => Promise<unknown>;
+		/** A write went through or was refused: the open group may be gone, or changed. */
 		onchanged: () => void | Promise<void>;
 		/** Open the merge flow with these locations ticked. */
 		onmerge: (ids: string[]) => void;
 	}
 
-	let { group, dismissLabel, onclose, ondismiss, onchanged, onmerge }: Props = $props();
+	let { group, dismissLabel, onclose, ondismiss, onrename, ondelete, onchanged, onmerge }: Props =
+		$props();
 
 	/** Typed names by place id; a place not typed in shows its own. */
 	let typed = $state<Record<string, string>>({});
 	let busyId = $state<string | null>(null);
 	let deleting = $state<GroupPlace | null>(null);
 
-	const isEmpty = (place: GroupPlace) => place.itemCount === 0 && place.goneCount === 0;
+	const isEmpty = (place: GroupPlace) =>
+		place.itemCount === 0 && place.goneCount === 0 && place.subCount === 0;
 
 	async function reload(): Promise<void> {
-		await Promise.allSettled([refreshAfterLocationWrite(), onchanged()]);
+		await onchanged();
 	}
 
 	async function rename(place: GroupPlace): Promise<void> {
@@ -58,7 +61,7 @@
 		}
 		busyId = place.id;
 		try {
-			await locations.update(place.id, { name: next });
+			await onrename(place.id, next);
 		} catch (err) {
 			showToast(errorMessage(err, 'Could not rename the location'), 'error');
 			return;
@@ -69,7 +72,7 @@
 		await reload();
 		undoableToast(`Renamed to ${next}`, {
 			run: async () => {
-				await locations.update(place.id, { name: place.name });
+				await onrename(place.id, place.name);
 				await reload();
 			},
 			undone: `Undone: renamed back to ${place.name}`,
@@ -79,7 +82,7 @@
 	async function remove(place: GroupPlace): Promise<void> {
 		busyId = place.id;
 		try {
-			await locations.remove(place.id);
+			await ondelete(place.id);
 			showToast(`Deleted ${place.name}`, 'success');
 		} catch (err) {
 			showToast(errorMessage(err, 'Could not delete the location'), 'error');
@@ -92,8 +95,11 @@
 
 	function counts(place: GroupPlace): string {
 		if (isEmpty(place)) return 'Empty';
+		const subs = `${place.subCount} ${place.subCount === 1 ? 'sub-location' : 'sub-locations'}`;
+		if (place.itemCount === 0 && place.goneCount === 0) return subs;
 		const items = `${place.itemCount} ${place.itemCount === 1 ? 'item' : 'items'}`;
-		return place.goneCount > 0 ? `${items}, ${place.goneCount} gone` : items;
+		const gone = place.goneCount > 0 ? `${items}, ${place.goneCount} gone` : items;
+		return place.subCount > 0 ? `${gone}, ${subs}` : gone;
 	}
 </script>
 

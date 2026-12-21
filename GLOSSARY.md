@@ -168,6 +168,22 @@ _Avoid_: Empty tag, orphan tag
 The user's decision that one **Data-quality problem** on one item, pair, tag or location is fine as it is and should not be flagged again.
 _Avoid_: Ignore, snooze, mute
 
+**Needs a look**:
+The block at the top of the item page that lists the item's open **Data-quality problems** with a fix beside each (and Leave it, a **Dismissal**).
+_Avoid_: Warnings, issues panel
+
+**One at a time**:
+Cleanup's mode that goes through the open problems of chosen kinds one after the other, each fixed or left, with Back and Skip.
+_Avoid_: Wizard, queue mode
+
+**Compare**:
+The side-by-side view of a **Likely duplicate** group's items (photos and every field), where the user takes values for the one to keep. **Keep** writes the chosen values and attachments onto it, moves what is inside the others, then deletes them.
+_Avoid_: Merge items, dedupe
+
+**Merge** (Tags, locations):
+Folding several **Tags** or locations into one survivor: everything on or in the others moves to it, then the others are deleted. No Undo; Retry failed picks up what did not go through.
+_Avoid_: Combine, join
+
 **Room walk**:
 Going through one **Room** with a phone, scanning things there to fix the **Data-quality problems** that are fixed at the item: no photo, not **Tagged**, sitting in a **Catch-all location**.
 _Avoid_: Room mode, tour, sweep

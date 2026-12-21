@@ -36,6 +36,11 @@ export interface MergeJob {
 	perform(id: string): Promise<MergeOutcome>;
 	/** After every item moved: delete what was merged away, rename the survivor. Safe to repeat. */
 	finish(): Promise<void>;
+	/**
+	 * Optional: the items that need moving right now (what a Retry failed reads again, so an item
+	 * that took a merged-away Tag after the run began is moved too before `finish` deletes it).
+	 */
+	rescan?(): Promise<Array<{ id: string; name: string }>>;
 	/** The result sheet's line when it all worked: "Merged into Cables". */
 	doneText: string;
 	/** Name of the finish step in the problems list: "Deleting the merged tags". */
@@ -159,8 +164,25 @@ export class MergeRunner {
 	async retry(): Promise<void> {
 		const run = this.run;
 		if (!run || !this.canRetry) return;
+		const again: string[] = [];
+		try {
+			for (const found of (await run.job.rescan?.()) ?? []) {
+				again.push(found.id);
+				if (!run.rows.some((r) => r.id === found.id)) {
+					run.rows.push({ ...found, status: 'pending' });
+				}
+			}
+		} catch (error) {
+			// Without the rescan the retry goes on with the rows it has; `finish` refuses what is in use.
+			log.warn('Reading the items again failed', error);
+		}
 		const indices = run.rows.flatMap((r, i) =>
-			r.status === 'failed' || r.status === 'notDone' ? [i] : []
+			r.status === 'failed' ||
+			r.status === 'notDone' ||
+			r.status === 'pending' ||
+			again.includes(r.id)
+				? [i]
+				: []
 		);
 		for (const i of indices) run.rows[i] = { ...run.rows[i], status: 'pending', reason: undefined };
 		await this.#start(indices);

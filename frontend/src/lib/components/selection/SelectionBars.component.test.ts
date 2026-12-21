@@ -41,6 +41,16 @@ describe('PhoneSelectionBar', () => {
 });
 
 describe('DeskSelectionBar', () => {
+	it('keeps a long dismiss label short on the bar and whole in its name (the bar stays two rows)', () => {
+		render(DeskSelectionBar, {
+			count: 2,
+			onclear: () => {},
+			dismissLabel: 'Dismiss · No photo on purpose',
+		});
+		const button = screen.getByRole('button', { name: 'Dismiss · No photo on purpose' });
+		expect(button).toHaveTextContent(/^Dismiss$/);
+	});
+
 	it('shows the count and every action in order, Delete after them', () => {
 		render(DeskSelectionBar, { count: 12, onclear: () => {} });
 		expect(screen.getByText('12 selected')).toBeInTheDocument();

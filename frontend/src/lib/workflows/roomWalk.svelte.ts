@@ -14,6 +14,7 @@ import { WALK_KINDS, type CleanupKind } from '$lib/cleanup/kinds';
 import { classifyWalkCode, type WalkCode } from '$lib/scan/walkCode';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
 import { changeItemState } from '$lib/services/itemStateChange';
+import { moveTag } from '$lib/services/moveTag';
 import { tagWithSpare } from '$lib/services/spareTag';
 import { showToast } from '$lib/stores/ui.svelte';
 import { isTagged } from '$lib/utils/assetId';
@@ -28,6 +29,8 @@ export interface RoomWalkDeps {
 	item(itemId: string): Promise<{ assetId: string | null; roomId: string | null }>;
 	checkAssetId(assetId: string, itemId: string): Promise<{ ok: boolean; message: string }>;
 	tag(itemId: string, assetId: string): Promise<void>;
+	/** Move a tag number off its holder onto an item, with the Undo toast. */
+	moveTag(assetId: string, itemId: string): Promise<void>;
 	/** Move with the Undo toast. */
 	move(itemId: string, locationId: string): Promise<void>;
 	/** A location's name and the catch-all it is or lies inside, if any. */
@@ -58,6 +61,8 @@ export class RoomWalk {
 	status = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
 	sections = $state<WalkSection[]>([]);
 	up = $state<UpItem | null>(null);
+	/** A tag another item holds was scanned for the untagged item that is up: the in-use block. */
+	inUse = $state<{ assetId: string; holder: { id: string; name: string } } | null>(null);
 	#generation = 0;
 
 	constructor(private deps: RoomWalkDeps) {}
@@ -121,6 +126,7 @@ export class RoomWalk {
 	/** Bring an item up (a scan, or a tap on a row). */
 	async pick(itemId: string, name: string): Promise<void> {
 		this.up = { itemId, name, problems: null };
+		this.inUse = null;
 		try {
 			await this.#readUp();
 		} catch {
@@ -135,6 +141,13 @@ export class RoomWalk {
 			case 'item': {
 				const room = found.roomId ?? (await this.deps.item(found.itemId)).roomId;
 				if (room !== this.roomId) return refuse(`${found.name} is not in ${this.name}`);
+				if (found.assetId && (await this.#holdsUpItemsTag(found.itemId))) {
+					this.inUse = {
+						assetId: found.assetId,
+						holder: { id: found.itemId, name: found.name },
+					};
+					return true;
+				}
 				await this.pick(found.itemId, found.name);
 				return true;
 			}
@@ -143,6 +156,22 @@ export class RoomWalk {
 			case 'location':
 				return this.#move(found.locationId);
 		}
+	}
+
+	/** The scan was another item's tag while an untagged item is up: that is a tag in use, not a pick. */
+	async #holdsUpItemsTag(holderId: string): Promise<boolean> {
+		const up = this.up;
+		if (!up || up.itemId === holderId) return false;
+		return !isTagged((await this.deps.item(up.itemId)).assetId);
+	}
+
+	/** Move tag here, from the in-use block: the number leaves its holder for the item that is up. */
+	async moveTagHere(): Promise<void> {
+		const { up, inUse } = this;
+		if (!up || !inUse) return;
+		await this.deps.moveTag(inUse.assetId, up.itemId);
+		this.inUse = null;
+		await this.reload();
 	}
 
 	async #tag(assetId: string): Promise<TaskOutcome> {
@@ -206,6 +235,7 @@ export const roomWalk = new RoomWalk({
 		return { ok: answer.ok, message: answer.ok ? '' : answer.message };
 	},
 	tag: tagWithSpare,
+	moveTag: (assetId, itemId) => moveTag(assetId, itemId),
 	move: async (itemId, locationId) => {
 		await changeItemState(
 			itemId,

@@ -3,7 +3,7 @@
 	 * One at a time (spec #45): one card per open problem of the chosen kinds. The card shows
 	 * "k of n" with a progress bar and the kind, then the thing itself: an item (the item page's
 	 * body, whose Needs a look block rings this problem with its fix as buttons and lists the
-	 * item's other problems) or a group of a desk kind (`GroupFix`, so any group kind shows with
+	 * item's other problems) or a group of a desk kind (`GroupFixHost`, so any group kind shows with
 	 * its own body). A fix or dismissal moves on; Skip and Back step without changing anything.
 	 * Chips at the top widen or narrow the queue. On the desk the queue is a list on the left.
 	 * State is `OneAtATime` (`lib/workflows/oneAtATime.svelte.ts`).
@@ -19,6 +19,7 @@
 	import DrawerList from '$lib/components/DrawerList.svelte';
 	import DrawerSkeleton from '$lib/components/DrawerSkeleton.svelte';
 	import EmptyDrawer from '$lib/components/EmptyDrawer.svelte';
+	import GroupFixHost from './GroupFixHost.svelte';
 	import ItemView from '$lib/components/item-page/ItemView.svelte';
 	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
 	import { groupTitle } from '$lib/cleanup/groups';
@@ -35,13 +36,7 @@
 	import { errorMessage } from '$lib/utils/errorMessage';
 	import type { CleanupPage } from '$lib/workflows/cleanup.svelte';
 	import type { OneAtATime } from '$lib/workflows/oneAtATime.svelte';
-	import GroupFix from './GroupFix.svelte';
-	import CompareView from './compare/CompareView.svelte';
-	import LocationGroupFix from './LocationGroupFix.svelte';
 	import ScopeChip from './ScopeChip.svelte';
-	import TagGroupFix from './TagGroupFix.svelte';
-	import { locationMergeFlow } from '$lib/workflows/locationMerge.svelte';
-	import { tagMergeFlow } from '$lib/workflows/tagMerge.svelte';
 
 	interface Props {
 		page: CleanupPage;
@@ -113,7 +108,10 @@
 </script>
 
 {#snippet chips()}
-	<div class="mb-sm flex flex-wrap items-center gap-sm">
+	<div
+		class="mb-sm flex items-center gap-sm overflow-x-auto pb-xs [&>*]:shrink-0"
+		data-testid="oaat-chips"
+	>
 		{#if scope.in}
 			<ScopeChip path={page.scopePath} clearHref={oneAtATimeHref({ ...scope, in: null })} />
 		{/if}
@@ -169,47 +167,15 @@
 			<Button variant="line" size="sm" onclick={() => void queue.skip()}>Skip</Button>
 		</div>
 		{#key entry.key}
-			{#if entry.group && entry.group.kind === 'location'}
-				<LocationGroupFix
+			{#if entry.group}
+				<GroupFixHost
+					{page}
 					group={entry.group}
 					dismissLabel={kindById(entry.kind)?.dismissLabel ?? 'Dismiss'}
 					ondismiss={() => void dismiss(entry)}
-					onchanged={async () => {
-						await page.reload();
-						await queue.afterChange();
-					}}
-					onmerge={(ids) => void locationMergeFlow.start(ids)}
+					onafterchange={() => queue.afterChange()}
+					onkept={() => void keptGroup()}
 				/>
-			{:else if entry.group && entry.group.kind === 'messy_tag'}
-				<TagGroupFix
-					group={entry.group}
-					dismissLabel={kindById(entry.kind)?.dismissLabel ?? 'Dismiss'}
-					ondismiss={() => void dismiss(entry)}
-					onrename={(tagId, name) => page.renameTag(tagId, name)}
-					onmerge={(ids) => void tagMergeFlow.start(ids)}
-					ondelete={async (tagId) => {
-						await page.deleteTag(tagId);
-						await queue.afterChange();
-					}}
-				/>
-			{:else if entry.group}
-				<GroupFix
-					group={entry.group}
-					dismissLabel={kindById(entry.kind)?.dismissLabel ?? 'Dismiss'}
-					ondismiss={() => void dismiss(entry)}
-					onchanged={() => queue.afterChange()}
-				>
-					{#snippet body(group)}
-						{#if group.kind === 'duplicate'}
-							<CompareView
-								ids={group.members.map((m) => m.itemId)}
-								onchange={() => void page.reload()}
-								onnotduplicates={() => void dismiss(entry)}
-								onkept={() => void keptGroup()}
-							/>
-						{/if}
-					{/snippet}
-				</GroupFix>
 			{:else if entry.itemId}
 				<ItemView
 					itemId={entry.itemId}

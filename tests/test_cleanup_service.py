@@ -251,3 +251,38 @@ async def test_one_items_open_and_dismissed_problems(tmp_path: Path) -> None:
     assert state.open[1].reason is not None and state.open[1].reason.kind == "generic_word"
     assert (await cleanup.item(index, "gone")).open == []
     assert await cleanup.item(index, "missing") is None
+
+
+@pytest.mark.asyncio
+async def test_the_locations_asset_ids_are_not_read_again_for_every_item_write(tmp_path: Path) -> None:
+    """Item writes bump the index revision; the Shared asset ID read of the locations must not follow."""
+    homebox = _homebox()
+    cleanup, index, store = await _cleanup(tmp_path, homebox)
+    reads = 0
+
+    async def read() -> dict[str, str]:
+        nonlocal reads
+        reads += 1
+        return {"garage": "000-777"}
+
+    cleanup = Cleanup(store, cleanup._catch_all, read)
+
+    await cleanup.overview(index)
+    for _ in range(5):  # five item writes, each followed by a read of the lists
+        _write(homebox, "drill", notes="n")
+        await index.refresh(homebox, "token")
+        await cleanup.overview(index)
+
+    assert reads == 1
+
+    homebox.add_location("attic", "Attic")  # the tree changed: read again
+    await index.refresh(homebox, "token")
+    await cleanup.overview(index)
+    assert reads == 2
+
+    from server.services import location_asset_ids
+
+    location_asset_ids.forget()  # a location's own asset ID was written (Tag is on this one)
+    await index.refresh(homebox, "token")
+    await cleanup.overview(index)
+    assert reads == 3

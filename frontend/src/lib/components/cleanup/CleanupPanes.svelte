@@ -3,7 +3,7 @@
 	 * Cleanup's panes (DESIGN.md, Desk layout > Cleanup), as `lib/cleanup/layout.ts` sets them:
 	 * pushed screens below 1024px (the one the route is on), list | fix from 1024px with the kinds
 	 * as a select in the list, and three panes from 1280px: kinds 240px | list 340-400px | fix.
-	 * Later tickets (one at a time, desk kinds, room walk) fill the same snippets: `home` is what
+	 * The views (Cleanup, One at a time) fill the same snippets: `home` is what
 	 * the list pane shows while no kind is open.
 	 */
 	import type { Snippet } from 'svelte';
@@ -49,12 +49,12 @@
 	const layout = $derived(cleanupLayout({ wide: device.isWide, split: splitWidth }));
 
 	// Side by side the panes take the whole content area of the desk shell.
-	$effect(() => (layout === 'screens' ? undefined : useFullWidth()));
+	$effect(() => (layout === 'single' ? undefined : useFullWidth()));
 
 	const PANE = 'min-w-0 self-start';
 </script>
 
-{#if layout === 'screens'}
+{#if layout === 'single'}
 	{#if screen === 'home'}
 		{@render home({ withKinds: true })}
 	{:else if screen === 'list'}
@@ -65,18 +65,18 @@
 {:else}
 	<div
 		data-pane-mode={layout}
-		class="grid gap-section {layout === 'three'
+		class="grid gap-section {layout === 'split'
 			? 'grid-cols-cleanup-three'
 			: 'grid-cols-cleanup-two'}"
 	>
-		{#if layout === 'three'}
+		{#if layout === 'split'}
 			<nav aria-label="Kinds" class="{PANE} sticky top-0">{@render kinds()}</nav>
 		{/if}
 		<div class="{PANE} border-r border-card-edge pr-section">
 			{#if screen === 'home'}
-				{@render home({ withKinds: layout === 'two' })}
+				{@render home({ withKinds: layout === 'stack' })}
 			{:else}
-				{@render list({ select: layout === 'two' })}
+				{@render list({ select: layout === 'stack' })}
 			{/if}
 		</div>
 		<section aria-label="Fix" class="{PANE} max-w-detail-pane">

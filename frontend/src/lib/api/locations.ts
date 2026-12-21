@@ -79,6 +79,8 @@ export interface LocationPageItem {
 	/** For the bulk actions: what the item carries and the location it is in itself. */
 	tags: { id: string; name: string }[];
 	locationId: string | null;
+	/** What it sits in directly: the location or a container item (a merge moves only the first). */
+	parentId: string | null;
 	/** The item's open Cleanup problems (the cell's badge). */
 	problems: number;
 }

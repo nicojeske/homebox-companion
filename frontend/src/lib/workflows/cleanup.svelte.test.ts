@@ -57,6 +57,14 @@ function overviewOf(
 	};
 }
 
+/** The server's names for what dismissals mention: `Name of x`, Tags (`t1`...) `Tag t1`. */
+const namesOf = (list: Dismissal[]): Record<string, string> =>
+	Object.fromEntries(
+		list
+			.flatMap((d) => d.subject)
+			.map((id) => [id, /^t\d$/.test(id) ? `Tag ${id}` : `Name of ${id}`])
+	);
+
 function setup(initial: ProblemRow[], initialGroups: ProblemGroup[] = []) {
 	let rows = [...initial];
 	let groups = [...initialGroups];
@@ -68,7 +76,7 @@ function setup(initial: ProblemRow[], initialGroups: ProblemGroup[] = []) {
 		groups: vi.fn(async () => groups),
 		rows: vi.fn(async (problem) => rows.filter((r) => r.kind === problem)),
 		dismissals: {
-			list: vi.fn(async () => stored),
+			list: vi.fn(async () => ({ dismissals: stored, names: namesOf(stored) })),
 			add: vi.fn(async (list: Dismissal[]) => {
 				stored.push(...list);
 				groups = initialGroups.filter(
@@ -85,9 +93,8 @@ function setup(initial: ProblemRow[], initialGroups: ProblemGroup[] = []) {
 				rows = [...initial.filter((r) => !stored.some((s) => s.subject[0] === r.itemId))];
 			}),
 		},
-		holderName: vi.fn(async (id: string) => `Name of ${id}`),
-		tagName: vi.fn(async (id: string) => `Tag ${id}`),
 		tags: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
+		locations: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
 		scopePath: vi.fn(async () => ['Kitchen', 'Shelf A']),
 		counts,
 		undoToast: (message, undo) => {
@@ -177,6 +184,26 @@ describe('CleanupPage', () => {
 	});
 
 	describe('dismissed', () => {
+		it('reads the list and the names in one call and folds a group into one row that restores all', async () => {
+			const { page, deps } = setup([]);
+			const list = [
+				{ kind: 'duplicate', subject: ['a', 'b'] },
+				{ kind: 'duplicate', subject: ['a', 'c'] },
+				{ kind: 'duplicate', subject: ['b', 'c'] },
+			];
+			vi.mocked(deps.dismissals.list).mockResolvedValueOnce({
+				dismissals: list,
+				names: namesOf(list),
+			});
+			await page.loadDismissed();
+			expect(deps.dismissals.list).toHaveBeenCalledTimes(1);
+			expect(page.dismissedEntries.map((e) => [e.kind?.id, e.name])).toEqual([
+				['duplicates', '3 items: Name of a'],
+			]);
+			await page.restore(page.dismissedEntries[0]);
+			expect(deps.dismissals.remove).toHaveBeenCalledWith(list);
+		});
+
 		it('lists every dismissal by kind with the item named, and Restore brings one back', async () => {
 			const { page, counts } = setup([row('a'), row('b', 'no_photo')]);
 			await page.open({ scope: null });
@@ -195,13 +222,17 @@ describe('CleanupPage', () => {
 
 	it('files Messy locations dismissals under their kind, a pair named by both locations', async () => {
 		const { page, deps } = setup([]);
-		vi.mocked(deps.dismissals.list).mockResolvedValueOnce([
+		const list = [
 			{ kind: 'messy_location', subject: ['a', 'b'] },
 			{ kind: 'empty_location', subject: ['c'] },
-		]);
+		];
+		vi.mocked(deps.dismissals.list).mockResolvedValueOnce({
+			dismissals: list,
+			names: namesOf(list),
+		});
 		await page.loadDismissed();
 		expect(page.dismissedEntries.map((e) => [e.kind?.id, e.name])).toEqual([
-			['locations', 'Name of a and Name of b'],
+			['locations', '2 locations: Name of a'],
 			['locations', 'Name of c'],
 		]);
 	});
@@ -326,15 +357,32 @@ describe('CleanupPage', () => {
 			expect(deps.tags.remove).toHaveBeenLastCalledWith('t4', { onlyIfUnused: true });
 		});
 
+		it('renames and deletes a location, then reads the list again; a refusal throws', async () => {
+			const { page, deps } = setup([], tagGroups());
+			await page.open({ scope: null, kind: 'tags' });
+			await page.renameLocation('l1', 'Larder');
+			expect(deps.locations.rename).toHaveBeenCalledWith('l1', 'Larder');
+			expect(deps.groups).toHaveBeenCalledTimes(2);
+			await page.deleteLocation('l1');
+			expect(deps.locations.remove).toHaveBeenCalledWith('l1');
+			expect(deps.groups).toHaveBeenCalledTimes(3);
+			vi.mocked(deps.locations.remove).mockRejectedValueOnce(new Error('has sub-locations'));
+			await expect(page.deleteLocation('l2')).rejects.toThrow('sub-locations');
+		});
+
 		it('names dismissed Tag pairs by their Tags', async () => {
 			const { page, deps } = setup([], tagGroups());
-			vi.mocked(deps.dismissals.list).mockResolvedValueOnce([
+			const list = [
 				{ kind: 'messy_tag', subject: ['t1', 't2'] },
 				{ kind: 'unused_tag', subject: ['t4'] },
-			]);
+			];
+			vi.mocked(deps.dismissals.list).mockResolvedValueOnce({
+				dismissals: list,
+				names: namesOf(list),
+			});
 			await page.loadDismissed();
 			expect(page.dismissedEntries.map((e) => [e.kind?.id, e.name])).toEqual([
-				['tags', 'Tag t1 and Tag t2'],
+				['tags', '2 tags: Tag t1'],
 				['tags', 'Tag t4'],
 			]);
 		});

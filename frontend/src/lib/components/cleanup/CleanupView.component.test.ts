@@ -10,12 +10,13 @@ vi.mock('$app/navigation', () => ({ goto, pushState: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('http://localhost/cleanup') } }));
 vi.mock('$lib/stores/device.svelte', () => ({ device }));
 vi.mock('./compare/CompareView.svelte', async () => ({
-	default: (await import('./compare/CompareViewStub.svelte')).default,
+	default: (await import('./tests/CompareViewStub.svelte')).default,
 }));
 vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
-	default: (await import('./ItemViewStub.svelte')).default,
+	default: (await import('./tests/ItemViewStub.svelte')).default,
 }));
 
+import { mergeRunner } from '$lib/services/mergeRunner.svelte';
 import { bulkRunner } from '$lib/services/bulkRunner.svelte';
 import { CleanupPage, type CleanupDeps } from '$lib/workflows/cleanup.svelte';
 import CleanupView from './CleanupView.svelte';
@@ -107,7 +108,10 @@ function makePage(initial: ProblemRow[] = ROWS, initialGroups: ProblemGroup[] = 
 			rows.filter((r) => r.kind === problem && (!scope || r.room?.id === scope))
 		),
 		dismissals: {
-			list: vi.fn(async () => stored),
+			list: vi.fn(async () => ({
+				dismissals: stored,
+				names: Object.fromEntries(stored.flatMap((d) => d.subject).map((i) => [i, `Thing ${i}`])),
+			})),
 			add: vi.fn(async (list: Dismissal[]) => {
 				stored.push(...list);
 				rows = rows.filter((r) => !list.some((d) => d.subject[0] === r.itemId));
@@ -118,9 +122,8 @@ function makePage(initial: ProblemRow[] = ROWS, initialGroups: ProblemGroup[] = 
 				rows = initial.filter((r) => !stored.some((s) => s.subject[0] === r.itemId));
 			}),
 		},
-		holderName: vi.fn(async (id: string) => `Thing ${id}`),
-		tagName: vi.fn(async (id: string) => `Tag ${id}`),
 		tags: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
+		locations: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
 		scopePath: vi.fn(async () => ['Kitchen', 'Shelf A']),
 		counts,
 		undoToast: vi.fn(),
@@ -281,7 +284,7 @@ describe('layout', () => {
 		device.isWide = true;
 		matchMediaAt(1400);
 		await show({ kind: 'noPhoto', subject: 'd' });
-		expect(document.querySelector('[data-pane-mode="three"]')).not.toBeNull();
+		expect(document.querySelector('[data-pane-mode="split"]')).not.toBeNull();
 		expect(screen.getByRole('navigation', { name: 'Kinds' })).toBeInTheDocument();
 		expect(screen.getByRole('list', { name: 'Kitchen' })).toBeInTheDocument();
 		expect(screen.getByTestId('item-view')).toBeInTheDocument();
@@ -294,7 +297,7 @@ describe('layout', () => {
 		device.isWide = true;
 		matchMediaAt(1100);
 		await show({ kind: 'noPhoto' });
-		expect(document.querySelector('[data-pane-mode="two"]')).not.toBeNull();
+		expect(document.querySelector('[data-pane-mode="stack"]')).not.toBeNull();
 		expect(screen.queryByRole('navigation', { name: 'Kinds' })).toBeNull();
 		const select = screen.getByRole('combobox', { name: 'Kind' });
 		expect(select).toHaveValue('noPhoto');
@@ -468,4 +471,34 @@ describe('Walk chips', () => {
 		expect(screen.queryByTestId('walk-chips')).toBeNull();
 		device.isTouch = true;
 	});
+});
+
+describe('Cleanup merge', () => {
+	it('goes back to the list when a merge removed the open group (Done)', async () => {
+		const made = await show({ kind: 'duplicates', subject: 'g1' });
+		await mergeRunner.begin({
+			title: 'Merging',
+			name: 'Merge',
+			rows: [],
+			perform: async () => ({ kind: 'done' }),
+			finish: async () => undefined,
+			doneText: 'Merged',
+		});
+		expect(goto).not.toHaveBeenCalled();
+		vi.mocked(made.deps.groups).mockResolvedValue([]);
+		mergeRunner.close();
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/cleanup/duplicates'));
+	});
+});
+
+describe('Merge any', () => {
+	it.each(['tags', 'locations'] as const)(
+		'is offered on Messy %s even with nothing in the list',
+		async (kind) => {
+			const made = makePage(ROWS, []);
+			await made.page.open({ scope: null, kind });
+			render(CleanupView, { page: made.page, kind });
+			expect(await screen.findByRole('button', { name: 'Merge any…' })).toBeInTheDocument();
+		}
+	);
 });

@@ -32,9 +32,12 @@ export const locationMergeKind: MergeKind = {
 			})
 			.sort((a, b) => a.name.localeCompare(b.name));
 	},
-	// Items directly in the location, gone ones too (the page lists no sub-locations' items).
+	// Items whose parent is the location itself, gone ones too. Items inside a container item travel
+	// with the container (the page lists them as here too, so they are filtered out).
 	loadItems: async (id) =>
-		(await locations.page(id, { showGone: true })).items.map((i) => ({ id: i.id, name: i.name })),
+		(await locations.page(id, { showGone: true })).items
+			.filter((i) => i.parentId === id)
+			.map((i) => ({ id: i.id, name: i.name })),
 	refuse: (candidate, picked) => {
 		for (const other of picked) {
 			if (isInside(candidate.id, other.id)) return `Inside ${other.name}`;

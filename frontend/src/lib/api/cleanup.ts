@@ -71,6 +71,8 @@ export interface GroupPlace {
 	path: string[];
 	itemCount: number;
 	goneCount: number;
+	/** The locations directly under it: one that holds only a sub-location is not empty. */
+	subCount: number;
 }
 
 /** One Tag of a Messy tags set and how many items carry it (Gone ones included). */
@@ -101,7 +103,7 @@ export interface Dismissal {
 }
 
 /** The steps of the duplicate keep, in the order the server runs them. */
-export type KeepStep = 'attachments' | 'asset_ids' | 'write' | 'delete';
+export type KeepStep = 'attachments' | 'asset_ids' | 'write' | 'children' | 'delete';
 
 export interface KeepMoveBody {
 	key: string;
@@ -187,7 +189,9 @@ export const cleanup = {
 
 	dismissals: {
 		list: (signal?: AbortSignal) =>
-			request<{ dismissals: Dismissal[] }>('/cleanup/dismissals', { signal }),
+			request<{ dismissals: Dismissal[]; names: Record<string, string> }>('/cleanup/dismissals', {
+				signal,
+			}),
 		/** Dismiss every listed problem in one call. */
 		add: (dismissals: Dismissal[]) =>
 			request<{ count: number }>('/cleanup/dismissals', {

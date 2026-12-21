@@ -1,6 +1,6 @@
 /**
  * Desk kinds that are lists of groups (spec #45): what a group row says and what dismissing a
- * group stores. A new group kind (Shared asset ID, Messy tags) adds its entries to `titleOf`,
+ * group stores. A new group kind adds its entries to `titleOf`,
  * `reasonWords` and `groupDismissals` here, the server kind to `GroupKind` in
  * `lib/api/cleanup.ts` and `groups` on its entry in `kinds.ts`. Likely duplicates list items
  * (`members`); Messy locations list locations (`places`).
@@ -79,6 +79,15 @@ export function itemCountText(count: number): string {
 export function groupSubline(group: ProblemGroup): string {
 	if (group.kind === 'messy_tag' && !group.reasons.includes('unused')) {
 		return (group.tags ?? []).map((t) => `${t.name}: ${itemCountText(t.itemCount)}`).join(', ');
+	}
+	if (group.kind === 'location') {
+		const reason = groupReasonText(group);
+		if (isEmptyLocation(group)) {
+			// Two "Box 3" are told apart by where they are.
+			const parent = (group.places[0]?.path ?? []).slice(0, -1).join(' › ');
+			return parent ? `${reason} · in ${parent}` : reason;
+		}
+		return `${reason}: ${group.places.map((p) => p.name).join(', ')}`;
 	}
 	return groupReasonText(group);
 }

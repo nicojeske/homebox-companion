@@ -203,3 +203,27 @@ describe('the location path on the item card', () => {
 		expect(within(nav).getByText('Toolbox')).toBeInTheDocument();
 	});
 });
+
+describe('the Photo fix replacement on the item card', () => {
+	const offer = (inBlock: boolean) => {
+		const flow = itemDetailWorkflow as unknown as Record<string, unknown>;
+		flow._fillReplacements = { name: 'USB-C Kabel 2m' };
+		flow._fillStatus = 'done';
+		flow._fillInBlock = inBlock;
+	};
+
+	beforeEach(() => itemDetailWorkflow.reset());
+
+	it('shows the offer under the name when the fix was started from the link', async () => {
+		await renderCard([]);
+		offer(false);
+		expect(await screen.findByLabelText(/Use replacement for Name/)).toBeInTheDocument();
+	});
+
+	it('leaves the offer to the Needs a look block when the fix was started there', async () => {
+		await renderCard([]);
+		offer(true);
+		await Promise.resolve();
+		expect(screen.queryByLabelText(/Use replacement for Name/)).toBeNull();
+	});
+});

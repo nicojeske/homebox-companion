@@ -11,7 +11,7 @@ from server.services.dismissals import Dismissal, dismissal
 from server.services.item_problems import ItemProblem
 
 GroupKind = Literal["duplicate", "location", "messy_tag", "shared_asset_id"]
-"""The desk kinds that are lists of groups (``services.cleanup.GROUP_KINDS``); a new one is added here."""
+"""The desk kinds that are lists of groups (the keys of ``Cleanup``'s groups); a new one is added here."""
 
 
 class RoomCountModel(BaseModel):
@@ -75,13 +75,15 @@ class MemberModel(BaseModel):
 
 class PlaceModel(BaseModel):
     """One location of a Messy locations group: ``path`` names, Rooms first, itself last;
-    ``itemCount`` the items in it and below it (gone ones not), ``goneCount`` the gone ones."""
+    ``itemCount`` the items in it and below it (gone ones not), ``goneCount`` the gone ones,
+    ``subCount`` the locations directly under it."""
 
     id: str
     name: str
     path: list[str]
     itemCount: int
     goneCount: int
+    subCount: int = 0
 
 
 class TagMemberModel(BaseModel):
@@ -182,13 +184,21 @@ class DismissalList(BaseModel):
     dismissals: list[DismissalModel]
 
 
+class DismissalNames(DismissalList):
+    """The answer of GET ``/cleanup/dismissals``: the dismissals and, in ``names``, the name of every
+    item, location and Tag they mention (by id; an id that is gone has none), so the dismissed list
+    needs no request per row."""
+
+    names: dict[str, str] = {}
+
+
 class DismissalCount(BaseModel):
     """The number of dismissals in effect after a change."""
 
     count: int
 
 
-KeepStep = Literal["attachments", "asset_ids", "write", "delete"]
+KeepStep = Literal["attachments", "asset_ids", "write", "children", "delete"]
 """The steps of a duplicate keep, in the order they run (``server/services/duplicate_keep.py``)."""
 
 
@@ -254,7 +264,7 @@ class KeepStepResult(BaseModel):
 
 
 class KeepResponse(BaseModel):
-    """Every step's result, in order. ``ok``: all four are done and the others are deleted."""
+    """Every step's result, in order. ``ok``: all five are done and the others are deleted."""
 
     ok: bool
     steps: list[KeepStepResult]

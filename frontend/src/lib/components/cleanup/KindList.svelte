@@ -3,7 +3,7 @@
 	 * One kind's list (spec #45): walk kinds under Room headers with their counts (an item directly
 	 * in a Room sits under it), Vague names as a plain list whose rows say why. A row opens the
 	 * item's fix pane; the button beside it dismisses. A desk kind of groups lists its groups
-	 * (`GroupRow`); desk kinds not built yet say so.
+	 * (`GroupRow`).
 	 */
 	import { Check } from 'lucide-svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
@@ -112,11 +112,12 @@
 			{/if}
 		</div>
 
-		{#if !kind.built}
-			<EmptyDrawer icon={Check}>
-				<p class="text-label text-ink">Nothing to look at here yet.</p>
-			</EmptyDrawer>
-		{:else if page.rowsStatus === 'loading'}
+		{#if onmergeany && (kind.groups === 'messy_tag' || kind.groups === 'location') && page.rowsStatus !== 'loading' && page.rowsStatus !== 'error'}
+			<!-- Also with no group open: any two may still be merged. -->
+			<div><Chip onclick={onmergeany}>Merge any…</Chip></div>
+		{/if}
+
+		{#if page.rowsStatus === 'loading'}
 			<DrawerSkeleton label="Loading {kind.label}" />
 		{:else if page.rowsStatus === 'error'}
 			<EmptyDrawer icon={Check}>
@@ -130,9 +131,6 @@
 			</EmptyDrawer>
 		{:else if kind.groups}
 			{@render oneByOne(null, page.groupRows.length)}
-			{#if onmergeany && (kind.groups === 'messy_tag' || kind.groups === 'location')}
-				<div><Chip onclick={onmergeany}>Merge any…</Chip></div>
-			{/if}
 			<DrawerList ariaLabel={kind.label}>
 				{#each page.groupRows as group (group.id)}
 					<GroupRow

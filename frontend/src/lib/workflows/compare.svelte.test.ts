@@ -167,6 +167,20 @@ describe('Compare', () => {
 		expect(c.names).toEqual({ a: 'A', b: 'B' });
 	});
 
+	it('tells columns of the same name apart in the summary', async () => {
+		const c = make([
+			item('a', { name: 'USB-C Kabel' }),
+			item('b', { name: 'USB-C Kabel' }),
+			item('c', { name: 'Drill' }),
+		]);
+		await c.load(['a', 'b', 'c']);
+		expect(c.names).toEqual({
+			a: 'USB-C Kabel (column 1)',
+			b: 'USB-C Kabel (column 2)',
+			c: 'Drill',
+		});
+	});
+
 	describe('keep', () => {
 		async function ready(): Promise<Compare> {
 			const c = make([

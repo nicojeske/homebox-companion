@@ -35,9 +35,11 @@
 		onchange?: () => void;
 		/** A duplicate keep deleted this item (another one was kept): the host leaves the item. */
 		onitemdeleted?: () => void;
+		/** The problems that are dismissed for this item, whenever they change. */
+		ondismissedchange?: (dismissed: ItemProblem[]) => void;
 	}
 
-	let { item, highlight, ondismiss, onchange, onitemdeleted }: Props = $props();
+	let { item, highlight, ondismiss, onchange, onitemdeleted, ondismissedchange }: Props = $props();
 
 	const look = new NeedsALook(undefined, () => onchange?.());
 	let showDismissed = $state(false);
@@ -57,6 +59,11 @@
 			showToast(`Could not dismiss: ${errorMessage(err, 'try again')}`, 'error');
 		}
 	}
+
+	$effect(() => {
+		const dismissed = [...look.dismissed];
+		untrack(() => ondismissedchange?.(dismissed));
+	});
 
 	// A new copy of the item (every write reloads it) means the problems may have changed.
 	$effect(() => {

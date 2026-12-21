@@ -18,9 +18,14 @@
 	 */
 	interface Props {
 		item: ItemDetail;
+		/**
+		 * An untagged item whose Not tagged problem is dismissed (so the Needs a look strip has no
+		 * Print button) still prints its tag from here.
+		 */
+		printWhenUntagged?: boolean;
 	}
 
-	let { item }: Props = $props();
+	let { item, printWhenUntagged = false }: Props = $props();
 
 	const editing = $derived(itemDetailWorkflow.openRowKey === 'assetId');
 	let draft = $state<string | null>(null);
@@ -108,6 +113,17 @@
 				>
 					<Printer size={16} />
 					Reprint tag
+				</Button>
+			{:else if printerSettings.printingAvailable && printWhenUntagged && !itemDetailWorkflow.isTagged}
+				<Button
+					variant="text"
+					size="sm"
+					onclick={() => void itemDetailWorkflow.printTag()}
+					disabled={printerSettings.printDisabledReason !== null}
+					loading={itemDetailWorkflow.isPrinting}
+				>
+					<Printer size={16} />
+					Print tag
 				</Button>
 			{:else}
 				<span></span>

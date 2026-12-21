@@ -12,6 +12,7 @@ from fastapi import HTTPException
 
 from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.homebox.payloads import entity_update_payload
+from server.services import location_asset_ids
 from server.services.asset_ids import format_asset_id
 from server.services.item_fields import merge_custom_fields
 
@@ -70,6 +71,8 @@ async def put_asset_id(client: HomeboxClient, token: str, entity: dict[str, Any]
     not a form request models normalise, and the rule for it is the caller's.
     """
     await put_entity(client, token, entity, assetId=format_asset_id(number))
+    if is_location(entity):
+        location_asset_ids.forget()
 
 
 def require_unchanged(unchanged: bool, detail: str) -> None:

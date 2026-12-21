@@ -55,6 +55,8 @@ class LocationPageItem(BaseModel):
     """For the bulk actions (Add tag, Remove tag): what the item carries."""
     locationId: str | None = None
     """The location the item is in itself (a bulk Move's skip estimate)."""
+    parentId: str | None = None
+    """What the item sits in directly: the location, or the container item (a merge moves only the first)."""
     problems: int = 0
     """The item's open problems (the grid cell's badge)."""
 

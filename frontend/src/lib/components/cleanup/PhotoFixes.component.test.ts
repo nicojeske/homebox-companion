@@ -76,7 +76,7 @@ describe('No photo', () => {
 		const file = png();
 		await fireEvent.change(input, { target: { files: [file] } });
 
-		expect(mocks.addPhotos).toHaveBeenCalledWith([file]);
+		expect(mocks.addPhotos).toHaveBeenCalledWith([file], { photoFix: true });
 	});
 
 	it('touch: Take photo opens the camera', async () => {
@@ -103,7 +103,7 @@ describe('Vague name', () => {
 		await fireEvent.change(container.querySelector('input[type=file]') as HTMLInputElement, {
 			target: { files: [file] },
 		});
-		expect(mocks.addPhotos).toHaveBeenCalledWith([file]);
+		expect(mocks.addPhotos).toHaveBeenCalledWith([file], { photoFix: true });
 	});
 
 	it('says why when no model is set up', async () => {

@@ -10,7 +10,7 @@ vi.mock('$app/navigation', () => ({ goto, pushState: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('http://localhost/cleanup') } }));
 vi.mock('$lib/stores/device.svelte', () => ({ device }));
 vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
-	default: (await import('./ItemViewStub.svelte')).default,
+	default: (await import('./tests/ItemViewStub.svelte')).default,
 }));
 
 import { CleanupPage, type CleanupDeps } from '$lib/workflows/cleanup.svelte';
@@ -48,7 +48,11 @@ const group: ProblemGroup = {
 
 function make() {
 	const open = new Set(['a', 'b', 'c', 'g1']);
-	const dismissals = { list: vi.fn(async () => []), add: vi.fn(async () => ({})), remove: vi.fn() };
+	const dismissals = {
+		list: vi.fn(async () => ({ dismissals: [], names: {} })),
+		add: vi.fn(async () => ({})),
+		remove: vi.fn(),
+	};
 	const deps: CleanupDeps = {
 		overview: async () => ({
 			counts: { not_tagged: 3, duplicate: 1 },
@@ -60,9 +64,8 @@ function make() {
 		rows: async (problem) => (problem === 'not_tagged' ? ['a', 'b', 'c'].map((i) => row(i)) : []),
 		groups: async () => [group],
 		dismissals,
-		holderName: async () => 'x',
-		tagName: async () => 'x',
 		tags: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
+		locations: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
 		scopePath: async () => ['Kitchen'],
 		counts: { adjust: vi.fn(), refresh: vi.fn(async () => undefined) },
 		undoToast: vi.fn(),
@@ -94,6 +97,13 @@ beforeEach(() => {
 });
 
 describe('One at a time card', () => {
+	it('keeps the Room and kind chips in one scrollable row, so the card stays on screen', async () => {
+		await show();
+		const row = screen.getByTestId('oaat-chips');
+		expect(row.className).toContain('overflow-x-auto');
+		expect(row.className).not.toContain('flex-wrap');
+	});
+
 	it('shows "k of n", the kind, and skips and goes back', async () => {
 		await show();
 		expect(screen.getByText('1 of 4')).toBeInTheDocument();

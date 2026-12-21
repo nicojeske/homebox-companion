@@ -96,6 +96,13 @@ describe('ItemTagRow', () => {
 		expect(screen.getByRole('button', { name: /or scan a spare/ })).toBeInTheDocument();
 	});
 
+	it('not tagged with its Not tagged problem dismissed: Print tag stays here', async () => {
+		mocks.get.mockResolvedValue({ ...base, assetId: null });
+		await itemDetailWorkflow.load('i1');
+		render(ItemTagRow, { item: itemDetailWorkflow.item!, printWhenUntagged: true });
+		expect(screen.getByRole('button', { name: /Print tag/ })).toBeInTheDocument();
+	});
+
 	it('not tagged on a mouse device: no scan affordance', async () => {
 		mocks.touch = false;
 		await renderRow(null);

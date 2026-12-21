@@ -31,11 +31,11 @@ vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
 vi.mock('$lib/services/undoableToast', () => ({ undoableToast: vi.fn() }));
 vi.mock('$lib/workflows/item-detail.svelte', () => ({ itemDetailWorkflow: mocks.workflow }));
 vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => ({
-	default: (await import('./fixes/PickerStub.svelte')).default,
+	default: (await import('./tests/PickerStub.svelte')).default,
 }));
 
 vi.mock('./compare/CompareView.svelte', async () => ({
-	default: (await import('./compare/CompareViewStub.svelte')).default,
+	default: (await import('./tests/CompareViewStub.svelte')).default,
 }));
 
 import NeedsALook from './NeedsALook.svelte';

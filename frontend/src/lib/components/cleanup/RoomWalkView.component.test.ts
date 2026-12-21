@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProblemRow } from '$lib/api/cleanup';
@@ -6,11 +7,12 @@ const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto, pushState: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('http://localhost/cleanup') } }));
 vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
-	default: (await import('./ItemViewStub.svelte')).default,
+	default: (await import('./tests/ItemViewStub.svelte')).default,
 }));
 
 import { scanRouter } from '$lib/scan/scanRouter.svelte';
 import { RoomWalk } from '$lib/workflows/roomWalk.svelte';
+import { loads } from './tests/ItemViewStub.svelte';
 import RoomWalkView from './RoomWalkView.svelte';
 
 const row: ProblemRow = {
@@ -38,6 +40,7 @@ function make() {
 		checkAssetId: async () => ({ ok: true, message: '' }),
 		tag: vi.fn(async () => undefined),
 		move: vi.fn(async () => undefined),
+		moveTag: vi.fn(async () => undefined),
 		target: async () => ({ name: 'Shelf', catchAll: null }),
 		toast: vi.fn(),
 	});
@@ -62,5 +65,31 @@ describe('RoomWalkView', () => {
 		render(RoomWalkView, { walk: make(), roomId: 'k' });
 		await fireEvent.click(await screen.findByText('Pan'));
 		await waitFor(() => expect(screen.getByTestId('walk-clear')).toBeTruthy());
+	});
+
+	it('does not load the open item again when a reload re-reads its problems', async () => {
+		// ItemView loads in an effect that reads its itemId prop: a prop bound to `walk.up`
+		// itself re-runs it for every new `up` object, and each load reports a change that
+		// reloads the walk (an endless loop in the app; jsdom only shows it as a count).
+		const walk = make();
+		render(RoomWalkView, { walk, roomId: 'k' });
+		await fireEvent.click(await screen.findByText('Pan'));
+		await waitFor(() => expect(screen.getByTestId('walk-clear')).toBeTruthy());
+		const before = loads.count;
+		await walk.reload();
+		await walk.reload();
+		await tick();
+		expect(loads.count).toBe(before);
+	});
+
+	it('says a spare tag can be scanned for an untagged item, and shows the in-use block', async () => {
+		const walk = make();
+		render(RoomWalkView, { walk, roomId: 'k' });
+		walk.up = { itemId: 'pan', name: 'Pan', problems: ['not_tagged'] };
+		expect(await screen.findByText(/scan a spare tag now/)).toBeTruthy();
+		walk.inUse = { assetId: '000-005', holder: { id: 'saw', name: 'Saw' } };
+		expect(await screen.findByText('Move tag here')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Open that item' }));
+		expect(goto).toHaveBeenCalledWith(expect.stringContaining('/items/saw'));
 	});
 });

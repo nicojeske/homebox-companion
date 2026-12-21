@@ -1,4 +1,4 @@
-"""Tests for POST /items/{id}/fill-from-photos (spec #40, Fill empty fields from photos)."""
+"""Tests for POST /items/{id}/fill-from-photos (spec #40, Suggest from photos)."""
 
 from __future__ import annotations
 

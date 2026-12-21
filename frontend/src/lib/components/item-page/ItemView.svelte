@@ -1,3 +1,8 @@
+<script module lang="ts">
+	/** Cards on show: the workflow is shared, so only the last one to go resets it. */
+	let shown = 0;
+</script>
+
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { Package } from 'lucide-svelte';
@@ -65,6 +70,7 @@
 	const item = $derived(itemDetailWorkflow.item);
 
 	let homeboxUrl = $state<string | null>(null);
+	let notTaggedDismissed = $state(false);
 	let moveOpen = $state(false);
 	let lendOpen = $state(false);
 	let goneOpen = $state(false);
@@ -171,7 +177,16 @@
 		}
 	});
 
-	onDestroy(() => itemDetailWorkflow.reset());
+	// A card swapped by key (One at a time, the Room walk) is destroyed while the next one has
+	// started: resetting then would null the item under children still being torn down, or wipe
+	// the next card's load. Reset once the swap is over, and only if no card is left.
+	shown += 1;
+	onDestroy(() => {
+		shown -= 1;
+		queueMicrotask(() => {
+			if (shown === 0) itemDetailWorkflow.reset();
+		});
+	});
 </script>
 
 {#snippet cardStamp()}
@@ -205,6 +220,7 @@
 				ondismiss={ondismissproblem}
 				onchange={() => onchanged?.(item)}
 				onitemdeleted={() => void ondeleted()}
+				ondismissedchange={(dismissed) => (notTaggedDismissed = dismissed.includes('not_tagged'))}
 			/>
 			<ItemActions
 				{item}
@@ -215,7 +231,7 @@
 		</div>
 		<div class="flex min-w-0 flex-col gap-section">
 			<ItemDetails {item} oneColumn={layout === 'pane'} />
-			<ItemTagRow {item} />
+			<ItemTagRow {item} printWhenUntagged={notTaggedDismissed} />
 			<ItemFoot {item} {homeboxUrl} ondelete={() => (deleteOpen = true)} />
 		</div>
 	</div>

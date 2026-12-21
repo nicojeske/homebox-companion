@@ -14,11 +14,11 @@ import {
 	type ProblemGroup,
 	type ProblemRow,
 } from '$lib/api/cleanup';
-import { entities } from '$lib/api/entities';
 import { tags as tagsApi } from '$lib/api/tags';
 import type { ItemProblem } from '$lib/api/items';
 import { locations } from '$lib/api/locations';
 import { cleanupCounts } from '$lib/cleanup/counts.svelte';
+import { groupDismissed } from '$lib/cleanup/dismissedGroups';
 import { groupDismissals, groupTitle } from '$lib/cleanup/groups';
 import {
 	CLEANUP_KINDS,
@@ -29,6 +29,7 @@ import {
 	type CleanupKindId,
 } from '$lib/cleanup/kinds';
 import { groupByRoom, type RoomGroup } from '$lib/cleanup/rooms';
+import { refreshAfterLocationWrite } from '$lib/services/locationWrite';
 import { refreshAfterTagWrite } from '$lib/services/tagWrite';
 import { undoableToast } from '$lib/services/undoableToast';
 
@@ -38,18 +39,20 @@ export interface CleanupDeps {
 	/** A desk kind's open groups. */
 	groups(kind: GroupKind, scope: string | null): Promise<ProblemGroup[]>;
 	dismissals: {
-		list(): Promise<Dismissal[]>;
+		/** Every dismissal and the names of what they mention (by id), in one call. */
+		list(): Promise<{ dismissals: Dismissal[]; names: Record<string, string> }>;
 		add(list: Dismissal[]): Promise<unknown>;
 		remove(list: Dismissal[]): Promise<unknown>;
 	};
-	/** The name of a dismissed item (null when it is gone). */
-	holderName(id: string): Promise<string | null>;
-	/** The name of a Tag (null when it is gone). */
-	tagName(id: string): Promise<string | null>;
 	/** Tag writes (the page reads the list again after each). */
 	tags: {
 		rename(id: string, name: string): Promise<unknown>;
 		remove(id: string, opts: { onlyIfUnused: boolean }): Promise<unknown>;
+	};
+	/** Location writes (the page reads the list again after each). */
+	locations: {
+		rename(id: string, name: string): Promise<unknown>;
+		remove(id: string): Promise<unknown>;
 	};
 	/** The names from the top-level Room down to the scope location, null when unknown. */
 	scopePath(id: string): Promise<string[] | null>;
@@ -59,17 +62,13 @@ export interface CleanupDeps {
 
 /** One line of "Show n dismissed". */
 export interface DismissedEntry {
-	dismissal: Dismissal;
+	/** Every Dismissal the row stands for: a group's pairs are one row (`groupDismissed`). */
+	dismissals: Dismissal[];
 	/** The kind it belongs to; undefined for one this version does not know. */
 	kind: CleanupKind | undefined;
-	/** What it is about: the item's name. */
+	/** What it is about: the item's name, or "5 items: USB-C Kabel" for a group. */
 	name: string;
 }
-
-/** Dismissal kinds whose subject is a pair (named by both). */
-const PAIR_KINDS = new Set(['duplicate', 'messy_location']);
-/** The kind a dismissal of Messy tags belongs to, by the server's name of it. */
-const TAG_DISMISSALS = new Set(['messy_tag', 'unused_tag']);
 
 const PROBLEM_OF_KIND: Record<string, ItemProblem | undefined> = {
 	not_tagged: 'not_tagged',
@@ -291,34 +290,19 @@ export class CleanupPage {
 		}
 	}
 
-	/** Read every dismissal and the names of what they are about. */
+	/** Read every dismissal and the names of what they are about, in one call. */
 	async loadDismissed(): Promise<void> {
-		const list = await this.deps.dismissals.list();
-		// A pair (Likely duplicate, Messy locations) is named by both its subjects; others by their first subject.
-		const names = await Promise.all(
-			list.map(async (d) => {
-				if (d.kind === 'shared_asset_id') return d.subject[0]; // the number names itself
-				if (TAG_DISMISSALS.has(d.kind)) {
-					const found = await Promise.all(
-						d.subject.map((id) => this.deps.tagName(id).catch(() => null))
-					);
-					return found.map((n) => n ?? 'A Tag that is gone').join(' and ');
-				}
-				const found = await Promise.all(
-					(PAIR_KINDS.has(d.kind) ? d.subject : d.subject.slice(0, 1)).map((id) =>
-						this.deps.holderName(id).catch(() => null)
-					)
-				);
-				return found.map((n) => n ?? 'An item that is gone').join(' and ');
-			})
-		);
-		this.dismissedEntries = list.map((dismissal, i) => ({
-			dismissal,
-			kind: PROBLEM_OF_KIND[dismissal.kind]
-				? kindOfProblem(dismissal.kind as ItemProblem)
-				: CLEANUP_KINDS.find((k) => k.dismissals?.includes(dismissal.kind)),
-			name: names[i],
-		}));
+		const { dismissals, names } = await this.deps.dismissals.list();
+		this.dismissedEntries = groupDismissed(dismissals, names).map((row) => {
+			const first = row.dismissals[0];
+			return {
+				dismissals: row.dismissals,
+				kind: PROBLEM_OF_KIND[first.kind]
+					? kindOfProblem(first.kind as ItemProblem)
+					: CLEANUP_KINDS.find((k) => k.dismissals?.includes(first.kind)),
+				name: row.name,
+			};
+		});
 		this.dismissedLoaded = true;
 	}
 
@@ -334,12 +318,26 @@ export class CleanupPage {
 		await this.reload();
 	}
 
+	/** Rename a location, then read the numbers and the list again; throws the server's refusal. */
+	async renameLocation(id: string, name: string): Promise<void> {
+		await this.deps.locations.rename(id, name);
+		await this.reload();
+	}
+
+	/** Delete an empty location, then read the numbers and the list again; throws the refusal. */
+	async deleteLocation(id: string): Promise<void> {
+		await this.deps.locations.remove(id);
+		await this.reload();
+	}
+
 	/** Bring one dismissal back: it is a problem again, in the counts and the list. */
 	async restore(entry: DismissedEntry): Promise<void> {
-		await this.deps.dismissals.remove([entry.dismissal]);
+		await this.deps.dismissals.remove(entry.dismissals);
 		this.dismissedEntries = this.dismissedEntries.filter((e) => e !== entry);
 		// A pair's restore changes a group count by an unknown amount: the refresh below corrects it.
-		if (entry.dismissal.subject.length === 1) this.deps.counts.adjust(+1);
+		if (entry.dismissals.length === 1 && entry.dismissals[0].subject.length === 1) {
+			this.deps.counts.adjust(+1);
+		}
 		await this.reload();
 		void this.deps.counts.refresh();
 	}
@@ -350,12 +348,10 @@ export const cleanupPage = new CleanupPage({
 	rows: async (problem, scope) => (await cleanup.items(problem, { scope })).rows,
 	groups: async (kind, scope) => (await cleanup.groups(kind, { scope })).groups,
 	dismissals: {
-		list: async () => (await cleanup.dismissals.list()).dismissals,
+		list: async () => cleanup.dismissals.list(),
 		add: (list) => cleanup.dismissals.add(list),
 		remove: (list) => cleanup.dismissals.remove(list),
 	},
-	holderName: async (id) => (await entities.get(id)).name,
-	tagName: async (id) => (await tagsApi.list()).find((t) => t.id === id)?.name ?? null,
 	tags: {
 		rename: async (id, name) => {
 			await tagsApi.rename(id, name);
@@ -364,6 +360,16 @@ export const cleanupPage = new CleanupPage({
 		remove: async (id, opts) => {
 			await tagsApi.remove(id, opts);
 			refreshAfterTagWrite();
+		},
+	},
+	locations: {
+		rename: async (id, name) => {
+			await locations.update(id, { name });
+			await refreshAfterLocationWrite();
+		},
+		remove: async (id) => {
+			await locations.remove(id);
+			await refreshAfterLocationWrite();
 		},
 	},
 	scopePath: async (id) => {

@@ -32,7 +32,7 @@
 <div
 	role="toolbar"
 	aria-label="Selection"
-	class="flex flex-wrap items-center gap-xs rounded-control border-2 border-brass-fill bg-brass-wash px-sm py-xs font-interface"
+	class="flex flex-wrap items-center gap-hairline rounded-control border-2 border-brass-fill bg-brass-wash px-sm py-xs font-interface"
 >
 	<strong class="mr-xs text-body text-ink">{selectedLabel(count)}</strong>
 	{#each DESK_BAR_ACTIONS as id, i (id)}
@@ -49,9 +49,11 @@
 		<button
 			type="button"
 			class="{BUTTON} order-1 border border-brass-ink text-brass-ink"
+			aria-label={dismissLabel}
+			title={dismissLabel}
 			onclick={() => onaction?.('dismiss')}
 		>
-			{dismissLabel}
+			{dismissLabel.split(' · ')[0]}
 		</button>
 	{/if}
 	<span class="flex-1"></span>

@@ -14,6 +14,8 @@
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import type { ScannedCode } from '$lib/utils/scanCode';
+	import { missingEntityMessage, resolveEntityCode } from '$lib/scan/entityCode';
+	import { entities } from '$lib/api/entities';
 	import { relocateWorkflow, type MoveLogEntry } from '$lib/workflows/relocate.svelte';
 	import { relocateLocationWorkflow } from '$lib/workflows/relocateLocation.svelte';
 	import { locations } from '$lib/api/locations';
@@ -71,7 +73,7 @@
 		if (destroyed) return;
 		unsubscribeScan = scanRouter.registerTask({
 			label: 'Moving',
-			handles: ['asset', 'location'],
+			handles: ['asset', 'location', 'entity'],
 			onCode: (code) => handleCode(code),
 			done: () => void goto(resolve('/')),
 		});
@@ -117,11 +119,24 @@
 	 * One code, handled in order by the scan router (the next waits for this one). Returns
 	 * whether it did something, for the scan feedback.
 	 */
-	async function handleCode(parsed: ScannedCode): Promise<boolean> {
+	async function handleCode(scanned: ScannedCode): Promise<boolean> {
 		// An undo is running: the scan does nothing, as before.
 		if (relocateWorkflow.processing || relocateLocationWorkflow.processing) return false;
 
 		try {
+			// An entity label (`/item/{uuid}`) names a location or an item: use it as one.
+			let parsed = scanned;
+			let entityItemId: string | null = null;
+			if (scanned.kind === 'entity') {
+				const found = await resolveEntityCode(scanned.entityId, entities.get);
+				if (found.kind === 'missing') {
+					showToast(missingEntityMessage(scanned.entityId), 'warning');
+					return false;
+				}
+				if (found.kind === 'location') parsed = { kind: 'location', locationId: found.locationId };
+				else entityItemId = found.itemId;
+			}
+
 			if (mode === 'locations') {
 				if (parsed.kind === 'location') {
 					const uuid = parsed.locationId;
@@ -150,9 +165,12 @@
 				return true;
 			}
 
-			if (parsed.kind !== 'asset') return false; // the router only hands over handled kinds
+			let moved: boolean;
+			if (entityItemId) moved = await relocateWorkflow.processItemById(entityItemId);
+			else if (parsed.kind === 'asset')
+				moved = await relocateWorkflow.processItemScan(parsed.assetId);
+			else return false; // the router only hands over handled kinds
 
-			const moved = await relocateWorkflow.processItemScan(parsed.assetId);
 			// Load thumbnail for new log entry if available
 			const entry = relocateWorkflow.moveLog[0];
 			if (entry?.thumbnailId && loadedThumbnailIds[entry.itemId] !== entry.thumbnailId) {

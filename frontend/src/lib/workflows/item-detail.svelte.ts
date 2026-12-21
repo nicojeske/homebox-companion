@@ -1,25 +1,19 @@
 /**
- * ItemDetailWorkflow — state management for the /items/[id] detail/edit page.
+ * ItemDetailWorkflow — state management for the /items/[id] page ("Fix-it", spec #40).
  *
- * Owns the loaded item snapshot, its custom field definitions, and the
- * view/edit mode. The editable draft itself is page-local `$state` (synced
- * from `item` + `customFieldDefs` via `draftFromItem()` when edit mode
- * starts) — the same pattern the review page uses for `editedItem` — so the
- * shared form components' `bind:` props never mutate workflow state
- * directly; `save()` takes the draft as a parameter and diffs it itself.
- *
- * `save()` sends only the fields that actually changed (`diffItem`). With no
- * ETag/versioning support in Homebox, the fetch-then-merge PUT means two open
- * edit sessions on the same item can still clobber each other, but diffing
- * shrinks the window to genuinely conflicting fields rather than the whole
- * record.
+ * Owns the loaded item snapshot, its custom field definitions and the one inline row that is
+ * open. There is no edit mode: every field is a row that edits in place (`openRow`, then
+ * `saveRow` or `closeRow`). A save writes only that row's change (`rowChange` in
+ * `$lib/utils/itemRows`) through `PUT /items/{id}`, the server's GET-merge-PUT, then reloads
+ * the item. With no ETag/versioning in Homebox, two pages editing the same item can still
+ * overwrite each other's field, but only that field.
  */
 import { items as itemsApi } from '$lib/api/items';
 import { ApiError } from '$lib/api/client';
 import { customFields as customFieldsApi, type CustomFieldDefinition } from '$lib/api/settings';
 import { showToast } from '$lib/stores/ui.svelte';
 import { createLogger } from '$lib/utils/logger';
-import { diffItem, type ItemDraft } from '$lib/utils/itemDiff';
+import { itemRow, rowChange } from '$lib/utils/itemRows';
 import { assetIdNumber, formatAssetId, isTagged } from '$lib/utils/assetId';
 import {
 	pairUp,
@@ -32,8 +26,6 @@ import { printerSettings, type PrinterSettingsService } from './printerSettings.
 import type { ItemDetail } from '$lib/types';
 
 const log = createLogger({ prefix: 'ItemDetailWorkflow' });
-
-export type ItemDetailMode = 'view' | 'edit';
 
 /** "· spare " held together (non-breaking spaces), so a wrapped toast never splits it. */
 const SPARE = '·\u00a0spare\u00a0';
@@ -59,7 +51,10 @@ export class ItemDetailWorkflow {
 
 	private _item = $state<ItemDetail | null>(null);
 	private _customFieldDefs = $state<CustomFieldDefinition[]>([]);
-	private _mode = $state<ItemDetailMode>('view');
+	/** The key of the one inline row being edited (see `$lib/utils/itemRows`), or null. */
+	private _openRow = $state<string | null>(null);
+	private _rowError = $state<string | null>(null);
+	private _rowSaving = $state(false);
 
 	private _isLoading = $state(false);
 	private _isSaving = $state(false);
@@ -81,8 +76,24 @@ export class ItemDetailWorkflow {
 		return this._customFieldDefs;
 	}
 
-	get mode(): ItemDetailMode {
-		return this._mode;
+	/** The key of the inline row that is open, or null. */
+	get openRowKey(): string | null {
+		return this._openRow;
+	}
+
+	/** Why the open row's last save was refused or failed; shown on the row. */
+	get rowError(): string | null {
+		return this._rowError;
+	}
+
+	/** The open row is being written. */
+	get rowSaving(): boolean {
+		return this._rowSaving;
+	}
+
+	/** Names of the app's custom field definitions (offered as "+" chips when empty). */
+	get knownFieldNames(): string[] {
+		return this._customFieldDefs.map((def) => def.name);
 	}
 
 	get isLoading(): boolean {
@@ -132,7 +143,8 @@ export class ItemDetailWorkflow {
 
 			this._item = item;
 			this._customFieldDefs = defs;
-			this._mode = 'view';
+			this._openRow = null;
+			this._rowError = null;
 		} catch (error) {
 			if (token !== this._loadToken) return;
 			log.error('Failed to load item', error);
@@ -149,58 +161,68 @@ export class ItemDetailWorkflow {
 	}
 
 	// =========================================================================
-	// EDIT MODE
+	// INLINE ROWS
 	// =========================================================================
 
-	startEdit(): void {
-		if (!this._item) return;
-		this._mode = 'edit';
+	/** Open one row for editing; any other open row closes (its typing is dropped). */
+	openRow(key: string): void {
+		if (this._rowSaving) return;
+		this._openRow = key;
+		this._rowError = null;
 	}
 
-	cancelEdit(): void {
-		this._mode = 'view';
+	/** Close the open row without saving (Esc, Cancel). */
+	closeRow(): void {
+		if (this._rowSaving) return;
+		this._openRow = null;
+		this._rowError = null;
 	}
 
 	/**
-	 * Move tag here (or its Undo) wrote this item's Asset ID while it is being edited: reload it,
-	 * so the page and a cancelled edit show what Homebox holds. The draft is left alone.
+	 * Save what was typed into row `key`: refused values and failed writes stay on the row as
+	 * `rowError`; an unchanged value just closes it. True once the row is saved (or unchanged).
+	 */
+	async saveRow(key: string, input: string): Promise<boolean> {
+		const item = this._item;
+		const row = item ? itemRow(item, key, this.knownFieldNames) : null;
+		if (!item || !row || this._rowSaving) return false;
+
+		const change = rowChange(row, input);
+		if (change.kind === 'invalid') {
+			this._rowError = change.error;
+			return false;
+		}
+		if (change.kind === 'write') {
+			this._rowSaving = true;
+			this._rowError = null;
+			try {
+				await itemsApi.update(item.id, change.update);
+			} catch (error) {
+				log.error(`Failed to save ${row.label}`, error);
+				// A refusal (an Asset ID held elsewhere, a bad Barcode) comes with the server's wording.
+				const refused = error instanceof ApiError && error.status === 422;
+				this._rowError = refused ? error.message : 'Could not save. Try again.';
+				return false;
+			} finally {
+				this._rowSaving = false;
+			}
+			await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+		}
+		if (this._openRow === key) this._openRow = null;
+		this._rowError = null;
+		return true;
+	}
+
+	/**
+	 * Move tag here (or its Undo) wrote this item's Asset ID from the open asset ID edit: reload
+	 * the item and close the edit, so the tag row shows what Homebox holds.
 	 */
 	async assetIdMoved(): Promise<void> {
+		if (this._openRow === 'assetId') this.closeRow();
 		try {
 			await this.refresh();
 		} catch (error) {
 			log.warn('Could not reload the item after Move tag here', error);
-		}
-	}
-
-	/** Diff `draft` against the loaded snapshot and PUT only what changed. */
-	async save(draft: ItemDraft): Promise<boolean> {
-		if (!this._item) return false;
-
-		const changes = diffItem(this._item, draft);
-		if (Object.keys(changes).length === 0) {
-			this._mode = 'view';
-			return true;
-		}
-
-		this._isSaving = true;
-		this._error = null;
-		try {
-			await itemsApi.update(this._item.id, changes);
-			await this.refresh();
-			this._mode = 'view';
-			showToast('Item saved', 'success');
-			return true;
-		} catch (error) {
-			log.error('Failed to save item', error);
-			// A refused Asset ID (422) comes with the server's own wording.
-			const refused = error instanceof ApiError && error.status === 422;
-			const message = refused ? error.message : 'Failed to save item';
-			this._error = message;
-			showToast(message, 'error');
-			return false;
-		} finally {
-			this._isSaving = false;
 		}
 	}
 
@@ -391,7 +413,9 @@ export class ItemDetailWorkflow {
 		this._loadToken++; // Invalidate any in-flight load
 		this._item = null;
 		this._customFieldDefs = [];
-		this._mode = 'view';
+		this._openRow = null;
+		this._rowError = null;
+		this._rowSaving = false;
 		this._isLoading = false;
 		this._isSaving = false;
 		this._error = null;

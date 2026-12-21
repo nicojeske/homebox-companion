@@ -270,7 +270,9 @@
 			<div
 				class={phoneShell
 					? 'pb-tab-bar mx-auto w-full max-w-xl px-gutter pt-section'
-					: 'mx-auto w-full max-w-lg px-lg py-section sm:max-w-xl md:max-w-3xl'}
+					: wideShell && shell.fullWidth
+						? 'w-full px-section py-section'
+						: 'mx-auto w-full max-w-lg px-lg py-section sm:max-w-xl md:max-w-3xl'}
 			>
 				{@render children()}
 			</div>

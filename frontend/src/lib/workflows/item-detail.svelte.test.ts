@@ -9,6 +9,7 @@ vi.mock('$lib/api/printer', () => ({
 
 import { items as itemsApi } from '$lib/api/items';
 import { customFields } from '$lib/api/settings';
+import { ApiError } from '$lib/api/client';
 import { printer, type PrinterState } from '$lib/api/printer';
 import { Bitmap } from '$lib/printer/bitmap';
 import { fakePrinterTransport, type FakePrinterOptions } from '$lib/printer/fakeLink';
@@ -184,15 +185,109 @@ describe('Reprint tag on a tagged item', () => {
 	});
 });
 
-describe('Move tag here while editing', () => {
-	it('reloads the item, so the page (and Cancel) shows the tag Homebox now holds', async () => {
+describe('Move tag here while the asset ID edit is open', () => {
+	it('reloads the item and closes the edit, so the tag row shows what Homebox now holds', async () => {
 		const workflow = await setup({}, '000-011');
-		workflow.startEdit();
+		workflow.openRow('assetId');
 		vi.mocked(itemsApi.get).mockResolvedValue(item('000-005') as never);
 
 		await workflow.assetIdMoved();
 
 		expect(workflow.item?.assetId).toBe('000-005');
-		expect(workflow.mode).toBe('edit');
+		expect(workflow.openRowKey).toBeNull();
+	});
+});
+
+describe('inline rows', () => {
+	function detail(fields: Record<string, unknown> = {}) {
+		return {
+			...item(null),
+			quantity: 1,
+			manufacturer: 'Makita',
+			modelNumber: null,
+			fields: [{ name: 'Warranty', type: 'text', textValue: '2 years' }],
+			tags: [],
+			...fields,
+		};
+	}
+
+	async function loaded() {
+		vi.mocked(itemsApi.get).mockResolvedValue(detail() as never);
+		const workflow = new ItemDetailWorkflow();
+		await workflow.load('i1');
+		return workflow;
+	}
+
+	it('keeps one row open at a time', async () => {
+		const workflow = await loaded();
+
+		workflow.openRow('manufacturer');
+		workflow.openRow('field:Warranty');
+
+		expect(workflow.openRowKey).toBe('field:Warranty');
+	});
+
+	it('saves a row through the update path, reloads the item and closes the row', async () => {
+		const workflow = await loaded();
+		workflow.openRow('modelNumber');
+		vi.mocked(itemsApi.get).mockResolvedValue(detail({ modelNumber: 'DTD153Z' }) as never);
+
+		expect(await workflow.saveRow('modelNumber', 'DTD153Z')).toBe(true);
+
+		expect(itemsApi.update).toHaveBeenCalledWith('i1', { modelNumber: 'DTD153Z' });
+		expect(workflow.item?.modelNumber).toBe('DTD153Z');
+		expect(workflow.openRowKey).toBeNull();
+	});
+
+	it('closes an unchanged row without writing', async () => {
+		const workflow = await loaded();
+		workflow.openRow('manufacturer');
+
+		expect(await workflow.saveRow('manufacturer', 'Makita')).toBe(true);
+
+		expect(itemsApi.update).not.toHaveBeenCalled();
+		expect(workflow.openRowKey).toBeNull();
+	});
+
+	it('refuses an invalid value on the row, writing nothing', async () => {
+		const workflow = await loaded();
+		workflow.openRow('field:Barcode');
+
+		expect(await workflow.saveRow('field:Barcode', '12345')).toBe(false);
+
+		expect(itemsApi.update).not.toHaveBeenCalled();
+		expect(workflow.openRowKey).toBe('field:Barcode');
+		expect(workflow.rowError).toMatch(/not a product barcode/i);
+	});
+
+	it('shows the server refusal on the row and keeps it open', async () => {
+		const workflow = await loaded();
+		workflow.openRow('assetId');
+		vi.mocked(itemsApi.update).mockRejectedValue(new ApiError(422, '001-044 is on Hammer'));
+
+		expect(await workflow.saveRow('assetId', '001-044')).toBe(false);
+
+		expect(workflow.rowError).toBe('001-044 is on Hammer');
+		expect(workflow.openRowKey).toBe('assetId');
+	});
+
+	it('names a failed save on the row', async () => {
+		const workflow = await loaded();
+		workflow.openRow('manufacturer');
+		vi.mocked(itemsApi.update).mockRejectedValue(new Error('network down'));
+
+		expect(await workflow.saveRow('manufacturer', 'Bosch')).toBe(false);
+
+		expect(workflow.rowError).toBe('Could not save. Try again.');
+	});
+
+	it('clears the error when the row closes or another opens', async () => {
+		const workflow = await loaded();
+		workflow.openRow('quantity');
+		await workflow.saveRow('quantity', 'many');
+		expect(workflow.rowError).not.toBeNull();
+
+		workflow.openRow('manufacturer');
+		expect(workflow.rowError).toBeNull();
 	});
 });

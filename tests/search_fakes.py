@@ -117,9 +117,10 @@ class FakeHomebox:
 
     # -- Homebox's answers -------------------------------------------------------------------
 
-    def _parent(self, location_id: str | None) -> dict[str, Any] | None:
-        location = self.locations.get(location_id or "")
-        return {"id": location["id"], "name": location["name"]} if location else None
+    def _parent(self, parent_id: str | None) -> dict[str, Any] | None:
+        """A location, or a container item (``add_item(parent=<item id>)``): Homebox names either."""
+        parent = self.locations.get(parent_id or "") or self.items.get(parent_id or "")
+        return {"id": parent["id"], "name": parent["name"]} if parent else None
 
     def full(self, item_id: str) -> dict[str, Any]:
         """The item as ``GET /entities/{id}`` (and a write's response) returns it."""

@@ -166,6 +166,14 @@ class Corpus:
     def _location_text(index: SearchIndex, location_id: str) -> str:
         return " › ".join(location.name for location in index.location_path(location_id))
 
+    @staticmethod
+    def _item_location_text(index: SearchIndex, item: IndexedItem, locations: dict[str, str]) -> str:
+        """The item's path as text: from ``locations`` when it sits in a location, else built
+        through its container items."""
+        if item.parent_id in locations:
+            return locations[item.parent_id]
+        return " › ".join(segment.name for segment in index.path(item))
+
     def _text(self, text: str, old: dict[str, tuple[Word, ...]]) -> tuple[Word, ...]:
         words = self._words.get(text)
         if words is None:
@@ -185,7 +193,7 @@ class Corpus:
             ("manufacturer", "Manufacturer", Tier.CODE, item.manufacturer),
             ("model", "Model", Tier.CODE, item.model),
             ("serial", "Serial", Tier.CODE, item.serial),
-            ("location", "Location", Tier.LOCATION, locations.get(item.parent_id or "", "")),
+            ("location", "Location", Tier.LOCATION, self._item_location_text(index, item, locations)),
             ("description", "Description", Tier.TEXT, item.description),
             ("notes", "Notes", Tier.TEXT, item.notes),
         ]

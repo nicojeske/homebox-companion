@@ -85,7 +85,8 @@ def item_entry(index: SearchIndex, hit: SearchHit, *, compact: bool) -> dict[str
     from ..homebox.views import CompactItemView, ItemView
 
     item = hit.item
-    parent = index.locations.get(item.parent_id or "")
+    path = index.path(item)
+    parent = path[-1] if path else None
     raw = {
         **item.as_homebox(),
         "parent": {"id": parent.id, "name": parent.name} if parent else None,
@@ -93,7 +94,7 @@ def item_entry(index: SearchIndex, hit: SearchHit, *, compact: bool) -> dict[str
         "manufacturer": item.manufacturer,
     }
     view = (CompactItemView if compact else ItemView).from_dict(raw).model_dump(by_alias=True)
-    view["path"] = " › ".join(location.name for location in index.path(item))
+    view["path"] = " › ".join(location.name for location in path)
     view["url"] = f"{settings.effective_link_base_url}/item/{item.id}"
     if hit.match_label and hit.match_field not in (None, "name", "location"):
         view["matchedIn"] = hit.match_label

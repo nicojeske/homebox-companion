@@ -410,3 +410,64 @@ async def test_a_later_refresh_is_not_a_build_and_keeps_counting_the_indexed_ite
     assert (status.building, status.refreshing, status.indexed, status.total) == (False, True, 1, 1)
     homebox.gate.release()
     await refresh
+
+
+# -- items inside a container item ------------------------------------------------------------
+
+
+def _basement_with_a_toolbox() -> FakeHomebox:
+    homebox = FakeHomebox()
+    homebox.add_location("loc-basement", "Basement")
+    homebox.add_location("loc-shelf", "Shelf A", parent="loc-basement")
+    homebox.add_location("loc-kitchen", "Kitchen")
+    homebox.add_item("toolbox", "Red toolbox", parent="loc-shelf")
+    homebox.add_item("bits", "Drill bits", parent="toolbox")
+    homebox.add_item("old-bits", "Worn bits", parent="toolbox", archived=True)
+    return homebox
+
+
+@pytest.mark.asyncio
+async def test_an_item_in_a_container_item_has_the_location_path_then_the_container() -> None:
+    index = await _built(_basement_with_a_toolbox())
+
+    assert [segment.name for segment in index.path(index.items["bits"])] == ["Basement", "Shelf A", "Red toolbox"]
+    assert "toolbox" not in index.locations
+    hit = search(index, SearchQuery(q="shelf bits")).hits[0]
+    assert hit.item.id == "bits"
+
+
+@pytest.mark.asyncio
+async def test_the_location_filter_and_places_counts_follow_a_container_item_to_its_location() -> None:
+    index = await _built(_basement_with_a_toolbox())
+
+    assert sorted(_names(index, SearchQuery(location="loc-basement"))) == ["Drill bits", "Red toolbox", "Worn bits"]
+    assert sorted(_names(index, SearchQuery(location="loc-shelf"))) == ["Drill bits", "Red toolbox", "Worn bits"]
+    assert _names(index, SearchQuery(location="loc-kitchen")) == []
+    counts = {entry.location.name: entry.item_count for entry in index.location_entries()}
+    assert counts == {"Basement": 2, "Shelf A": 2, "Kitchen": 0}  # the gone one isn't counted
+
+
+@pytest.mark.asyncio
+async def test_a_write_into_a_container_item_invents_no_location() -> None:
+    homebox = _basement_with_a_toolbox()
+    homebox.add_item("tape", "Tape", parent="loc-kitchen")
+    index = await _built(homebox)
+
+    moved = homebox.edit("tape", parent_id="toolbox")
+    await index.apply(homebox, TOKEN, HomeboxWrite("item", "tape", moved))
+
+    assert sorted(index.locations) == ["loc-basement", "loc-kitchen", "loc-shelf"]
+    assert [segment.name for segment in index.path(index.items["tape"])] == ["Basement", "Shelf A", "Red toolbox"]
+
+
+@pytest.mark.asyncio
+async def test_a_write_naming_a_location_made_since_the_last_refresh_reloads_the_tree() -> None:
+    homebox = _basement_with_a_toolbox()
+    homebox.add_item("tape", "Tape", parent="loc-kitchen")
+    index = await _built(homebox)
+
+    homebox.add_location("loc-drawer", "Drawer", parent="loc-kitchen")  # made outside the companion
+    moved = homebox.edit("tape", parent_id="loc-drawer")
+    await index.apply(homebox, TOKEN, HomeboxWrite("item", "tape", moved))
+
+    assert [segment.name for segment in index.path(index.items["tape"])] == ["Kitchen", "Drawer"]

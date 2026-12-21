@@ -119,7 +119,7 @@ def _filter(index: SearchIndex, query: SearchQuery) -> set[str] | None:
     wanted = set(query.tags)
     keep: set[str] = set()
     for item in index.items.values():
-        if below is not None and item.parent_id not in below:
+        if below is not None and index.location_of(item) not in below:
             continue
         if wanted:
             have = wanted.intersection(item.tag_ids)

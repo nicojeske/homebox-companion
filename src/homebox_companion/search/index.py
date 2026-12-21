@@ -186,8 +186,24 @@ class SearchIndex:
         return corpus
 
     def path(self, item: IndexedItem) -> list[IndexedLocation]:
-        """The item's location path, Rooms first, its own location last."""
-        return self.location_path(item.parent_id)
+        """The item's path as its item page shows it: Rooms first, then its location, then the
+        container items it sits in (Homebox lets an item's parent be an item), the nearest last."""
+        containers: list[IndexedLocation] = []
+        parent_id, seen = item.parent_id, {item.id}
+        while parent_id in self.items and parent_id not in seen:
+            seen.add(parent_id)
+            container = self.items[parent_id]
+            containers.append(IndexedLocation(id=container.id, name=container.name, parent_id=container.parent_id))
+            parent_id = container.parent_id
+        return self.location_path(parent_id) + containers[::-1]
+
+    def location_of(self, item: IndexedItem) -> str | None:
+        """The id of the location the item is in, through any container items; ``None`` when unknown."""
+        parent_id, seen = item.parent_id, {item.id}
+        while parent_id in self.items and parent_id not in seen:
+            seen.add(parent_id)
+            parent_id = self.items[parent_id].parent_id
+        return parent_id if parent_id in self.locations else None
 
     def location_path(self, location_id: str | None) -> list[IndexedLocation]:
         """A location's path, Rooms first, itself last; ``[]`` for an unknown location."""
@@ -210,7 +226,7 @@ class SearchIndex:
         for item in self.items.values():
             if item.gone:
                 continue
-            for location in self.path(item):
+            for location in self.location_path(self.location_of(item)):
                 counts[location.id] += 1
         return [
             LocationEntry(
@@ -443,6 +459,9 @@ class SearchIndex:
                 else:
                     self._written.add(write.entity_id)
                     self._upsert(entity)
+                    parent_id = self.items[write.entity_id].parent_id
+                    if parent_id and parent_id not in self.locations and parent_id not in self.items:
+                        self._set_locations(await reader.get_location_tree(token))  # a location made since
             case "item_deleted":
                 if write.entity_id in self.locations:
                     self._set_locations(await reader.get_location_tree(token))
@@ -460,15 +479,11 @@ class SearchIndex:
         self._touch()
 
     def _learn_names(self, raw: dict[str, Any]) -> None:
-        """Tags and a location the item names that the lists don't have yet (made since)."""
+        """Tags the item names that the tag list doesn't have yet (made since). An unknown parent
+        is never guessed into a location: it may be a container item (``apply`` reloads the tree)."""
         for tag in raw.get("tags") or []:
             if tag.get("id") and tag["id"] not in self.tags:
                 self.tags[tag["id"]] = tag.get("name") or ""
-        parent = raw.get("parent") or {}
-        if parent.get("id") and parent["id"] not in self.locations:
-            self.locations[parent["id"]] = IndexedLocation(
-                id=parent["id"], name=parent.get("name") or "", parent_id=None
-            )
 
     def _touch(self) -> None:
         self.changed = True

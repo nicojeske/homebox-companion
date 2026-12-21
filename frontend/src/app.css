@@ -366,7 +366,7 @@
 
 	/*
 	 * Position above the phone tab bar (lib/components/shell/TabBar.svelte), safe area included.
-	 * Toasts, banners and the fixed action panels of capture/review/summary/chat use it. On touch
+	 * Toasts, banners and the fixed action panels of the shelf scan and chat use it. On touch
 	 * it also clears the scan disc raised out of the bar, so the disc never covers a button.
 	 */
 	.bottom-nav-offset {

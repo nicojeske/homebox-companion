@@ -5,20 +5,9 @@
 import type { HolderRef } from './entities';
 import { request, requestFormData, requestBlobUrl, type BlobUrlResult } from './client';
 import { apiLogger as log } from '../utils/logger';
-import type {
-	BatchCreateRequest,
-	BatchCreateResponse,
-	GoneReason,
-	ItemDetail,
-	ItemPathSegment,
-	ItemState,
-} from '../types';
+import type { GoneReason, ItemDetail, ItemPathSegment, ItemState } from '../types';
 
 export type { BlobUrlResult };
-
-export interface CreateOptions {
-	signal?: AbortSignal;
-}
 
 export interface UploadOptions {
 	signal?: AbortSignal;
@@ -276,13 +265,6 @@ export const items = {
 	/** An item's open problems ("hints" on Quick-add's confirmation), from the search index. */
 	problems: (itemId: string, signal?: AbortSignal) =>
 		request<ItemProblems>(`/items/${itemId}/problems`, { signal }),
-
-	create: (data: BatchCreateRequest, options: CreateOptions = {}) =>
-		request<BatchCreateResponse>('/items', {
-			method: 'POST',
-			body: JSON.stringify(data),
-			signal: options.signal,
-		}),
 
 	/**
 	 * Update an existing item.

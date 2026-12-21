@@ -5,13 +5,7 @@
 import { request, requestFormData } from './client';
 import { getIsDemoMode, fieldPreferences } from './settings';
 import { apiLogger as log } from '../utils/logger';
-import type {
-	DetectionResponse,
-	AdvancedItemDetails,
-	MergedItemResponse,
-	CorrectionResponse,
-	MergeItem,
-} from '../types';
+import type { DetectionResponse, CorrectionResponse, MergeItem } from '../types';
 
 export interface DetectOptions {
 	singleItem?: boolean;
@@ -22,14 +16,6 @@ export interface DetectOptions {
 	quickAdd?: boolean;
 	/** Request timeout in milliseconds (default: the client's). */
 	timeout?: number;
-	signal?: AbortSignal;
-}
-
-export interface AnalyzeOptions {
-	signal?: AbortSignal;
-}
-
-export interface MergeOptions {
 	signal?: AbortSignal;
 }
 
@@ -99,54 +85,6 @@ export const vision = {
 			errorMessage: 'Detection failed',
 			signal: options.signal,
 			timeout: options.timeout,
-			headers,
-		});
-	},
-
-	/**
-	 * Analyze multiple images to extract detailed item information
-	 */
-	analyze: async (
-		images: File[],
-		itemName: string,
-		itemDescription?: string,
-		options: AnalyzeOptions = {}
-	): Promise<AdvancedItemDetails> => {
-		log.debug(`Preparing analysis request: item="${itemName}", images=${images.length}`);
-
-		const formData = new FormData();
-		for (const img of images) {
-			formData.append('images', img);
-		}
-		formData.append('item_name', itemName);
-		if (itemDescription) {
-			formData.append('item_description', itemDescription);
-		}
-
-		const headers = await buildVisionHeaders();
-		log.info(`Sending vision/analyze request for "${itemName}" to backend`);
-		return requestFormData<AdvancedItemDetails>('/tools/vision/analyze', formData, {
-			errorMessage: 'Analysis failed',
-			signal: options.signal,
-			headers,
-		});
-	},
-
-	/**
-	 * Merge multiple items into a single consolidated item using AI
-	 */
-	merge: async (
-		itemsToMerge: MergeItem[],
-		options: MergeOptions = {}
-	): Promise<MergedItemResponse> => {
-		log.debug(`Preparing merge request: ${itemsToMerge.length} items`);
-
-		const headers = await buildVisionHeaders();
-		log.info(`Sending vision/merge request for ${itemsToMerge.length} items to backend`);
-		return request<MergedItemResponse>('/tools/vision/merge', {
-			method: 'POST',
-			body: JSON.stringify({ items: itemsToMerge }),
-			signal: options.signal,
 			headers,
 		});
 	},

@@ -89,7 +89,7 @@ Demo credentials: `demo@example.com` / `demo`
 
 ### Key Patterns
 
-- **Workflow services** (`lib/workflows/`): Single source of truth for scan flow state
+- **Workflow services** (`lib/workflows/`): Single source of truth for screen and flow state (shelf scan, Quick-add, Move, Cleanup)
 - **VisionContext**: Shared dependency for all vision endpoints
 - **Field Preferences**: Three-layer override (hardcoded → env vars → config file)
 - **Item creation**: Two-step POST (create) → PUT (extended fields) due to Homebox API

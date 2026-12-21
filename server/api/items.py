@@ -5,13 +5,12 @@ from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import Response
 from loguru import logger
 
-from homebox_companion import DetectedItem, HomeboxAuthError, HomeboxClient, settings
+from homebox_companion import HomeboxClient, settings
 from homebox_companion.ai.images import compress_image_for_upload
 from homebox_companion.core.blob_cache import attachment_cache
-from homebox_companion.homebox import ItemCreate
 from homebox_companion.homebox.payloads import parent_ref
 from server.services.asset_id_reader import AssetIdReader
 from server.services.asset_id_refusal import check_asset_id
@@ -32,7 +31,6 @@ from ..dependencies import (
 )
 from ..schemas.items import (
     AttachmentUpdateRequest,
-    BatchCreateRequest,
     ItemAttachmentRef,
     ItemDetailResponse,
     ItemFieldValue,
@@ -112,168 +110,6 @@ def _build_item_detail(full_item: dict[str, Any], raw_path: list[dict[str, Any]]
         createdAt=full_item.get("createdAt"),
         updatedAt=full_item.get("updatedAt"),
         state=read_item_state(full_item, today),
-    )
-
-
-@router.post("/items")
-async def create_items(
-    request: BatchCreateRequest,
-    token: Annotated[str, Depends(get_token)],
-    client: Annotated[HomeboxClient, Depends(get_client)],
-    asset_ids: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
-) -> JSONResponse:
-    """Create multiple items in Homebox.
-
-    For each item, first creates it with basic fields, then updates it with
-    any extended fields since the Homebox API only accepts extended fields
-    via update, not create.
-    """
-    logger.info(f"Creating {len(request.items)} items")
-    logger.debug(f"Request location_id: {request.location_id}")
-
-    created: list[dict[str, Any]] = []
-    errors: list[str] = []
-    # Fetch valid tag IDs once for the batch to validate against
-    valid_tag_ids = await get_valid_tag_ids(token, client)
-
-    for item_input in request.items:
-        # Resolve parent (container) ID: item-level → request-level fallback
-        # In 0.26, location_id and parent_id both map to the API's parentId field
-        parent_id = item_input.location_id or request.location_id or item_input.parent_id
-
-        logger.debug(f"Creating item: {item_input.name}")
-        logger.debug(f"  parent_id: {parent_id}")
-        logger.debug(f"  tag_ids: {item_input.tag_ids}")
-
-        # Validate tag_ids against Homebox to filter out invalid/stale IDs
-        validated_tag_ids: list[str] | None = None
-        if item_input.tag_ids:
-            validated_tag_ids = [tid for tid in item_input.tag_ids if tid in valid_tag_ids]
-            filtered_count = len(item_input.tag_ids) - len(validated_tag_ids)
-            if filtered_count > 0:
-                logger.warning(f"Filtered out {filtered_count} invalid tag ID(s) for '{item_input.name}'")
-
-        detected_item = DetectedItem(
-            name=item_input.name,
-            quantity=item_input.quantity,
-            description=item_input.description,
-            parent_id=parent_id,  # ty: ignore[unknown-argument]
-            tag_ids=validated_tag_ids if validated_tag_ids else None,  # ty: ignore[unknown-argument]
-            manufacturer=item_input.manufacturer,
-            model_number=item_input.model_number,  # ty: ignore[unknown-argument]
-            serial_number=item_input.serial_number,  # ty: ignore[unknown-argument]
-            purchase_price=item_input.purchase_price,  # ty: ignore[unknown-argument]
-            purchase_from=item_input.purchase_from,  # ty: ignore[unknown-argument]
-            notes=item_input.notes,
-        )
-
-        try:
-            # Refuse an Asset ID that is automatic or already held *before* creating
-            # anything, so a refused item leaves nothing behind to clean up.
-            if item_input.asset_id:
-                refusal = await check_asset_id(asset_ids, token, item_input.asset_id)
-                if refusal:
-                    errors.append(f"Failed to create '{item_input.name}': {refusal.message}")
-                    continue
-
-            # Step 1: Create item with basic fields
-            item_create = ItemCreate(
-                name=detected_item.name,
-                quantity=detected_item.quantity,
-                description=detected_item.description or "",
-                parent_id=detected_item.parent_id,  # ty: ignore[unknown-argument]
-                tag_ids=detected_item.tag_ids,  # ty: ignore[unknown-argument]
-            )
-            result = await client.create_item(token, item_create)
-            item_id = result.get("id")
-            logger.info(f"Created item: {result.get('name')} (id: {item_id})")
-
-            # Step 2: If there are extended fields, custom fields, or a custom asset ID,
-            # update the item. A custom asset ID must go through here too — Homebox's
-            # create endpoint can't accept assetId at all (it auto-assigns one), so this
-            # is the only place the user's chosen ID can ever be applied.
-            has_custom = bool(item_input.custom_fields)
-            if item_id and (detected_item.has_extended_fields() or has_custom or item_input.asset_id):
-                extended_payload = detected_item.get_extended_fields_payload() or {}
-                if extended_payload or has_custom or item_input.asset_id:
-                    logger.debug(f"  Updating with extended fields: {extended_payload.keys()}")
-                    try:
-                        # Get the full item to merge with extended fields
-                        full_item = await client.get_item(token, item_id)
-                        # Merge extended fields into the full item data. assetId must always
-                        # be included (falling back to the item's own current value) — Homebox's
-                        # update is a full replace, so an omitted assetId wipes the ID Homebox
-                        # just auto-assigned at create time instead of leaving it alone.
-                        update_data = {
-                            "name": full_item.get("name"),
-                            "description": full_item.get("description"),
-                            "quantity": full_item.get("quantity"),
-                            "parentId": full_item.get("parent", {}).get("id"),
-                            "tagIds": [tag.get("id") for tag in full_item.get("tags", []) if tag.get("id")],
-                            "assetId": item_input.asset_id or full_item.get("assetId"),
-                            **extended_payload,
-                        }
-                        # Include custom fields as typed Homebox ItemField objects
-                        if item_input.custom_fields:
-                            from homebox_companion.tools.vision.models import HomeboxItemField
-
-                            update_data["fields"] = [
-                                HomeboxItemField(name=name, textValue=value).model_dump(by_alias=True)
-                                for name, value in item_input.custom_fields.items()
-                                if value  # skip empty/null values
-                            ]
-                        # Preserve parentId if it was set
-                        if item_input.parent_id:
-                            update_data["parentId"] = item_input.parent_id
-                        result = await client.update_item(token, item_id, update_data)
-                        logger.info("  Updated item with extended fields")
-                    except HomeboxAuthError:
-                        # Auth failure during update - don't delete the item!
-                        # The item was created successfully, user just needs fresh token.
-                        # Re-raise to trigger the outer auth handler.
-                        raise
-                    except Exception as update_err:
-                        # Non-auth update failures - clean up the partially created item
-                        logger.warning(
-                            f"Extended fields update failed for '{item_input.name}', "
-                            f"cleaning up item {item_id}: {update_err}"
-                        )
-                        try:
-                            await client.delete_item(token, item_id)
-                            logger.info(f"  Cleaned up partial item {item_id}")
-                        except Exception as delete_err:
-                            logger.error(f"  Failed to clean up item {item_id}: {delete_err}")
-                        raise update_err
-
-            created.append(result)
-        except HomeboxAuthError:
-            # Auth failure means all subsequent items will also fail - abort early
-            logger.error(f"Authentication failed while creating '{item_input.name}'")
-            errors.append(f"Authentication failed for '{item_input.name}'")
-            # Add remaining items as not attempted
-            remaining = len(request.items) - len(created) - len(errors)
-            if remaining > 0:
-                errors.append(f"{remaining} more item(s) not attempted due to auth failure")
-            break
-        except Exception as e:
-            # Log full error details and include error type in response
-            logger.exception(f"Failed to create '{item_input.name}'")
-            error_type = type(e).__name__
-            error_msg = str(e) if str(e) else "Unknown error"
-            # Truncate long error messages for the response
-            if len(error_msg) > 200:
-                error_msg = error_msg[:200] + "..."
-            errors.append(f"Failed to create '{item_input.name}': [{error_type}] {error_msg}")
-
-    logger.info(f"Item creation complete: {len(created)} created, {len(errors)} failed")
-
-    return JSONResponse(
-        content={
-            "created": created,
-            "errors": errors,
-            "message": (f"Created {len(created)} items" + (f", {len(errors)} failed" if errors else "")),
-        },
-        status_code=200 if not errors else 207,  # 207 Multi-Status if partial success
     )
 
 

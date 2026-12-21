@@ -1,7 +1,7 @@
 """One-call item save for Quick-add (spec #42, ticket #108).
 
 - ``POST /items/quick-add``: create one item from the draft, all or nothing. See
-  ``server/services/quick_add.py``. The batch create (``POST /items``) stays for onboarding.
+  ``server/services/quick_add.py``.
 """
 
 from __future__ import annotations

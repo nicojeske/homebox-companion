@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildCards } from '$lib/shelf/cards.svelte';
 import { newTile, setTileResult } from '$lib/shelf/tiles';
 import { IdbShelfStore, newSessionRecord } from './shelfSessionStore';
@@ -14,6 +14,16 @@ beforeEach(() => {
 });
 
 describe('IdbShelfStore', () => {
+	it('drops the retired scan flow recovery database on first use', async () => {
+		const old = indexedDB.open('hbc-scan-recovery', 1);
+		await new Promise((done) => (old.onsuccess = () => (old.result.close(), done(null))));
+		await store.load();
+		await vi.waitFor(async () => {
+			const names = (await indexedDB.databases()).map((d) => d.name);
+			expect(names).not.toContain('hbc-scan-recovery');
+		});
+	});
+
 	it('has no session at first', async () => {
 		expect(await store.load()).toBeNull();
 		expect(await store.summary()).toBeNull();

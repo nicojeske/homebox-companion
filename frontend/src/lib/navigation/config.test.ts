@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: vi.fn() }));
-vi.mock('$lib/utils/routeGuard', () => ({ STATUS_TO_ROUTE: { idle: '/location' } }));
 
 import {
 	activePhoneSlot,
@@ -171,7 +170,7 @@ describe('activePhoneSlot', () => {
 
 	it('More is active on any screen listed in the More sheet', () => {
 		expect(active('/move')).toBe('more');
-		expect(active('/capture')).toBe('more');
+		expect(active('/shelf/capture')).toBe('more');
 		expect(active('/chat')).toBe('more');
 		expect(active('/settings')).toBe('more');
 	});
@@ -187,7 +186,7 @@ describe('headerTitle', () => {
 		expect(headerTitle('/')).toBe('Home');
 		expect(headerTitle('/search')).toBe('Search');
 		expect(headerTitle('/move')).toBe('Move things');
-		expect(headerTitle('/review')).toBe('Scan a shelf');
+		expect(headerTitle('/shelf/review')).toBe('Scan a shelf');
 		expect(headerTitle('/settings')).toBe('Settings');
 	});
 

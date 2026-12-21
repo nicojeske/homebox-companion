@@ -1,7 +1,6 @@
 """Pydantic request/response schemas for the API."""
 
 from .auth import LoginRequest, LoginResponse
-from .items import BatchCreateRequest, ItemInput
 from .locations import LocationCreate, LocationPatch
 from .vision import (
     AdvancedItemDetails,
@@ -17,9 +16,6 @@ __all__ = [
     # Auth
     "LoginRequest",
     "LoginResponse",
-    # Items
-    "ItemInput",
-    "BatchCreateRequest",
     # Locations
     "LocationCreate",
     "LocationPatch",

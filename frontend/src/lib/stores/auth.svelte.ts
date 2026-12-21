@@ -300,9 +300,9 @@ class AuthStore {
 			import('./tags.svelte.ts')
 				.then(({ clearTagsCache }) => clearTagsCache())
 				.catch((err) => log.warn('Failed to clear tags cache:', err)),
-			import('../workflows/scan.svelte.ts')
-				.then(({ scanWorkflow }) => scanWorkflow.reset())
-				.catch((err) => log.warn('Failed to reset scan workflow:', err)),
+			import('../workflows/shelfSession.svelte.ts')
+				.then(({ shelfSession }) => shelfSession.discard())
+				.catch((err) => log.warn('Failed to clear the shelf session:', err)),
 			import('./collection.svelte.ts')
 				.then(({ collectionStore }) => collectionStore.clear())
 				.catch((err) => log.warn('Failed to clear collection state:', err)),

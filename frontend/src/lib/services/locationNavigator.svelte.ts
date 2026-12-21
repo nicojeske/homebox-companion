@@ -11,7 +11,6 @@
  */
 import { locations as locationsApi } from '$lib/api';
 import { locationStore } from '$lib/stores/locations.svelte';
-import { scanWorkflow } from '$lib/workflows/scan.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
 import { createLogger } from '$lib/utils/logger';
 import type { Location } from '$lib/types';
@@ -248,70 +247,6 @@ class LocationNavigator {
 	// =========================================================================
 
 	/**
-	 * Select a location for the scan workflow.
-	 */
-	selectLocation(location: Location, pathStr: string): void {
-		log.debug('Selected location:', location.name, 'itemCount:', location.itemCount ?? 'unknown');
-		// Update both the location store (for UI) and the workflow (for scan flow)
-		locationStore.setSelected(location);
-		scanWorkflow.setLocation(location.id, location.name, pathStr);
-	}
-
-	/**
-	 * Clear the current selection and restore navigation state.
-	 * Optionally accepts the previous path to restore navigation context.
-	 */
-	async clearSelection(): Promise<void> {
-		const previousPath = [...locationStore.path];
-		locationStore.setSelected(null);
-		scanWorkflow.clearLocation();
-
-		// If we had a path (user was inside a location), restore it
-		if (previousPath.length > 0) {
-			// Restore the path - user will be brought back to where they were browsing
-			locationStore.setPath(previousPath);
-
-			// Fetch the location details to get current children
-			const lastPathItem = previousPath[previousPath.length - 1];
-			this._isLoading = true;
-			try {
-				const details = await locationsApi.get(lastPathItem.id);
-				locationStore.setCurrentLevel(details.children || []);
-				// Restore the current navigated location
-				this._currentLocation = {
-					id: details.id,
-					name: details.name,
-					description: details.description || '',
-					itemCount: details.itemCount ?? 0,
-					children: details.children || [],
-				};
-			} catch (error) {
-				log.error('Failed to load location details', error);
-				showToast('Failed to restore navigation', 'error');
-			} finally {
-				this._isLoading = false;
-			}
-		} else {
-			// Was at root level - refresh to show any new locations
-			this._isLoading = true;
-			this._currentLocation = null;
-			try {
-				const tree = await locationsApi.tree();
-				locationStore.setTree(tree);
-				locationStore.setPath([]);
-				locationStore.setCurrentLevel(tree);
-			} catch (error) {
-				log.error('Failed to refresh locations', error);
-				// Fallback to cached tree
-				locationStore.setPath([]);
-				locationStore.setCurrentLevel(locationStore.tree);
-			} finally {
-				this._isLoading = false;
-			}
-		}
-	}
-
-	/**
 	 * Refresh the currently selected location's details.
 	 */
 	async refreshSelected(): Promise<void> {
@@ -327,10 +262,6 @@ class LocationNavigator {
 				itemCount: details.itemCount ?? 0,
 				children: details.children || [],
 			});
-			// Update workflow if name changed
-			if (details.name !== scanWorkflow.state.locationName) {
-				scanWorkflow.setLocation(details.id, details.name, locationStore.selectedPath);
-			}
 			// Also update breadcrumb names in case parent locations were renamed
 			await this.updateBreadcrumbNames();
 		} catch (error) {

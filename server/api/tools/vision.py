@@ -24,7 +24,6 @@ from homebox_companion.tools.vision.models import get_custom_fields_dict
 
 from ...dependencies import (
     VisionContext,
-    get_client,
     get_vision_context,
     require_llm_configured,
     validate_file_size,
@@ -37,9 +36,7 @@ from ...schemas.vision import (
     CorrectionResponse,
     DetectedItemResponse,
     DetectionResponse,
-    DuplicateMatchResponse,
 )
-from ...services.duplicate_checker import DuplicateChecker
 
 router = APIRouter()
 
@@ -128,7 +125,7 @@ async def detect_items(
         extract_extended_fields: If True, also extract extended fields.
         additional_images: Optional additional images for the same item(s).
         quick_add: The Quick-add form's call: one item (``single_item`` is implied), no
-            duplicate matching and no compressed copies (the form uploads its own photos).
+            compressed copies (the form uploads its own photos).
     """
     single_item = single_item or quick_add
     additional_count = len(additional_images) if additional_images else 0
@@ -196,7 +193,6 @@ async def detect_items(
 
     logger.info(f"Detected {len(detected)} items, compressed {len(compressed_images)} images")
 
-    # Build response items first
     response_items = [
         DetectedItemResponse(
             name=item.name,
@@ -214,36 +210,6 @@ async def detect_items(
         )
         for item in detected
     ]
-
-    # ==========================================================================
-    # DUPLICATE DETECTION: Check items with serial numbers for existing matches
-    # ==========================================================================
-    items_with_serials = [] if quick_add else [item for item in response_items if item.serial_number]
-    if items_with_serials:
-        logger.info(f"Checking {len(items_with_serials)} item(s) with serial numbers for duplicates")
-        client = get_client()
-        checker = DuplicateChecker(client)
-
-        async def check_one(item: DetectedItemResponse) -> None:
-            """Check a single item for duplicates and attach match if found."""
-            try:
-                assert item.serial_number is not None
-                match = await checker.check_serial_number(ctx.token, item.serial_number)
-                if match:
-                    item.duplicate_match = DuplicateMatchResponse(
-                        item_id=match.item_id,
-                        item_name=match.item_name,
-                        serial_number=match.serial_number,
-                        location_name=match.location_name,
-                    )
-                    logger.info(
-                        f"Duplicate found for '{item.name}': matches '{match.item_name}' "
-                        f"(serial: {match.serial_number})"
-                    )
-            except Exception as e:
-                logger.warning(f"Duplicate check failed for serial '{item.serial_number}': {e}")
-
-        await asyncio.gather(*[check_one(item) for item in items_with_serials])
 
     return DetectionResponse(
         items=response_items,

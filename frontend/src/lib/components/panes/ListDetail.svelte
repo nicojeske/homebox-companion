@@ -184,7 +184,7 @@
 
 <div
 	bind:this={panes}
-	class={mode === 'split' ? 'grid grid-cols-[minmax(380px,460px)_minmax(0,1fr)] items-start' : ''}
+	class={mode === 'split' ? 'grid grid-cols-[minmax(380px,460px)_minmax(0,1fr)]' : ''}
 	data-pane-mode={mode}
 >
 	<div
@@ -198,12 +198,12 @@
 	{#if mode === 'split'}
 		<section
 			aria-label="Open item"
-			class="sticky min-w-0 overflow-y-auto overscroll-contain pb-section pl-section"
+			class="sticky min-w-0 self-start overflow-y-auto overscroll-contain pb-section pl-section"
 			style:top="{paneTop}px"
 			style:max-height="calc(100dvh - {paneTop}px)"
 		>
 			{#if openId !== null}
-				<div class="flex max-w-[620px] flex-col gap-md">
+				<div class="flex max-w-detail-pane flex-col gap-md">
 					<div class="flex items-center justify-between gap-md">
 						{@render openPage(openId)}
 						<button
@@ -225,7 +225,10 @@
 			{/if}
 		</section>
 	{:else if detailShown && openId !== null}
-		<section aria-label="Open item" class="mx-auto flex max-w-[620px] flex-col gap-md pb-section">
+		<section
+			aria-label="Open item"
+			class="mx-auto flex max-w-detail-pane flex-col gap-md pb-section"
+		>
 			<div class="flex items-center justify-between gap-md">
 				<button
 					type="button"

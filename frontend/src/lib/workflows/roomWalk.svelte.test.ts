@@ -40,6 +40,7 @@ function setup(
 		checkAssetId: vi.fn(async () => opts.check ?? { ok: true, message: '' }),
 		tag: vi.fn(async () => {}),
 		move: vi.fn(async () => {}),
+		moveTag: vi.fn(async () => {}),
 		target: vi.fn(async () => opts.target ?? { name: 'Shelf', catchAll: null }),
 		toast: vi.fn(),
 	} satisfies RoomWalkDeps;
@@ -130,6 +131,49 @@ describe('RoomWalk', () => {
 		deps.classify.mockResolvedValue({ kind: 'spare', assetId: '000-004' });
 		expect(await scan(walk)).toEqual({ notForTask: 'In use by Saw' });
 		expect(deps.tag).not.toHaveBeenCalled();
+	});
+
+	describe('a tag another item holds, scanned while an untagged item is up', () => {
+		const held = (): WalkCode => ({
+			kind: 'item',
+			itemId: 'saw',
+			name: 'Saw',
+			roomId: 'k',
+			assetId: '000-005',
+		});
+
+		it('shows the in-use block and keeps the item that is up', async () => {
+			const { walk, deps } = setup({ code: item('k') });
+			await walk.start('k');
+			await scan(walk);
+			deps.classify.mockResolvedValue(held());
+			expect(await scan(walk)).toBe(true);
+			expect(walk.up?.itemId).toBe('pan');
+			expect(walk.inUse).toEqual({ assetId: '000-005', holder: { id: 'saw', name: 'Saw' } });
+		});
+
+		it('Move tag here moves the number onto the item that is up', async () => {
+			const { walk, deps } = setup({ code: item('k') });
+			await walk.start('k');
+			await scan(walk);
+			deps.classify.mockResolvedValue(held());
+			await scan(walk);
+			await walk.moveTagHere();
+			expect(deps.moveTag).toHaveBeenCalledWith('000-005', 'pan');
+			expect(walk.inUse).toBeNull();
+		});
+
+		it('brings the holder up when nothing is up, or the item that is up is tagged', async () => {
+			const { walk, deps } = setup({ code: held() });
+			await walk.start('k');
+			await scan(walk);
+			expect(walk.up?.itemId).toBe('saw');
+			expect(walk.inUse).toBeNull();
+			deps.item.mockResolvedValue({ assetId: '000-009', roomId: 'k' });
+			deps.classify.mockResolvedValue({ ...held(), itemId: 'saw2' });
+			await scan(walk);
+			expect(walk.up?.itemId).toBe('saw2');
+		});
 	});
 
 	it('moves an item in a catch-all to a scanned location', async () => {

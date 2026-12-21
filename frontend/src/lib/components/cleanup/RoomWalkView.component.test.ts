@@ -40,6 +40,7 @@ function make() {
 		checkAssetId: async () => ({ ok: true, message: '' }),
 		tag: vi.fn(async () => undefined),
 		move: vi.fn(async () => undefined),
+		moveTag: vi.fn(async () => undefined),
 		target: async () => ({ name: 'Shelf', catchAll: null }),
 		toast: vi.fn(),
 	});
@@ -79,5 +80,16 @@ describe('RoomWalkView', () => {
 		await walk.reload();
 		await tick();
 		expect(loads.count).toBe(before);
+	});
+
+	it('says a spare tag can be scanned for an untagged item, and shows the in-use block', async () => {
+		const walk = make();
+		render(RoomWalkView, { walk, roomId: 'k' });
+		walk.up = { itemId: 'pan', name: 'Pan', problems: ['not_tagged'] };
+		expect(await screen.findByText(/scan a spare tag now/)).toBeTruthy();
+		walk.inUse = { assetId: '000-005', holder: { id: 'saw', name: 'Saw' } };
+		expect(await screen.findByText('Move tag here')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Open that item' }));
+		expect(goto).toHaveBeenCalledWith(expect.stringContaining('/items/saw'));
 	});
 });

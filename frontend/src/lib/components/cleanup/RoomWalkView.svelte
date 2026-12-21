@@ -10,6 +10,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { Check } from 'lucide-svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
+	import Button from '$lib/components/Button.svelte';
 	import Chip from '$lib/components/Chip.svelte';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
@@ -83,6 +84,29 @@
 		{#if walk.nothingToFix}
 			<p class="font-interface text-section-tab font-bold text-ink" data-testid="walk-clear">
 				{walk.up.name}: Nothing to fix <Check class="inline" size={18} aria-hidden="true" />
+			</p>
+		{:else if walk.up.problems?.includes('not_tagged')}
+			<p class="text-label text-ink-faded" data-testid="walk-spare-hint">
+				Print a tag below, or scan a spare tag now.
+			</p>
+		{/if}
+		{#if walk.inUse}
+			{@const inUse = walk.inUse}
+			<p class="text-label text-late-red" role="alert" data-testid="walk-in-use">
+				{inUse.assetId} is already on <span class="font-semibold">{inUse.holder.name}</span>
+				<span class="mt-xs flex flex-wrap gap-sm">
+					<Button
+						variant="line"
+						size="sm"
+						onclick={() =>
+							// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+							void goto(resolveNavHref(`/items/${encodeURIComponent(inUse.holder.id)}`))}
+						>Open that item</Button
+					>
+					<Button variant="line" size="sm" onclick={() => void walk.moveTagHere()}
+						>Move tag here</Button
+					>
+				</span>
 			</p>
 		{/if}
 		{#key upId}

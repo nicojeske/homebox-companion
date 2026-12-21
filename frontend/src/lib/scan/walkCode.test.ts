@@ -38,6 +38,7 @@ describe('classifyWalkCode', () => {
 			itemId: 'i1',
 			name: 'Pan',
 			roomId: 'k',
+			assetId: '000-007',
 		});
 	});
 

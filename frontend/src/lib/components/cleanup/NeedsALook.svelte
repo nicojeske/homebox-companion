@@ -15,8 +15,10 @@
 	import { showToast } from '$lib/stores/ui.svelte';
 	import type { ItemDetail } from '$lib/types';
 	import { errorMessage } from '$lib/utils/errorMessage';
+	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import { NeedsALook } from '$lib/workflows/needsALook.svelte';
 	import { FIXES } from './fixes';
+	import PhotoFixResult from './PhotoFixResult.svelte';
 
 	interface Props {
 		item: ItemDetail;
@@ -35,6 +37,8 @@
 
 	const look = new NeedsALook(undefined, () => onchange?.());
 	let showDismissed = $state(false);
+	// A Photo fix started from here keeps its result on show, even after its problem is gone.
+	const photoFix = $derived(itemDetailWorkflow.fillInBlock);
 
 	// A new copy of the item (every write reloads it) means the problems may have changed.
 	$effect(() => {
@@ -61,7 +65,7 @@
 	}
 </script>
 
-{#if look.open.length > 0 || look.dismissed.length > 0}
+{#if look.open.length > 0 || look.dismissed.length > 0 || photoFix}
 	<section class="flex flex-col gap-sm" aria-label="Needs a look">
 		{#if look.open.length > 0}
 			<h2 class="font-interface text-label font-bold text-ink-faded">
@@ -86,6 +90,7 @@
 				</div>
 			{/each}
 		{/if}
+		{#if photoFix}<PhotoFixResult {item} />{/if}
 		{#if look.dismissed.length > 0}
 			<button
 				type="button"

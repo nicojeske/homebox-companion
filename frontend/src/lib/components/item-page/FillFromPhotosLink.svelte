@@ -24,7 +24,11 @@
 	const running = $derived(status === 'running');
 	const unavailable = $derived(itemDetailWorkflow.aiUnavailable);
 	const photos = $derived(fillPhotoCount(item));
-	const visible = $derived(canFillFromPhotos(item) || running || itemDetailWorkflow.fillEmpty);
+	// A run started from the Needs a look block shows its result there.
+	const visible = $derived(
+		!itemDetailWorkflow.fillInBlock &&
+			(canFillFromPhotos(item) || running || itemDetailWorkflow.fillEmpty)
+	);
 
 	onMount(() => void itemDetailWorkflow.checkAi());
 </script>

@@ -17,7 +17,7 @@ import { ScanRouter } from './router.svelte';
 import type { ScanDecision } from './rule';
 
 /** Carry a scan decision out. The stand-ins (spec #39) are Browse filtered or searched. */
-async function openDecision(decision: ScanDecision): Promise<void> {
+export async function openDecision(decision: ScanDecision): Promise<void> {
 	switch (decision.open) {
 		case 'item':
 			await goto(resolve('/items/[id]', { id: decision.itemId }));

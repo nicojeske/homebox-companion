@@ -20,6 +20,9 @@
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { registerSearchTarget } from '$lib/navigation/shortcuts';
+	import OpenCodeRow from '$lib/components/OpenCodeRow.svelte';
+	import { openTypedCode } from '$lib/scan/openTypedCode';
+	import { typedCodeOf } from '$lib/scan/typedCode';
 	import { createLogger } from '$lib/utils/logger';
 
 	const log = createLogger({ prefix: 'BrowsePage' });
@@ -73,6 +76,13 @@
 		debounceTimer = setTimeout(() => {
 			void browseWorkflow.search();
 		}, 300);
+	}
+
+	// Enter on a query that is exactly a code applies the scan rule (the Open row does the same).
+	function handleQueryKeydown(e: KeyboardEvent): void {
+		if (e.key !== 'Enter' || !typedCodeOf(browseWorkflow.query)) return;
+		e.preventDefault();
+		void openTypedCode(browseWorkflow.query);
 	}
 
 	function clearQuery(): void {
@@ -170,6 +180,7 @@
 					placeholder="Search everything..."
 					value={browseWorkflow.query}
 					oninput={(e) => handleQueryInput(e.currentTarget.value)}
+					onkeydown={handleQueryKeydown}
 					class="input-with-icon"
 				/>
 				{#if browseWorkflow.query}
@@ -183,6 +194,8 @@
 					</button>
 				{/if}
 			</div>
+
+			<OpenCodeRow query={browseWorkflow.query} class="-mt-sm" />
 
 			<!-- Active filter chips -->
 			{#if browseWorkflow.locationFilter || browseWorkflow.tagFilter}

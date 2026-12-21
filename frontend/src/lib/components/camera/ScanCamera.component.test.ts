@@ -17,9 +17,12 @@ const mocks = vi.hoisted(() => ({
 	stop: vi.fn(),
 	applyConstraints: vi.fn(() => Promise.resolve()),
 	getUserMedia: vi.fn(),
+	pushState: vi.fn(),
+	page: { state: {} as Record<string, unknown> },
 }));
 
-vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn() }));
+vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn(), pushState: mocks.pushState }));
+vi.mock('$app/state', () => ({ page: mocks.page }));
 vi.mock('$lib/stores/device.svelte', () => ({ device: { isTouch: true } }));
 vi.mock('$lib/scan/scanRouter.svelte', () => ({ scanRouter: { submit: mocks.submit } }));
 vi.mock('$lib/services/bleScanner.svelte', () => ({ bleScanner: mocks.ble }));
@@ -124,6 +127,22 @@ describe('ScanCamera', () => {
 		expect(await screen.findByRole('button', { name: 'Torch off' })).toBeInTheDocument();
 	});
 
+	it('opening adds a same-page history entry, so Back closes only the camera', () => {
+		mocks.pushState.mockClear();
+		open('single');
+		expect(mocks.pushState).toHaveBeenCalledWith('', { scanCamera: true });
+	});
+
+	it('closing with ✕ takes its history entry off again', async () => {
+		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		open('continuous');
+		mocks.page.state = { scanCamera: true };
+		await fireEvent.click(screen.getByRole('button', { name: 'Close camera' }));
+		expect(back).toHaveBeenCalledTimes(1);
+		mocks.page.state = {};
+		back.mockRestore();
+	});
+
 	it('close stops the camera', async () => {
 		open('continuous');
 		await waitFor(() => expect(mocks.read).toHaveBeenCalled());
@@ -138,7 +157,7 @@ describe('ScanCamera', () => {
 		unmount();
 		mocks.ble.status = 'lost';
 		open('single');
-		expect(screen.getByTestId('camera-ble')).toHaveTextContent('Scanner disconnected');
+		expect(screen.getByTestId('camera-ble')).toHaveTextContent('BLE scanner disconnected');
 	});
 
 	it('without HTTPS offers a photo instead', async () => {

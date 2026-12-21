@@ -50,6 +50,7 @@ beforeEach(() => {
 		status: 'hit',
 		product: { title: 'STABILO Point 88 Fineliner', brand: 'STABILO' },
 	});
+	mocks.search.mockResolvedValue({ items: [] });
 	mocks.get.mockResolvedValue({ fields: [] });
 	mocks.putBarcode.mockResolvedValue(undefined);
 	mocks.goto.mockResolvedValue(undefined);
@@ -66,6 +67,31 @@ describe('/barcode/[code]/put-on', () => {
 		await waitFor(() => expect(mocks.lookup).toHaveBeenCalled());
 		await waitFor(async () => expect(await rowNames()).toEqual(['Stabilo', 'Drill']));
 		expect(screen.getByText('Put 4006381333931 on...')).toBeInTheDocument();
+	});
+
+	it('with an empty query, also lists items found by the title words that are not recent, first', async () => {
+		mocks.lookup.mockResolvedValue({
+			code: '4006381333931',
+			status: 'hit',
+			product: { title: 'Stabilo Point 88 Fineliner Marker Pen 0.4mm 5 Pieces', brand: 'STABILO' },
+		});
+		const older = {
+			id: 'old',
+			name: 'Old Fineliner pens',
+			quantity: 1,
+			assetId: null,
+			thumbnailId: null,
+			location: { id: 'l', name: 'Office' },
+			tags: [],
+		};
+		mocks.search.mockImplementation(async ({ q }: { q: string }) => ({
+			items: older.name.toLowerCase().includes(q) ? [older] : [],
+		}));
+		render(Page);
+		const first = await screen.findByRole('button', { name: /Old Fineliner pens/ });
+		const rows = screen.getAllByRole('button', { name: /Drill|Stabilo|Fineliner/ });
+		expect(rows[0]).toBe(first);
+		expect(rows.at(-1)?.textContent).toMatch(/Drill/);
 	});
 
 	it('writes the barcode on an item without one and opens its page', async () => {

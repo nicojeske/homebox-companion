@@ -32,6 +32,16 @@ def _app_client(client: HomeboxClient, token: str) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
 
+def _assert_kept(after: dict, before: dict) -> None:
+    """Every field of the location but its Asset ID survives (the entity PUT is a full replace)."""
+    assert after["name"] == before["name"]
+    assert after["description"] == "keep me"
+    assert after["notes"] == "back wall"
+    assert [t["id"] for t in after["tags"]] == [t["id"] for t in before["tags"]]
+    assert [(f["id"], f["textValue"]) for f in after["fields"]] == [(f["id"], f["textValue"]) for f in before["fields"]]
+    assert after["entityType"]["isLocation"] is True
+
+
 @pytest.mark.asyncio
 async def test_move_from_a_location_and_undo(
     homebox_api_url: str,
@@ -45,8 +55,19 @@ async def test_move_from_a_location_and_undo(
         cleanup_locations.append(room["id"])
         drill = await client.create_item(token, ItemCreate(name="Move probe drill", parentId=room["id"]))
         cleanup_items.append(drill["id"])
-        await _set_asset_id(client, token, room["id"], TAG)
-        await client.update_location(token, room["id"], "Move probe room", description="keep me")
+        tag = await client.create_tag(token, "Move probe tag")
+        await _set_asset_id(
+            client,
+            token,
+            room["id"],
+            TAG,
+            description="keep me",
+            notes="back wall",
+            tagIds=[tag["id"]],
+            fields=[{"name": "Shelf", "type": "text", "textValue": "B"}],
+        )
+        before = await client.get_item(token, room["id"])
+        assert before["notes"] == "back wall" and before["fields"], before
 
         async with _app_client(client, token) as app:
             moved = await app.post("/asset-ids/move", json={"assetId": TAG, "itemId": drill["id"]})
@@ -57,7 +78,7 @@ async def test_move_from_a_location_and_undo(
             assert (await client.get_item(token, drill["id"]))["assetId"] == TAG
             old = await client.get_item(token, room["id"])
             assert old["assetId"] in ("", None)
-            assert old["name"] == "Move probe room" and old["description"] == "keep me"
+            _assert_kept(old, before)
 
             undo = await app.post(
                 "/asset-ids/move/restore",
@@ -70,6 +91,8 @@ async def test_move_from_a_location_and_undo(
             )
             assert undo.status_code == 200, undo.text
 
-        assert (await client.get_item(token, room["id"]))["assetId"] == TAG
+        restored = await client.get_item(token, room["id"])
+        assert restored["assetId"] == TAG
+        _assert_kept(restored, before)
         back = (await client.get_item(token, drill["id"]))["assetId"]
         assert back != TAG

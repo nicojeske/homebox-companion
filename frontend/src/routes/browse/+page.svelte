@@ -145,52 +145,46 @@
 	<PullToRefresh onRefresh={handleRefresh}>
 		<div class="flex min-h-screen flex-col gap-lg pb-section pt-sm">
 			<!-- Header: the phone shell header already names the screen -->
-			<div class="flex items-center justify-between gap-md">
-				<div>
-					<h1 class="font-interface text-headline text-ink {device.isWide ? '' : 'sr-only'}">
-						Browse
-					</h1>
-					<p class="font-interface text-label text-ink-faded {device.isWide ? '' : 'sr-only'}">
-						Search items, locations, and tags
-					</p>
-				</div>
-				{#if device.isTouch}
-					<div class="flex shrink-0 items-center gap-sm">
-						<button
-							type="button"
-							onclick={() => cameraScan.open()}
-							aria-label="Scan a code"
-							title="Scan a code"
-							class="flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-control border border-card-edge bg-oak-raised text-ink transition-colors hover:border-ink-pencil {FOCUS_RING}"
-						>
-							<ScanLine size={20} />
-						</button>
-					</div>
-				{/if}
+			<div class={device.isWide ? '' : 'sr-only'}>
+				<h1 class="font-interface text-headline text-ink">Browse</h1>
+				<p class="font-interface text-label text-ink-faded">Search items, locations, and tags</p>
 			</div>
 
-			<!-- Search input -->
-			<div class="relative">
-				<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-md">
-					<Search class="text-ink-faded" size={20} />
+			<!-- Search input, with the Scan button beside it on touch devices -->
+			<div class="flex items-center gap-sm">
+				<div class="relative min-w-0 flex-1">
+					<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-md">
+						<Search class="text-ink-faded" size={20} />
+					</div>
+					<input
+						bind:this={searchInputEl}
+						type="text"
+						placeholder="Search everything..."
+						value={browseWorkflow.query}
+						oninput={(e) => handleQueryInput(e.currentTarget.value)}
+						onkeydown={handleQueryKeydown}
+						class="input-with-icon"
+					/>
+					{#if browseWorkflow.query}
+						<button
+							type="button"
+							onclick={clearQuery}
+							class="btn-icon-touch absolute inset-y-0 right-0"
+							aria-label="Clear search"
+						>
+							<X size={18} />
+						</button>
+					{/if}
 				</div>
-				<input
-					bind:this={searchInputEl}
-					type="text"
-					placeholder="Search everything..."
-					value={browseWorkflow.query}
-					oninput={(e) => handleQueryInput(e.currentTarget.value)}
-					onkeydown={handleQueryKeydown}
-					class="input-with-icon"
-				/>
-				{#if browseWorkflow.query}
+				{#if device.isTouch}
 					<button
 						type="button"
-						onclick={clearQuery}
-						class="btn-icon-touch absolute inset-y-0 right-0"
-						aria-label="Clear search"
+						onclick={() => cameraScan.open()}
+						aria-label="Scan a code"
+						title="Scan a code"
+						class="flex min-h-touch min-w-touch shrink-0 items-center justify-center self-stretch rounded-control border border-card-edge bg-oak-raised text-ink transition-colors hover:border-ink-pencil {FOCUS_RING}"
 					>
-						<X size={18} />
+						<ScanLine size={20} />
 					</button>
 				{/if}
 			</div>

@@ -21,6 +21,7 @@ __all__ = [
     "format_asset_id",
     "is_tagged",
     "normalize_asset_id",
+    "stored_asset_id",
 ]
 
 TAG_NUMBER_MAX = 998_999
@@ -95,6 +96,20 @@ def asset_id_number(value: int | str | None) -> int:
     except ValueError:
         return 0
     return int(normalized.replace("-", "")) if normalized else 0
+
+
+def stored_asset_id(value: object) -> int:
+    """An Asset ID as Homebox returns it on an entity, as a number; 0 for none.
+
+    Homebox prints every number as ``%03d-%03d`` on id/1000 and id%1000, so an automatic
+    ID reads back as ``"1000-005"``, a form ``asset_id_number`` deliberately refuses
+    (``assetIdCases.json``: ``"1000-000"`` is no asset ID a person types). Dashes dropped,
+    the digits are the number; ``""`` (Homebox's "none") and anything else are 0.
+    """
+    if isinstance(value, int):
+        return max(value, 0)
+    digits = str(value or "").replace("-", "").strip()
+    return int(digits) if digits.isdigit() else 0
 
 
 def is_tagged(value: int | str | None) -> bool:

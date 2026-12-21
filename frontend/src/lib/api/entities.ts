@@ -23,6 +23,9 @@ export interface EntityHolder {
 	path: EntityPathSegment[];
 }
 
+/** Who holds an asset ID, as far as a refusal or a move needs to name it. */
+export type HolderRef = Pick<EntityHolder, 'id' | 'name' | 'isLocation'>;
+
 /** Every holder of one asset ID (`NNN-NNN`): none, one, or two and more. */
 export interface AssetHolders {
 	assetId: string;

@@ -27,6 +27,8 @@
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import type { ScannedCode } from '$lib/utils/scanCode';
+	import { missingEntityMessage, resolveEntityCode } from '$lib/scan/entityCode';
+	import { entities } from '$lib/api/entities';
 	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
 	import RecoveryBanner from '$lib/components/RecoveryBanner.svelte';
 	import type { SessionSummary } from '$lib/services/sessionPersistence';
@@ -122,7 +124,7 @@
 		if (destroyed) return;
 		unsubscribeScan = scanRouter.registerTask({
 			label: 'Adding',
-			handles: ['location'],
+			handles: ['location', 'entity'],
 			onCode: (code) => handleCode(code),
 		});
 	});
@@ -165,7 +167,7 @@
 	function selectCurrentLocation() {
 		// Use the stored current location from navigateInto instead of traversing stale tree
 		if (locationNavigator.currentLocation) {
-			const pathStr = locationStore.path.map((p) => p.name).join(' / ');
+			const pathStr = locationStore.path.map((p) => p.name).join(' › ');
 			locationNavigator.selectLocation(locationNavigator.currentLocation, pathStr);
 		}
 	}
@@ -251,9 +253,9 @@
 		}
 	}
 
-	// Scanner (BLE + camera): one read, which the scan router hands to this task
+	// The camera (and the BLE scanner): every code goes through the scan router to this task
 	function openCamera() {
-		cameraScan.open('single');
+		cameraScan.open('continuous');
 	}
 
 	/**
@@ -261,11 +263,28 @@
 	 * selects that location. Returns whether it did, for the scan feedback.
 	 */
 	async function handleCode(parsed: ScannedCode): Promise<boolean> {
-		if (parsed.kind !== 'location') return false; // the router only hands over location codes
 		isProcessingQr = true;
 
 		try {
-			const locationId = parsed.locationId;
+			// An entity label (`/item/{uuid}`) of a location picks it; one of an item does not.
+			let locationId: string;
+			if (parsed.kind === 'entity') {
+				const found = await resolveEntityCode(parsed.entityId, entities.get);
+				if (found.kind !== 'location') {
+					showToast(
+						found.kind === 'missing'
+							? missingEntityMessage(parsed.entityId)
+							: `That's an item label (${found.name}): not used while adding`,
+						'warning'
+					);
+					return false;
+				}
+				locationId = found.locationId;
+			} else if (parsed.kind === 'location') {
+				locationId = parsed.locationId;
+			} else {
+				return false; // the router only hands over location and entity codes
+			}
 
 			// Fetch location details from API
 			const location = await locationsApi.get(locationId);
@@ -482,7 +501,7 @@
 
 			<!-- Scanner: the BLE scanner connects from the header pill; this is the camera. -->
 			<div class="mb-lg rounded-card border border-card-edge bg-card-stock p-lg">
-				<p class="mb-md text-stamp font-bold uppercase text-ink-faded">Scanner</p>
+				<p class="mb-md text-stamp font-bold uppercase text-ink-faded">Camera</p>
 
 				<div>
 					<Button variant="text" onclick={openCamera} disabled={isProcessingQr}>

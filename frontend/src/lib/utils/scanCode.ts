@@ -87,12 +87,6 @@ function parseBarcode(digits: string): ScannedCode | null {
 	return null;
 }
 
-/** An asset ID as `NNN-NNN` when it reads as a number, else as written. */
-function normaliseAssetId(value: string): string {
-	const id = assetIdNumber(value);
-	return id > 0 ? formatAssetId(id) : value;
-}
-
 /**
  * Parse scanned text (a resolved QR URL, a compact tag, or raw text from a
  * 1D barcode / manual entry) into a structured result.
@@ -110,9 +104,11 @@ export function parseScannedCode(text: string): ScannedCode {
 		return { kind: 'entity', entityId: entity[1], raw: trimmed };
 	}
 
+	// `/a/{id}` is an asset ID only when the id reads as one; `/a/b` is unknown text.
 	const legacyAsset = LEGACY_ASSET_RE.exec(trimmed);
-	if (legacyAsset) {
-		return { kind: 'asset', assetId: normaliseAssetId(legacyAsset[1]) };
+	const legacyNumber = legacyAsset ? assetIdNumber(legacyAsset[1]) : 0;
+	if (legacyNumber > 0) {
+		return { kind: 'asset', assetId: formatAssetId(legacyNumber) };
 	}
 
 	const compactLocation = COMPACT_LOCATION_RE.exec(trimmed);
@@ -136,12 +132,4 @@ export function parseScannedCode(text: string): ScannedCode {
 	}
 
 	return { kind: 'unknown', raw: trimmed };
-}
-
-/**
- * Whether a whole query is exactly a code (anything but unknown text). For a
- * typed query that should act like a scan instead of a text search.
- */
-export function isExactCode(query: string): boolean {
-	return parseScannedCode(query).kind !== 'unknown';
 }

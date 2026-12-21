@@ -7,17 +7,14 @@
  * field; `dispose` when the field goes.
  */
 
+import type { HolderRef } from '$lib/api/entities';
 import { items as itemsApi } from '$lib/api/items';
 import { assetIdNumber, zoneRefusal } from '$lib/utils/assetId';
 
 /** How long typing must pause before the server is asked. */
 const CHECK_DELAY_MS = 400;
 
-export interface AssetIdHolder {
-	id: string;
-	name: string;
-	isLocation: boolean;
-}
+export type AssetIdHolder = HolderRef;
 
 export interface AssetIdRefusal {
 	message: string;
@@ -56,6 +53,23 @@ export class AssetIdRefusalCheck {
 				if (!controller.signal.aborted) this.refusal = null;
 			}
 		}, CHECK_DELAY_MS);
+	}
+
+	/**
+	 * Check `value` now, without the typing pause (a scanned number): sets and returns the
+	 * refusal (null when the number may be written or the check is unreachable). Not cancelled
+	 * by the field's own `check` of the same value that follows.
+	 */
+	async checkNow(value: string | null, excludeId?: string): Promise<AssetIdRefusal | null> {
+		const zone = zoneRefusal(value);
+		if (zone) return (this.refusal = { message: zone, holder: null });
+		if (!value || assetIdNumber(value) <= 0) return (this.refusal = null);
+		try {
+			const answer = await itemsApi.checkAssetId(value, excludeId);
+			return (this.refusal = answer.ok ? null : { message: answer.message, holder: answer.holder });
+		} catch {
+			return null;
+		}
 	}
 
 	/** Stop a pending ask. */

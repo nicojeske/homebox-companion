@@ -18,6 +18,7 @@
  * | Anything else                          | Search with the raw text                   |
  */
 
+import { missingEntityMessage } from './entityCode';
 import type { BarcodeMatch } from '$lib/api/barcode';
 import type { EntityHolder } from '$lib/api/entities';
 import { AUTOMATIC_ZONE_START, assetIdNumber } from '$lib/utils/assetId';
@@ -112,7 +113,7 @@ export function decideScan(lookup: ScanLookup): ScanDecision {
 			return {
 				open: 'search',
 				query: lookup.raw,
-				warning: `No item or location has the ID ${lookup.entityId}`,
+				warning: missingEntityMessage(lookup.entityId),
 			};
 		case 'barcode':
 			if (lookup.matches.length === 1) return { open: 'item', itemId: lookup.matches[0].id };

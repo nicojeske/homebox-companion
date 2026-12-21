@@ -63,12 +63,14 @@
 					>{/if}
 			</span>
 			{#if sub || mark}
-				<span class="block truncate text-label text-ink-faded"
-					>{#if mark}<span
-							class="mr-sm rounded-tag border border-ink-pencil px-sm py-px align-middle text-caption font-bold text-ink-faded"
+				<!-- The mark sits outside the truncated text, so its outline is never clipped. -->
+				<span class="flex min-w-0 items-center gap-sm text-label text-ink-faded">
+					{#if mark}<span
+							class="shrink-0 rounded-tag border border-ink-pencil px-sm py-px text-caption font-bold leading-snug text-ink-faded"
 							>{mark}</span
-						>{/if}{sub ?? ''}</span
-				>
+						>{/if}
+					{#if sub}<span class="min-w-0 truncate">{sub}</span>{/if}
+				</span>
 			{/if}
 		</span>
 		{#if callNumber}

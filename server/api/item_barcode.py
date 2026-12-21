@@ -17,12 +17,11 @@ from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field
 
 from homebox_companion import HomeboxClient
-from server.schemas.items import ItemUpdateRequest
+from server.services.entity_writes import get_entity_or_404, put_entity, require_unchanged
 from server.services.item_fields import merge_custom_fields
-from server.services.product_barcodes import BARCODE_FIELD, merge_barcode_field, normalize_product_barcode
+from server.services.product_barcodes import BARCODE_FIELD, merge_barcode_field, normalized_or_422
 
 from ..dependencies import get_client, get_token
-from .items import _build_item_update_payload, _get_item_or_404
 
 router = APIRouter()
 
@@ -33,13 +32,6 @@ def _current_barcode(full_item: dict[str, Any]) -> str | None:
         if entry.get("name") == BARCODE_FIELD:
             return (entry.get("textValue") or "").strip() or None
     return None
-
-
-def _valid(code: str) -> str:
-    normalized = normalize_product_barcode(code)
-    if normalized is None:
-        raise HTTPException(status_code=422, detail=f"{code!r} is not a product barcode")
-    return normalized
 
 
 class PutBarcodeRequest(BaseModel):
@@ -64,14 +56,6 @@ class RestoreBarcodeRequest(BaseModel):
     previous_code: str | None = Field(default=None, alias="previousCode")
 
 
-async def _write(
-    client: HomeboxClient, token: str, item_id: str, full_item: dict[str, Any], fields: list[dict[str, Any]]
-) -> None:
-    payload = _build_item_update_payload(full_item, ItemUpdateRequest())
-    payload["fields"] = fields
-    await client.update_item(token, item_id, payload)
-
-
 @router.post("/items/{item_id}/barcode")
 async def put_item_barcode(
     item_id: str,
@@ -80,13 +64,13 @@ async def put_item_barcode(
     client: Annotated[HomeboxClient, Depends(get_client)],
 ) -> PutBarcodeResponse:
     """Put a product barcode on an item, keeping every other field."""
-    code = _valid(request.code)
-    full_item = await _get_item_or_404(client, token, item_id)
+    code = normalized_or_422(request.code)
+    full_item = await get_entity_or_404(client, token, item_id)
     previous = _current_barcode(full_item)
     if previous is not None and previous != code and not request.replace:
         raise HTTPException(status_code=409, detail=f"The item already has the barcode {previous}")
     logger.info(f"Putting barcode {code} on item {item_id} (was {previous})")
-    await _write(client, token, item_id, full_item, merge_barcode_field(full_item.get("fields"), code))
+    await put_entity(client, token, full_item, fields=merge_barcode_field(full_item.get("fields"), code))
     return PutBarcodeResponse(code=code, previousCode=previous)
 
 
@@ -98,13 +82,12 @@ async def restore_item_barcode(
     client: Annotated[HomeboxClient, Depends(get_client)],
 ) -> dict[str, str]:
     """Undo ``put_item_barcode``: put the previous barcode back, or remove the field."""
-    code = _valid(request.code)
-    full_item = await _get_item_or_404(client, token, item_id)
-    if _current_barcode(full_item) != code:
-        raise HTTPException(status_code=409, detail="The item's barcode has changed since; nothing was undone")
+    code = normalized_or_422(request.code)
+    full_item = await get_entity_or_404(client, token, item_id)
+    require_unchanged(_current_barcode(full_item) == code, "The item's barcode has changed since; nothing was undone")
     previous = request.previous_code or None
     logger.info(f"Restoring barcode {previous} on item {item_id}")
     # The old value goes back exactly as it was, even a hand-typed one that is no product barcode.
     fields = merge_custom_fields(full_item.get("fields"), {BARCODE_FIELD: previous})
-    await _write(client, token, item_id, full_item, fields)
+    await put_entity(client, token, full_item, fields=fields)
     return {"message": "Barcode restored"}

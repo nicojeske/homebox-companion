@@ -32,6 +32,7 @@ function makeRouter(overrides: Partial<ScanRouterDeps> = {}) {
 	const opened: ScanDecision[] = [];
 	const toasts: Array<[string, string]> = [];
 	const actions: ToastAction[] = [];
+	const groups: Array<string | undefined> = [];
 	const feedback: boolean[] = [];
 	const deps: ScanRouterDeps = {
 		resolve: async (raw) => parseScannedCode(raw),
@@ -40,13 +41,14 @@ function makeRouter(overrides: Partial<ScanRouterDeps> = {}) {
 			opened.push(decision);
 		},
 		feedback: (ok) => feedback.push(ok),
-		toast: (message, type, action) => {
+		toast: (message, type, action, group) => {
 			toasts.push([message, type]);
+			groups.push(group);
 			if (action) actions.push(action);
 		},
 		...overrides,
 	};
-	return { router: new ScanRouter(deps), opened, toasts, actions, feedback };
+	return { router: new ScanRouter(deps), opened, toasts, actions, groups, feedback };
 }
 
 /** A task taking asset IDs and location codes, like the move task. */
@@ -124,6 +126,55 @@ describe('ScanRouter outside a task', () => {
 
 		expect(toasts).toEqual([['001-001 · a later scan wins', 'info']]);
 		expect(opened).toEqual([{ open: 'search', query: 'hello' }]);
+	});
+
+	it('a code arriving just after the previous lookup finished, within the settle window, wins over it', async () => {
+		const { router, opened, toasts, feedback } = makeRouter({ settleMs: 200 });
+
+		const first = router.submit('a1001');
+		// The lookup is instant here, as against a local Homebox: the next code comes after it.
+		await new Promise((r) => setTimeout(r, 40));
+		expect(opened).toEqual([]);
+		const second = router.submit('a1002');
+		await Promise.all([first, second]);
+
+		expect(toasts).toEqual([['001-001 · a later scan wins', 'info']]);
+		expect(opened).toEqual([{ open: 'item', itemId: 'item-001-002' }]);
+		expect(feedback).toEqual([true]);
+	});
+
+	it('five scans 40 ms apart: four say a later scan wins and only the last opens', async () => {
+		const { router, opened, toasts, groups } = makeRouter({ settleMs: 200 });
+
+		const scans: Promise<void>[] = [];
+		for (const raw of ['a1001', 'a1002', 'a1003', 'a1004', 'a1005']) {
+			scans.push(router.submit(raw));
+			await new Promise((r) => setTimeout(r, 40));
+		}
+		await Promise.all(scans);
+
+		expect(opened).toEqual([{ open: 'item', itemId: 'item-001-005' }]);
+		// One toast group, so the toast stack shows all four.
+		expect(new Set(groups).size).toBe(1);
+		expect(groups[0]).toBeTruthy();
+		expect(toasts.map(([message]) => message)).toEqual([
+			'001-001 · a later scan wins',
+			'001-002 · a later scan wins',
+			'001-003 · a later scan wins',
+			'001-004 · a later scan wins',
+		]);
+	});
+
+	it('the settle window ends as soon as a later code arrives', async () => {
+		const { router, toasts } = makeRouter({ settleMs: 300 });
+
+		const first = router.submit('a1001');
+		await new Promise((r) => setTimeout(r, 20));
+		const second = router.submit('a1002');
+		await new Promise((r) => setTimeout(r, 20));
+
+		expect(toasts).toEqual([['001-001 · a later scan wins', 'info']]);
+		await Promise.all([first, second]);
 	});
 
 	it('handles spaced scans one after the other, each navigating', async () => {

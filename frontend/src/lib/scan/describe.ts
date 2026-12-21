@@ -45,13 +45,11 @@ export function describeDecision(lookup: ScanLookup, decision: ScanDecision): st
 		case 'tag':
 			return lookup.kind === 'asset' && lookup.holders.length > 1
 				? `${lookup.holders.length} things`
-				: 'spare tag';
+				: 'spare asset tag';
 		case 'search':
 			return describeSearch(lookup);
-		default:
-			// A decision added after this label.
-			return 'open';
 	}
+	// No default: a decision added to `ScanDecision` fails type checking here until it has a label.
 }
 
 /** An asset ID the rule sends to search: nothing holds it, and why that is. */

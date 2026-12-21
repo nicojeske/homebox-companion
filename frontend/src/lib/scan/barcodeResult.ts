@@ -5,9 +5,9 @@
 
 import type { BarcodeLookup } from '$lib/api/barcode';
 
-/** "3 items carry this barcode" (two or more matches). */
+/** "3 items carry this product barcode" (two or more matches). */
 export function matchCountLine(count: number): string {
-	return `${count} items carry this barcode`;
+	return `${count} items carry this product barcode`;
 }
 
 /**
@@ -31,10 +31,34 @@ export function lookupLine(lookup: BarcodeLookup): string {
 	}
 }
 
-/** The looked-up title that drives "Similar names in your inventory"; null without a hit. */
-export function similarNamesQuery(lookup: BarcodeLookup | null): string | null {
+/**
+ * The looked-up title and brand that drive "Similar names in your inventory" and the put-on
+ * ranking (see `similarNames.ts`); null without a hit.
+ */
+export function similarNamesQuery(
+	lookup: BarcodeLookup | null
+): { title: string; brand: string | null } | null {
 	if (lookup?.status !== 'hit') return null;
-	return lookup.product?.title.trim() || null;
+	const title = lookup.product?.title.trim();
+	return title ? { title, brand: lookup.product?.brand ?? null } : null;
+}
+
+/** A piece of the lookup line; `em` pieces (the product's title and brand) are set in italics. */
+export interface LinePart {
+	text: string;
+	em?: boolean;
+}
+
+/** `lookupLine` in pieces, so the page sets the title and brand in italics (as the spec shows). */
+export function lookupLineParts(lookup: BarcodeLookup): LinePart[] {
+	const product = lookup.status === 'hit' ? lookup.product : null;
+	if (!product) return [{ text: lookupLine(lookup) }];
+	const parts: LinePart[] = [
+		{ text: 'Not on any item. Lookup found ' },
+		{ text: product.title, em: true },
+	];
+	if (product.brand) parts.push({ text: ' (' }, { text: product.brand, em: true }, { text: ')' });
+	return parts;
 }
 
 /** "Look up again" is offered on a result served from the cache. */

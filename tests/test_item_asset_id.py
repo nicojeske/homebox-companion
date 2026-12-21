@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from fastapi import FastAPI
@@ -12,7 +13,7 @@ from tests.test_items_update import FULL_ITEM, _StubAssetIdReader, _StubHomeboxC
 
 
 def _make(
-    item: dict[str, Any], holders: dict[int, AssetIdHolder] | None = None
+    item: dict[str, Any], holders: Mapping[int, AssetIdHolder | list[AssetIdHolder]] | None = None
 ) -> tuple[TestClient, _StubHomeboxClient]:
     from server.api import item_asset_id as module
     from server.dependencies import get_asset_id_reader, get_client, get_token
@@ -32,7 +33,7 @@ def test_put_keeps_other_fields_and_reports_previous() -> None:
     response = client.post("/items/item-1/asset-id", json={"assetId": "a312"})
 
     assert response.status_code == 200
-    assert response.json() == {"assetId": "000-312", "previousAssetId": 1_000_005}
+    assert response.json() == {"assetId": "000-312", "previousAssetId": 1_000_005, "previousSharedWith": []}
     payload = stub.update_calls[0]
     assert payload["assetId"] == "000-312"
     assert payload["name"] == "Cordless Drill"
@@ -86,4 +87,41 @@ def test_restore_refused_when_the_old_tag_was_taken() -> None:
     client, stub = _make({**FULL_ITEM, "assetId": "000-312"}, {44: holder})
     response = client.post("/items/item-1/asset-id/restore", json={"assetId": "000-312", "previousAssetId": 44})
     assert response.status_code == 409
+    assert stub.update_calls == []
+
+
+KNIFE = AssetIdHolder(id="knife", name="Chef Knife", is_location=False)
+
+
+def test_put_names_who_else_held_the_previous_number() -> None:
+    client, _ = _make({**FULL_ITEM, "assetId": "000-007"}, {7: KNIFE})
+
+    response = client.post("/items/item-1/asset-id", json={"assetId": "000-030"})
+
+    assert response.json()["previousSharedWith"] == ["knife"]
+
+
+def test_restore_puts_back_a_number_that_was_shared_before() -> None:
+    client, stub = _make({**FULL_ITEM, "assetId": "000-030"}, {7: KNIFE})
+
+    response = client.post(
+        "/items/item-1/asset-id/restore",
+        json={"assetId": "000-030", "previousAssetId": 7, "previousSharedWith": ["knife"]},
+    )
+
+    assert response.status_code == 200, response.text
+    assert stub.update_calls[0]["assetId"] == "000-007"
+
+
+def test_restore_refused_when_someone_new_took_a_shared_number() -> None:
+    saw = AssetIdHolder(id="saw", name="Saw", is_location=False)
+    client, stub = _make({**FULL_ITEM, "assetId": "000-030"}, {7: [KNIFE, saw]})
+
+    response = client.post(
+        "/items/item-1/asset-id/restore",
+        json={"assetId": "000-030", "previousAssetId": 7, "previousSharedWith": ["knife"]},
+    )
+
+    assert response.status_code == 409
+    assert "Saw" in response.json()["detail"]
     assert stub.update_calls == []

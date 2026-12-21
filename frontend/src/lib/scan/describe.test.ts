@@ -76,7 +76,7 @@ describe('openRowText', () => {
 		);
 		expect(openRowText(none('000-050'), search('000-050'))).toBe('Open 000-050 · not printed');
 		expect(openRowText(none('000-003'), { open: 'tag', assetId: '000-003' })).toBe(
-			'Open 000-003 · spare tag'
+			'Open 000-003 · spare asset tag'
 		);
 	});
 

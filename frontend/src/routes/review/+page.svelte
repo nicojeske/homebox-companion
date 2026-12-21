@@ -12,6 +12,7 @@
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import type { ReviewItem } from '$lib/types';
+	import type { HolderRef } from '$lib/api/entities';
 	import Button from '$lib/components/Button.svelte';
 	import StepIndicator from '$lib/components/StepIndicator.svelte';
 	import ThumbnailEditor from '$lib/components/ThumbnailEditor.svelte';
@@ -398,6 +399,12 @@
 		editedItem.asset_id = value;
 	}
 
+	/** Move tag here, deferred: the holder gives the number up when the item is created. */
+	function handleAssetIdMoveFromChange(holder: HolderRef | null) {
+		if (!editedItem) return;
+		editedItem.asset_id_move_from = holder;
+	}
+
 	async function handleAiCorrection(correctionPrompt: string) {
 		if (!editedItem) return;
 
@@ -606,7 +613,12 @@
 				/>
 
 				<!-- Asset ID field -->
-				<AssetIdInput value={editedItem.asset_id ?? null} onChange={handleAssetIdChange} />
+				<AssetIdInput
+					value={editedItem.asset_id ?? null}
+					onChange={handleAssetIdChange}
+					moveFrom={editedItem.asset_id_move_from ?? null}
+					onMoveFromChange={handleAssetIdMoveFromChange}
+				/>
 
 				<!-- Tags -->
 				<div>

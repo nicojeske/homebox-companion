@@ -183,3 +183,16 @@ describe('Reprint tag on a tagged item', () => {
 		expect(printer.reserve).toHaveBeenCalledWith(2);
 	});
 });
+
+describe('Move tag here while editing', () => {
+	it('reloads the item, so the page (and Cancel) shows the tag Homebox now holds', async () => {
+		const workflow = await setup({}, '000-011');
+		workflow.startEdit();
+		vi.mocked(itemsApi.get).mockResolvedValue(item('000-005') as never);
+
+		await workflow.assetIdMoved();
+
+		expect(workflow.item?.assetId).toBe('000-005');
+		expect(workflow.mode).toBe('edit');
+	});
+});

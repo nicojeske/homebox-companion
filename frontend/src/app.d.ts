@@ -5,7 +5,10 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** The full-screen camera is open: its same-page history entry (Back closes it). */
+			scanCamera?: boolean;
+		}
 		// interface Platform {}
 	}
 }

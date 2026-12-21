@@ -290,3 +290,24 @@ async def test_an_unreadable_cache_file_starts_empty(cache_file: Path) -> None:
     assert result.status is LookupStatus.HIT
     assert after_restart.cached is True
     assert upc.calls == [STABILO]
+
+
+@pytest.mark.asyncio
+async def test_each_upcitemdb_request_is_logged_at_info_with_its_status(cache_file: Path) -> None:
+    """Quota use is visible in the normal server log: one INFO line per outbound request."""
+    from loguru import logger
+
+    lines: list[str] = []
+    sink = logger.add(lambda message: lines.append(message), level="INFO", format="{level} {message}")
+    try:
+        upc = FakeUpcItemDb({STABILO: (200, HIT_BODY)})
+        lookup = _lookup(cache_file, upc)
+        await lookup.lookup(STABILO)
+        await lookup.lookup(STABILO)  # cached: no request, no line
+    finally:
+        logger.remove(sink)
+
+    upc_lines = [line for line in lines if "UPCitemdb" in line]
+    assert len(upc_lines) == 1
+    assert upc_lines[0].startswith("INFO")
+    assert STABILO in upc_lines[0] and "200" in upc_lines[0] and "93" in upc_lines[0]

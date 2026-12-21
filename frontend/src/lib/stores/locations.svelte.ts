@@ -80,6 +80,11 @@ class LocationStore {
 		return this._flatList;
 	}
 
+	/** The full path ("Garage › Workbench › Shelf A") of a location in the loaded tree. */
+	pathOf(locationId: string): string | undefined {
+		return this._flatList.find((f) => f.location.id === locationId)?.path;
+	}
+
 	/** Compute the full path string for the selected location */
 	get selectedPath(): string {
 		if (!this._selected) return '';
@@ -89,7 +94,7 @@ class LocationStore {
 		if (!lastPathItem || lastPathItem.id !== this._selected.id) {
 			pathNames.push(this._selected.name);
 		}
-		return pathNames.join(' / ');
+		return pathNames.join(' › ');
 	}
 
 	// =========================================================================

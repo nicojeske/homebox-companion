@@ -22,10 +22,9 @@ an asset ID, items, locations and archived items alike, which answers ``holder``
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 from homebox_companion import HomeboxClient
-from server.services.asset_ids import AUTOMATIC_ZONE_START, format_asset_id
+from server.services.asset_ids import AUTOMATIC_ZONE_START, format_asset_id, stored_asset_id
 
 
 @dataclass(frozen=True)
@@ -46,15 +45,6 @@ class AssetIdHolder:
     id: str
     name: str
     is_location: bool
-
-
-def _homebox_asset_id(entity: dict[str, Any]) -> int:
-    """An entity's asset ID as a number, read the way Homebox parses it (dashes dropped).
-
-    Homebox serializes asset IDs of 0 and below as ``""``.
-    """
-    raw = str(entity.get("assetId") or "").replace("-", "")
-    return int(raw) if raw.isdigit() else 0
 
 
 class AssetIdReader:
@@ -78,24 +68,28 @@ class AssetIdReader:
             highest_tag_number=max(items.highest_tag_number, locations.highest_tag_number),
         )
 
-    async def holder(self, token: str, asset_id: int, *, exclude_id: str | None = None) -> AssetIdHolder | None:
-        """Find the item or location holding ``asset_id``, or ``None`` if nobody does.
+    async def holders_of(self, token: str, asset_id: int, *, exclude_id: str | None = None) -> list[AssetIdHolder]:
+        """Every item and location holding ``asset_id`` (a shared one has several).
 
         ``exclude_id`` leaves out the entity being written, so re-saving an item with
         its own asset ID does not find the item itself. Asset IDs of 0 and below mean
         "no asset ID" and are never held.
         """
         if asset_id <= 0:
-            return None
-        for entity in await self._client.find_by_asset_id(token, format_asset_id(asset_id)):
-            if entity.get("id") == exclude_id:
-                continue
-            return AssetIdHolder(
+            return []
+        return [
+            AssetIdHolder(
                 id=entity["id"],
                 name=entity.get("name", ""),
                 is_location=bool((entity.get("entityType") or {}).get("isLocation")),
             )
-        return None
+            for entity in await self._client.find_by_asset_id(token, format_asset_id(asset_id))
+            if entity.get("id") != exclude_id
+        ]
+
+    async def holder(self, token: str, asset_id: int, *, exclude_id: str | None = None) -> AssetIdHolder | None:
+        """The item or location holding ``asset_id`` (the first, when shared), or ``None``."""
+        return next(iter(await self.holders_of(token, asset_id, exclude_id=exclude_id)), None)
 
 
 class _SortedList:
@@ -122,7 +116,7 @@ class _SortedList:
             self._total = response.get("total", 0)
             entries = response.get("items") or []
             # The list shrank between calls: treat the gone entry as past the tag range.
-            self._seen[index] = _homebox_asset_id(entries[0]) if entries else AUTOMATIC_ZONE_START
+            self._seen[index] = stored_asset_id(entries[0].get("assetId")) if entries else AUTOMATIC_ZONE_START
         return self._seen[index]
 
     async def highs(self) -> HighestAssetIds:

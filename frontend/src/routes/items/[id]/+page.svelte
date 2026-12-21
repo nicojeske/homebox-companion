@@ -250,7 +250,7 @@
 			<Card>
 				{#if item.path.length > 0}
 					<p class="mb-xs truncate text-label text-ink-faded">
-						{item.path.map((seg) => seg.name).join(' / ')}
+						{item.path.map((seg) => seg.name).join(' › ')}
 					</p>
 				{/if}
 
@@ -427,6 +427,7 @@
 							onChange={handleAssetIdChange}
 							excludeItemId={item.id}
 							onRefusalChange={(refused) => (assetIdRefused = refused)}
+							onMoved={() => void itemDetailWorkflow.assetIdMoved()}
 							scanTaskLabel="Editing"
 						/>
 

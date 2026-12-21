@@ -6,11 +6,14 @@
 	 * - `rank`: orders the list (default: not-Tagged items first).
 	 * - `mark`: a short label drawn on a row (default: "not tagged").
 	 * - `confirmFor`: a question to answer before a pick goes through (default: none).
+	 * - `startItems`: the list for an empty query (default: the recently added items).
 	 * - `onpick`: the write; the picker shows a busy state and any error it throws.
 	 */
 	import { onMount } from 'svelte';
 	import { Search } from 'lucide-svelte';
 	import { items as itemsApi } from '$lib/api/items';
+	import { locationStore } from '$lib/stores/locations.svelte';
+	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
@@ -33,6 +36,7 @@
 		rank?: PickerRank;
 		mark?: PickerMark;
 		confirmFor?: PickerConfirmFor;
+		startItems?: (signal: AbortSignal) => Promise<PickerItem[]>;
 		onpick: (item: PickerItem) => void | Promise<void>;
 	}
 
@@ -41,6 +45,7 @@
 		rank = notTaggedFirst,
 		mark = notTaggedMark,
 		confirmFor = () => null,
+		startItems = async (signal) => (await itemsApi.recent(signal)).map(fromRecent),
 		onpick,
 	}: Props = $props();
 
@@ -65,11 +70,15 @@
 		const mine = (controller = new AbortController());
 		failed = null;
 		try {
-			const found = text
-				? (await itemsApi.search({ q: text, pageSize: 25, signal: mine.signal })).items.map(
-						fromSearch
-					)
-				: (await itemsApi.recent(mine.signal)).map(fromRecent);
+			// Search results name only their direct location: the tree gives `fromSearch` full paths.
+			const [found] = await Promise.all([
+				text
+					? itemsApi
+							.search({ q: text, pageSize: 25, signal: mine.signal })
+							.then((r) => r.items.map((item) => fromSearch(item)))
+					: startItems(mine.signal),
+				locationPaths,
+			]);
 			if (mine.signal.aborted) return;
 			results = found;
 			for (const item of found) {
@@ -91,6 +100,14 @@
 			results = [];
 		}
 	}
+
+	/** The location tree, loaded once, for full paths on search rows. */
+	const locationPaths: Promise<void> =
+		locationStore.flatList.length > 0
+			? Promise.resolve()
+			: locationNavigator.loadTree().catch(() => {
+					// rows fall back to the direct location
+				});
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function onInput() {

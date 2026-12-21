@@ -35,6 +35,7 @@
 	import { setLogLevel } from '$lib/utils/logger';
 
 	import { initializeAuth } from '$lib/services/tokenRefresh';
+	import { transitionNavigation } from '$lib/navigation/viewTransition';
 	import { onMount, onDestroy } from 'svelte';
 	import { browser } from '$app/environment';
 	import { afterNavigate, onNavigate } from '$app/navigation';
@@ -143,22 +144,9 @@
 	// Uses the native View Transitions API when available.
 	onNavigate((navigation) => {
 		if (!browser) return;
-		const doc = document as Document & {
-			startViewTransition?: (cb: () => void | Promise<void>) => unknown;
-		};
-		// IMPORTANT: bind to `document` — some browsers throw if the method is called unbound
-		// (e.g. "called on an object that does not implement interface Document").
-		const startViewTransition = doc.startViewTransition?.bind(doc);
-		if (!startViewTransition) return;
-
-		// Wrap the navigation in a view transition.
-		// SvelteKit will wait for the returned promise before completing the navigation.
-		return new Promise<void>((resolve) => {
-			startViewTransition(async () => {
-				resolve();
-				await navigation.complete;
-			});
-		});
+		// IMPORTANT: `transitionNavigation` binds to `document` — some browsers throw if the
+		// method is called unbound. SvelteKit waits for the returned promise.
+		return transitionNavigation(document, navigation);
 	});
 
 	// Fetch version on mount and register event listeners

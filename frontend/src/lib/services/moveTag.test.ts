@@ -42,13 +42,13 @@ describe('moveTag', () => {
 		expect(mocks.showToast).toHaveBeenLastCalledWith('Undone: 001-044 is back on Garage', 'info');
 	});
 
-	it('empties the field on Undo when the item had no asset ID (or does not exist yet)', async () => {
+	it('empties the field on Undo when the item had no asset ID', async () => {
 		mocks.moveAssetId.mockResolvedValue({ ...move, previousAssetId: 0 });
 		mocks.restoreAssetIdMove.mockResolvedValue({ message: 'ok' });
 		const onUndone = vi.fn();
-		await moveTag('001-044', undefined, onUndone);
+		await moveTag('001-044', 'item-1', onUndone);
 		await mocks.showToast.mock.calls[0][3].action.run();
-		expect(mocks.restoreAssetIdMove).toHaveBeenCalledWith(expect.anything(), undefined);
+		expect(mocks.restoreAssetIdMove).toHaveBeenCalledWith(expect.anything(), 'item-1');
 		expect(onUndone).toHaveBeenCalledWith(null);
 	});
 

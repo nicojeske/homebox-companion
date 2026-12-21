@@ -161,6 +161,18 @@ export class ItemDetailWorkflow {
 		this._mode = 'view';
 	}
 
+	/**
+	 * Move tag here (or its Undo) wrote this item's Asset ID while it is being edited: reload it,
+	 * so the page and a cancelled edit show what Homebox holds. The draft is left alone.
+	 */
+	async assetIdMoved(): Promise<void> {
+		try {
+			await this.refresh();
+		} catch (error) {
+			log.warn('Could not reload the item after Move tag here', error);
+		}
+	}
+
 	/** Diff `draft` against the loaded snapshot and PUT only what changed. */
 	async save(draft: ItemDraft): Promise<boolean> {
 		if (!this._item) return false;

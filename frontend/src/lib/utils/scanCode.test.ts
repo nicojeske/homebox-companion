@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isExactCode, parseScannedCode } from './scanCode';
+import { parseScannedCode } from './scanCode';
+import cases from './barcodeCases.json';
 
 describe('parseScannedCode', () => {
 	describe('legacy URL tags', () => {
@@ -38,6 +39,11 @@ describe('parseScannedCode', () => {
 				kind: 'asset',
 				assetId: '000-042',
 			});
+		});
+
+		it('reads an asset URL whose ID is no number as unknown text (Search with it)', () => {
+			const raw = 'https://homebox.example.com/a/b';
+			expect(parseScannedCode(raw)).toEqual({ kind: 'unknown', raw });
 		});
 
 		it('terminates an asset URL at a query string', () => {
@@ -243,15 +249,14 @@ describe('product barcodes', () => {
 	});
 });
 
-describe('isExactCode', () => {
-	it.each(['a1281', '001-281', '4006381333931', 'https://hb.example.com/a/001-281'])(
-		'%s is a code',
-		(q) => {
-			expect(isExactCode(q)).toBe(true);
-		}
-	);
+// Shared with the server's tests/test_product_barcodes.py, so both read a code the same way.
+describe('product barcodes: the shared cases', () => {
+	it.each(cases.normalise)('$input reads as $gtin ($note)', ({ input, gtin }) => {
+		const code = parseScannedCode(input);
+		expect(code.kind === 'barcode' && code.gtin).toBe(gtin);
+	});
 
-	it.each(['drill', '1110', '', 'abc-def'])('%j is not a code', (q) => {
-		expect(isExactCode(q)).toBe(false);
+	it.each(cases.notBarcode)('$input is not a product barcode ($note)', ({ input }) => {
+		expect(parseScannedCode(input).kind).not.toBe('barcode');
 	});
 });

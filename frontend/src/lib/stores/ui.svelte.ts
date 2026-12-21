@@ -16,6 +16,11 @@ export interface Toast {
 	exiting?: boolean;
 	persistent?: boolean;
 	action?: ToastAction;
+	/**
+	 * Toasts of one group (a burst of scans) are all shown, newest last, and take one place
+	 * in the stack together, so other toasts don't push them off and they don't push others.
+	 */
+	group?: string;
 }
 
 /** A toast's one action: a link (`href`, opens in a new tab) or a button (`run`, then dismiss). */
@@ -26,6 +31,13 @@ export type ToastAction = { label: string; href: string } | { label: string; run
 // =============================================================================
 
 const MAX_VISIBLE_TOASTS = 2;
+
+/** Options of `showToast`. */
+export interface ToastOptions {
+	persistent?: boolean;
+	action?: ToastAction;
+	group?: string;
+}
 
 /** Default toast display duration in milliseconds */
 export const TOAST_DURATION_MS = 4000;
@@ -181,19 +193,29 @@ class UIStore {
 		message: string,
 		type: Toast['type'] = 'info',
 		duration = TOAST_DURATION_MS,
-		options?: { persistent?: boolean; action?: ToastAction }
+		options?: ToastOptions
 	): number {
 		const id = ++this.toastIdCounter;
 
 		this._toasts = [
 			...this._toasts,
-			{ id, message, type, persistent: options?.persistent, action: options?.action },
+			{
+				id,
+				message,
+				type,
+				persistent: options?.persistent,
+				action: options?.action,
+				group: options?.group,
+			},
 		];
 
-		// If we exceed max, mark oldest non-exiting, non-persistent toast for removal
+		// If we exceed max, mark the oldest non-exiting, non-persistent toast for removal.
+		// A group takes one place and is never pushed off by the stack.
 		const visibleToasts = this._toasts.filter((toast) => !toast.exiting && !toast.persistent);
-		if (visibleToasts.length > MAX_VISIBLE_TOASTS) {
-			const oldestId = visibleToasts[0].id;
+		const places = new Set(visibleToasts.map((toast) => toast.group ?? `#${toast.id}`));
+		const oldest = visibleToasts.find((toast) => !toast.group);
+		if (places.size > MAX_VISIBLE_TOASTS && oldest) {
+			const oldestId = oldest.id;
 			// Schedule removal of oldest toast
 			const overflowTimer = setTimeout(() => this.removeToast(oldestId), 50);
 			this.registerTimer(oldestId, overflowTimer);
@@ -239,6 +261,6 @@ export const showToast = (
 	message: string,
 	type?: Toast['type'],
 	duration?: number,
-	options?: { persistent?: boolean; action?: ToastAction }
+	options?: ToastOptions
 ) => uiStore.showToast(message, type, duration, options);
 export const dismissToast = (id: number) => uiStore.dismissToast(id);

@@ -274,6 +274,10 @@ export class AnalysisService {
 						// that image - if the AI split the photo into more than one item, the
 						// rest need their own tag (see the warning toast below).
 						asset_id: itemIndex === 0 ? (result.image.assetId ?? undefined) : undefined,
+						asset_id_move_from:
+							itemIndex === 0 && result.image.assetId
+								? (result.image.assetIdMoveFrom ?? null)
+								: null,
 					});
 				}
 

@@ -23,6 +23,7 @@
 	onMount(() => {
 		let gone = false;
 		const preset = page.url.searchParams.get('location');
+		let stopWatching = () => {};
 		void (async () => {
 			await getInitPromise();
 			if (gone || !applyRouteGuard({ auth: true })) return;
@@ -35,12 +36,26 @@
 			if (gone) return;
 			// Coming back after a save starts a new add (the location stays), not the old card.
 			if (quickAdd.phase === 'saved') quickAdd.addAnother();
+			// The draft from an earlier visit comes back first; presets then meet it (and offer
+			// "Add to current draft" / "Start new"). Watching starts after, so it never saves
+			// the empty form over a draft that is still to be read.
+			await quickAdd.restoreDraft();
+			if (gone) return;
 			quickAdd.open({ location: preset });
+			stopWatching = quickAdd.watchDraft();
 			ready = true;
 		})();
-		return () => (gone = true);
+		return () => {
+			gone = true;
+			void quickAdd.flushDraft();
+			stopWatching();
+		};
 	});
 </script>
+
+<!-- An app switch or a killed tab: write the draft before the page goes to the background. -->
+<svelte:document onvisibilitychange={() => document.hidden && void quickAdd.flushDraft()} />
+<svelte:window onpagehide={() => void quickAdd.flushDraft()} />
 
 <div class="pb-section pt-sm font-interface text-ink">
 	{#if ready}

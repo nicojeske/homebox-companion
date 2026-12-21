@@ -207,3 +207,48 @@ describe('QuickAddForm: Add another', () => {
 		expect(form.location).toBeNull();
 	});
 });
+
+describe('QuickAddForm: draft snapshot', () => {
+	it('restores every field with its chip, pills, location and tags into a fresh form', () => {
+		const a = new QuickAddForm();
+		a.type('name', 'Kabel');
+		a.fill('model', 'X1', 'lookup');
+		a.fill('name', 'Cable', 'ai');
+		a.setLocation({ id: 'l1', path: 'Garage' }, 'scan');
+		a.setTags([{ id: 't1', name: 'Tools' }]);
+		const b = new QuickAddForm();
+		b.restore(a.snapshot());
+		expect(b.snapshot()).toEqual(a.snapshot());
+		expect(b.field('model')).toEqual({ value: 'X1', source: 'lookup', pills: [] });
+		expect(b.field('name').pills).toEqual([{ source: 'ai', value: 'Cable' }]);
+		expect(b.location).toEqual({ id: 'l1', path: 'Garage', source: 'scan' });
+		expect(b.tags).toEqual([{ id: 't1', name: 'Tools' }]);
+	});
+
+	it('survives a JSON round trip and tolerates fields a newer snapshot lacks', () => {
+		const a = new QuickAddForm();
+		a.type('serial', 'SN1');
+		const stored = JSON.parse(JSON.stringify(a.snapshot()));
+		delete stored.fields.notes;
+		const b = new QuickAddForm();
+		b.restore(stored);
+		expect(b.field('serial').value).toBe('SN1');
+		expect(b.field('notes').value).toBe('');
+		expect(b.field('quantity').value).toBe('1');
+	});
+
+	it('is empty until something other than the Last used location is on it', () => {
+		const f = new QuickAddForm();
+		expect(f.isEmpty).toBe(true);
+		f.setLocation({ id: 'l', path: 'P' }, 'lastUsed');
+		expect(f.isEmpty).toBe(true);
+		f.setLocation({ id: 'l', path: 'P' }, 'locationPage');
+		expect(f.isEmpty).toBe(false);
+		f.reset();
+		f.type('quantity', '2');
+		expect(f.isEmpty).toBe(false);
+		f.reset();
+		f.setTags([{ id: 't', name: 'T' }]);
+		expect(f.isEmpty).toBe(false);
+	});
+});

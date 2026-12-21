@@ -10,8 +10,17 @@ import { items, type DuplicateCandidate, type ItemProblem } from '$lib/api/items
 import { locationStore } from '$lib/stores/locations.svelte';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { defaultLocation, loadLastLocation, saveLastLocation } from '$lib/utils/quickAddLocation';
+import { idbDraftStore, type DraftStore } from '$lib/services/quickAddDraftStore';
+import { untrack } from 'svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
+import { PRESETS, type AppliedPreset, type PendingPreset } from './quickAddPresets';
+
+/** How long typing pauses before the draft is written. */
+const DRAFT_DEBOUNCE_MS = 600;
+
+/** The save bar's "Draft saved on this device" is real: what the stored draft is doing. */
+export type DraftStatus = 'none' | 'saving' | 'saved' | 'failed';
 
 /** The confirmation card's content. */
 export interface SavedItem {
@@ -33,6 +42,14 @@ export class QuickAdd {
 	private _saved = $state<SavedItem | null>(null);
 	private _duplicates = $state<DuplicateCandidate[]>([]);
 	private _photoTotal = $state(0);
+	private _draftStatus = $state<DraftStatus>('none');
+	private _draftRestored = $state(false);
+	private _pending = $state<PendingPreset | null>(null);
+	private draftTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Bumped when the draft is dropped, so a write still in flight does not report afterwards. */
+	private draftEpoch = 0;
+
+	constructor(private readonly draftStore: DraftStore = idbDraftStore) {}
 
 	get phase(): 'form' | 'saved' {
 		return this._phase;
@@ -57,19 +74,138 @@ export class QuickAdd {
 		return { total: this._photoTotal, failed: this.photos.items.length };
 	}
 
+	/** What the stored draft is doing; "saved" only once it is really on this device. */
+	get draftStatus(): DraftStatus {
+		return this._draftStatus;
+	}
+	/** The draft came back from an earlier visit: the banner shows until Discard or Save. */
+	get draftRestored(): boolean {
+		return this._draftRestored;
+	}
+	/** A preset way in that waits for "Add to current draft" or "Start new". */
+	get pendingPreset(): PendingPreset | null {
+		return this._pending;
+	}
+
+	/** Load the stored draft into the form and photos. Resolves true when there was one. */
+	async restoreDraft(): Promise<boolean> {
+		// A form already filled in this session is newer than anything stored.
+		if (!this.form.isEmpty || this.photos.items.length > 0) return false;
+		const draft = await this.draftStore.load();
+		if (!draft) return false;
+		this.form.restore(draft.form);
+		this.photos.restore(draft.photos);
+		this._draftRestored = true;
+		this._draftStatus = 'saved';
+		return true;
+	}
+
 	/**
-	 * Fill the location default: `?location=` (From location page), else the last location used
-	 * on this device (Last used), else nothing. A location the form already holds stays.
-	 * Call once the location tree is loaded.
+	 * Keep the stored draft in step with the form and photos: writes after typing pauses,
+	 * removes it when the form is empty again. Start it after `restoreDraft`. Returns the stop function.
 	 */
-	open(params: { location: string | null }): void {
+	watchDraft(debounceMs = DRAFT_DEBOUNCE_MS): () => void {
+		let first = true;
+		return $effect.root(() => {
+			$effect(() => {
+				// Reading the snapshots is what subscribes this effect to every piece of state.
+				this.form.snapshot();
+				const files = this.photos.snapshot();
+				const empty = this.form.isEmpty && files.length === 0;
+				const showingCard = this._phase === 'saved';
+				// The first look changes nothing: an empty form must not delete a draft that was never
+				// loaded, and a just restored draft is not an edit (its "last edited" time stays).
+				const skip = first && (empty || untrack(() => this._draftStatus) === 'saved');
+				first = false;
+				if (!skip) untrack(() => this.queueDraft(empty, showingCard, debounceMs));
+			});
+			return () => clearTimeout(this.draftTimer);
+		});
+	}
+
+	private queueDraft(empty: boolean, showingCard: boolean, debounceMs: number): void {
+		clearTimeout(this.draftTimer);
+		if (showingCard) return;
+		if (empty) {
+			void this.dropDraft();
+			return;
+		}
+		this._draftStatus = 'saving';
+		this.draftTimer = setTimeout(() => void this.flushDraft(), debounceMs);
+	}
+
+	/** Write the draft now (the tab is going to the background). */
+	async flushDraft(): Promise<void> {
+		clearTimeout(this.draftTimer);
+		if (this._phase === 'saved' || (this.form.isEmpty && this.photos.items.length === 0)) return;
+		const epoch = this.draftEpoch;
+		const ok = await this.draftStore.save({
+			form: this.form.snapshot(),
+			photos: this.photos.snapshot(),
+			updatedAt: Date.now(),
+		});
+		if (epoch === this.draftEpoch) this._draftStatus = ok ? 'saved' : 'failed';
+	}
+
+	/** Remove the stored draft and everything that says one exists. */
+	private async dropDraft(): Promise<void> {
+		clearTimeout(this.draftTimer);
+		this.draftEpoch++;
+		this._draftStatus = 'none';
+		this._draftRestored = false;
+		await this.draftStore.clear();
+	}
+
+	/**
+	 * Start with what the way in knows (`?location=<id>`, later `?tag=`, `?barcode=`; see
+	 * `quickAddPresets.ts`). On an empty form each preset applies at once; while a draft exists
+	 * the first usable one waits as `pendingPreset` for Add to current draft / Start new. Then
+	 * the Location falls back to the last one used on this device (chip Last used). Call once the
+	 * location tree is loaded, after `restoreDraft`.
+	 */
+	open(params: Record<string, string | null | undefined>): void {
+		const ctx = { pathOf: (id: string) => locationStore.pathOf(id) };
+		const given = PRESETS.flatMap((preset) => {
+			const value = params[preset.param];
+			return value && preset.accepts(value, ctx) ? [{ preset, value }] : [];
+		});
+		if (given.length > 0 && !this.form.isEmpty) {
+			this._pending = { param: given[0].preset.param, value: given[0].value };
+		} else {
+			for (const { preset, value } of given) preset.apply(this.form, value, ctx);
+		}
 		if (this.form.location) return;
 		const found = defaultLocation({
-			fromQuery: params.location,
+			fromQuery: null,
 			remembered: loadLastLocation(),
-			pathOf: (id) => locationStore.pathOf(id),
+			pathOf: ctx.pathOf,
 		});
 		if (found) this.form.setLocation(found, found.source);
+	}
+
+	private applyPending(): AppliedPreset | null {
+		const pending = this._pending;
+		this._pending = null;
+		const preset = PRESETS.find((p) => p.param === pending?.param);
+		if (!pending || !preset) return null;
+		const before = this.form.snapshot();
+		const message = preset.apply(this.form, pending.value, {
+			pathOf: (id) => locationStore.pathOf(id),
+		});
+		return { message, undo: () => this.form.restore(before) };
+	}
+
+	/** "Add to current draft": the preset fills or replaces its field as a scan would. */
+	addToDraft(): AppliedPreset | null {
+		return this.applyPending();
+	}
+
+	/** "Start new" (the view confirms first): drop the draft, then apply the preset. */
+	startNew(): void {
+		const pending = this._pending;
+		this.discardDraft();
+		this._pending = pending;
+		this.applyPending();
 	}
 
 	/**
@@ -110,8 +246,10 @@ export class QuickAdd {
 		this._duplicates = [];
 	}
 
-	/** Just open: drop the draft (the view confirms first and navigates). */
+	/** Just open or Discard: drop the draft, stored copy included (the view confirms first). */
 	discardDraft(): void {
+		void this.dropDraft();
+		this._pending = null;
 		this._duplicates = [];
 		this._error = null;
 		this.form.reset();
@@ -136,6 +274,7 @@ export class QuickAdd {
 		try {
 			const result = await items.quickAdd(this.form.request(), signal);
 			saveLastLocation(location.id);
+			void this.dropDraft();
 			this._photoTotal = this.photos.items.length;
 			await this.uploadPhotos(result.item.id, signal);
 			const problems = await this.readProblems(result.item.id, signal);
@@ -185,6 +324,7 @@ export class QuickAdd {
 		this._saved = null;
 		this._error = null;
 		this._duplicates = [];
+		this._draftRestored = false;
 		this._phase = 'form';
 	}
 }

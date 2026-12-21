@@ -5,6 +5,8 @@
 	import { MORE_FIELDS } from '$lib/workflows/quickAddForm.svelte';
 	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import Button from '$lib/components/Button.svelte';
+	import { showToast } from '$lib/stores/ui.svelte';
 	import type { DuplicateCandidate } from '$lib/api/items';
 	import ConfirmationCard from './ConfirmationCard.svelte';
 	import DuplicateSheet from './DuplicateSheet.svelte';
@@ -60,6 +62,23 @@
 		void goto(resolveNavHref(`/items/${target.id}`));
 	}
 
+	// A preset way in while a draft exists: Add to current draft (toast with Undo) or Start new.
+	const UNDO_TOAST_MS = 10_000;
+	let confirmingNew = $state(false);
+
+	function addToDraft(): void {
+		const applied = add.addToDraft();
+		if (!applied) return;
+		showToast(applied.message, 'success', UNDO_TOAST_MS, {
+			action: { label: 'Undo', run: applied.undo },
+		});
+	}
+
+	function startNew(): void {
+		confirmingNew = false;
+		add.startNew();
+	}
+
 	const NUMERIC: Partial<Record<(typeof MORE_FIELDS)[number], 'numeric' | 'decimal'>> = {
 		price: 'decimal',
 		barcode: 'numeric',
@@ -78,6 +97,28 @@
 		onadd={() => add.addAnother()}
 	/>
 {:else}
+	{#if add.draftRestored}
+		<div
+			role="status"
+			class="mb-md flex items-center justify-between gap-md rounded-card border border-card-edge bg-card-stock px-lg py-sm text-label text-ink"
+		>
+			<span>Your draft from earlier is back</span>
+			<Button variant="line" onclick={() => add.discardDraft()}>Discard</Button>
+		</div>
+	{/if}
+	{#if add.pendingPreset}
+		<div
+			role="group"
+			aria-label="Add to the draft or start new"
+			class="mb-md flex flex-wrap items-center justify-between gap-md rounded-card border border-card-edge bg-card-stock px-lg py-sm text-label text-ink"
+		>
+			<span>You have a draft in progress.</span>
+			<span class="flex gap-sm">
+				<Button variant="primary" onclick={addToDraft}>Add to current draft</Button>
+				<Button variant="line" onclick={() => (confirmingNew = true)}>Start new</Button>
+			</span>
+		</div>
+	{/if}
 	<div
 		class="grid grid-cols-1 items-start gap-section lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)]"
 	>
@@ -129,4 +170,12 @@
 	confirmLabel="Discard draft"
 	onConfirm={justOpen}
 	onCancel={() => (opening = null)}
+/>
+<ConfirmDialog
+	open={confirmingNew}
+	title="Start a new item?"
+	message="The draft you have is thrown away."
+	confirmLabel="Discard draft"
+	onConfirm={startNew}
+	onCancel={() => (confirmingNew = false)}
 />

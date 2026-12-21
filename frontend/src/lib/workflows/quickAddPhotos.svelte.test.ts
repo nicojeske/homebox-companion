@@ -70,3 +70,18 @@ describe('QuickAddPhotos', () => {
 		expect(photos.items).toEqual([]);
 	});
 });
+
+describe('QuickAddPhotos: draft snapshot', () => {
+	it('restores the files in order, primary first, into a fresh list', () => {
+		const a = new QuickAddPhotos();
+		const one = new File(['1'], 'one.jpg', { type: 'image/jpeg' });
+		const two = new File(['2'], 'two.jpg', { type: 'image/jpeg' });
+		a.add([one, two]);
+		const b = new QuickAddPhotos();
+		b.restore(a.snapshot());
+		expect(b.items.map((p) => p.file)).toEqual([one, two]);
+		expect(b.primary?.file).toBe(one);
+		b.add([new File(['3'], 'three.jpg', { type: 'image/jpeg' })]);
+		expect(new Set(b.items.map((p) => p.id)).size).toBe(3);
+	});
+});

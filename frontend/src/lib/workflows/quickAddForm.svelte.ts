@@ -82,6 +82,16 @@ export type FillResult = 'filled' | 'pill' | 'ignored';
 
 const DEFAULT_QUANTITY = '1';
 
+/**
+ * Everything the form holds, as plain data: what the draft stores (#111). Later pieces of form
+ * state (lookup result, pending tags, ...) join here so the draft carries them without knowing.
+ */
+export interface FormSnapshot {
+	fields: Record<FieldName, FieldState>;
+	location: FormLocation | null;
+	tags: TagLike[];
+}
+
 function emptyField(name: FieldName): FieldState {
 	return { value: name === 'quantity' ? DEFAULT_QUANTITY : '', source: null, pills: [] };
 }
@@ -218,6 +228,43 @@ export class QuickAddForm {
 			if (value !== undefined) Object.assign(body, { [key]: value });
 		}
 		return body;
+	}
+
+	/** The whole form as plain, structured-cloneable data (the draft). */
+	snapshot(): FormSnapshot {
+		return $state.snapshot({
+			fields: this.fields,
+			location: this._location,
+			tags: this._tags,
+		}) as FormSnapshot;
+	}
+
+	/**
+	 * Put a stored snapshot back. Fields the snapshot lacks (an older draft) stay at their
+	 * defaults, so a draft survives the form growing a field.
+	 */
+	restore(snapshot: Partial<FormSnapshot>): void {
+		for (const name of FIELD_NAMES) {
+			const stored = snapshot.fields?.[name];
+			this.fields[name] = stored
+				? { ...emptyField(name), ...stored, pills: [...(stored.pills ?? [])] }
+				: emptyField(name);
+		}
+		this._location = snapshot.location ? { ...snapshot.location } : null;
+		this._tags = (snapshot.tags ?? []).map(({ id, name }) => ({ id, name }));
+	}
+
+	/**
+	 * Nothing typed, picked or filled yet. The Last used location is only a default, so it does
+	 * not count; a location from a way in or a pick does.
+	 */
+	get isEmpty(): boolean {
+		const untouched = FIELD_NAMES.every((n) => {
+			const f = this.fields[n];
+			return f.value === emptyField(n).value && f.pills.length === 0;
+		});
+		const location = this._location === null || this._location.source === 'lastUsed';
+		return untouched && location && this._tags.length === 0;
 	}
 
 	/** Back to a blank form; Add another keeps the location as "Last used". */

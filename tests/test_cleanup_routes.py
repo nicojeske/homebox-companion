@@ -46,7 +46,14 @@ async def test_counts_rooms_and_the_dismissed_count(tmp_path: Path) -> None:
 
     body = http.get("/cleanup").json()
 
-    assert body["counts"] == {"no_photo": 2, "not_tagged": 1, "vague_name": 1, "catch_all": 0, "duplicate": 0}
+    assert body["counts"] == {
+        "no_photo": 2,
+        "not_tagged": 1,
+        "vague_name": 1,
+        "catch_all": 0,
+        "duplicate": 0,
+        "messy_tag": 0,
+    }
     assert body["total"] == 4
     assert body["rooms"]["no_photo"] == [{"id": "garage", "name": "Garage", "count": 2}]
     assert (body["dismissed"], body["building"]) == (0, False)

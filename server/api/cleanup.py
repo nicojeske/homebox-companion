@@ -15,6 +15,7 @@ from homebox_companion import HomeboxClient
 from homebox_companion.search import SearchIndex
 from server.services.cleanup import Cleanup, Group, Member, ProblemRow
 from server.services.item_problems import ItemProblem
+from server.services.messy_tags import TagGroup
 
 from ..dependencies import get_cleanup, get_client, get_search_index, get_token
 from ..schemas.cleanup import (
@@ -30,6 +31,7 @@ from ..schemas.cleanup import (
     ProblemRows,
     RoomCountModel,
     RoomRef,
+    TagMemberModel,
 )
 
 router = APIRouter()
@@ -111,7 +113,15 @@ def _member(member: Member) -> MemberModel:
     )
 
 
-def _group(group: Group) -> GroupModel:
+def _group(group: Group | TagGroup) -> GroupModel:
+    if isinstance(group, TagGroup):
+        return GroupModel(
+            kind=group.kind,
+            id=group.id,
+            members=[],
+            reasons=list(group.reasons),
+            tags=[TagMemberModel(tagId=t.tag_id, name=t.name, itemCount=t.item_count) for t in group.members],
+        )
     return GroupModel(
         kind=group.kind,
         id=group.id,

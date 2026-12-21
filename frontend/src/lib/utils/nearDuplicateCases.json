@@ -1,0 +1,21 @@
+{
+	"matchKey": [
+		{ "name": "Power tools", "key": "powertools" },
+		{ "name": "Power-Tools", "key": "powertools" },
+		{ "name": "  Cables  ", "key": "cables" },
+		{ "name": "a_b.c,d/e&f", "key": "abcdef" },
+		{ "name": "", "key": "" }
+	],
+	"isNearDuplicate": [
+		{ "a": "Cabels", "b": "Cables", "near": true },
+		{ "a": "Kitchn", "b": "Kitchen", "near": true },
+		{ "a": "Cable", "b": "Cables", "near": true },
+		{ "a": "Box", "b": "Boxes", "near": true },
+		{ "a": "Power tools", "b": "power-tools", "near": false },
+		{ "a": "Cables", "b": "Cables", "near": false },
+		{ "a": "Cat", "b": "Car", "near": false },
+		{ "a": "Garage", "b": "Kitchen", "near": false },
+		{ "a": "", "b": "Cables", "near": false },
+		{ "a": "S", "b": "Ss", "near": false }
+	]
+}

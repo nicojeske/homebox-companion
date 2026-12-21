@@ -27,6 +27,7 @@
 	import DismissedSection from './DismissedSection.svelte';
 	import FixPane from './FixPane.svelte';
 	import GroupFix from './GroupFix.svelte';
+	import TagGroupFix from './TagGroupFix.svelte';
 	import KindDrawers from './KindDrawers.svelte';
 	import KindList from './KindList.svelte';
 	import ScopeChip from './ScopeChip.svelte';
@@ -92,6 +93,15 @@
 		}
 		if (id !== subject) return;
 		go(device.isWide && next ? cleanupHref(kind, next, page.scope) : listHref);
+	}
+
+	/** An Unused tag's Delete from the list: one tap, refused if an item carries it since. */
+	async function deleteUnused(tagId: string): Promise<void> {
+		try {
+			await page.deleteTag(tagId, { onlyIfUnused: true });
+		} catch (err) {
+			showToast(errorMessage(err, 'Could not delete the Tag'), 'error');
+		}
 	}
 
 	function onkeydown(e: KeyboardEvent): void {
@@ -168,7 +178,13 @@
 			/>
 		</div>
 	{/if}
-	<KindList {page} openId={subject ?? null} ondismiss={(id) => void dismiss(id)} {selecting} />
+	<KindList
+		{page}
+		openId={subject ?? null}
+		ondismiss={(id) => void dismiss(id)}
+		ondeleteunused={(tagId) => void deleteUnused(tagId)}
+		{selecting}
+	/>
 {/snippet}
 
 {#snippet fix()}
@@ -177,7 +193,20 @@
 			<BackLink href={listHref} label={page.kind?.label ?? 'Back'} />
 		{/if}
 		{#if page.kind?.groups}
-			{#if openGroup}
+			{#if openGroup && openGroup.kind === 'messy_tag'}
+				<TagGroupFix
+					group={openGroup}
+					dismissLabel={page.kind.dismissLabel}
+					onclose={device.isWide ? () => go(listHref) : undefined}
+					ondismiss={(group) => void dismiss(group.id)}
+					onrename={(tagId, name) => page.renameTag(tagId, name)}
+					ondelete={async (tagId) => {
+						await page.deleteTag(tagId);
+						// Deleting the last Tag of a set leaves nothing to open.
+						if (!page.groupRows.some((g) => g.id === subject)) go(listHref);
+					}}
+				/>
+			{:else if openGroup}
 				<GroupFix
 					group={openGroup}
 					dismissLabel={page.kind.dismissLabel}

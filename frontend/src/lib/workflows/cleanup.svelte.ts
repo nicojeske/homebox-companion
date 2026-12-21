@@ -15,6 +15,7 @@ import {
 	type ProblemRow,
 } from '$lib/api/cleanup';
 import { entities } from '$lib/api/entities';
+import { tags as tagsApi } from '$lib/api/tags';
 import type { ItemProblem } from '$lib/api/items';
 import { locations } from '$lib/api/locations';
 import { cleanupCounts } from '$lib/cleanup/counts.svelte';
@@ -28,6 +29,7 @@ import {
 	type CleanupKindId,
 } from '$lib/cleanup/kinds';
 import { groupByRoom, type RoomGroup } from '$lib/cleanup/rooms';
+import { refreshAfterTagWrite } from '$lib/services/tagWrite';
 import { undoableToast } from '$lib/services/undoableToast';
 
 export interface CleanupDeps {
@@ -42,6 +44,13 @@ export interface CleanupDeps {
 	};
 	/** The name of a dismissed item (null when it is gone). */
 	holderName(id: string): Promise<string | null>;
+	/** The name of a Tag (null when it is gone). */
+	tagName(id: string): Promise<string | null>;
+	/** Tag writes (the page reads the list again after each). */
+	tags: {
+		rename(id: string, name: string): Promise<unknown>;
+		remove(id: string, opts: { onlyIfUnused: boolean }): Promise<unknown>;
+	};
 	/** The names from the top-level Room down to the scope location, null when unknown. */
 	scopePath(id: string): Promise<string[] | null>;
 	counts: { adjust(delta: number): void; refresh(): Promise<void> };
@@ -56,6 +65,9 @@ export interface DismissedEntry {
 	/** What it is about: the item's name. */
 	name: string;
 }
+
+/** The kind a dismissal of Messy tags belongs to, by the server's name of it. */
+const TAG_DISMISSALS = new Set(['messy_tag', 'unused_tag']);
 
 const PROBLEM_OF_KIND: Record<string, ItemProblem | undefined> = {
 	not_tagged: 'not_tagged',
@@ -283,6 +295,12 @@ export class CleanupPage {
 		// A pair (Likely duplicate) is named by both its items; others by their first subject.
 		const names = await Promise.all(
 			list.map(async (d) => {
+				if (TAG_DISMISSALS.has(d.kind)) {
+					const found = await Promise.all(
+						d.subject.map((id) => this.deps.tagName(id).catch(() => null))
+					);
+					return found.map((n) => n ?? 'A Tag that is gone').join(' and ');
+				}
 				const found = await Promise.all(
 					(d.kind === 'duplicate' ? d.subject : d.subject.slice(0, 1)).map((id) =>
 						this.deps.holderName(id).catch(() => null)
@@ -295,10 +313,24 @@ export class CleanupPage {
 			dismissal,
 			kind: PROBLEM_OF_KIND[dismissal.kind]
 				? kindOfProblem(dismissal.kind as ItemProblem)
-				: CLEANUP_KINDS.find((k) => k.groups === dismissal.kind),
+				: CLEANUP_KINDS.find(
+						(k) => k.groups === (dismissal.kind === 'unused_tag' ? 'messy_tag' : dismissal.kind)
+					),
 			name: names[i],
 		}));
 		this.dismissedLoaded = true;
+	}
+
+	/** Rename a Tag, then read the numbers and the list again; throws the server's refusal. */
+	async renameTag(tagId: string, name: string): Promise<void> {
+		await this.deps.tags.rename(tagId, name);
+		await this.reload();
+	}
+
+	/** Delete a Tag (Homebox takes it off its items), then read the numbers and the list again. */
+	async deleteTag(tagId: string, opts: { onlyIfUnused?: boolean } = {}): Promise<void> {
+		await this.deps.tags.remove(tagId, { onlyIfUnused: opts.onlyIfUnused ?? false });
+		await this.reload();
 	}
 
 	/** Bring one dismissal back: it is a problem again, in the counts and the list. */
@@ -322,6 +354,17 @@ export const cleanupPage = new CleanupPage({
 		remove: (list) => cleanup.dismissals.remove(list),
 	},
 	holderName: async (id) => (await entities.get(id)).name,
+	tagName: async (id) => (await tagsApi.list()).find((t) => t.id === id)?.name ?? null,
+	tags: {
+		rename: async (id, name) => {
+			await tagsApi.rename(id, name);
+			refreshAfterTagWrite();
+		},
+		remove: async (id, opts) => {
+			await tagsApi.remove(id, opts);
+			refreshAfterTagWrite();
+		},
+	},
 	scopePath: async (id) => {
 		const found = (await locations.overview()).locations.find((l) => l.id === id);
 		return found ? found.path.map((s) => s.name) : null;

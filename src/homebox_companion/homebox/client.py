@@ -861,8 +861,9 @@ class HomeboxClient:
         name: str,
         description: str = "",
         color: str = "",
+        parent_id: str | None = None,
     ) -> dict[str, Any]:
-        """Update an existing tag.
+        """Update an existing tag (a full replace: pass what it has now, ``parent_id`` included, or it is lost).
 
         Args:
             token: The bearer token from login.
@@ -870,6 +871,7 @@ class HomeboxClient:
             name: The new name for the tag.
             description: The new description for the tag.
             color: The new color for the tag.
+            parent_id: The Tag it is nested under, if any.
 
         Returns:
             The updated tag dictionary.
@@ -879,6 +881,8 @@ class HomeboxClient:
             "description": description,
             "color": color,
         }
+        if parent_id:
+            payload["parentId"] = parent_id
 
         response = await self.client.put(
             f"{self.base_url}/tags/{tag_id}",

@@ -56,7 +56,14 @@ async def test_counts_and_rows_for_the_four_item_kinds(tmp_path: Path) -> None:
 
     overview = await cleanup.overview(index)
 
-    assert overview.counts == {"no_photo": 2, "not_tagged": 1, "vague_name": 3, "catch_all": 3, "duplicate": 1}
+    assert overview.counts == {
+        "no_photo": 2,
+        "not_tagged": 1,
+        "vague_name": 3,
+        "catch_all": 3,
+        "duplicate": 1,
+        "messy_tag": 0,
+    }
     assert await _ids(cleanup, index, "no_photo") == ["kabel", "lent"]
     assert await _ids(cleanup, index, "not_tagged") == ["kabel"]
     assert await _ids(cleanup, index, "vague_name") == ["kabel", "twin1", "twin2"]
@@ -119,6 +126,7 @@ async def test_in_scopes_counts_and_rows_to_a_location_and_everything_under_it(t
         "vague_name": 1,
         "catch_all": 0,
         "duplicate": 1,
+        "messy_tag": 0,
     }
     assert await _ids(cleanup, index, "vague_name", scope="shelf") == ["twin1"]
     assert (await cleanup.overview(index, scope="misc")).counts[

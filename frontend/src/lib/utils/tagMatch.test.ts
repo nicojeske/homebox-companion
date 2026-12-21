@@ -7,6 +7,7 @@ import {
 	pickerRows,
 	resolveTagName,
 } from './tagMatch';
+import cases from './nearDuplicateCases.json';
 import { RECENT_TAGS_KEY, loadRecentTags, recordRecentTags, withPicked } from './recentTags';
 
 const tag = (id: string, name: string) => ({ id, name });
@@ -128,5 +129,15 @@ describe('Recent', () => {
 		store.set(RECENT_TAGS_KEY, '{oops');
 		expect(loadRecentTags(storage)).toEqual([]);
 		expect(loadRecentTags(null)).toEqual([]);
+	});
+});
+
+describe('shared case table (nearDuplicateCases.json, also run by the server twin)', () => {
+	it.each(cases.matchKey)('matchKey of "$name"', ({ name, key }) => {
+		expect(matchKey(name)).toBe(key);
+	});
+	it.each(cases.isNearDuplicate)('isNearDuplicate "$a" / "$b"', ({ a, b, near }) => {
+		expect(isNearDuplicate(a, b)).toBe(near);
+		expect(isNearDuplicate(b, a)).toBe(near);
 	});
 });

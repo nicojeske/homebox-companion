@@ -46,6 +46,7 @@
 		type BulkActionSpec,
 		type BulkTarget,
 	} from '$lib/services/bulkActions';
+	import { bulkPrintTags } from '$lib/workflows/bulkPrintTags.svelte';
 	import { bulkRunner } from '$lib/services/bulkRunner.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import type { BulkActionHandler } from '$lib/selection/actions';
@@ -96,6 +97,16 @@
 		if (id === 'move') movePicking = true;
 		if (id === 'addTag') addTagPicking = true;
 		if (id === 'removeTag') removeTagPicking = true;
+		if (id === 'print') {
+			void bulkPrintTags.start(
+				selection.items.map((hit) => ({
+					id: hit.id,
+					name: hit.name,
+					photoId: hit.thumbnailId,
+					assetId: hit.assetId,
+				}))
+			);
+		}
 	};
 
 	function hitOf(id: string): SearchHit | undefined {

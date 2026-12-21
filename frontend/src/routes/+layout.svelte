@@ -4,6 +4,7 @@
 	import '../app.css';
 	import '$lib/theme/fonts.css';
 	import Toast from '$lib/components/Toast.svelte';
+	import BulkPrintSheet from '$lib/components/selection/BulkPrintSheet.svelte';
 	import BulkRunSheets from '$lib/components/selection/BulkRunSheets.svelte';
 	import SessionExpiredModal from '$lib/components/SessionExpiredModal.svelte';
 	import PhoneHeader from '$lib/components/shell/PhoneHeader.svelte';
@@ -422,6 +423,7 @@
 	<!-- The bulk runner's confirm and result sheets (spec #44) -->
 	{#if isAuthenticated}
 		<BulkRunSheets />
+		<BulkPrintSheet />
 	{/if}
 
 	<!-- Toast notifications -->

@@ -16,7 +16,14 @@
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { cardRows, itemsHeading, tileNotices } from '$lib/shelf/review';
-	import { duplicateCards, lookalikeOf, sameThing, twoOfThem } from '$lib/shelf/duplicates';
+	import {
+		anotherOne,
+		duplicateCards,
+		existingOf,
+		lookalikeOf,
+		sameThing,
+		twoOfThem,
+	} from '$lib/shelf/duplicates';
 	import { leaveOut, leftOutRows, putBack } from '$lib/shelf/leftOut';
 	import { goToStep } from '$lib/shelf/navigate';
 	import { removeTile } from '$lib/shelf/tiles';
@@ -29,6 +36,10 @@
 	import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
 	import { openDone } from '$lib/shelf/navigate';
 	import ShelfCardSheet from './ShelfCardSheet.svelte';
+	import ShelfThisIsItSheet from './ShelfThisIsItSheet.svelte';
+	import DuplicateSheet from '$lib/components/quick-add/DuplicateSheet.svelte';
+	import { shelfThisIsIt } from '$lib/workflows/shelfThisIsIt.svelte';
+	import type { DuplicateCandidate } from '$lib/api/items';
 	import TilePhoto from './TilePhoto.svelte';
 
 	/**
@@ -106,6 +117,40 @@
 		if (!done) return;
 		showToast('Left out as the same thing.', 'success', UNDO_TOAST_MS, {
 			action: { label: 'Undo', run: () => put(cardId) },
+		});
+	}
+
+	/** The "+n more" list of a card's existing candidates. */
+	let moreFor = $state<string | null>(null);
+	const moreCandidates = $derived(
+		moreFor && record ? (existingOf(record, shelfDuplicates.results, moreFor)?.all ?? []) : []
+	);
+
+	async function thisIsIt(cardId: string, candidate: DuplicateCandidate): Promise<void> {
+		moreFor = null;
+		await shelfThisIsIt.begin(cardId, candidate);
+	}
+
+	/** Apply on Submit all: the card goes to Left out; Undo is Put back. */
+	function applyThisIsIt(): void {
+		const cardId = shelfThisIsIt.cardId;
+		if (!cardId || !shelfThisIsIt.apply()) return;
+		showToast('Left out: it will update the item you already have.', 'success', UNDO_TOAST_MS, {
+			action: { label: 'Undo', run: () => put(cardId) },
+		});
+	}
+
+	/** It's another one: the warning clears for these items; nothing else is stored. */
+	function another(cardId: string): void {
+		moreFor = null;
+		shelfSession.update((r) => {
+			const found = existingOf(r, shelfDuplicates.results, cardId);
+			if (found)
+				anotherOne(
+					r,
+					cardId,
+					found.all.map((c) => c.id)
+				);
 		});
 	}
 
@@ -237,9 +282,14 @@
 		<ul class="space-y-sm" aria-label="Cards">
 			{#each rows as row (row.id)}
 				{@const lookalike = record ? lookalikeOf(record, shelfDuplicates.results, row.id) : null}
+				{@const existing = record ? existingOf(record, shelfDuplicates.results, row.id) : null}
 				<ShelfCardRow
 					{row}
 					{lookalike}
+					{existing}
+					onthisisit={() => existing && void thisIsIt(row.id, existing.candidate)}
+					onanother={() => another(row.id)}
+					onmore={() => (moreFor = row.id)}
 					marked={row.id === markedId}
 					onmark={() => shelfSession.update((r) => void markCard(r, row.id))}
 					adding={shelfSubmit.currentId === row.id}
@@ -256,7 +306,10 @@
 	{/if}
 
 	{#if leftOutList.length > 0}
-		<details class="group rounded-card border border-card-edge bg-card-stock">
+		<details
+			class="group rounded-card border border-card-edge bg-card-stock"
+			open={leftOutList.some((e) => e.error || e.photoIssue) || undefined}
+		>
 			<summary
 				class="flex cursor-pointer list-none items-center gap-sm p-sm text-label {FOCUS_RING} {TOUCH_HIT_AREA}"
 			>
@@ -284,9 +337,29 @@
 									? 'font-semibold text-ink'
 									: 'italic text-ink-faded'}">{entry.name ?? 'No name yet'}</span
 							>
-							<span class="block text-caption text-ink-faded">{entry.reason}</span>
+							<span class="block text-caption text-ink-faded">
+								{entry.updated ? 'updated' : entry.reason}
+							</span>
+							{#if entry.error}
+								<span class="block text-caption text-late-red" role="alert"
+									>Couldn't update: {entry.error}</span
+								>
+							{/if}
+							{#if entry.photoIssue}
+								<span class="flex items-center gap-sm text-caption text-late-red">
+									{entry.photoIssue}
+									<Button
+										variant="text"
+										size="sm"
+										loading={shelfSubmit.retrying.includes(entry.id)}
+										onclick={() => void retryPhotos(entry.id)}>Retry</Button
+									>
+								</span>
+							{/if}
 						</span>
-						<Button variant="line" size="sm" onclick={() => put(entry.id)}>Put back</Button>
+						{#if !entry.updated}
+							<Button variant="line" size="sm" onclick={() => put(entry.id)}>Put back</Button>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -295,6 +368,22 @@
 
 	<ShelfSubmitBar />
 </div>
+
+<ShelfThisIsItSheet flow={shelfThisIsIt} onapply={applyThisIsIt} />
+
+<DuplicateSheet
+	open={moreFor !== null}
+	candidates={moreCandidates}
+	onanother={() => moreFor && another(moreFor)}
+	onjustopen={(c) => void goto(resolve('/items/[id]', { id: c.id }))}
+	onclose={() => (moreFor = null)}
+>
+	{#snippet action(candidate)}
+		<Button variant="line" size="sm" onclick={() => moreFor && void thisIsIt(moreFor, candidate)}
+			>This is it</Button
+		>
+	{/snippet}
+</DuplicateSheet>
 
 {#if openCard}
 	<ShelfCardSheet

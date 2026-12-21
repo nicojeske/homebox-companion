@@ -11,6 +11,7 @@
  */
 import { openDB, type IDBPDatabase } from 'idb';
 import type { FormSnapshot } from '$lib/workflows/quickAddForm.svelte';
+import type { ThisIsItLine } from '$lib/workflows/quickAddThisIsIt.svelte';
 import { createLogger } from '$lib/utils/logger';
 
 const log = createLogger({ prefix: 'ShelfSession' });
@@ -62,6 +63,8 @@ export interface ShelfCardRecord {
 	submit?: ShelfCardSubmit;
 	/** Earlier cards the person answered "Two of them" to (#178): the pair's warning stays cleared. */
 	notSame?: string[];
+	/** Existing items the person answered "It's another one" to (#177): their warning stays cleared. */
+	notExisting?: string[];
 }
 
 /**
@@ -95,7 +98,7 @@ export interface ShelfCardMerge {
  */
 export type ShelfLeftOutReason =
 	| { kind: 'removed' }
-	| { kind: 'have'; itemId: string; itemName: string; will: string; plan?: unknown }
+	| { kind: 'have'; itemId: string; itemName: string; will: string; plan?: ThisIsItLine[] }
 	| { kind: 'same'; cardId: string; merged?: ShelfCardMerge };
 
 /**

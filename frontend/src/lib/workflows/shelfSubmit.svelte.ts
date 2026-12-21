@@ -11,20 +11,29 @@
  * - `finish()` turns the cards into the Done summary (`done`); the caller opens Done and clears
  *   the session (`openDone` in `lib/shelf/navigate.ts`).
  *
- * The seam for "already have it" cards (#177): `writerFor(card)` picks the writer. The default
- * writes Quick-add's create call (Move tag here when set); an update writer returns the same
- * `WrittenItem` and sets `claimPrimary: false` (the existing item keeps its own primary photo).
+ * "Already have it" cards (#177) have left the list (`record.leftOut`, reason `have`): after the
+ * included cards the run also goes through those entries, each through the update writer (This
+ * is it's ticked lines through the item state service, then the photos with `claimPrimary:
+ * false`: the existing item keeps its own primary photo). Their result is kept on the entry's
+ * card like any other. `writerFor(card)` can swap either writer.
  * Every written item refreshes counts and Search once at the end (`refreshAfterItemWrite`); the
  * shelf location is remembered as the last location used for an add.
  */
+import { ApiError } from '$lib/api/client';
 import { items, type QuickAddRequest, type QuickAddResult } from '$lib/api/items';
 import { refreshAfterItemWrite } from '$lib/services/itemStateChange';
-import type { ShelfCardRecord, ShelfCardSubmit } from '$lib/services/shelfSessionStore';
+import type {
+	ShelfCardRecord,
+	ShelfCardSubmit,
+	ShelfSessionRecord,
+} from '$lib/services/shelfSessionStore';
 import { submitState } from '$lib/shelf/submit';
+import { haveEntries, type HaveEntry } from '$lib/shelf/thisIsIt';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { saveLastLocation } from '$lib/utils/quickAddLocation';
 import { QuickAddForm } from './quickAddForm.svelte';
+import { writeLines, type ThisIsItLine } from './quickAddThisIsIt.svelte';
 import { shelfSession, type ShelfSession } from './shelfSession.svelte';
 
 export interface WrittenItem {
@@ -46,6 +55,8 @@ export interface CardWriter {
 	write(card: ShelfCardRecord, ctx: WriterContext): Promise<WrittenItem>;
 	/** Whether the card's first photo asks to be the item's primary (false for an existing item). */
 	claimPrimary: boolean;
+	/** False when the card sends no photos (an update with Add my photos unticked). */
+	photos?: boolean;
 }
 
 /** The request of a card: Quick-add's own rules over the stored form, plus the AI's custom fields. */
@@ -74,6 +85,12 @@ export interface SubmitDeps {
 	/** Which writer a card goes through; the default creates. */
 	writerFor?: (card: ShelfCardRecord) => CardWriter;
 	pathOf: (locationId: string) => string | null;
+	/** The ticked This is it lines on an existing item (the item state service). */
+	updateItem: (
+		itemId: string,
+		lines: readonly ThisIsItLine[],
+		signal?: AbortSignal
+	) => Promise<unknown>;
 }
 
 export interface DoneSummary {
@@ -98,6 +115,35 @@ function createWriter(deps: SubmitDeps): CardWriter {
 	};
 }
 
+/** The update path of an "already have it" entry: nothing is written that the item has. */
+function updateWriter(deps: SubmitDeps, entry: HaveEntry): CardWriter {
+	const plan = entry.reason.plan ?? [];
+	return {
+		claimPrimary: false,
+		photos: plan.find((l) => l.key === 'photos')?.checked ?? false,
+		async write(_card, ctx) {
+			try {
+				await deps.updateItem(entry.reason.itemId, plan, ctx.signal);
+			} catch (error) {
+				// 409: the item has all of it already (another card gave it first): nothing to write.
+				if (!(error instanceof ApiError && error.status === 409)) throw error;
+			}
+			return {
+				id: entry.reason.itemId,
+				name: entry.reason.itemName,
+				assetId: null,
+				updated: true,
+			};
+		},
+	};
+}
+
+function findCard(record: ShelfSessionRecord, id: string): ShelfCardRecord | undefined {
+	return (
+		record.cards.find((c) => c.id === id) ?? haveEntries(record).find((e) => e.id === id)?.card
+	);
+}
+
 export class ShelfSubmit {
 	running = $state(false);
 	/** The card being written now, and its place in this run. */
@@ -118,21 +164,28 @@ export class ShelfSubmit {
 			refresh: refreshAfterItemWrite,
 			rememberLocation: (id) => saveLastLocation(id),
 			pathOf: () => null,
+			updateItem: writeLines,
 			...deps,
 		};
 	}
 
 	#writer(card: ShelfCardRecord): CardWriter {
-		return this.#deps.writerFor?.(card) ?? createWriter(this.#deps);
+		const custom = this.#deps.writerFor?.(card);
+		if (custom) return custom;
+		const record = this.#deps.session.record;
+		const have = record ? haveEntries(record).find((e) => e.id === card.id) : undefined;
+		return have ? updateWriter(this.#deps, have) : createWriter(this.#deps);
 	}
 
+	/** An included card, or the card of a left-out "already have it" entry. */
 	#card(id: string): ShelfCardRecord | undefined {
-		return this.#deps.session.record?.cards.find((c) => c.id === id);
+		const record = this.#deps.session.record;
+		return record ? findCard(record, id) : undefined;
 	}
 
 	#set(id: string, submit: ShelfCardSubmit | undefined): void {
 		this.#deps.session.update((r) => {
-			const card = r.cards.find((c) => c.id === id);
+			const card = findCard(r, id);
 			if (card) card.submit = submit;
 		});
 	}
@@ -146,7 +199,8 @@ export class ShelfSubmit {
 		const record = this.#deps.session.record;
 		if (this.running || !record?.location) return 'stopped';
 		const shelf = { id: record.location };
-		const targets = submitState(record).waiting.map((c) => c.id);
+		const state = submitState(record);
+		const targets = [...state.waiting, ...state.haveWaiting.map((e) => e.card)].map((c) => c.id);
 		this.running = true;
 		let wrote = false;
 		try {
@@ -164,7 +218,7 @@ export class ShelfSubmit {
 					continue;
 				}
 				wrote = true;
-				const photoIds = [...card.photoIds];
+				const photoIds = writer.photos === false ? [] : [...card.photoIds];
 				// The item exists from here on: a reload or a retry never creates it again.
 				this.#set(id, {
 					item: { ...item },
@@ -191,7 +245,7 @@ export class ShelfSubmit {
 		const record = this.#deps.session.record;
 		if (!record) return false;
 		const state = submitState(record);
-		return state.allAdded && state.photoIssues.length === 0;
+		return state.allAdded && state.photoIssues.length === 0 && state.havePhotoIssues.length === 0;
 	}
 
 	/** Uploads the photos a card still owes (primary first); what fails stays in `photosLeft`. */
@@ -221,7 +275,7 @@ export class ShelfSubmit {
 		}
 		const rest = card.photoIds.filter((p) => left.includes(p));
 		this.#deps.session.update((r) => {
-			const c = r.cards.find((x) => x.id === id);
+			const c = findCard(r, id);
 			if (c?.submit) c.submit.photosLeft = rest;
 		});
 	}
@@ -247,7 +301,10 @@ export class ShelfSubmit {
 	finish(): DoneSummary | null {
 		const record = this.#deps.session.record;
 		if (!record?.location) return null;
-		const withItem = submitState(record).included.filter((c) => c.submit?.item);
+		const withItem = [
+			...submitState(record).included,
+			...haveEntries(record).map((e) => e.card),
+		].filter((c) => c.submit?.item);
 		const summary: DoneSummary = {
 			location: {
 				id: record.location,

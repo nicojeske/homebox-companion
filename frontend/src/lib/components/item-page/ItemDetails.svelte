@@ -6,6 +6,8 @@
 	import { detailRows, type ItemRow } from '$lib/utils/itemRows';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import type { ItemDetail } from '$lib/types';
+	import FillFromPhotosLink from './FillFromPhotosLink.svelte';
+	import FillPill from './FillPill.svelte';
 	import ItemTagChips from './ItemTagChips.svelte';
 	import RowEditor from './RowEditor.svelte';
 
@@ -46,7 +48,15 @@
 		class="grid grid-cols-1 rounded-card border border-card-edge bg-card-stock px-lg pb-sm lg:grid-cols-2 lg:gap-x-section"
 	>
 		<div class="lg:col-span-2">
-			<ItemTagChips tags={item.tags} />
+			<FillFromPhotosLink {item} />
+		</div>
+
+		<div class="lg:col-span-2">
+			<ItemTagChips
+				tags={item.tags}
+				suggestions={itemDetailWorkflow.fillTags}
+				ondismiss={(name) => itemDetailWorkflow.dismissFillTag(name)}
+			/>
 		</div>
 
 		{#each shown as row (row.key)}
@@ -92,7 +102,7 @@
 		{#if folded.length > 0}
 			<ul class="flex flex-wrap gap-sm py-md lg:col-span-2" aria-label="Empty fields">
 				{#each folded as row (row.key)}
-					<li>
+					<li class="flex max-w-full flex-wrap items-center gap-xs">
 						<button
 							type="button"
 							class="relative inline-flex min-h-9 items-center gap-xs rounded-control border border-dashed border-ink-pencil px-md text-label font-semibold text-ink-faded transition-colors hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
@@ -102,6 +112,15 @@
 							<Plus size={14} />
 							{row.label}
 						</button>
+						{#if itemDetailWorkflow.fillRows[row.key] !== undefined}
+							<FillPill
+								label={row.label}
+								value={itemDetailWorkflow.fillRows[row.key]}
+								busy={itemDetailWorkflow.rowSaving}
+								onuse={() => void itemDetailWorkflow.useFill(row.key)}
+								ondismiss={() => itemDetailWorkflow.dismissFill(row.key)}
+							/>
+						{/if}
 					</li>
 				{/each}
 			</ul>

@@ -21,7 +21,9 @@ import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddAi } from './quickAddAi.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
+import { QuickAddPrintTag } from './quickAddPrintTag.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
+import { tagPrint } from './tagPrint.svelte';
 import { PRESETS, type AppliedPreset, type PendingPreset } from './quickAddPresets';
 
 /** How long typing pauses before the draft is written. */
@@ -73,6 +75,13 @@ export class QuickAdd {
 			return printerSettings.state?.next_tag_number ?? null;
 		},
 		notify: (message, undo) => notify(message, undo),
+	});
+	/** Print tag beside the Asset tag field (#119). */
+	readonly printTag = new QuickAddPrintTag(this.form, {
+		reserve: (count) => printerSettings.reserve(count),
+		print: (pairs, options) => tagPrint.print(pairs, options),
+		reprintLastAction: () => tagPrint.reprintLastAction(),
+		notify: (message, action) => showToast(message, 'success', 10_000, { action }),
 	});
 	/** What a scanned location, product barcode or asset tag does to the form (#117, #118). */
 	readonly scan = new QuickAddScan(this.form, this.barcode, {

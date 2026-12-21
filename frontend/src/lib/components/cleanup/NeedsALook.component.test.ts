@@ -30,6 +30,10 @@ vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => (
 	default: (await import('./fixes/PickerStub.svelte')).default,
 }));
 
+vi.mock('./compare/CompareView.svelte', async () => ({
+	default: (await import('./compare/CompareViewStub.svelte')).default,
+}));
+
 import NeedsALook from './NeedsALook.svelte';
 
 const item = { id: 'i1', name: 'Thing' } as never;
@@ -141,5 +145,44 @@ describe('NeedsALook', () => {
 		await view.rerender({ item: { id: 'i1', name: 'USB-C cable' } as never });
 
 		await waitFor(() => expect(screen.queryByText(/Needs a look/)).toBeNull());
+	});
+
+	describe('Likely duplicate', () => {
+		const group = { problems: [], duplicateGroup: ['i1', 'i2', 'i3'] };
+
+		it('shows the row with Compare and Not a duplicate, counted', async () => {
+			answer(group);
+			show();
+			expect(await screen.findByText('Needs a look · 1')).toBeTruthy();
+			expect(screen.getByText(/duplicate of 2 other items/)).toBeTruthy();
+			expect(screen.getByRole('button', { name: 'Compare' })).toBeTruthy();
+			expect(screen.getByRole('button', { name: 'Not a duplicate' })).toBeTruthy();
+		});
+
+		it('Compare opens the whole group, this item first', async () => {
+			answer({ problems: [], duplicateGroup: ['i2', 'i1', 'i3'] });
+			show();
+			await fireEvent.click(await screen.findByRole('button', { name: 'Compare' }));
+			expect((await screen.findByTestId('compare-stub')).textContent).toBe('i1,i2,i3');
+		});
+
+		it("Not a duplicate dismisses this item's pairs", async () => {
+			answer(group);
+			show();
+			mocks.problems.mockResolvedValue({ problems: [], duplicateGroup: [] });
+			await fireEvent.click(await screen.findByRole('button', { name: 'Not a duplicate' }));
+			expect(mocks.add).toHaveBeenCalledWith([
+				{ kind: 'duplicate', subject: ['i1', 'i2'] },
+				{ kind: 'duplicate', subject: ['i1', 'i3'] },
+			]);
+			await waitFor(() => expect(screen.queryByText(/Needs a look/)).toBeNull());
+		});
+
+		it('shows nothing for a group of one', async () => {
+			answer({ problems: [], duplicateGroup: ['i1'] });
+			const { container } = show();
+			await waitFor(() => expect(mocks.problems).toHaveBeenCalled());
+			expect(container.querySelector('section')).toBeNull();
+		});
 	});
 });

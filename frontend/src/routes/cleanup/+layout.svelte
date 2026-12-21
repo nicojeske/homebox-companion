@@ -9,11 +9,14 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import CleanupView from '$lib/components/cleanup/CleanupView.svelte';
+	import OneAtATimeView from '$lib/components/cleanup/OneAtATimeView.svelte';
+	import { parseQueueScope } from '$lib/cleanup/queue';
 	import { cleanupHref, kindById } from '$lib/cleanup/kinds';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { cleanupPage } from '$lib/workflows/cleanup.svelte';
+	import { oneAtATime } from '$lib/workflows/oneAtATime.svelte';
 
 	let { children }: { children?: Snippet } = $props();
 
@@ -23,6 +26,9 @@
 	const kind = $derived(kindById(kindParam)?.id);
 	const scope = $derived(page.url.searchParams.get('in'));
 	const subject = $derived(page.params.subject);
+	// `/cleanup/one-at-a-time` is its own route (a static segment wins over `[kind]`).
+	const walking = $derived(page.route.id?.endsWith('/one-at-a-time') ?? false);
+	const queueScope = $derived(parseQueueScope(page.url.searchParams));
 
 	onMount(() => {
 		let gone = false;
@@ -58,6 +64,10 @@
 <h1 class="sr-only">Cleanup</h1>
 
 {#if ready}
-	<CleanupView page={cleanupPage} {kind} {subject} />
+	{#if walking}
+		<OneAtATimeView page={cleanupPage} queue={oneAtATime} scope={queueScope} />
+	{:else}
+		<CleanupView page={cleanupPage} {kind} {subject} />
+	{/if}
 {/if}
 {@render children?.()}

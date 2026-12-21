@@ -31,6 +31,7 @@ const dupGroup = (...ids: string[]): ProblemGroup => ({
 		room: null,
 	})),
 	reasons: ['name'],
+	places: [],
 });
 
 function overviewOf(
@@ -187,6 +188,19 @@ describe('CleanupPage', () => {
 			expect(page.countOf('notTagged')).toBe(1);
 			expect(counts.adjust).toHaveBeenLastCalledWith(1);
 		});
+	});
+
+	it('files Messy locations dismissals under their kind, a pair named by both locations', async () => {
+		const { page, deps } = setup([]);
+		vi.mocked(deps.dismissals.list).mockResolvedValueOnce([
+			{ kind: 'messy_location', subject: ['a', 'b'] },
+			{ kind: 'empty_location', subject: ['c'] },
+		]);
+		await page.loadDismissed();
+		expect(page.dismissedEntries.map((e) => [e.kind?.id, e.name])).toEqual([
+			['locations', 'Name of a and Name of b'],
+			['locations', 'Name of c'],
+		]);
 	});
 
 	it("ignores a kind's rows that answer after another kind was opened", async () => {

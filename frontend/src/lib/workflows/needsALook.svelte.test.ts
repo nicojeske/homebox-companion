@@ -97,4 +97,42 @@ describe('NeedsALook', () => {
 		expect(block.dismissed).toEqual([]);
 		expect(changed).toHaveBeenCalledOnce();
 	});
+
+	describe('Likely duplicate', () => {
+		const GROUP: ItemProblems = { problems: [], duplicateGroup: ['i1', 'i2', 'i3'] };
+
+		it('reads the group the item is in', async () => {
+			const { block } = setup(GROUP);
+			await block.load('i1');
+			expect(block.duplicateGroup).toEqual(['i1', 'i2', 'i3']);
+		});
+
+		it("Not a duplicate dismisses this item's pairs only, with an Undo", async () => {
+			const { block, deps, toasts, changed, answer } = setup(GROUP);
+			await block.load('i1');
+			answer({ problems: [], duplicateGroup: [] });
+			await block.notADuplicate('Kabel');
+
+			expect(deps.dismissals.add).toHaveBeenCalledWith([
+				{ kind: 'duplicate', subject: ['i1', 'i2'] },
+				{ kind: 'duplicate', subject: ['i1', 'i3'] },
+			]);
+			expect(block.duplicateGroup).toEqual([]);
+			expect(changed).toHaveBeenCalled();
+			expect(toasts).toHaveLength(1);
+
+			answer(GROUP);
+			await toasts[0].run();
+			expect(deps.dismissals.remove).toHaveBeenCalledOnce();
+			expect(block.duplicateGroup).toEqual(['i1', 'i2', 'i3']);
+		});
+
+		it('puts the group back when the server refuses', async () => {
+			const { block, deps } = setup(GROUP);
+			await block.load('i1');
+			vi.mocked(deps.dismissals.add).mockRejectedValue(new Error('no'));
+			await expect(block.notADuplicate('Kabel')).rejects.toThrow('no');
+			expect(block.duplicateGroup).toEqual(['i1', 'i2', 'i3']);
+		});
+	});
 });

@@ -1,0 +1,125 @@
+"""``/api/cleanup`` routes (spec #45, ticket #147)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from search_fakes import FakeHomebox
+
+from homebox_companion.search import SearchIndex
+from server.services.catch_all import CatchAllLocations
+from server.services.dismissals import Dismissals
+
+GOOD = {"image_id": "att", "assetId": "000-123"}
+
+
+async def _http(tmp_path: Path) -> TestClient:
+    from server.api import cleanup
+    from server.dependencies import get_catch_all, get_client, get_dismissals, get_search_index, get_token
+
+    homebox = FakeHomebox()
+    homebox.add_location("garage", "Garage")
+    homebox.add_location("shelf", "Shelf", parent="garage")
+    homebox.add_item("kabel", "Kabel", parent="garage", assetId="")
+    homebox.add_item("drill", "Bosch drill 18V", parent="shelf", **GOOD)
+    homebox.add_item("lent", "Hedge trimmer", parent="shelf", assetId="000-124", fields={"Lent to": "Anna"})
+    index = SearchIndex("group-1")
+    await index.refresh(homebox, "token")
+    app = FastAPI()
+    app.include_router(cleanup.router)
+    app.dependency_overrides[get_client] = lambda: homebox
+    app.dependency_overrides[get_token] = lambda: "fake-token"
+    app.dependency_overrides[get_search_index] = lambda: index
+    catch_all, dismissals = CatchAllLocations(tmp_path / "c.json"), Dismissals(tmp_path / "d.json")
+    app.dependency_overrides[get_catch_all] = lambda: catch_all
+    app.dependency_overrides[get_dismissals] = lambda: dismissals
+    return TestClient(app)
+
+
+@pytest.mark.asyncio
+async def test_counts_rooms_and_the_dismissed_count(tmp_path: Path) -> None:
+    http = await _http(tmp_path)
+
+    body = http.get("/cleanup").json()
+
+    assert body["counts"] == {"no_photo": 2, "not_tagged": 1, "vague_name": 1, "catch_all": 0}
+    assert body["total"] == 4
+    assert body["rooms"]["no_photo"] == [{"id": "garage", "name": "Garage", "count": 2}]
+    assert (body["dismissed"], body["building"]) == (0, False)
+
+
+@pytest.mark.asyncio
+async def test_in_scopes_the_counts_and_the_rows(tmp_path: Path) -> None:
+    http = await _http(tmp_path)
+
+    assert http.get("/cleanup", params={"in": "shelf"}).json()["counts"]["no_photo"] == 1
+    rows = http.get("/cleanup/items", params={"kind": "no_photo", "in": "shelf"}).json()["rows"]
+    assert [row["itemId"] for row in rows] == ["lent"]
+    assert http.get("/cleanup", params={"in": "nowhere"}).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_rows_carry_the_fields_a_list_shows(tmp_path: Path) -> None:
+    http = await _http(tmp_path)
+
+    rows = http.get("/cleanup/items", params={"kind": "vague_name", "room": "garage"}).json()["rows"]
+
+    assert rows == [
+        {
+            "kind": "vague_name",
+            "itemId": "kabel",
+            "name": "Kabel",
+            "imageId": None,
+            "assetId": "",
+            "path": ["Garage"],
+            "room": {"id": "garage", "name": "Garage"},
+            "reason": "generic word",
+            "reasonKind": "generic_word",
+            "sharedWith": 0,
+        }
+    ]
+    assert http.get("/cleanup/items", params={"kind": "bogus"}).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_dismiss_list_and_restore_each_take_a_list(tmp_path: Path) -> None:
+    http = await _http(tmp_path)
+    entries = [{"kind": "no_photo", "subject": ["kabel"]}, {"kind": "vague_name", "subject": ["kabel"]}]
+
+    assert http.post("/cleanup/dismissals", json={"dismissals": entries}).json() == {"count": 2}
+    assert http.get("/cleanup").json()["counts"]["no_photo"] == 1
+    listed = http.get("/cleanup/dismissals").json()["dismissals"]
+    assert [(d["kind"], d["subject"]) for d in listed] == [("no_photo", ["kabel"]), ("vague_name", ["kabel"])]
+    assert listed[1]["note"] == "kabel"  # a Vague name dismissal remembers the name
+
+    assert http.request("DELETE", "/cleanup/dismissals", json={"dismissals": entries}).json() == {"count": 0}
+    assert http.get("/cleanup").json()["counts"]["no_photo"] == 2
+
+
+@pytest.mark.asyncio
+async def test_a_malformed_dismissal_is_a_422_and_stores_nothing(tmp_path: Path) -> None:
+    http = await _http(tmp_path)
+    bad = {"dismissals": [{"kind": "no_photo", "subject": ["kabel"]}, {"kind": "duplicate", "subject": ["a"]}]}
+
+    assert http.post("/cleanup/dismissals", json=bad).status_code == 422
+    assert http.get("/cleanup/dismissals").json() == {"dismissals": []}
+
+
+@pytest.mark.asyncio
+async def test_the_item_problems_route_hides_dismissed_problems_and_names_the_vague_reason(tmp_path: Path) -> None:
+    from server.api import item_problems
+
+    http = await _http(tmp_path)
+    http.app.include_router(item_problems.router)
+    http.post("/cleanup/dismissals", json={"dismissals": [{"kind": "no_photo", "subject": ["kabel"]}]})
+
+    body = http.get("/items/kabel/problems").json()
+
+    assert body["problems"] == ["not_tagged", "vague_name"]
+    assert body["dismissed"] == ["no_photo"]
+    assert body["vagueReason"] == {"kind": "generic_word", "text": "generic word", "sharedWith": 0}
+    assert body["catchAll"] is None
+    assert http.get("/items/drill/problems").json()["vagueReason"] is None

@@ -1,0 +1,241 @@
+"""The problems service (spec #45, Cleanup; ticket #147): every open **Data-quality problem** of a
+Homebox group, computed from its Search index, the Catch-all set and the Dismissals.
+
+Item kinds today (``ITEM_PROBLEMS``, rules in ``item_problems.py``): No photo, Not tagged, Vague
+name, In a catch-all. Later kinds (Likely duplicate groups, Shared asset ID, Messy tags and
+locations) plug in the same way: a finder that reads the index and answers rows, a kind registered
+in ``dismissals.KINDS``, and a branch in ``_build``; the cache, scope, counts and Dismissals here
+stay as they are.
+
+- ``Cleanup`` is the one entry point. It reads: ``overview`` (counts), ``rows``, ``item`` (one item's
+  open and dismissed problems), ``dismissed``; and it is the only writer of Dismissals: ``dismiss``
+  and ``restore`` (each takes a list, so bulk Dismiss and its Undo are one call).
+- The unscoped result (a ``Snapshot``) is cached per group on ``(index.revision, flagged
+  Catch-all ids, dismissals version)``: any index change, flag change or dismissal change rebuilds it.
+  ``scope`` (a location id) filters a snapshot to everything inside, nested; it never rebuilds.
+- Counts: each item problem counts 1, a Gone item has none (see ``item_problems``); the dismissed
+  count is unscoped. A Vague name dismissal holds only while the item's name key is the one it was
+  dismissed for; every other dismissal is permanent.
+"""
+
+from __future__ import annotations
+
+import weakref
+from collections import Counter
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
+
+from homebox_companion.search import SearchIndex
+
+from .catch_all import CatchAllLocations, flagged_in
+from .dismissals import Dismissal, Dismissals, existing_in
+from .item_problems import ITEM_PROBLEMS, Finding, ItemProblem, item_findings, name_counts, name_key
+
+__all__ = ["NO_ROOM", "Cleanup", "ItemState", "Overview", "ProblemRow", "RoomCount"]
+
+NO_ROOM = "none"
+"""The ``room`` of items whose location chain reaches no Room (no location at all)."""
+NO_ROOM_NAME = "No room"
+
+
+@dataclass(frozen=True, slots=True)
+class ProblemRow:
+    """One item with one open problem, as a list shows it. ``path``: location and container names,
+    Rooms first. ``reason`` / ``reason_kind``: Vague name only (``VagueReason``)."""
+
+    kind: ItemProblem
+    item_id: str
+    name: str
+    image_id: str | None
+    asset_id: str
+    path: tuple[str, ...]
+    room_id: str | None
+    room_name: str | None
+    reason: str | None = None
+    reason_kind: str | None = None
+    shared_with: int = 0
+    inside: frozenset[str] = frozenset()
+    """Ids of the locations the item is in or below, for ``scope``."""
+
+
+@dataclass(frozen=True, slots=True)
+class RoomCount:
+    id: str
+    name: str
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class Overview:
+    counts: dict[str, int]
+    rooms: dict[str, list[RoomCount]]
+    """Per kind, the Rooms with open problems of it (named Rooms by name, ``NO_ROOM`` last)."""
+    dismissed: int
+    building: bool
+    """The index is still being built: counts may grow."""
+
+
+@dataclass(frozen=True, slots=True)
+class ItemState:
+    """One item's problems: ``open`` as findings, ``dismissed`` as kinds."""
+
+    open: list[Finding] = field(default_factory=list)
+    dismissed: list[ItemProblem] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class Snapshot:
+    """A group's unscoped result at one moment."""
+
+    rows: dict[str, list[ProblemRow]]
+    items: dict[str, ItemState]
+    dismissed: list[Dismissal]
+
+
+_caches: weakref.WeakKeyDictionary[Dismissals, dict[str, tuple[weakref.ref[SearchIndex], tuple, Snapshot]]] = (
+    weakref.WeakKeyDictionary()
+)
+"""The newest snapshot per group, per store (a store belongs to one process-wide ``Cleanup``), with
+the index it was built from: a different index object (a rebuilt one) never reads it."""
+
+
+class Cleanup:
+    """Usage:
+    cleanup = Cleanup(dismissals, catch_all)
+    overview = await cleanup.overview(index, scope=location_id)
+    rows = await cleanup.rows(index, "no_photo", room=room_id)
+    await cleanup.dismiss(index, [dismissal("no_photo", item_id)])
+    """
+
+    def __init__(self, dismissals: Dismissals, catch_all: CatchAllLocations) -> None:
+        self._dismissals = dismissals
+        self._catch_all = catch_all
+
+    # -- reading -----------------------------------------------------------------------------
+
+    async def overview(self, index: SearchIndex, scope: str | None = None) -> Overview:
+        snapshot = await self._snapshot(index)
+        counts: dict[str, int] = {}
+        rooms: dict[str, list[RoomCount]] = {}
+        for kind, rows in snapshot.rows.items():
+            inside = _scoped(rows, scope)
+            counts[kind] = len(inside)
+            rooms[kind] = _room_counts(inside)
+        return Overview(counts, rooms, len(snapshot.dismissed), index.status.building)
+
+    async def rows(
+        self, index: SearchIndex, kind: str, *, room: str | None = None, scope: str | None = None
+    ) -> list[ProblemRow]:
+        """The open rows of ``kind`` (unknown kind: none), in the order of the index's item names;
+        of one Room (``room`` an id or ``NO_ROOM``) and/or inside ``scope``."""
+        rows = _scoped((await self._snapshot(index)).rows.get(kind, []), scope)
+        if room is not None:
+            rows = [row for row in rows if (row.room_id or NO_ROOM) == room]
+        return rows
+
+    async def item(self, index: SearchIndex, item_id: str) -> ItemState | None:
+        """The item's open and dismissed problems; ``None`` when the index lacks it."""
+        if item_id not in index.items:
+            return None
+        return (await self._snapshot(index)).items.get(item_id, ItemState())
+
+    async def dismissed(self, index: SearchIndex) -> list[Dismissal]:
+        """The dismissals in effect, of every kind."""
+        return (await self._snapshot(index)).dismissed
+
+    # -- writing -----------------------------------------------------------------------------
+
+    async def dismiss(self, index: SearchIndex, entries: Iterable[Dismissal]) -> None:
+        """Store the dismissals (a Vague name one takes the item's current name key as its note)."""
+        await self._dismissals.add(index.group_id, [_noted(index, entry) for entry in entries])
+
+    async def restore(self, index: SearchIndex, entries: Iterable[Dismissal]) -> None:
+        await self._dismissals.remove(index.group_id, entries)
+
+    # -- computing ---------------------------------------------------------------------------
+
+    async def _snapshot(self, index: SearchIndex) -> Snapshot:
+        stored = await self._dismissals.all(index.group_id, existing_in(index))
+        flagged = await flagged_in(self._catch_all, index)
+        key = (index.revision, flagged, self._dismissals.version)
+        cached = _caches.setdefault(self._dismissals, {}).get(index.group_id)
+        if cached and cached[0]() is index and cached[1] == key:
+            return cached[2]
+        snapshot = _build(index, flagged, stored)
+        _caches[self._dismissals][index.group_id] = (weakref.ref(index), key, snapshot)
+        return snapshot
+
+
+def _noted(index: SearchIndex, entry: Dismissal) -> Dismissal:
+    if entry.kind != "vague_name":
+        return entry
+    item = index.items.get(entry.subject[0])
+    return replace(entry, note=name_key(item.name) if item else "")
+
+
+def _in_effect(index: SearchIndex, entry: Dismissal) -> bool:
+    """A Vague name dismissal holds while the name key is the one it was given for; others always."""
+    if entry.kind != "vague_name":
+        return True
+    item = index.items.get(entry.subject[0])
+    return item is not None and name_key(item.name) == entry.note
+
+
+def _build(index: SearchIndex, flagged: frozenset[str], stored: list[Dismissal]) -> Snapshot:
+    dismissed = [entry for entry in stored if _in_effect(index, entry)]
+    held = {entry.key for entry in dismissed}
+    names = name_counts(index)
+    rows: dict[str, list[ProblemRow]] = {kind: [] for kind in ITEM_PROBLEMS}
+    items: dict[str, ItemState] = {}
+    for item in sorted(index.items.values(), key=lambda i: (i.name.casefold(), i.id)):
+        state = ItemState()
+        for finding in item_findings(index, item, flagged, names):
+            if (finding.kind, (item.id,)) in held:
+                state.dismissed.append(finding.kind)
+            else:
+                state.open.append(finding)
+                rows[finding.kind].append(_row(index, item, finding))
+        if state.open or state.dismissed:
+            items[item.id] = state
+    return Snapshot(rows, items, dismissed)
+
+
+def _row(index: SearchIndex, item, finding: Finding) -> ProblemRow:
+    chain = index.location_path(index.location_of(item))
+    room = chain[0] if chain else None
+    reason = finding.reason
+    return ProblemRow(
+        kind=finding.kind,
+        item_id=item.id,
+        name=item.name,
+        image_id=item.image_id,
+        asset_id=item.asset_id,
+        path=tuple(place.name for place in index.path(item)),
+        room_id=room.id if room else None,
+        room_name=room.name if room else None,
+        reason=reason.text if reason else None,
+        reason_kind=reason.kind if reason else None,
+        shared_with=reason.shared_with if reason else 0,
+        inside=frozenset(place.id for place in chain),
+    )
+
+
+def _scoped(rows: list[ProblemRow], scope: str | None) -> list[ProblemRow]:
+    return rows if scope is None else [row for row in rows if scope in row.inside]
+
+
+def _room_counts(rows: list[ProblemRow]) -> list[RoomCount]:
+    named: Counter[tuple[str, str]] = Counter()
+    unplaced = 0
+    for row in rows:
+        if row.room_id and row.room_name is not None:
+            named[(row.room_id, row.room_name)] += 1
+        else:
+            unplaced += 1
+    result = [
+        RoomCount(id, name, count)
+        for (id, name), count in sorted(named.items(), key=lambda kv: (kv[0][1].casefold(), kv[0][0]))
+    ]
+    if unplaced:
+        result.append(RoomCount(NO_ROOM, NO_ROOM_NAME, unplaced))
+    return result

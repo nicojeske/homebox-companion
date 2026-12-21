@@ -1,0 +1,126 @@
+"""Cleanup (spec #45, ticket #147): ``/api/cleanup``, the group's Data-quality problems.
+
+Answered from the requesting group's search index (a stale index starts a refresh in the
+background) by the problems service, ``server.services.cleanup``. Static ``/cleanup/...`` paths only:
+later tickets add kinds, not parametrised paths before these.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from homebox_companion import HomeboxClient
+from homebox_companion.search import SearchIndex
+from server.services.cleanup import Cleanup, ProblemRow
+from server.services.item_problems import ItemProblem
+
+from ..dependencies import get_cleanup, get_client, get_search_index, get_token
+from ..schemas.cleanup import (
+    CleanupOverview,
+    DismissalCount,
+    DismissalList,
+    DismissalModel,
+    ProblemRowModel,
+    ProblemRows,
+    RoomCountModel,
+    RoomRef,
+)
+
+router = APIRouter()
+
+Scope = Annotated[str | None, Query(alias="in", description="Only what is inside this location, nested.")]
+
+
+async def _fresh(
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    index: Annotated[SearchIndex, Depends(get_search_index)],
+) -> SearchIndex:
+    index.ensure_fresh(client, token)
+    return index
+
+
+def _check_scope(index: SearchIndex, scope: str | None) -> None:
+    if scope and not index.status.building and scope not in index.locations:
+        raise HTTPException(status_code=404, detail="Location not found")
+
+
+def _row(row: ProblemRow) -> ProblemRowModel:
+    return ProblemRowModel(
+        kind=row.kind,
+        itemId=row.item_id,
+        name=row.name,
+        imageId=row.image_id,
+        assetId=row.asset_id,
+        path=list(row.path),
+        room=RoomRef(id=row.room_id, name=row.room_name or "") if row.room_id else None,
+        reason=row.reason,
+        reasonKind=row.reason_kind,
+        sharedWith=row.shared_with,
+    )
+
+
+@router.get("/cleanup")
+async def cleanup_overview(
+    index: Annotated[SearchIndex, Depends(_fresh)],
+    cleanup: Annotated[Cleanup, Depends(get_cleanup)],
+    scope: Scope = None,
+) -> CleanupOverview:
+    """Counts per kind and per Room, and the dismissed count; ``in`` scopes counts to a location."""
+    _check_scope(index, scope)
+    overview = await cleanup.overview(index, scope)
+    return CleanupOverview(
+        counts=overview.counts,
+        total=sum(overview.counts.values()),
+        rooms={
+            kind: [RoomCountModel(id=r.id, name=r.name, count=r.count) for r in rooms]
+            for kind, rooms in overview.rooms.items()
+        },
+        dismissed=overview.dismissed,
+        building=overview.building,
+    )
+
+
+@router.get("/cleanup/items")
+async def cleanup_items(
+    kind: ItemProblem,
+    index: Annotated[SearchIndex, Depends(_fresh)],
+    cleanup: Annotated[Cleanup, Depends(get_cleanup)],
+    room: str | None = None,
+    scope: Scope = None,
+) -> ProblemRows:
+    """The open rows of one item kind, optionally of one Room (``room``: its id, or ``none``)."""
+    _check_scope(index, scope)
+    return ProblemRows(rows=[_row(row) for row in await cleanup.rows(index, kind, room=room, scope=scope)])
+
+
+@router.get("/cleanup/dismissals")
+async def list_dismissals(
+    index: Annotated[SearchIndex, Depends(_fresh)], cleanup: Annotated[Cleanup, Depends(get_cleanup)]
+) -> DismissalList:
+    """Every dismissal in effect."""
+    return DismissalList(dismissals=[DismissalModel.of(entry) for entry in await cleanup.dismissed(index)])
+
+
+@router.post("/cleanup/dismissals")
+async def dismiss(
+    body: DismissalList,
+    index: Annotated[SearchIndex, Depends(_fresh)],
+    cleanup: Annotated[Cleanup, Depends(get_cleanup)],
+) -> DismissalCount:
+    """Dismiss every listed problem at once (all or none: a malformed one is a 422)."""
+    await cleanup.dismiss(index, [entry.to_entry() for entry in body.dismissals])
+    return DismissalCount(count=len(await cleanup.dismissed(index)))
+
+
+@router.delete("/cleanup/dismissals")
+async def restore_dismissals(
+    body: DismissalList,
+    index: Annotated[SearchIndex, Depends(_fresh)],
+    cleanup: Annotated[Cleanup, Depends(get_cleanup)],
+) -> DismissalCount:
+    """Restore (forget the dismissal of) every listed problem at once: the Undo of a dismiss."""
+    await cleanup.restore(index, [entry.to_entry() for entry in body.dismissals])
+    return DismissalCount(count=len(await cleanup.dismissed(index)))

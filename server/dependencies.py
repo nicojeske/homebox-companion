@@ -37,6 +37,8 @@ from server.services.asset_id_reader import AssetIdReader
 from server.services.barcode_lookup import BARCODE_LOOKUP_CACHE_FILE, BarcodeLookup
 from server.services.borrowers import BORROWERS_FILE, Borrowers
 from server.services.catch_all import CATCH_ALL_FILE, CatchAllLocations
+from server.services.cleanup import Cleanup
+from server.services.dismissals import DISMISSALS_FILE, Dismissals
 from server.services.printer_settings import CeilingCheck, PrinterSettingsService, get_ceiling_check
 
 
@@ -397,6 +399,23 @@ def get_catch_all() -> CatchAllLocations:
     Can be overridden in tests using app.dependency_overrides[get_catch_all].
     """
     return CatchAllLocations(DATA_DIR / CATCH_ALL_FILE)
+
+
+@lru_cache(maxsize=1)
+def get_dismissals() -> Dismissals:
+    """The process-wide Dismissals, kept in the data directory.
+
+    Can be overridden in tests using app.dependency_overrides[get_dismissals].
+    """
+    return Dismissals(DATA_DIR / DISMISSALS_FILE)
+
+
+def get_cleanup(
+    dismissals: Annotated[Dismissals, Depends(get_dismissals)],
+    catch_all: Annotated[CatchAllLocations, Depends(get_catch_all)],
+) -> Cleanup:
+    """The problems service over the process-wide stores (its result cache lives with the dismissal store)."""
+    return Cleanup(dismissals, catch_all)
 
 
 async def get_token(

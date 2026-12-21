@@ -15,6 +15,7 @@
 	import SubLocationTiles from '$lib/components/location-page/SubLocationTiles.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { LocationPageState } from '$lib/locations/locationPage.svelte';
+	import { recordRecentPlace } from '$lib/locations/recentPlaces';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { routeGuards } from '$lib/utils/routeGuard';
 
@@ -35,6 +36,12 @@
 	});
 
 	const data = $derived(loader.data);
+
+	// Recent places (Home): a page that loaded counts as opened.
+	$effect(() => {
+		const id = data?.location.id;
+		if (id) recordRecentPlace(id);
+	});
 </script>
 
 <svelte:head>

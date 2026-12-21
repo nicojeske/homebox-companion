@@ -7,14 +7,17 @@ const mocks = vi.hoisted(() => ({
 	remove: vi.fn(),
 	keep: vi.fn(),
 }));
-vi.mock('$lib/api/items', () => ({ items: { get: mocks.get } }));
+vi.mock('$lib/api/items', () => ({
+	items: { get: mocks.get, getThumbnail: vi.fn(async () => ({ url: 'blob:x', revoke: () => {} })) },
+}));
 vi.mock('$lib/api/cleanup', () => ({
 	cleanup: { dismissals: { add: mocks.add, remove: mocks.remove }, keep: mocks.keep },
 }));
 vi.mock('$lib/cleanup/counts.svelte', () => ({ cleanupCounts: { refresh: vi.fn() } }));
 vi.mock('$lib/services/itemStateChange', () => ({ refreshAfterItemWrite: vi.fn() }));
 vi.mock('$lib/services/undoableToast', () => ({ undoableToast: vi.fn() }));
-vi.mock('$lib/stores/device.svelte', () => ({ device: { isWide: true } }));
+const { device } = vi.hoisted(() => ({ device: { isWide: true } }));
+vi.mock('$lib/stores/device.svelte', () => ({ device }));
 
 import CompareView from './CompareView.svelte';
 
@@ -36,6 +39,7 @@ const item = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
+	device.isWide = true;
 	mocks.get.mockReset();
 	mocks.add.mockReset().mockResolvedValue({});
 	mocks.remove.mockReset().mockResolvedValue({});
@@ -112,5 +116,57 @@ describe('CompareView', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 		await waitFor(() => expect(onkept).toHaveBeenCalledWith('a'));
 		expect(mocks.keep.mock.calls[1][0].done).toEqual(['attachments', 'asset_ids', 'delete']);
+	});
+
+	it('highlights differing Tags and Attachments, and shows every photo of a column', async () => {
+		const photo = (id: string) => ({ id, title: id, type: 'photo', primary: false });
+		const rich = [
+			item('a', { tags: [{ id: 't', name: 'Cables' }], attachments: [photo('p1'), photo('p2')] }),
+			item('b'),
+		];
+		mocks.get.mockImplementation(async (id: string) => rich.find((i) => i.id === id));
+		render(CompareView, { ids: ['a', 'b'] });
+		await screen.findAllByRole('button', { name: 'Keep this one' });
+		expect(document.querySelector('[data-field="tags"]')?.getAttribute('data-differs')).toBe(
+			'true'
+		);
+		expect(document.querySelector('[data-field="attachments"]')?.getAttribute('data-differs')).toBe(
+			'true'
+		);
+		expect(screen.getAllByRole('list', { name: 'Photos of USB-C Kabel' })[0].children).toHaveLength(
+			2
+		);
+		expect(document.querySelectorAll('[data-field="attachments"]')[0].textContent).toContain('2');
+	});
+
+	describe('on the phone', () => {
+		beforeEach(() => {
+			device.isWide = false;
+		});
+
+		it('shows two columns: the first stays on the left, the right one steps through the rest', async () => {
+			render(CompareView, { ids: ['a', 'b', 'c', 'd'] });
+			await screen.findAllByRole('button', { name: 'Keep this one' });
+			expect(screen.getAllByRole('button', { name: 'Keep this one' })).toHaveLength(2);
+			const notes = () =>
+				[...document.querySelectorAll('[data-field="notes"]')].map((n) => n.textContent);
+			expect(notes()[0]).toContain('mine');
+			expect(notes()[1]).not.toContain('sea');
+			await fireEvent.click(screen.getByRole('button', { name: 'Next item' }));
+			expect(notes()[0]).toContain('mine');
+			expect(notes()[1]).toContain('sea');
+			expect(screen.getByText('3 of 4')).toBeTruthy();
+		});
+
+		it('keeps the kept column on the left', async () => {
+			render(CompareView, { ids: ['a', 'b', 'c'] });
+			await screen.findAllByRole('button', { name: 'Keep this one' });
+			await fireEvent.click(screen.getByRole('button', { name: 'Next item' }));
+			await fireEvent.click(screen.getAllByRole('button', { name: 'Keep this one' })[1]);
+			const notes = [...document.querySelectorAll('[data-field="notes"]')].map(
+				(n) => n.textContent
+			);
+			expect(notes[0]).toContain('sea');
+		});
 	});
 });

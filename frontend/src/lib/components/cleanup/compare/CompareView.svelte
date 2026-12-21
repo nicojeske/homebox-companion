@@ -1,17 +1,18 @@
 <script lang="ts">
 	/**
-	 * The compare of a Likely duplicate group (spec #45): one column per item, photos on top, then
-	 * the fields with differing values highlighted. On the desk the columns sit side by side (a
-	 * third of the width each, scrolling past three); on the phone two at a time with the strip
-	 * snapping as you swipe. Each column has Keep this one and Not this one; after Keep this one a
-	 * highlighted value in another column can be marked "take". The Keep summary shows before
-	 * anything is written. State is `workflows/compare.svelte.ts`.
+	 * The compare of a Likely duplicate group (spec #45): one column per item, all its photos on
+	 * top, then the rows of `cleanup/compareRows.ts` with differing values highlighted. On the
+	 * desk the columns sit side by side (a third of the width each, scrolling past three); on the
+	 * phone there are two: the kept one (the first until one is kept) stays on the left and the
+	 * right one swipes through the rest. Each column has Keep this one and Not this one; after Keep
+	 * this one a highlighted value in another column can be marked "take". The Keep summary shows
+	 * before anything is written. State is `workflows/compare.svelte.ts`.
 	 */
 	import { untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
 	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
-	import { fieldOrder, planFields } from '$lib/cleanup/keepPlan';
+	import { compareRows } from '$lib/cleanup/compareRows';
 	import { device } from '$lib/stores/device.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { errorMessage } from '$lib/utils/errorMessage';
@@ -44,17 +45,37 @@
 		untrack(() => void compare.load(list));
 	});
 
-	const rows = $derived(fieldOrder(compare.columns));
-	const fields = $derived(compare.columns.map(planFields));
-	const keptFields = $derived(
-		fields[compare.columns.findIndex((c) => c.id === compare.keptId)] ?? null
+	const rows = $derived(compareRows(compare.columns));
+	const texts = $derived(
+		Object.fromEntries(rows.map((r) => [r.key, compare.columns.map((c) => r.text(c))] as const))
 	);
+
+	// Desk: every column, a third of the width each. Phone: the kept one (else the first) fixed on
+	// the left, the right one stepping through the others (swipe, or the arrows).
+	let rightAt = $state(0);
+	const left = $derived(
+		compare.columns.find((c) => c.id === compare.keptId) ?? compare.columns[0] ?? null
+	);
+	const others = $derived(compare.columns.filter((c) => c.id !== left?.id));
+	const right = $derived(others[Math.min(rightAt, others.length - 1)] ?? null);
+	const shown = $derived(
+		device.isWide ? compare.columns : [left, right].filter((c): c is NonNullable<typeof c> => !!c)
+	);
+	$effect(() => {
+		void compare.keptId;
+		untrack(() => (rightAt = 0));
+	});
+	const step = (by: number): void => {
+		rightAt = Math.max(0, Math.min(others.length - 1, Math.min(rightAt, others.length - 1) + by));
+	};
+	let swipeFrom: number | null = null;
 	const perView = $derived(device.isWide ? 3 : 2);
 	// Each column is its share of the strip minus the gaps (gap-md = 12px); the rest scrolls.
 	const columnWidth = $derived(`calc((100% - ${(perView - 1) * 12}px) / ${perView})`);
+	const keptIndex = $derived(compare.columns.findIndex((c) => c.id === compare.keptId));
 
 	function differs(key: string): boolean {
-		const values = fields.map((f) => f[key]?.value.text ?? '');
+		const values = texts[key] ?? [];
 		return values.some((v) => v !== values[0]);
 	}
 
@@ -89,19 +110,56 @@
 	<p class="text-label text-ink-faded">Nothing left to compare.</p>
 {:else}
 	<div class="flex flex-col gap-md" data-testid="compare">
+		{#if !device.isWide && others.length > 1}
+			<div class="flex items-center justify-end gap-sm text-label text-ink-faded">
+				<button
+					type="button"
+					class="btn-icon-touch"
+					aria-label="Previous item"
+					disabled={rightAt <= 0}
+					onclick={() => step(-1)}>‹</button
+				>
+				<span>{Math.min(rightAt, others.length - 1) + 2} of {compare.columns.length}</span>
+				<button
+					type="button"
+					class="btn-icon-touch"
+					aria-label="Next item"
+					disabled={rightAt >= others.length - 1}
+					onclick={() => step(1)}>›</button
+				>
+			</div>
+		{/if}
 		<div
-			class="grid snap-x snap-mandatory gap-x-md gap-y-sm overflow-x-auto"
-			style:grid-template-columns="repeat({compare.columns.length}, {columnWidth})"
+			class="grid gap-x-md gap-y-sm {device.isWide ? 'snap-x snap-mandatory overflow-x-auto' : ''}"
+			style:grid-template-columns="repeat({shown.length}, {columnWidth})"
 			role="table"
 			aria-label="Compare the duplicates"
+			ontouchstart={(e) => (swipeFrom = e.touches[0]?.clientX ?? null)}
+			ontouchend={(e) => {
+				const to = e.changedTouches[0]?.clientX;
+				if (
+					!device.isWide &&
+					swipeFrom !== null &&
+					to !== undefined &&
+					Math.abs(to - swipeFrom) > 48
+				)
+					step(to < swipeFrom ? 1 : -1);
+				swipeFrom = null;
+			}}
 		>
-			{#each compare.columns as column (column.id)}
+			{#each shown as column (column.id)}
 				<div class="flex snap-start flex-col gap-sm" role="columnheader">
-					<ItemPhoto
-						src={thumbnailUrl(column.id, column.thumbnailId)}
-						alt={column.name}
-						size="card"
-					/>
+					<ul class="flex flex-wrap gap-xs" aria-label="Photos of {column.name}">
+						{#each column.attachments.filter((a) => a.type === 'photo') as photo (photo.id)}
+							<li>
+								<ItemPhoto src={thumbnailUrl(column.id, photo.id)} alt={column.name} size="strip" />
+							</li>
+						{:else}
+							<li>
+								<ItemPhoto src={null} alt={column.name} size="strip" />
+							</li>
+						{/each}
+					</ul>
 					<Button
 						variant={compare.keptId === column.id ? 'primary' : 'line'}
 						size="sm"
@@ -116,14 +174,15 @@
 			{/each}
 			{#each rows as row (row.key)}
 				{@const hot = differs(row.key)}
-				{#each compare.columns as column, i (column.id)}
-					{@const value = fields[i][row.key]?.value.text ?? ''}
+				{#each shown as column (column.id)}
+					{@const value = row.text(column)}
 					{@const taken = compare.takes[row.key] === column.id}
 					{@const takeable =
+						row.take &&
 						!!compare.keptId &&
 						column.id !== compare.keptId &&
 						!!value &&
-						value !== (keptFields?.[row.key]?.value.text ?? '')}
+						value !== (texts[row.key]?.[keptIndex] ?? '')}
 					<div
 						class="snap-start rounded-card px-sm py-xs {hot ? 'bg-brass-wash' : ''} {taken
 							? 'outline outline-2 outline-brass-ink'
@@ -146,20 +205,6 @@
 						{/if}
 					</div>
 				{/each}
-			{/each}
-			{#each compare.columns as column (column.id)}
-				<div class="snap-start px-sm py-xs" role="cell">
-					<span class="block text-label text-ink-faded">Tags</span>
-					<span class="block font-record text-body text-ink"
-						>{column.tags.map((t) => t.name).join(', ') || '—'}</span
-					>
-				</div>
-			{/each}
-			{#each compare.columns as column (column.id)}
-				<div class="snap-start px-sm py-xs" role="cell">
-					<span class="block text-label text-ink-faded">Attachments</span>
-					<span class="block font-record text-body text-ink">{column.attachments.length}</span>
-				</div>
 			{/each}
 		</div>
 

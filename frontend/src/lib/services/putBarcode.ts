@@ -5,9 +5,10 @@
  * the UI store, so the caller can navigate right after `putBarcode` resolves.
  */
 import { itemBarcode } from '$lib/api/itemBarcode';
-import { showToast } from '$lib/stores/ui.svelte';
-import { errorMessage } from '$lib/utils/errorMessage';
-import { UNDO_TOAST_MS } from './tagItem';
+import { undoableToast } from './undoableToast';
+
+/** The name of the custom field an item's product barcode is kept in (the server writes it too). */
+export const BARCODE_FIELD = 'Barcode';
 
 /** Write `code` on the item; throws (the server's message) when it is refused. */
 export async function putBarcode(
@@ -16,18 +17,9 @@ export async function putBarcode(
 	options: { replace?: boolean } = {}
 ): Promise<void> {
 	const write = await itemBarcode.put(itemId, code, options);
-	showToast(`${write.code} is on this item`, 'success', UNDO_TOAST_MS, {
-		action: {
-			label: 'Undo',
-			run: async () => {
-				try {
-					await itemBarcode.restore(itemId, write);
-					showToast(`Undone: ${write.code} is off this item`, 'info');
-				} catch (err) {
-					showToast(`Could not undo: ${errorMessage(err, 'something went wrong')}`, 'error');
-				}
-			},
-		},
+	undoableToast(`${write.code} is on this item`, {
+		run: () => itemBarcode.restore(itemId, write),
+		undone: `Undone: ${write.code} is off this item`,
 	});
 }
 
@@ -35,6 +27,6 @@ export async function putBarcode(
 export function barcodeOf(
 	fields: readonly { name: string; textValue: string | null }[]
 ): string | null {
-	const entry = fields.find((f) => f.name === 'Barcode');
+	const entry = fields.find((f) => f.name === BARCODE_FIELD);
 	return entry?.textValue?.trim() || null;
 }

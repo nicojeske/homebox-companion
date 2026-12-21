@@ -3,74 +3,42 @@
 Codes are stored and matched as GTIN-13: UPC-A gets a leading zero, UPC-E is expanded to
 UPC-A first; EAN-8 stays 8 digits. Anything without a valid check digit is not a product
 barcode. Expected values are worked by hand from the GS1 check-digit rule.
+
+The normalisation cases live in ``frontend/src/lib/utils/barcodeCases.json`` and are shared
+with the frontend's ``scanCode.test.ts``, so the server and the scan parser cannot drift apart.
 """
 
 from __future__ import annotations
+
+import json
+from pathlib import Path
 
 import pytest
 
 from server.services.product_barcodes import merge_barcode_field, normalize_product_barcode
 
+_CASES = json.loads(
+    (Path(__file__).resolve().parents[1] / "frontend/src/lib/utils/barcodeCases.json").read_text(encoding="utf-8")
+)
+
 
 @pytest.mark.parametrize(
     ("raw", "expected"),
-    [
-        ("4006381333931", "4006381333931"),  # EAN-13 (Stabilo Point 88)
-        (" 4006381333931\n", "4006381333931"),  # scanner whitespace
-        ("036000291452", "0036000291452"),  # UPC-A, zero-prefixed
-        ("04252614", "0042100005264"),  # UPC-E (last digit 1) -> UPC-A 042100005264
-        ("96385074", "96385074"),  # EAN-8 stays 8 digits
-    ],
+    [(case["input"], case["gtin"]) for case in _CASES["normalise"]],
+    ids=[case["note"] for case in _CASES["normalise"]],
 )
 def test_valid_codes_normalise_to_gtin13_or_ean8(raw: str, expected: str) -> None:
+    # A valid UPC-E wins over EAN-8 (EAN-8s starting with 0 or 1 are practically unused).
     assert normalize_product_barcode(raw) == expected
 
 
 @pytest.mark.parametrize(
     "raw",
-    [
-        "4006381333932",  # EAN-13, wrong check digit
-        "036000291453",  # UPC-A, wrong check digit
-        "96385075",  # 8 digits valid neither as EAN-8 nor as UPC-E
-        "400638133393",  # 12 digits, wrong check digit
-        "40063813339310",  # 14 digits
-        "a1281",  # an asset ID
-        "",
-        "4006-381333931",
-    ],
+    [case["input"] for case in _CASES["notBarcode"]],
+    ids=[case["note"] for case in _CASES["notBarcode"]],
 )
 def test_anything_else_is_not_a_product_barcode(raw: str) -> None:
     assert normalize_product_barcode(raw) is None
-
-
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
-        # UPC-E 0 d1..d6 c expands by its last digit d6 (worked by hand, check digit on UPC-A):
-        ("01234505", "0012000003455"),  # d6 0-2: d1 d2 d6 0 0 + 0 0 d3 d4 d5 -> 012000003455
-        ("01234531", "0012300000451"),  # d6 3: d1 d2 d3 0 0 + 0 0 0 d4 d5 -> 012300000451
-        ("01234543", "0012340000053"),  # d6 4: d1..d4 0 + 0 0 0 0 d5 -> 012340000053
-    ],
-)
-def test_upc_e_expands_by_its_last_digit(raw: str, expected: str) -> None:
-    assert normalize_product_barcode(raw) == expected
-
-
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
-        ("01234572", "0012345000072"),  # UPC-A 012345000072; "0123457" + 2 also checks as EAN-8
-        ("11234579", "0112345000079"),  # UPC-A 112345000079; "1123457" + 9 also checks as EAN-8
-    ],
-)
-def test_eight_digits_valid_both_ways_read_as_upc_e(raw: str, expected: str) -> None:
-    # Same rule as the frontend's parser (frontend/src/lib/utils/scanCode.ts): a valid
-    # UPC-E wins over EAN-8, since EAN-8s starting with 0 or 1 are practically unused.
-    assert normalize_product_barcode(raw) == expected
-
-
-def test_eight_digits_starting_with_0_valid_only_as_ean8_stay_ean8() -> None:
-    assert normalize_product_barcode("01234503") == "01234503"
 
 
 # Fields as Homebox 0.26.1 returns them on GET /entities/{id} (observed in

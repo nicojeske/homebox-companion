@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseScannedCode } from './scanCode';
+import cases from './barcodeCases.json';
 
 describe('parseScannedCode', () => {
 	describe('legacy URL tags', () => {
@@ -245,5 +246,17 @@ describe('product barcodes', () => {
 
 	it('trims whitespace around a barcode', () => {
 		expect(parseScannedCode(' 4006381333931 ').kind).toBe('barcode');
+	});
+});
+
+// Shared with the server's tests/test_product_barcodes.py, so both read a code the same way.
+describe('product barcodes: the shared cases', () => {
+	it.each(cases.normalise)('$input reads as $gtin ($note)', ({ input, gtin }) => {
+		const code = parseScannedCode(input);
+		expect(code.kind === 'barcode' && code.gtin).toBe(gtin);
+	});
+
+	it.each(cases.notBarcode)('$input is not a product barcode ($note)', ({ input }) => {
+		expect(parseScannedCode(input).kind).not.toBe('barcode');
 	});
 });

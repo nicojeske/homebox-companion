@@ -5,10 +5,8 @@
  * not exist yet (Capture, Review) the move waits for the item's creation (`submission`).
  */
 import { items } from '$lib/api/items';
-import { showToast } from '$lib/stores/ui.svelte';
-import { errorMessage } from '$lib/utils/errorMessage';
 import { formatAssetId } from '$lib/utils/assetId';
-import { UNDO_TOAST_MS } from './tagItem';
+import { undoableToast } from './undoableToast';
 
 /**
  * Move `assetId` here from its holder. Throws (the server's message) when it cannot be moved.
@@ -20,18 +18,11 @@ export async function moveTag(
 	onUndone?: (previous: string | null) => void
 ): Promise<void> {
 	const move = await items.moveAssetId(assetId, itemId);
-	showToast(`Moved ${move.assetId} from ${move.holder.name}`, 'success', UNDO_TOAST_MS, {
-		action: {
-			label: 'Undo',
-			run: async () => {
-				try {
-					await items.restoreAssetIdMove(move, itemId);
-					onUndone?.(move.previousAssetId > 0 ? formatAssetId(move.previousAssetId) : null);
-					showToast(`Undone: ${move.assetId} is back on ${move.holder.name}`, 'info');
-				} catch (err) {
-					showToast(`Could not undo: ${errorMessage(err, 'something went wrong')}`, 'error');
-				}
-			},
+	undoableToast(`Moved ${move.assetId} from ${move.holder.name}`, {
+		run: async () => {
+			await items.restoreAssetIdMove(move, itemId);
+			onUndone?.(move.previousAssetId > 0 ? formatAssetId(move.previousAssetId) : null);
 		},
+		undone: `Undone: ${move.assetId} is back on ${move.holder.name}`,
 	});
 }

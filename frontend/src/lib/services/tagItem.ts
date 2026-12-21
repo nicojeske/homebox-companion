@@ -6,26 +6,13 @@
  * the caller can navigate right after `tagItem` resolves.
  */
 import { items } from '$lib/api/items';
-import { showToast } from '$lib/stores/ui.svelte';
-import { errorMessage } from '$lib/utils/errorMessage';
-
-/** How long the Undo toast stays: longer than a plain toast, so there is time to reach it. */
-export const UNDO_TOAST_MS = 10_000;
+import { undoableToast } from './undoableToast';
 
 /** Write `assetId` on the item; throws (the server's message) when it is refused. */
 export async function tagItem(itemId: string, assetId: string): Promise<void> {
 	const write = await items.putAssetId(itemId, assetId);
-	showToast(`${write.assetId} is on this item`, 'success', UNDO_TOAST_MS, {
-		action: {
-			label: 'Undo',
-			run: async () => {
-				try {
-					await items.restoreAssetId(itemId, write);
-					showToast(`Undone: ${write.assetId} is off this item`, 'info');
-				} catch (err) {
-					showToast(`Could not undo: ${errorMessage(err, 'something went wrong')}`, 'error');
-				}
-			},
-		},
+	undoableToast(`${write.assetId} is on this item`, {
+		run: () => items.restoreAssetId(itemId, write),
+		undone: `Undone: ${write.assetId} is off this item`,
 	});
 }

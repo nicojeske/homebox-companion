@@ -67,7 +67,10 @@ class SearchResponse(BaseModel):
     status. ``did_you_mean``: the query with misspelt words corrected ("Did you mean: drill?").
     ``places``: up to 3 locations whose name matches the typed query (empty for an empty one), best first.
     A hit's loan is ``state.loan`` (``lentTo``, ``lentSince``, ``dueBack``, ``overdue``, ``dueToday``,
-    ``daysOverdue``); a gone hit's date is ``state.gone.date``."""
+    ``daysOverdue``); a gone hit's date is ``state.gone.date``.
+    ``maybe_meant``: up to 5 items found by meaning when a typed query has fewer than 5 hits (none
+    of them a hit, the filters applied), in the hit shape without a match line; empty when
+    semantic search is off (``GET /api/config`` ``search_semantic`` says why)."""
 
     hits: list[SearchHit]
     total: int
@@ -76,3 +79,4 @@ class SearchResponse(BaseModel):
     status: SearchIndexStatus
     did_you_mean: str | None = None
     places: list[SearchPlace] = Field(default_factory=list)
+    maybe_meant: list[SearchHit] = Field(default_factory=list)

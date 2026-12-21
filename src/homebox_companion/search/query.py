@@ -6,8 +6,10 @@ lists **Recently added** (newest first). A typed query is matched typo-tolerantl
 (``matching``; spec #41, Matching and ranking): highest score first, gone items always below
 every item that isn't gone, newest first among equals. Each hit names the field its best match
 came from with a snippet of it, and the result carries a corrected query when a word looks
-misspelt (Did you mean). Filters, places and Maybe you meant extend ``SearchQuery`` /
-``SearchResult`` with fields of their own.
+misspelt (Did you mean). When a typed query has fewer than ``MAYBE_MEANT_BELOW`` hits, the
+result also carries up to ``MAX_MAYBE_MEANT`` items found by meaning (**Maybe you meant**, ADR
+0003): the query's vector against the item vectors (``vectors``), at least ``SIMILARITY_FLOOR``
+similar, the filters applied, the hits left out. Without an available embedder there are none.
 """
 
 from __future__ import annotations
@@ -16,12 +18,18 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
+from loguru import logger
+
+from .embedder import SIMILARITY_FLOOR
 from .index import SearchIndex
 from .matching import SnippetPart, Term, corpus_of, did_you_mean, fold, highlights, match_term, snippet, terms_of
 from .records import IndexedItem, LocationEntry, parse_time
 
 PAGE_SIZE = 50
 MAX_PLACES = 3
+MAYBE_MEANT_BELOW = 5
+"""A typed query with fewer hits than this gets Maybe you meant."""
+MAX_MAYBE_MEANT = 5
 
 # The state fields the companion writes (mirrors ``server/services/companion_fields.py``; the
 # library never imports ``server/``).
@@ -80,6 +88,10 @@ class SearchResult:
     """The query with misspelt words corrected from the inventory's own words, when any is."""
     places: list[LocationEntry] = field(default_factory=list)
     """Up to ``MAX_PLACES`` locations whose name matches a typed query (empty without one)."""
+    maybe_meant: list[SearchHit] = field(default_factory=list)
+    """Up to ``MAX_MAYBE_MEANT`` items similar in meaning to a typed query with fewer than
+    ``MAYBE_MEANT_BELOW`` hits, none of them a hit, most similar first (gone ones last); ``score``
+    is the cosine similarity. Empty without a typed query or an available embedder."""
 
 
 def _newest_first(items: list[IndexedItem]) -> list[IndexedItem]:
@@ -166,6 +178,25 @@ def _places(index: SearchIndex, terms: list[Term]) -> list[LocationEntry]:
     return [entry for _, entry in scored[:MAX_PLACES]]
 
 
+def _maybe_meant(index: SearchIndex, q: str, allowed: set[str] | None, shown: set[str]) -> list[SearchHit]:
+    """Items closest in meaning to ``q`` (see ``SearchResult.maybe_meant``)."""
+    embedder = index.embedder()
+    if embedder is None or not embedder.available or index.vectors.model_id != embedder.model_id:
+        return []
+    try:
+        vector = embedder.embed_query(q)
+    except Exception as error:
+        logger.warning(f"Maybe you meant: embedding the query failed: {error!r}")
+        return []
+
+    def keep(item_id: str) -> bool:
+        return item_id in index.items and item_id not in shown and (allowed is None or item_id in allowed)
+
+    nearest = index.vectors.nearest(vector, floor=SIMILARITY_FLOOR, keep=keep)
+    ordered = sorted(nearest, key=lambda pair: index.items[pair[0]].gone)  # stable: by similarity within
+    return [SearchHit(index.items[item_id], score=score) for item_id, score in ordered[:MAX_MAYBE_MEANT]]
+
+
 def search(index: SearchIndex, query: SearchQuery) -> SearchResult:
     """Answer ``query`` from ``index`` (whatever it holds so far while a first build runs)."""
     terms = terms_of(query.q)
@@ -211,4 +242,5 @@ def search(index: SearchIndex, query: SearchQuery) -> SearchResult:
         total=len(ranked),
         did_you_mean=did_you_mean(corpus, query.q, terms),
         places=_places(index, terms),
+        maybe_meant=_maybe_meant(index, query.q, allowed, found) if len(found) < MAYBE_MEANT_BELOW else [],
     )

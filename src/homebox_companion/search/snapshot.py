@@ -17,7 +17,7 @@ from typing import Any
 
 from loguru import logger
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 SNAPSHOT_DIR = "search-index"
 """The snapshots' folder inside the data directory."""
 

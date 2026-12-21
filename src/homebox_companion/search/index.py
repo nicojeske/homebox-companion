@@ -14,6 +14,11 @@ merge into the running one.
 listener (``HomeboxClient.write_listener``, wired in ``SearchIndexes``) with the write's response,
 the full entity, and updates that one item without waiting for a refresh. A refresh running at
 the time leaves the items written meanwhile as the write left them.
+
+**Vectors** (Maybe you meant, ADR 0003): once the text index is complete, each item whose
+embedding text (``vectors.embedding_text``) changed gets a new vector from the embedder, in a
+thread, after a refresh and after a write. A first build therefore answers text searches before
+any vector exists. Vectors made by another model are all made again.
 """
 
 from __future__ import annotations
@@ -38,12 +43,16 @@ from .records import (
     parse_time,
 )
 from .snapshot import read_snapshot, write_snapshot
+from .vectors import EmbedderSource, ItemVectors, embedding_text, no_embedder
 
 if TYPE_CHECKING:
     from ..homebox.client import HomeboxWrite
 
 FETCH_WORKERS = 4
 """Full item fetches in flight during a refresh; the client's read limiter sets the pace."""
+
+EMBED_BATCH = 256
+"""Items embedded per thread call: between batches the index takes writes and answers searches."""
 
 
 class HomeboxReader(Protocol):
@@ -90,10 +99,13 @@ class SearchIndex:
     """One group's index. Read it through ``homebox_companion.search.search`` and the lookups
     below; change it only through ``refresh`` and ``apply``."""
 
-    def __init__(self, group_id: str, snapshot: Path | None = None) -> None:
+    def __init__(self, group_id: str, snapshot: Path | None = None, *, embedder: EmbedderSource = no_embedder) -> None:
         self.group_id = group_id
         self.snapshot = snapshot
         """Where the index is saved after every refresh (``None``: kept in memory only)."""
+        self.embedder = embedder
+        """Gives the embedder behind Maybe you meant (``None`` or unavailable: no vectors)."""
+        self.vectors = ItemVectors()
         self.items: dict[str, IndexedItem] = {}
         self.locations: dict[str, IndexedLocation] = {}
         self.tags: dict[str, str] = {}
@@ -110,6 +122,7 @@ class SearchIndex:
         """Counts every change to items, Tags or locations, so what the search function derives
         from them (``matching.Corpus``) knows when to rebuild."""
         self._task: asyncio.Task[None] | None = None
+        self._embedding: asyncio.Task[None] | None = None
         self._pending = 0
         self._total = 0
         self._written: set[str] = set()
@@ -207,7 +220,55 @@ class SearchIndex:
             logger.warning(f"Search index refresh for group {self.group_id} failed: {error!r}")
         finally:
             self._pending = 0
+        await self.embed()
         await self.save()
+
+    # -- vectors ---------------------------------------------------------------------------
+
+    def embed(self) -> asyncio.Task[None]:
+        """Make the vectors of items whose embedding text changed (all of them after a model
+        change), or join the pass running. Await the task to wait; it never raises. Does nothing
+        before the text index is complete or without an available embedder."""
+        if self._embedding is None or self._embedding.done():
+            self._embedding = asyncio.create_task(self._embed(), name=f"search-embed-{self.group_id}")
+        return self._embedding
+
+    def embedding_texts(self) -> dict[str, str]:
+        """Every item's embedding text, by item id (items without any text left out)."""
+        texts: dict[str, str] = {}
+        for item in self.items.values():
+            path = self.path(item)
+            text = embedding_text(item, self.tag_names(item), path[-1].name if path else None)
+            if text:
+                texts[item.id] = text
+        return texts
+
+    async def _embed(self) -> None:
+        embedder = self.embedder()
+        if embedder is None or not self.complete:
+            return
+        try:
+            if not await asyncio.to_thread(lambda: embedder.available):
+                return
+            if self.vectors.model_id != embedder.model_id:
+                self.vectors.reset(embedder.model_id)
+                self.changed = True
+            made = 0
+            while True:
+                texts = self.embedding_texts()
+                if self.vectors.prune(texts):
+                    self.changed = True
+                batch = list(self.vectors.outdated(texts).items())[:EMBED_BATCH]
+                if not batch:
+                    break
+                matrix = await asyncio.to_thread(embedder.embed_texts, [text for _, text in batch])
+                self.vectors.put(batch, matrix)
+                self.changed = True
+                made += len(batch)
+            if made:
+                logger.info(f"Search index for group {self.group_id}: {made} item vectors made")
+        except Exception as error:
+            logger.warning(f"Search index vectors for group {self.group_id} failed: {error!r}")
 
     # -- snapshot --------------------------------------------------------------------------
 
@@ -232,13 +293,14 @@ class SearchIndex:
             "tags": self.tags,
             "locations": [asdict(location) for location in self.locations.values()],
             "items": [asdict(item) for item in self.items.values()],
+            "vectors": self.vectors.to_snapshot(),
         }
 
     @classmethod
-    def load(cls, group_id: str, snapshot: Path) -> SearchIndex:
+    def load(cls, group_id: str, snapshot: Path, *, embedder: EmbedderSource = no_embedder) -> SearchIndex:
         """The group's index from its snapshot, or an empty one (no snapshot, another format
         version): either way ``stale``, so the next request refreshes or builds it."""
-        index = cls(group_id, snapshot)
+        index = cls(group_id, snapshot, embedder=embedder)
         data = read_snapshot(snapshot)
         if data is None:
             return index
@@ -246,9 +308,10 @@ class SearchIndex:
             index.items = {raw["id"]: item_from_snapshot(raw) for raw in data["items"]}
             index.locations = {raw["id"]: IndexedLocation(**raw) for raw in data["locations"]}
             index.tags = dict(data["tags"])
-        except (KeyError, TypeError) as error:
+            index.vectors = ItemVectors.from_snapshot(data["vectors"])
+        except (KeyError, TypeError, ValueError) as error:
             logger.warning(f"Search index snapshot {snapshot} doesn't fit this version, rebuilding: {error!r}")
-            return cls(group_id, snapshot)
+            return cls(group_id, snapshot, embedder=embedder)
         index.complete = bool(data.get("complete"))
         index.updated_at = data.get("updated_at")
         return index
@@ -287,7 +350,12 @@ class SearchIndex:
     # -- writing ---------------------------------------------------------------------------
 
     async def apply(self, reader: HomeboxReader, token: str, write: HomeboxWrite) -> None:
-        """Update the index from one companion write (see ``HomeboxWrite``)."""
+        """Update the index from one companion write (see ``HomeboxWrite``), then start making the
+        vectors whose embedding text it changed (in the background)."""
+        await self._apply(reader, token, write)
+        self.embed()
+
+    async def _apply(self, reader: HomeboxReader, token: str, write: HomeboxWrite) -> None:
         match write.kind:
             case "item":
                 entity = write.entity

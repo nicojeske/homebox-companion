@@ -204,6 +204,7 @@
 				{highlight}
 				ondismiss={ondismissproblem}
 				onchange={() => onchanged?.(item)}
+				onitemdeleted={() => void ondeleted()}
 			/>
 			<ItemActions
 				{item}

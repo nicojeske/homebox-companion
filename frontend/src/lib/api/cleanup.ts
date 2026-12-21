@@ -88,6 +88,41 @@ export interface Dismissal {
 	note?: string;
 }
 
+/** The steps of the duplicate keep, in the order the server runs them. */
+export type KeepStep = 'attachments' | 'asset_ids' | 'write' | 'delete';
+
+export interface KeepMoveBody {
+	key: string;
+	value: string;
+	raw?: string | Record<string, string>;
+}
+
+/** `POST /cleanup/duplicates/keep`: the Keep summary's plan; `done` and `copied` are a Retry's. */
+export interface KeepRequestBody {
+	keptId: string;
+	deleteIds: string[];
+	fills: KeepMoveBody[];
+	takes: KeepMoveBody[];
+	addTagIds: string[];
+	attachments: { fromId: string; attachmentId: string }[];
+	assetId: string | null;
+	done: KeepStep[];
+	copied: string[];
+}
+
+export interface KeepStepResult {
+	step: KeepStep;
+	status: 'done' | 'failed' | 'skipped';
+	detail: string;
+	/** `attachments`: every attachment id copied so far. */
+	copied: string[];
+}
+
+export interface KeepResult {
+	ok: boolean;
+	steps: KeepStepResult[];
+}
+
 const NO_ROOM = 'none';
 export { NO_ROOM };
 
@@ -118,6 +153,10 @@ export const cleanup = {
 		request<{ groups: ProblemGroup[] }>(`/cleanup/groups${query({ kind, in: opts.scope })}`, {
 			signal,
 		}),
+
+	/** Keep one item of a Likely duplicate group and delete the others (always 200: read `steps`). */
+	keep: (body: KeepRequestBody) =>
+		request<KeepResult>('/cleanup/duplicates/keep', { method: 'POST', body: JSON.stringify(body) }),
 
 	dismissals: {
 		list: (signal?: AbortSignal) =>

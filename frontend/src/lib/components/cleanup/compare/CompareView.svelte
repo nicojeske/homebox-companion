@@ -12,7 +12,6 @@
 	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
 	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
 	import { fieldOrder, planFields } from '$lib/cleanup/keepPlan';
-	import type { KeepPlan } from '$lib/cleanup/keepPlan';
 	import { device } from '$lib/stores/device.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { errorMessage } from '$lib/utils/errorMessage';
@@ -29,12 +28,12 @@
 		 * Not duplicates dismisses the pairs here.
 		 */
 		onnotduplicates?: () => void;
-		/** The Keep summary's confirm; the Keep write (#158) plugs in here. */
-		onkeep?: (plan: KeepPlan) => void;
-		busy?: boolean;
+		/** The keep went through (the kept item's id): the others are deleted, so the host opens the
+		 * next group or goes back. */
+		onkept?: (keptId: string) => void;
 	}
 
-	let { ids, onchange, onnotduplicates, onkeep, busy = false }: Props = $props();
+	let { ids, onchange, onnotduplicates, onkept }: Props = $props();
 
 	const compare = new Compare(undefined, () => onchange?.());
 
@@ -64,6 +63,15 @@
 			await action();
 		} catch (err) {
 			showToast(`Could not dismiss: ${errorMessage(err, 'try again')}`, 'error');
+		}
+	}
+
+	async function keep(): Promise<void> {
+		const keptId = compare.keptId;
+		try {
+			if ((await compare.runKeep()) && keptId) onkept?.(keptId);
+		} catch (err) {
+			showToast(`Could not keep: ${errorMessage(err, 'try again')}`, 'error');
 		}
 	}
 
@@ -160,9 +168,10 @@
 				plan={compare.plan}
 				names={compare.names}
 				onchooseasset={(id) => compare.chooseAsset(id)}
-				onconfirm={onkeep}
+				onconfirm={() => void keep()}
 				oncancel={() => (compare.keptId = null)}
-				{busy}
+				busy={compare.busy}
+				failure={compare.failure}
 			/>
 		{/if}
 		<div>

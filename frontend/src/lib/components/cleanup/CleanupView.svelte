@@ -107,6 +107,16 @@
 		go(device.isWide && next ? cleanupHref(kind, next, page.scope) : listHref);
 	}
 
+	/** After a keep: the group is gone; the desk opens the next group, the phone returns to the list. */
+	async function kept(id: string): Promise<void> {
+		const ids = page.groupRows.map((g) => g.id);
+		const at = ids.indexOf(id);
+		const next = ids[at + 1] ?? ids[at - 1] ?? null;
+		await page.reload();
+		if (id !== subject) return;
+		go(device.isWide && next ? cleanupHref(kind, next, page.scope) : listHref);
+	}
+
 	/** An Unused tag's Delete from the list: one tap, refused if an item carries it since. */
 	async function deleteUnused(tagId: string): Promise<void> {
 		try {
@@ -260,6 +270,7 @@
 								ids={group.members.map((m) => m.itemId)}
 								onchange={() => void page.reload()}
 								onnotduplicates={() => void dismiss(group.id)}
+								onkept={() => void kept(group.id)}
 							/>
 						{/if}
 					{/snippet}

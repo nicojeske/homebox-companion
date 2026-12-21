@@ -2,11 +2,12 @@
  * Lent out and Gone counts (spec #41, Counts): what the sidebar, the More sheet, the More tab's
  * dot and Home's Lent out card show. One owner; `refresh()` reads them from the server (which
  * answers from the search index, overdue by this device's date). It runs when the app opens,
- * after the index refreshed, and after every item state change (`changeItemState`). A refresh
+ * when `countsKey(status)` moves (a refresh finished, a first build went on), after every item
+ * state change (`changeItemState`) and after a chat action changed one (`refreshAfterChatTool`). A refresh
  * asked for while one runs is run again afterwards, so the newest state always wins.
  */
 import { search as searchApi } from '$lib/api/search';
-import type { SearchCounts } from '$lib/types';
+import type { SearchCounts, SearchIndexStatus } from '$lib/types';
 
 export interface CountsDeps {
 	counts(): Promise<SearchCounts>;
@@ -62,6 +63,16 @@ export class SearchCountsState {
 	reset(): void {
 		this._counts = null;
 	}
+}
+
+/**
+ * What the counts follow in the index status: it changes when a refresh has finished (its
+ * `updated_at`) and, during a first build, with every step of it (`indexed`), so the nav fills in
+ * with the index.
+ */
+export function countsKey(status: SearchIndexStatus | null): string {
+	if (!status) return '';
+	return status.building ? `building:${status.indexed}` : `ready:${status.updated_at ?? ''}`;
 }
 
 export const searchCounts = new SearchCountsState({ counts: () => searchApi.counts() });

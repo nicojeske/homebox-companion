@@ -8,8 +8,12 @@
  *   toast "<code> · a later scan wins" (checked before its lookup and again after).
  *   Success is confirmed with `feedback(true)`, Search fallbacks and errors with
  *   `feedback(false)`.
- * - **Tasks:** a screen registers with `registerTask`; while one is registered every
- *   code goes to the last registered task, in order, and the rule does not apply.
+ * - **Tasks:** a screen registers with `registerTask`, naming the code kinds it handles;
+ *   while one is registered every code goes to the last registered task, in order, and the
+ *   rule does not apply. A code of another kind leaves the task on screen with a warning
+ *   toast naming it and **Open**, which applies the rule to that code. A handled code is
+ *   confirmed with `feedback(true)`, or `feedback(false)` when the task returns `false`.
+ *   `activeTask` (reactive) is what the task strip shows.
  *
  * The class knows nothing of Homebox or SvelteKit: its collaborators come in as
  * `ScanRouterDeps` (wired for the app in `scanRouter.svelte.ts`), so it is tested
@@ -18,6 +22,13 @@
 
 import { parseScannedCode, type ScannedCode } from '$lib/utils/scanCode';
 import { decideScan, scanSucceeded, type ScanDecision, type ScanLookup } from './rule';
+import { foreignCodeMessage } from './task';
+
+/** A toast's button: Open on the foreign-code warning. */
+export interface ToastAction {
+	label: string;
+	run(): Promise<void>;
+}
 
 export interface ScanRouterDeps {
 	/** Raw scanned text to a code, following shortened URLs first. Never throws. */
@@ -28,15 +39,33 @@ export interface ScanRouterDeps {
 	open(decision: ScanDecision): Promise<void>;
 	/** Physical confirmation: short buzz and green flash (true), triple buzz and red flash (false). */
 	feedback(ok: boolean): void;
-	toast(message: string, type: 'info' | 'warning' | 'error'): void;
+	toast(message: string, type: 'info' | 'warning' | 'error', action?: ToastAction): void;
 }
+
+export type CodeKind = ScannedCode['kind'];
+
+/**
+ * What a task makes of a code: `false` when it failed or did nothing (triple buzz, red flash),
+ * anything else when it was used (short buzz, green flash). A throw is an error toast and a fail.
+ */
+export type TaskOutcome = boolean | void;
 
 /** A screen that takes the scans over while it is on screen. */
 export interface ScanTask {
-	/** What the task strip names, e.g. "Moving" (the strip itself comes with task modes). */
+	/** What the task strip names: "Moving" reads "Moving: scans go to this task". */
 	label: string;
-	/** Receives every code, resolved, with the raw scanned text. The next code waits for it. */
-	onCode(code: ScannedCode, raw: string): void | Promise<void>;
+	/** The code kinds the task uses; any other kind gets the warning toast with Open. */
+	handles: readonly CodeKind[];
+	/** Receives every handled code, resolved, with the raw scanned text. The next code waits for it. */
+	onCode(code: ScannedCode, raw: string): TaskOutcome | Promise<TaskOutcome>;
+	/** Leaves the task: when given, the task strip shows **Done**, which calls it. */
+	done?: () => void;
+}
+
+/** A queued code; `rule` codes skip the task (Open on the foreign-code warning). */
+interface Queued {
+	raw: string;
+	rule: boolean;
 }
 
 /** How a code is named in a toast: its asset ID when it is one, else the scanned text. */
@@ -52,8 +81,13 @@ export class ScanRouter {
 	/** True while codes are being handled (for a "Looking that up…" hint). */
 	busy = $state(false);
 
-	private readonly queue: string[] = [];
-	private readonly tasks: ScanTask[] = [];
+	private readonly queue: Queued[] = [];
+	/**
+	 * Registrations, last one on top: each its own entry, so registering the same task again
+	 * brings it to the top and each unregister removes only its own. Replaced, never mutated,
+	 * so `activeTask` is reactive.
+	 */
+	private tasks = $state.raw<ReadonlyArray<{ task: ScanTask }>>([]);
 	private draining: Promise<void> | null = null;
 
 	constructor(private readonly deps: ScanRouterDeps) {}
@@ -63,33 +97,45 @@ export class ScanRouter {
 	 * again (callers need not wait; the BLE subscription doesn't).
 	 */
 	submit(raw: string): Promise<void> {
+		return this.enqueue(raw, false);
+	}
+
+	/** Apply the rule to a code even while a task holds the scans, in its turn. */
+	private openPastTask(raw: string): Promise<void> {
+		return this.enqueue(raw, true);
+	}
+
+	private enqueue(raw: string, rule: boolean): Promise<void> {
 		const text = raw.trim();
-		if (text) this.queue.push(text);
+		if (text) this.queue.push({ raw: text, rule });
 		if (!this.draining && this.queue.length > 0) this.draining = this.drain();
 		return this.draining ?? Promise.resolve();
 	}
 
 	/**
 	 * Take the scans over until the returned function is called. The last registered
-	 * task receives every code; the rule applies again once none is registered.
+	 * task receives every code; the rule applies again once none is registered. To make a
+	 * task that is already registered the one that receives the codes (several fields of
+	 * one kind on a screen), unregister it and register it again.
 	 */
 	registerTask(task: ScanTask): () => void {
-		this.tasks.push(task);
+		const entry = { task };
+		this.tasks = [...this.tasks, entry];
 		return () => {
-			const index = this.tasks.lastIndexOf(task);
-			if (index !== -1) this.tasks.splice(index, 1);
+			this.tasks = this.tasks.filter((e) => e !== entry);
 		};
 	}
 
-	private get task(): ScanTask | undefined {
-		return this.tasks.at(-1);
+	/** The task holding the scans (the last registered), or `undefined` outside a task. */
+	get activeTask(): ScanTask | undefined {
+		return this.tasks.at(-1)?.task;
 	}
 
 	private async drain(): Promise<void> {
 		this.busy = true;
 		try {
-			for (let raw = this.queue.shift(); raw !== undefined; raw = this.queue.shift()) {
-				await this.handle(raw);
+			for (let next = this.queue.shift(); next !== undefined; next = this.queue.shift()) {
+				await this.handle(next);
 			}
 		} finally {
 			// Cleared in the same step that found the queue empty, so a code submitted
@@ -101,24 +147,26 @@ export class ScanRouter {
 
 	/** A later code is waiting: this one only says so (outside a task). */
 	private superseded(code: ScannedCode, raw: string): boolean {
-		if (this.queue.length === 0) return false;
+		if (!this.queue.some((next) => !next.rule)) return false;
 		this.deps.toast(`${codeLabel(code, raw)} · a later scan wins`, 'info');
 		return true;
 	}
 
-	private async handle(raw: string): Promise<void> {
+	private async handle({ raw, rule }: Queued): Promise<void> {
 		try {
-			if (!this.task && this.superseded(parseScannedCode(raw), raw)) return;
+			// Open on a warning is the user's choice: it is never superseded.
+			const ruleOnly = rule || !this.activeTask;
+			if (!rule && ruleOnly && this.superseded(parseScannedCode(raw), raw)) return;
 
 			const code = await this.deps.resolve(raw);
-			const task = this.task;
+			const task = rule ? undefined : this.activeTask;
 			if (task) {
-				await task.onCode(code, raw);
+				await this.giveToTask(task, code, raw);
 				return;
 			}
 
 			const lookup = await this.deps.lookup(code, raw);
-			if (this.superseded(code, raw)) return;
+			if (!rule && this.superseded(code, raw)) return;
 
 			const decision = decideScan(lookup);
 			if (decision.open === 'search' && decision.warning) {
@@ -130,5 +178,18 @@ export class ScanRouter {
 			this.deps.toast(`Scan error: ${errorMessage(err)}`, 'error');
 			this.deps.feedback(false);
 		}
+	}
+
+	private async giveToTask(task: ScanTask, code: ScannedCode, raw: string): Promise<void> {
+		if (!task.handles.includes(code.kind)) {
+			this.deps.toast(foreignCodeMessage(code, raw, task.label), 'warning', {
+				label: 'Open',
+				run: () => this.openPastTask(raw),
+			});
+			this.deps.feedback(false);
+			return;
+		}
+		const outcome = await task.onCode(code, raw);
+		this.deps.feedback(outcome !== false);
 	}
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseScannedCode, type ScannedCode } from '$lib/utils/scanCode';
 import type { EntityHolder } from '$lib/api/entities';
-import { ScanRouter, type ScanRouterDeps } from './router.svelte';
+import { ScanRouter, type ScanRouterDeps, type ScanTask, type ToastAction } from './router.svelte';
 import type { ScanDecision, ScanLookup } from './rule';
 
 const drill: EntityHolder = {
@@ -31,6 +31,7 @@ async function fakeLookup(code: ScannedCode, raw: string): Promise<ScanLookup> {
 function makeRouter(overrides: Partial<ScanRouterDeps> = {}) {
 	const opened: ScanDecision[] = [];
 	const toasts: Array<[string, string]> = [];
+	const actions: ToastAction[] = [];
 	const feedback: boolean[] = [];
 	const deps: ScanRouterDeps = {
 		resolve: async (raw) => parseScannedCode(raw),
@@ -39,10 +40,18 @@ function makeRouter(overrides: Partial<ScanRouterDeps> = {}) {
 			opened.push(decision);
 		},
 		feedback: (ok) => feedback.push(ok),
-		toast: (message, type) => toasts.push([message, type]),
+		toast: (message, type, action) => {
+			toasts.push([message, type]);
+			if (action) actions.push(action);
+		},
 		...overrides,
 	};
-	return { router: new ScanRouter(deps), opened, toasts, feedback };
+	return { router: new ScanRouter(deps), opened, toasts, actions, feedback };
+}
+
+/** A task taking asset IDs and location codes, like the move task. */
+function movingTask(onCode: ScanTask['onCode'], extra: Partial<ScanTask> = {}): ScanTask {
+	return { label: 'Moving', handles: ['asset', 'location'], onCode, ...extra };
 }
 
 describe('ScanRouter outside a task', () => {
@@ -156,15 +165,12 @@ describe('ScanRouter outside a task', () => {
 });
 
 describe('ScanRouter with a task registered', () => {
-	it('gives every code to the task, in order, and never applies the rule', async () => {
+	it('gives every handled code to the task, in order, and never applies the rule', async () => {
 		const { router, opened, toasts } = makeRouter();
 		const received: Array<[ScannedCode, string]> = [];
-		router.registerTask({
-			label: 'Moving',
-			onCode: (code, raw) => void received.push([code, raw]),
-		});
+		router.registerTask(movingTask((code, raw) => void received.push([code, raw])));
 
-		const raws = ['a1001', 'a1002', 'hello', 'a1004', 'a1005'];
+		const raws = ['a1001', 'a1002', 'a1003', 'a1004', 'a1005'];
 		await Promise.all(raws.map((raw) => router.submit(raw)));
 
 		expect(received.map(([, raw]) => raw)).toEqual(raws);
@@ -173,27 +179,82 @@ describe('ScanRouter with a task registered', () => {
 		expect(toasts).toEqual([]);
 	});
 
-	it('waits for the task to finish one code before handing it the next', async () => {
+	it('handles five fast scans all in order, each awaited before the next', async () => {
 		const { router } = makeRouter();
 		const log: string[] = [];
-		router.registerTask({
-			label: 'Moving',
-			onCode: async (_code, raw) => {
+		router.registerTask(
+			movingTask(async (_code, raw) => {
 				log.push(`start ${raw}`);
 				await new Promise((r) => setTimeout(r, 1));
 				log.push(`end ${raw}`);
-			},
+			})
+		);
+
+		const raws = ['a1001', 'a1002', 'a1003', 'a1004', 'a1005'];
+		await Promise.all(raws.map((raw) => router.submit(raw)));
+
+		expect(log).toEqual(raws.flatMap((raw) => [`start ${raw}`, `end ${raw}`]));
+	});
+
+	it('confirms a handled code, and signals failure when the task says it was a no-op', async () => {
+		const { router, feedback } = makeRouter();
+		router.registerTask(movingTask((_code, raw) => raw !== 'a1002'));
+
+		await router.submit('a1001');
+		await router.submit('a1002');
+		await router.submit('a1003');
+
+		expect(feedback).toEqual([true, false, true]);
+	});
+
+	it('warns about a code the task does not handle, keeps the task and signals failure', async () => {
+		const { router, toasts, feedback, opened } = makeRouter();
+		const onCode = vi.fn();
+		router.registerTask(movingTask(onCode));
+
+		await router.submit('4006381333931');
+
+		expect(onCode).not.toHaveBeenCalled();
+		expect(toasts).toEqual([
+			["That's a product barcode (4006381333931): not used while moving", 'warning'],
+		]);
+		expect(feedback).toEqual([false]);
+		expect(opened).toEqual([]);
+		expect(router.activeTask?.label).toBe('Moving');
+	});
+
+	it("the warning's Open applies the rule to that code, past the task", async () => {
+		const { router, actions, opened } = makeRouter();
+		const onCode = vi.fn();
+		router.registerTask(movingTask(onCode));
+
+		await router.submit('hello shelf');
+		expect(actions.map((a) => a.label)).toEqual(['Open']);
+		await actions[0].run();
+
+		expect(opened).toEqual([{ open: 'search', query: 'hello shelf' }]);
+		expect(onCode).not.toHaveBeenCalled();
+	});
+
+	it('Open waits its turn behind codes already queued for the task', async () => {
+		const order: string[] = [];
+		const { router, actions } = makeRouter({
+			open: async (decision) => void order.push(`open ${decision.open}`),
 		});
+		router.registerTask(movingTask((_code, raw) => void order.push(`task ${raw}`)));
 
-		await Promise.all([router.submit('a1001'), router.submit('a1002')]);
+		await router.submit('hello');
+		const queued = router.submit('a1001');
+		const opening = actions[0].run();
+		await Promise.all([queued, opening]);
 
-		expect(log).toEqual(['start a1001', 'end a1001', 'start a1002', 'end a1002']);
+		expect(order).toEqual(['task a1001', 'open search']);
 	});
 
 	it('applies the rule again once the task unregisters', async () => {
 		const { router, opened } = makeRouter();
 		const onCode = vi.fn();
-		const unregister = router.registerTask({ label: 'Moving', onCode });
+		const unregister = router.registerTask(movingTask(onCode));
 
 		await router.submit('a1001');
 		unregister();
@@ -207,8 +268,12 @@ describe('ScanRouter with a task registered', () => {
 		const { router } = makeRouter();
 		const outer = vi.fn();
 		const inner = vi.fn();
-		router.registerTask({ label: 'Adding', onCode: outer });
-		const unregisterInner = router.registerTask({ label: 'Adding', onCode: inner });
+		router.registerTask({ label: 'Adding', handles: ['asset'], onCode: outer });
+		const unregisterInner = router.registerTask({
+			label: 'Adding',
+			handles: ['asset'],
+			onCode: inner,
+		});
 
 		await router.submit('a1001');
 		unregisterInner();
@@ -219,19 +284,64 @@ describe('ScanRouter with a task registered', () => {
 	});
 
 	it('turns a task that throws into an error toast and carries on', async () => {
-		const { router, toasts } = makeRouter();
+		const { router, toasts, feedback } = makeRouter();
 		const received: string[] = [];
-		router.registerTask({
-			label: 'Moving',
-			onCode: (_code, raw) => {
+		router.registerTask(
+			movingTask((_code, raw) => {
 				if (raw === 'a1001') throw new Error('boom');
 				received.push(raw);
-			},
-		});
+			})
+		);
 
 		await Promise.all([router.submit('a1001'), router.submit('a1002')]);
 
 		expect(toasts).toEqual([['Scan error: boom', 'error']]);
+		expect(feedback).toEqual([false, true]);
 		expect(received).toEqual(['a1002']);
+	});
+
+	it('names the task holding the scans, the last registered one, and none once all left', () => {
+		const { router } = makeRouter();
+		expect(router.activeTask).toBeUndefined();
+
+		const done = vi.fn();
+		const leaveMoving = router.registerTask(movingTask(vi.fn(), { done }));
+		const leaveAdding = router.registerTask({
+			label: 'Adding',
+			handles: ['asset'],
+			onCode: vi.fn(),
+		});
+		expect(router.activeTask?.label).toBe('Adding');
+
+		leaveAdding();
+		expect(router.activeTask?.label).toBe('Moving');
+		expect(router.activeTask?.done).toBe(done);
+
+		leaveMoving();
+		expect(router.activeTask).toBeUndefined();
+	});
+
+	it('unregistering twice leaves the other tasks alone', () => {
+		const { router } = makeRouter();
+		router.registerTask(movingTask(vi.fn()));
+		const leave = router.registerTask({ label: 'Adding', handles: ['asset'], onCode: vi.fn() });
+
+		leave();
+		leave();
+
+		expect(router.activeTask?.label).toBe('Moving');
+	});
+
+	it('the same task registered twice: each unregister removes only its own registration', () => {
+		const { router } = makeRouter();
+		const field = { label: 'Adding', handles: ['asset'] as const, onCode: vi.fn() };
+		const leaveFirst = router.registerTask(field);
+		router.registerTask(movingTask(vi.fn()));
+		const leaveAgain = router.registerTask(field);
+
+		leaveFirst();
+		expect(router.activeTask).toBe(field);
+		leaveAgain();
+		expect(router.activeTask?.label).toBe('Moving');
 	});
 });

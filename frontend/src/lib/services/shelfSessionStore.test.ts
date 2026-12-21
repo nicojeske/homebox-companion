@@ -1,7 +1,10 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { newTile } from '$lib/shelf/tiles';
 import { IdbShelfStore, newSessionRecord } from './shelfSessionStore';
+
+const tile = (id: string, photoIds: string[]) => ({ ...newTile(id, photoIds[0] ?? 'x'), photoIds });
 
 let store: IdbShelfStore;
 beforeEach(() => {
@@ -17,7 +20,7 @@ describe('IdbShelfStore', () => {
 
 	it('round-trips the record', async () => {
 		const rec = newSessionRecord('loc-1', 'capture', 5);
-		rec.tiles.push({ id: 't1', photoIds: ['p1'] });
+		rec.tiles.push(tile('t1', ['p1']));
 		expect(await store.save(rec)).toBe(true);
 		expect(await store.load()).toEqual(rec);
 	});
@@ -36,7 +39,7 @@ describe('IdbShelfStore', () => {
 	it('writes a summary with the counts and the first photo', async () => {
 		await store.putPhoto('p1', new Blob(['abcd']));
 		const rec = newSessionRecord('loc-1', 'review', 9);
-		rec.tiles.push({ id: 't1', photoIds: ['p1'] }, { id: 't2', photoIds: [] });
+		rec.tiles.push(tile('t1', ['p1']), tile('t2', []));
 		rec.cards.push({ id: 'c1' });
 		await store.save(rec);
 		const summary = await store.summary();

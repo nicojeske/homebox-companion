@@ -537,3 +537,24 @@ export interface SearchResponse {
 	/** Up to 5 items similar in meaning when a typed query has few hits (Maybe you meant). */
 	maybe_meant?: SearchHit[];
 }
+
+/** An item on loan, as Home's Lent out card names it (GET /api/search/counts). */
+export interface SearchLoanRef {
+	id: string;
+	name: string;
+	lentTo: string;
+	dueBack: string | null;
+	daysOverdue: number;
+}
+
+/**
+ * GET /api/search/counts: items lent out (not gone), overdue by the device's date, and gone;
+ * the most overdue loan and the next loan due (due today counts; null when there is none).
+ */
+export interface SearchCounts {
+	lent: number;
+	overdue: number;
+	gone: number;
+	firstOverdue: SearchLoanRef | null;
+	nextDue: SearchLoanRef | null;
+}

@@ -4,7 +4,8 @@
  */
 
 import { request } from './client';
-import type { SearchIndexStatus, SearchResponse } from '../types';
+import { localDate } from '../utils/itemState';
+import type { SearchCounts, SearchIndexStatus, SearchResponse } from '../types';
 
 export type TagMode = 'all' | 'any';
 export type StateFilter = 'any' | 'lent' | 'gone';
@@ -40,6 +41,10 @@ export function searchQueryString(req: SearchRequest): string {
 export const search = {
 	query: (req: SearchRequest, signal?: AbortSignal): Promise<SearchResponse> =>
 		request<SearchResponse>(`/search${searchQueryString(req)}`, { signal }),
+
+	/** Lent out, overdue and gone counts for the nav and Home, overdue judged by this device's date. */
+	counts: (signal?: AbortSignal): Promise<SearchCounts> =>
+		request<SearchCounts>(`/search/counts?today=${localDate()}`, { signal }),
 
 	/** Start a refresh (or join the running one); answers with the index status at once. */
 	refresh: (): Promise<SearchIndexStatus> =>

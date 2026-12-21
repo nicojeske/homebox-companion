@@ -15,12 +15,21 @@ from fastapi import APIRouter, Depends, Query
 from homebox_companion import HomeboxClient
 from homebox_companion.search import IndexStatus, LocationEntry, SearchIndex, SearchQuery, search
 from homebox_companion.search import SearchHit as IndexHit
+from homebox_companion.search.counts import LoanRef, counts
 from homebox_companion.search.query import StateFilter, TagMode
 from server.services.item_state import read_item_state
 
 from ..dependencies import get_client, get_local_date, get_search_index, get_token
 from ..schemas.items import ItemPathSegment, ItemTagRef
-from ..schemas.search import SearchHit, SearchIndexStatus, SearchPlace, SearchResponse, SnippetPart
+from ..schemas.search import (
+    SearchCountsResponse,
+    SearchHit,
+    SearchIndexStatus,
+    SearchLoanRef,
+    SearchPlace,
+    SearchResponse,
+    SnippetPart,
+)
 
 router = APIRouter()
 
@@ -126,3 +135,31 @@ async def refresh_search_index(
     """Start a refresh (or join the running one) and answer with the index status at once."""
     index.refresh(client, token)
     return _status(index.status)
+
+
+def _loan_ref(ref: LoanRef | None) -> SearchLoanRef | None:
+    if ref is None:
+        return None
+    return SearchLoanRef(
+        id=ref.item.id, name=ref.item.name, lentTo=ref.borrower, dueBack=ref.due_back, daysOverdue=ref.days_overdue
+    )
+
+
+@router.get("/search/counts")
+async def search_counts(
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    index: Annotated[SearchIndex, Depends(get_search_index)],
+    today: Annotated[date, Depends(get_search_today)],
+) -> SearchCountsResponse:
+    """How many items are lent out, overdue (by ``today=YYYY-MM-DD``, the device's date) and gone,
+    with the most overdue loan and the next one due, for the nav entries and Home's Lent out card."""
+    index.ensure_fresh(client, token)
+    found = counts(index, today)
+    return SearchCountsResponse(
+        lent=found.lent,
+        overdue=found.overdue,
+        gone=found.gone,
+        firstOverdue=_loan_ref(found.first_overdue),
+        nextDue=_loan_ref(found.next_due),
+    )

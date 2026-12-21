@@ -192,6 +192,11 @@
 							class="inline-flex min-h-button-primary items-center justify-center rounded-control border border-brass-ink px-lg text-button-label text-brass-ink hover:bg-brass-wash {FOCUS_RING}"
 							>Move here</a
 						>
+						<a
+							href={resolveNavHref(`/shelf/capture?location=${data.location.id}`)}
+							class="inline-flex min-h-button-primary items-center justify-center rounded-control border border-brass-ink px-lg text-button-label text-brass-ink hover:bg-brass-wash {FOCUS_RING}"
+							>Scan a shelf</a
+						>
 						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					{/if}
 				{/snippet}

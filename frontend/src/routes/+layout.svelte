@@ -31,10 +31,9 @@
 	import { pwaInstallStore } from '$lib/stores/pwaInstall.svelte';
 	import { device } from '$lib/stores/device.svelte';
 	import { shell } from '$lib/stores/shell.svelte';
-	import { scanWorkflow } from '$lib/workflows/scan.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { getIsDemoModeExplicit } from '$lib/api/settings';
-	import { getScanHref, headerTitle, navPath, phoneNav, sidebarNav } from '$lib/navigation/config';
+	import { headerTitle, navPath, phoneNav, sidebarNav } from '$lib/navigation/config';
 	import { handleShortcutKeydown } from '$lib/navigation/shortcuts';
 	import { watchFreshness } from '$lib/search/freshness';
 	import { cleanupCounts } from '$lib/cleanup/counts.svelte';
@@ -72,7 +71,6 @@
 	let navContext = $derived({
 		deviceKind: device.kind,
 		demo: getIsDemoModeExplicit(),
-		scanShelfHref: getScanHref(scanWorkflow.state.status),
 		printing: printerSettings.printingAvailable,
 	});
 	let nav = $derived(phoneNav(navContext));

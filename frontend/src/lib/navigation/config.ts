@@ -95,8 +95,6 @@ export interface NavContext {
 	deviceKind: DeviceKind;
 	/** Explicit demo mode (`getIsDemoModeExplicit()`): disables Chat. */
 	demo: boolean;
-	/** Where Scan a shelf resumes the onboarding (`getScanHref(scanWorkflow.state.status)`). */
-	scanShelfHref: string;
 	/** This browser can reach the printer (`printerSettings.printingAvailable`). */
 	printing: boolean;
 }
@@ -186,9 +184,9 @@ export const NAV_DESTINATIONS: Readonly<Record<NavId, NavDestination>> = {
 		id: 'scanShelf',
 		label: 'Scan a shelf',
 		tabLabel: 'Shelf',
-		href: (ctx) => ctx.scanShelfHref,
+		href: '/shelf/location',
 		icon: Layers,
-		activeRoutes: ['/location', '/capture', '/review', '/summary', '/success'],
+		activeRoutes: ['/shelf', '/location', '/capture', '/review', '/summary', '/success'],
 		touchOnly: true,
 		sidebarGroup: 'do',
 	},

@@ -112,6 +112,11 @@
 			{/if}
 		</div>
 
+		{#if onmergeany && (kind.groups === 'messy_tag' || kind.groups === 'location') && page.rowsStatus !== 'loading' && page.rowsStatus !== 'error'}
+			<!-- Also with no group open: any two may still be merged. -->
+			<div><Chip onclick={onmergeany}>Merge any…</Chip></div>
+		{/if}
+
 		{#if !kind.built}
 			<EmptyDrawer icon={Check}>
 				<p class="text-label text-ink">Nothing to look at here yet.</p>
@@ -130,9 +135,6 @@
 			</EmptyDrawer>
 		{:else if kind.groups}
 			{@render oneByOne(null, page.groupRows.length)}
-			{#if onmergeany && (kind.groups === 'messy_tag' || kind.groups === 'location')}
-				<div><Chip onclick={onmergeany}>Merge any…</Chip></div>
-			{/if}
 			<DrawerList ariaLabel={kind.label}>
 				{#each page.groupRows as group (group.id)}
 					<GroupRow

@@ -488,3 +488,15 @@ describe('Cleanup merge', () => {
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/cleanup/duplicates'));
 	});
 });
+
+describe('Merge any', () => {
+	it.each(['tags', 'locations'] as const)(
+		'is offered on Messy %s even with nothing in the list',
+		async (kind) => {
+			const made = makePage(ROWS, []);
+			await made.page.open({ scope: null, kind });
+			render(CleanupView, { page: made.page, kind });
+			expect(await screen.findByRole('button', { name: 'Merge any…' })).toBeInTheDocument();
+		}
+	);
+});

@@ -10,6 +10,7 @@ import { bleScanner } from '$lib/services/bleScanner.svelte';
 import { resolveScannedCode } from '$lib/services/scanResolver';
 import { showToast } from '$lib/stores/ui.svelte';
 import { browseWorkflow } from '$lib/workflows/browse.svelte';
+import { resolveNavHref } from '$lib/navigation/config';
 import { searchQuery } from '$lib/navigation/shortcuts';
 import { scanFeedback } from './feedback.svelte';
 import { lookupScan } from './lookup';
@@ -17,7 +18,7 @@ import { ScanRouter } from './router.svelte';
 import type { ScanDecision } from './rule';
 
 /** Carry a scan decision out. The stand-ins (spec #39) are Browse filtered or searched. */
-async function openDecision(decision: ScanDecision): Promise<void> {
+export async function openDecision(decision: ScanDecision): Promise<void> {
 	switch (decision.open) {
 		case 'item':
 			await goto(resolve('/items/[id]', { id: decision.itemId }));
@@ -25,6 +26,10 @@ async function openDecision(decision: ScanDecision): Promise<void> {
 		case 'location':
 			await browseWorkflow.showLocation({ id: decision.locationId, name: decision.name });
 			await goto(resolve('/browse'));
+			return;
+		case 'tag':
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+			await goto(resolveNavHref(`/tag/${encodeURIComponent(decision.assetId)}`));
 			return;
 		case 'barcode':
 			await goto(resolve('/barcode/[code]', { code: decision.code }));

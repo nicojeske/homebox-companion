@@ -7,25 +7,34 @@
  * |----------------------------------------|--------------------------------------------|
  * | Asset ID held by one item              | The item page (archived items included)    |
  * | Asset ID held by one location          | The location stand-in (Browse filtered)    |
- * | Asset ID held by none or two and more  | Search with the raw text (for now)         |
+ * | Asset ID held by two or more           | The asset ID page, shared form (`/tag/..`) |
+ * | Asset ID on nothing, tag range, printed| The spare asset tag page (`/tag/..`)       |
+ * | Asset ID on nothing, 999-000 and up    | Warning toast, then Search                 |
+ * | Asset ID on nothing, not yet printed   | Warning toast, then Search (not while the Next tag number is unset) |
  * | Location / entity URL, found           | The item page or the location stand-in     |
  * | Location / entity URL, unknown UUID    | Warning toast, then Search with the raw text |
  * | Product barcode, one item carries it   | The item page (archived items included)    |
  * | Product barcode, otherwise             | The barcode page `/barcode/[code]`         |
  * | Anything else                          | Search with the raw text                   |
- *
- * Later tickets replace the "for now" rows: the asset ID page for two and more
- * holders, the spare asset tag page and automatic-zone warnings for none, the
- * barcode page for product barcodes.
  */
 
 import type { BarcodeMatch } from '$lib/api/barcode';
 import type { EntityHolder } from '$lib/api/entities';
+import { AUTOMATIC_ZONE_START, assetIdNumber } from '$lib/utils/assetId';
 
 /** What the router found out about a scanned code before the rule decides. */
 export type ScanLookup =
-	/** Every holder of the asset ID (`entities.holdersOf`). */
-	| { kind: 'asset'; raw: string; assetId: string; holders: EntityHolder[] }
+	/**
+	 * Every holder of the asset ID (`entities.holdersOf`). `nextTag` is the Next tag number as a
+	 * number (null while unset or unreadable); the lookup only reads it when no one holds the ID.
+	 */
+	| {
+			kind: 'asset';
+			raw: string;
+			assetId: string;
+			holders: EntityHolder[];
+			nextTag: number | null;
+	  }
 	/** A location URL or an entity URL; `entity` is null when Homebox has no such ID. */
 	| { kind: 'entity'; raw: string; entityId: string; entity: EntityHolder | null }
 	/** `matches`: every item whose Barcode field holds the code (`barcode.items`). */
@@ -37,6 +46,8 @@ export type ScanDecision =
 	| { open: 'item'; itemId: string }
 	/** The location stand-in: Browse filtered to the location, until the Locations spec. */
 	| { open: 'location'; locationId: string; name: string }
+	/** `/tag/[assetId]`: the shared form (two or more holders) or the spare asset tag page. */
+	| { open: 'tag'; assetId: string }
 	/** The barcode page (`/barcode/[code]`): matches, or the lookup result when none. */
 	| { open: 'barcode'; code: string }
 	/** Search (Browse today) with `query` in the field, so a misread is obvious. */
@@ -48,12 +59,54 @@ function openHolder(holder: EntityHolder): ScanDecision {
 		: { open: 'item', itemId: holder.id };
 }
 
+/** What an asset ID that nothing holds is. */
+export type EmptyAssetId =
+	/** In the tag range and below the Next tag number: a printed tag waiting for an item. */
+	| 'spare'
+	/** 999-000 and up: Homebox's own numbering. */
+	| 'automatic'
+	/** In the tag range but at or above the Next tag number: no tag has been printed. */
+	| 'unprinted'
+	/** Not a tag number (000-000), or the Next tag number is unset so nothing can be said. */
+	| 'unknown';
+
+/** Classify an asset ID nobody holds against the Next tag number (null while unset). */
+export function classifyEmptyAssetId(assetId: string, nextTag: number | null): EmptyAssetId {
+	const n = assetIdNumber(assetId);
+	if (n >= AUTOMATIC_ZONE_START) return 'automatic';
+	if (n < 1) return 'unknown';
+	if (nextTag === null) return 'unknown';
+	return n < nextTag ? 'spare' : 'unprinted';
+}
+
+function emptyAssetDecision(lookup: Extract<ScanLookup, { kind: 'asset' }>): ScanDecision {
+	switch (classifyEmptyAssetId(lookup.assetId, lookup.nextTag)) {
+		case 'spare':
+			return { open: 'tag', assetId: lookup.assetId };
+		case 'automatic':
+			return {
+				open: 'search',
+				query: lookup.raw,
+				warning: `${lookup.assetId} is an automatic asset ID on nothing`,
+			};
+		case 'unprinted':
+			return {
+				open: 'search',
+				query: lookup.raw,
+				warning: `No tag ${lookup.assetId} has been printed`,
+			};
+		case 'unknown':
+			return { open: 'search', query: lookup.raw };
+	}
+}
+
 /** Apply the scan rule to a looked-up code. */
 export function decideScan(lookup: ScanLookup): ScanDecision {
 	switch (lookup.kind) {
 		case 'asset':
 			if (lookup.holders.length === 1) return openHolder(lookup.holders[0]);
-			return { open: 'search', query: lookup.raw };
+			if (lookup.holders.length === 0) return emptyAssetDecision(lookup);
+			return { open: 'tag', assetId: lookup.assetId };
 		case 'entity':
 			if (lookup.entity) return openHolder(lookup.entity);
 			return {

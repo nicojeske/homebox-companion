@@ -122,10 +122,12 @@
 			{#if shown.length > 0}
 				<ul class="flex flex-wrap gap-sm pt-xs" aria-label="Past borrowers">
 					{#each shown as name (name)}
-						<li class="label-chip flex items-center gap-xs !pr-0">
+						<li
+							class="inline-flex items-center rounded-control border border-card-edge bg-oak-raised font-interface text-section-tab font-bold text-ink"
+						>
 							<button
 								type="button"
-								class="rounded-control {FOCUS_RING}"
+								class="min-h-touch rounded-control pl-gutter pr-xs {FOCUS_RING}"
 								onclick={() => (borrower = name)}>{name}</button
 							>
 							<button

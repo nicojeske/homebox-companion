@@ -8,7 +8,9 @@ import { confirmFor, deleteSpec, performerFor, type BulkTarget } from './bulkAct
 const target = (id: string): BulkTarget => ({ id, name: id, photoId: null });
 
 describe('bulk Delete', () => {
-	beforeEach(() => mocks.del.mockReset());
+	beforeEach(() => {
+		mocks.del.mockReset();
+	});
 
 	it('deletes each item through the existing delete call and reports it deleted', async () => {
 		mocks.del.mockResolvedValue({ message: 'ok' });
@@ -20,7 +22,7 @@ describe('bulk Delete', () => {
 	});
 
 	it('reports a refused delete as failed with the reason', async () => {
-		mocks.del.mockImplementation(() => Promise.reject(new Error('Network down')));
+		mocks.del.mockRejectedValue(new Error('Network down'));
 
 		expect(await performerFor(deleteSpec())('i1')).toEqual({
 			kind: 'failed',

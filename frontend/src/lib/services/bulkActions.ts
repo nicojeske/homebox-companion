@@ -26,6 +26,26 @@ export interface BulkTarget {
 	assetId?: string | null;
 }
 
+/**
+ * One item as it is now, read from the server: what a tick-time snapshot (a Search hit, the
+ * location page's row) may no longer say after a run, a print or an edit elsewhere.
+ */
+export async function readTarget(id: string): Promise<Partial<BulkTarget> | null> {
+	try {
+		const item = await items.get(id);
+		return {
+			name: item.name,
+			photoId: item.thumbnailId,
+			state: item.state,
+			parentId: item.parent?.id ?? null,
+			tags: item.tags.map((t) => ({ id: t.id, name: t.name })),
+			assetId: item.assetId,
+		};
+	} catch {
+		return null;
+	}
+}
+
 export type BulkActionSpec =
 	| DestinationSpec
 	| {

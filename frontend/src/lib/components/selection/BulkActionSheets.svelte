@@ -32,7 +32,7 @@
 		const name =
 			locationStore.flatList.find((f) => f.location.id === locationId)?.location.name ??
 			'the location';
-		bulk.proposeMove({ id: locationId, name });
+		void bulk.proposeMove({ id: locationId, name });
 		return true;
 	}}
 />
@@ -41,7 +41,7 @@
 	bind:open={bulk.addTagPicking}
 	{itemName}
 	onpick={(tag) => {
-		bulk.propose(addTagSpec(tag));
+		void bulk.propose(addTagSpec(tag));
 		return true;
 	}}
 />
@@ -50,7 +50,7 @@
 	bind:open={bulk.removeTagPicking}
 	{itemName}
 	tags={tagsOn(bulk.targets)}
-	onpick={(tag) => bulk.propose(removeTagSpec(tag))}
+	onpick={(tag) => void bulk.propose(removeTagSpec(tag))}
 />
 
 <BulkDeleteSheet
@@ -58,8 +58,8 @@
 	names={bulk.targets.map((t) => t.name)}
 	taggedCount={bulk.targets.filter((t) => isTagged(t.assetId)).length}
 	onmarkgone={() => (bulk.goneOpen = true)}
-	ondelete={() => {
-		bulk.propose(deleteSpec());
+	ondelete={async () => {
+		await bulk.propose(deleteSpec());
 		void bulkRunner.confirm();
 	}}
 />

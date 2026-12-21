@@ -90,6 +90,8 @@ export class BulkPrintTagsService {
 
 	readonly #deps: BulkPrintDeps;
 	#writes: Promise<void>[] = [];
+	/** The screen's callback for the current run, called once with the items whose tag was printed. */
+	#onsettled: ((printedIds: string[]) => void) | undefined;
 
 	constructor(deps: BulkPrintDeps) {
 		this.#deps = deps;
@@ -111,9 +113,13 @@ export class BulkPrintTagsService {
 	}
 
 	/** Start from the user's click (the printer picker needs the gesture). */
-	async start(targets: readonly PrintTarget[]): Promise<void> {
+	async start(
+		targets: readonly PrintTarget[],
+		onsettled?: (printedIds: string[]) => void
+	): Promise<void> {
 		if (this.printing || targets.length === 0) return;
 		this.refusal = null;
+		this.#onsettled = onsettled;
 		if (targets.length > MAX_ITEMS) return this.#refuse(TOO_MANY_MESSAGE, false);
 		const reason = this.#deps.settings.printDisabledReason;
 		if (reason) return this.#refuse(reason, reason === PRINT_DISABLED_NOT_SET);
@@ -148,6 +154,7 @@ export class BulkPrintTagsService {
 		if (run?.phase !== 'failed') return;
 		run.phase = 'stopped';
 		run.error = null;
+		this.#settle(run);
 		// Reprint last now means what actually printed, not the gaps.
 		if (run.pairs) this.#deps.tagPrint.rememberLastPrint(run.pairs.slice(0, run.printed));
 	}
@@ -166,6 +173,8 @@ export class BulkPrintTagsService {
 
 	close(): void {
 		if (this.printing) return;
+		// Closing a failed run is Stop here: what was not printed stays selected.
+		if (this.run?.phase === 'failed') this.#settle(this.run);
 		this.open = false;
 		this.refusal = null;
 		this.run = null;
@@ -192,6 +201,7 @@ export class BulkPrintTagsService {
 			});
 			await this.#settleWrites();
 			run.phase = 'done';
+			this.#settle(run);
 		} catch (error) {
 			await this.#settleWrites();
 			if (error instanceof TagPrintError && error.failure === 'dismissed') {
@@ -211,6 +221,17 @@ export class BulkPrintTagsService {
 				run.printed = error.failedRow;
 			}
 		}
+	}
+
+	/** Tell the screen once which items printed: those in rows sent; the others stay selected. */
+	#settle(run: BulkPrintRun): void {
+		const onsettled = this.#onsettled;
+		this.#onsettled = undefined;
+		if (!onsettled) return;
+		const printed = (run.entries ?? [])
+			.filter((e) => e.row < run.printed && e.itemId !== null)
+			.map((e) => e.itemId as string);
+		onsettled(printed);
 	}
 
 	/** Write each new number of a sent row; a failed write is listed, never aborts printing. */

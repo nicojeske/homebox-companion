@@ -85,7 +85,10 @@
 	}
 
 	/** A run that ended reloads the grid at once; failed and not done items stay selected. */
-	const bulk = new BulkActions(selection, targetOf, () => void loader.reload());
+	const bulk = new BulkActions(selection, targetOf, {
+		onsettled: () => void loader.reload(),
+		order: () => loader.data?.items.map((i) => i.id) ?? [],
+	});
 
 	// The phone's bar takes the tabs' place while select mode is on.
 	$effect(() =>

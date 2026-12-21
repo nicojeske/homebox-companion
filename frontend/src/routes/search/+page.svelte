@@ -69,7 +69,12 @@
 		};
 	}
 
-	const bulk = new BulkActions(selection, targetOf);
+	const bulk = new BulkActions(selection, targetOf, {
+		order: () =>
+			[...searchState.hits, ...(searchState.settled ? searchState.maybeMeant : [])].map(
+				(h) => h.id
+			),
+	});
 	const onBulkAction = bulk.handle;
 
 	function hitOf(id: string): SearchHit | undefined {

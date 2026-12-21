@@ -16,7 +16,7 @@ export type BulkActionId =
 	| 'delete';
 
 /** Called with the pressed action; the screen decides what runs on its selection. */
-export type BulkActionHandler = (id: BulkActionId) => void;
+export type BulkActionHandler = (id: BulkActionId) => void | Promise<void>;
 
 /** What the phone bar shows, in order; the rest is behind the ⋯ sheet. */
 export const PHONE_BAR_ACTIONS: readonly BulkActionId[] = ['move', 'lend', 'gone', 'print'];

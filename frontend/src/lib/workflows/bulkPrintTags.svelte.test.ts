@@ -219,3 +219,36 @@ describe('Reprint last', () => {
 		]);
 	});
 });
+
+describe('Print tags tells the screen which items were printed', () => {
+	it('a finished run reports every item as printed', async () => {
+		const { service } = setup();
+		const onsettled = vi.fn();
+		await service.start([item(1), item(2)], onsettled);
+		expect(onsettled).toHaveBeenCalledExactlyOnceWith(['i1', 'i2']);
+	});
+
+	it('Stop here reports only the rows that were sent', async () => {
+		const { service } = setup({ failAt: 1 });
+		const onsettled = vi.fn();
+		await service.start([item(1), item(2), item(3), item(4)], onsettled);
+		expect(onsettled).not.toHaveBeenCalled();
+		service.stopHere();
+		expect(onsettled).toHaveBeenCalledExactlyOnceWith(['i1', 'i2']);
+	});
+
+	it('Resume that finishes reports once, with every item', async () => {
+		const { service } = setup({ failAt: 1 });
+		const onsettled = vi.fn();
+		await service.start([item(1), item(2), item(3), item(4)], onsettled);
+		await service.resume();
+		expect(onsettled).toHaveBeenCalledExactlyOnceWith(['i1', 'i2', 'i3', 'i4']);
+	});
+
+	it('a spare tag is not an item', async () => {
+		const { service } = setup();
+		const onsettled = vi.fn();
+		await service.start([item(1)], onsettled);
+		expect(onsettled).toHaveBeenCalledExactlyOnceWith(['i1']);
+	});
+});

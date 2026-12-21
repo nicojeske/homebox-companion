@@ -22,6 +22,10 @@ export type RowKind =
 	| 'insured'
 	| 'barcode'
 	| 'custom'
+	/** A number custom field, shown and typed as text ("18"). */
+	| 'number'
+	/** A boolean custom field, as Yes / No. */
+	| 'yesNo'
 	| 'assetId';
 
 export interface ItemRow {
@@ -74,20 +78,30 @@ function builtInValue(item: ItemDetail, key: keyof ItemDetail): string {
 	return typeof value === 'string' ? value.trim() : '';
 }
 
-/** The item's text custom fields by name, without the state fields. */
-function customFields(item: ItemDetail): Map<string, string> {
-	const fields = new Map<string, string>();
+/** The row kind of a custom field by its Homebox type: every type shows as text. */
+function customKind(type: string): RowKind {
+	if (type === 'number') return 'number';
+	if (type === 'boolean') return 'yesNo';
+	return 'custom';
+}
+
+/**
+ * The item's custom fields by name, without the state fields. The server sends every type's
+ * value as text (`textValue`: "18", "Yes" / "No").
+ */
+function customFields(item: ItemDetail): Map<string, { kind: RowKind; value: string }> {
+	const fields = new Map<string, { kind: RowKind; value: string }>();
 	for (const field of item.fields) {
-		if (field.type !== 'text' || STATE_FIELDS.includes(field.name)) continue;
-		fields.set(field.name, field.textValue?.trim() ?? '');
+		if (STATE_FIELDS.includes(field.name)) continue;
+		fields.set(field.name, { kind: customKind(field.type), value: field.textValue?.trim() ?? '' });
 	}
 	return fields;
 }
 
 /**
  * Every Details row of the item, filled and empty, in order: the built-in fields, `Barcode`,
- * the item's other text custom fields, then `knownFields` (the app's custom field definitions)
- * the item doesn't have yet. State fields and non-text custom fields are never rows.
+ * the item's other custom fields (any type, as text), then `knownFields` (the app's custom field
+ * definitions) the item doesn't have yet. State fields are never rows.
  */
 export function detailRows(item: ItemDetail, knownFields: readonly string[] = []): ItemRow[] {
 	const rows = BUILT_IN.map(({ key, label, kind }) =>
@@ -95,12 +109,13 @@ export function detailRows(item: ItemDetail, knownFields: readonly string[] = []
 	);
 	const fields = customFields(item);
 	rows.push(
-		make(fieldKey(BARCODE_FIELD), BARCODE_FIELD, 'barcode', fields.get(BARCODE_FIELD) ?? '')
+		make(fieldKey(BARCODE_FIELD), BARCODE_FIELD, 'barcode', fields.get(BARCODE_FIELD)?.value ?? '')
 	);
 	const names = [...fields.keys(), ...knownFields.filter((name) => !fields.has(name))];
 	for (const name of names) {
 		if (name === BARCODE_FIELD || STATE_FIELDS.includes(name)) continue;
-		rows.push(make(fieldKey(name), name, 'custom', fields.get(name) ?? ''));
+		const field = fields.get(name);
+		rows.push(make(fieldKey(name), name, field?.kind ?? 'custom', field?.value ?? ''));
 	}
 	return rows;
 }
@@ -124,10 +139,16 @@ function write(update: ItemUpdateData): RowChange {
 	return { kind: 'write', update };
 }
 
+/** A typed number ("3,5" too); undefined when it is not one. */
+function parseNumber(text: string): number | undefined {
+	const number = Number(text.replace(',', '.'));
+	return text !== '' && Number.isFinite(number) ? number : undefined;
+}
+
 function parsePrice(text: string): number | null | undefined {
 	if (text === '') return null;
-	const price = Number(text.replace(',', '.'));
-	return Number.isFinite(price) && price >= 0 ? price : undefined;
+	const price = parseNumber(text);
+	return price !== undefined && price >= 0 ? price : undefined;
 }
 
 /** What saving `input` in `row` writes, or why it can't be saved. */
@@ -162,9 +183,18 @@ export function rowChange(row: ItemRow, input: string): RowChange {
 				? { kind: 'unchanged' }
 				: write({ fields: { [BARCODE_FIELD]: code.gtin } });
 		}
-		case 'custom': {
+		case 'custom':
+		case 'yesNo': {
 			if (text === row.value) return { kind: 'unchanged' };
 			return write({ fields: { [row.label]: text === '' ? null : text } });
+		}
+		case 'number': {
+			if (text === '') return write({ fields: { [row.label]: null } });
+			const number = parseNumber(text);
+			if (number === undefined) return invalid('Enter a number, like 12.');
+			return number === parseNumber(row.value)
+				? { kind: 'unchanged' }
+				: write({ fields: { [row.label]: String(number) } });
 		}
 		case 'assetId':
 			if (text === row.value) return { kind: 'unchanged' };

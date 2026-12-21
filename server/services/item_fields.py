@@ -4,11 +4,54 @@ Homebox's ``PUT /entities/{id}`` is a full replace, and it deletes every existin
 custom field whose ``id`` is missing from the payload (homebox-upkeep-api research,
 ``repo_entities.go``). So every write of a custom field starts from the item's current
 ``fields`` list as Homebox returned it and changes only the named entries.
+
+The item page shows and edits every custom field as text (spec #40, Details): a number
+field reads "18", a boolean "Yes" / "No", and a saved text is written back into the
+field's own typed value (``numberValue`` / ``booleanValue``), keeping its id and type.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Any
+
+from fastapi import HTTPException
+
+_YES = "Yes"
+_NO = "No"
+
+
+def field_text(entry: dict[str, Any]) -> str:
+    """A custom field's value as the item page shows it, whatever its type."""
+    match entry.get("type"):
+        case "number":
+            number = entry.get("numberValue") or 0
+            return str(int(number)) if float(number).is_integer() else str(number)
+        case "boolean":
+            return _YES if entry.get("booleanValue") else _NO
+        case _:
+            return entry.get("textValue") or ""
+
+
+def _set_value(entry: dict[str, Any], value: str) -> None:
+    """Write ``value`` (text) into the entry's own typed value; 422 when the type can't hold it."""
+    name = entry.get("name")
+    match entry.get("type"):
+        case "number":
+            try:
+                number = float(value.strip().replace(",", "."))
+            except ValueError:
+                number = math.nan
+            if not math.isfinite(number):
+                raise HTTPException(status_code=422, detail=f"{name} takes a number, like 12.")
+            entry["numberValue"] = int(number) if number.is_integer() else number
+        case "boolean":
+            answer = value.strip().casefold()
+            if answer not in (_YES.casefold(), _NO.casefold(), "true", "false"):
+                raise HTTPException(status_code=422, detail=f"{name} takes Yes or No.")
+            entry["booleanValue"] = answer in (_YES.casefold(), "true")
+        case _:
+            entry["textValue"] = value
 
 
 def merge_custom_fields(
@@ -20,8 +63,9 @@ def merge_custom_fields(
     - `changes` is None → the baseline is returned verbatim (untouched, including
       non-text fields' numberValue/booleanValue/id — never rebuilt through
       HomeboxItemField, which would downgrade them to type="text").
-    - A name matching an existing entry → only its textValue is updated, the rest
-      of that entry (id, type, other typed values) is preserved.
+    - A name matching an existing entry → only its value is updated (textValue, or for
+      a number / boolean field its numberValue / booleanValue, parsed from the text;
+      422 when it doesn't parse), the rest of that entry (id, type) is preserved.
     - A name with no existing entry → appended as a new text field.
     - A None or empty-string value → that entry is dropped.
     - Baseline entries whose name isn't mentioned in `changes` are left untouched,
@@ -40,7 +84,7 @@ def merge_custom_fields(
                 result.remove(existing)
             continue
         if existing is not None:
-            existing["textValue"] = value
+            _set_value(existing, value)
         else:
             from homebox_companion.tools.vision.models import HomeboxItemField
 

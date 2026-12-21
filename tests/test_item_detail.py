@@ -102,6 +102,21 @@ def test_detail_parent_is_location() -> None:
     assert data["fields"][0] == {"name": "Condition", "type": "text", "textValue": "New"}
 
 
+def test_detail_shows_number_and_boolean_fields_as_text() -> None:
+    fields = [
+        {"id": "f2", "type": "number", "name": "Voltage", "textValue": "", "numberValue": 18},
+        {"id": "f3", "type": "boolean", "name": "Cordless", "textValue": "", "booleanValue": True},
+    ]
+    client = _make_client(_StubHomeboxClient({**BASE_ITEM, "fields": fields}))
+
+    data = client.get("/items/item-1").json()
+
+    assert data["fields"] == [
+        {"name": "Voltage", "type": "number", "textValue": "18"},
+        {"name": "Cordless", "type": "boolean", "textValue": "Yes"},
+    ]
+
+
 def test_detail_parent_is_another_item() -> None:
     item = {**BASE_ITEM, "parent": {"id": "item-0", "name": "Toolbox", "entityType": {"isLocation": False}}}
     client = _make_client(_StubHomeboxClient(item))

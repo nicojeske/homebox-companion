@@ -63,6 +63,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 DEMO_HOMEBOX_URL = "https://demo.homebox.software"
 
 
+DEFAULT_NAME_THRESHOLD = 90.0
+"""Least name similarity (0 to 100) for Similar name; from tests/test_duplicates_probe_live.py."""
+
+
 class ImageQuality(StrEnum):
     """Image quality levels for Homebox uploads.
 
@@ -176,7 +180,9 @@ class Settings(BaseSettings):
     search_model_dir: str = ""  # HBC_SEARCH_MODEL_DIR (empty = the user's cache, see embedding_model.py)
 
     # Quick-add's Likely duplicate check: least name similarity for Similar name (search/duplicates.py)
-    duplicate_name_threshold: float = Field(default=90.0, ge=0, le=100)  # HBC_DUPLICATE_NAME_THRESHOLD
+    duplicate_name_threshold: float = Field(
+        default=DEFAULT_NAME_THRESHOLD, ge=0, le=100
+    )  # HBC_DUPLICATE_NAME_THRESHOLD
 
     @computed_field
     @property

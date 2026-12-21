@@ -42,6 +42,7 @@ from loguru import logger
 
 from homebox_companion.homebox.payloads import entity_update_payload, parent_ref
 from server.schemas.item_state import (
+    DRAFT_KEYS,
     GoneReason,
     GoneState,
     ItemState,
@@ -67,8 +68,6 @@ from server.services.item_fields import merge_custom_fields
 if TYPE_CHECKING:
     from homebox_companion import HomeboxClient
 
-DRAFT_KEYS = ("description", "manufacturer", "modelNumber", "serialNumber", "purchasePrice", "purchaseFrom", "notes")
-"""The ``EntityUpdate`` keys ``FromDraft`` fills when they are empty on the item."""
 UNDOABLE_FIELDS = frozenset({*STATE_FIELDS, BARCODE_FIELD})
 """Custom fields an Undo may write back: the ones state changes touch, and ``Barcode`` (FromDraft)."""
 UNDOABLE_ENTITY_KEYS = frozenset(
@@ -332,6 +331,11 @@ def _not_gone(item: dict[str, Any]) -> tuple[StateWrite, str]:
     return _back(item), "Not gone after all"
 
 
+def _home_there(item: dict[str, Any], location_id: str) -> bool:
+    """The item is at home in that location: a move there would change nothing."""
+    return parent_ref(item).get("id") == location_id and not item.get("archived") and not _text(item, LENT_TO_FIELD)
+
+
 def _move(item: dict[str, Any], change: Move) -> tuple[StateWrite, str]:
     """The destination wins. Already there: a lent item is just returned, a gone item just comes
     back; only an item at home there has nothing to change (409)."""
@@ -346,7 +350,7 @@ def _move(item: dict[str, Any], change: Move) -> tuple[StateWrite, str]:
         return StateWrite(fields=dict.fromkeys(_LOAN_FIELDS), entity=entity), (
             "Returned" if stays else "Returned and moved"
         )
-    if stays:
+    if _home_there(item, change.location_id):
         raise HTTPException(status_code=409, detail=f"{_name(item)} is already in {change.location_name}")
     return StateWrite(entity=entity), f"Moved to {change.location_name}"
 
@@ -368,12 +372,7 @@ def _from_draft(item: dict[str, Any], change: FromDraft) -> tuple[StateWrite, st
     if change.barcode and not _text(item, BARCODE_FIELD):
         fields[BARCODE_FIELD] = change.barcode
     if change.location_id:
-        at_home_there = (
-            parent_ref(item).get("id") == change.location_id
-            and not item.get("archived")
-            and not _text(item, LENT_TO_FIELD)
-        )
-        if not at_home_there:
+        if not _home_there(item, change.location_id):
             moved, _ = _move(item, Move(change.location_id, change.location_name))
             fields.update(moved.fields)
             entity.update(moved.entity)
@@ -448,9 +447,9 @@ def _values_of(item: dict[str, Any], write: StateWrite) -> tuple[dict[str, Any],
     return _values_of_write(_current(item, write))
 
 
-async def _with_destination[C: Move | FromDraft](client: HomeboxClient, token: str, change: C) -> C:
-    assert change.location_id
-    destination = await get_entity_or_404(client, token, change.location_id, "Location")
+async def _with_destination[C: Move | FromDraft](client: HomeboxClient, token: str, change: C, location_id: str) -> C:
+    """``change`` with the destination's name, read from Homebox (404 when it is missing, 422 for an item)."""
+    destination = await get_entity_or_404(client, token, location_id, "Location")
     if not is_location(destination):
         raise HTTPException(status_code=422, detail="That is not a location")
     return replace(change, location_name=destination.get("name") or "")
@@ -462,8 +461,8 @@ async def change_item_state(
     """Make one state change on the item: one GET-merge-PUT. 404 for a missing item, 409 when the
     change does not apply (Returned at home, an Undo after the item changed), 422 for bad input."""
     item = await get_entity_or_404(client, token, item_id)
-    if isinstance(change, Move) or (isinstance(change, FromDraft) and change.location_id):
-        change = await _with_destination(client, token, change)
+    if isinstance(change, Move | FromDraft) and change.location_id:
+        change = await _with_destination(client, token, change, change.location_id)
     write, message = _plan(item, change, today)
     before = _current(item, write)
     payload = entity_update_payload(item)

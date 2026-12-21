@@ -9,6 +9,7 @@ https://www.upcitemdb.com/wp/docs/main/development/errors/
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -330,3 +331,36 @@ async def test_a_hit_carries_the_description(cache_file: Path) -> None:
 
     assert result.product is not None
     assert result.product.description == "Fineliner, 5 colours"
+
+
+def _write_old_hit(cache_file: Path) -> None:
+    """A cache file as version 1 wrote it: the product has no ``model`` or ``description`` key."""
+    old = {"title": "Stabilo Point 88", "brand": "STABILO", "image_url": None, "category": None}
+    entry = {"status": "hit", "product": old, "looked_up_at": 1.0}
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text(json.dumps({"version": 1, "entries": {STABILO: entry}}), encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_a_hit_cached_before_model_and_description_is_asked_again_once(cache_file: Path) -> None:
+    _write_old_hit(cache_file)
+    upc = FakeUpcItemDb({STABILO: (200, HIT_BODY)})
+    lookup = _lookup(cache_file, upc)
+
+    first = await lookup.lookup(STABILO)
+    second = await lookup.lookup(STABILO)
+
+    assert upc.calls == [STABILO]
+    assert first.cached is False and first.product and first.product.model
+    assert second.cached is True and second.product and second.product.model
+
+
+@pytest.mark.asyncio
+async def test_an_old_hit_is_kept_when_asking_again_fails(cache_file: Path) -> None:
+    _write_old_hit(cache_file)
+    upc = FakeUpcItemDb({STABILO: (429, {})})
+
+    result = await _lookup(cache_file, upc).lookup(STABILO)
+
+    assert result.status is LookupStatus.HIT
+    assert result.product and result.product.title == "Stabilo Point 88"

@@ -1,40 +1,42 @@
 /**
- * The Quick-add screen's workflow (spec #42, ticket #109): opening with a location default,
- * the one-call save, the confirmation and Add another. The form's fields live in
- * `QuickAddForm`; pages call these methods and read the getters.
- *
- * Later tickets hang the draft (#111), photos (#110), duplicate check (#112), lookup, AI and
- * scans on `form` and extend `save()`.
+ * The Quick-add screen's workflow (spec #42): opening with presets and a location default, the
+ * duplicate check, the one-call save with its photo uploads, the confirmation, Add another, the
+ * draft kept on this device and This is it. The form's fields live in `QuickAddForm`; its parts
+ * (photos, AI, barcode, scans, asset tag, print) hang on this class; pages call these methods and
+ * read the getters.
  */
+import { entities } from '$lib/api/entities';
 import { items, type DuplicateCandidate, type ItemProblem } from '$lib/api/items';
+import { scanRouter } from '$lib/scan/scanRouter.svelte';
+import { idbDraftStore, type DraftStore, type SavedMarker } from '$lib/services/quickAddDraftStore';
+import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 import { locationStore } from '$lib/stores/locations.svelte';
+import { tagStore } from '$lib/stores/tags.svelte';
+import { showToast } from '$lib/stores/ui.svelte';
+import type { DetectedItem } from '$lib/types';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { defaultLocation, loadLastLocation, saveLastLocation } from '$lib/utils/quickAddLocation';
-import { idbDraftStore, type DraftStore } from '$lib/services/quickAddDraftStore';
-import { entities } from '$lib/api/entities';
-import { scanRouter } from '$lib/scan/scanRouter.svelte';
-import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
-import { showToast } from '$lib/stores/ui.svelte';
 import { untrack } from 'svelte';
-import { tagStore } from '$lib/stores/tags.svelte';
-import type { DetectedItem } from '$lib/types';
 import { printerSettings } from './printerSettings.svelte';
-import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddAi } from './quickAddAi.svelte';
+import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
-import { QuickAddPrintTag } from './quickAddPrintTag.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
-import { tagPrint } from './tagPrint.svelte';
 import { PRESETS, type AppliedPreset, type PendingPreset } from './quickAddPresets';
+import { QuickAddPrintTag } from './quickAddPrintTag.svelte';
+import { QuickAddScan, QUICK_ADD_HANDLES } from './quickAddScan.svelte';
+import { ThisIsIt } from './quickAddThisIsIt.svelte';
+import { tagPrint } from './tagPrint.svelte';
 
 /** How long typing pauses before the draft is written. */
 const DRAFT_DEBOUNCE_MS = 600;
 
+/** How long Save waits for the open tag picker to hand over its Tags. */
+const TAGS_WAIT_MS = 3000;
+
 /** The save bar's "Draft saved on this device" is real: what the stored draft is doing. */
 export type DraftStatus = 'none' | 'saving' | 'saved' | 'failed';
-import { ThisIsIt } from './quickAddThisIsIt.svelte';
-import { QuickAddScan, QUICK_ADD_HANDLES } from './quickAddScan.svelte';
 
 /** A toast naming what a scan replaced, with Undo when it can be taken back. */
 function notify(message: string, undo?: () => void): void {
@@ -59,10 +61,13 @@ export interface SavedItem {
 export class QuickAdd {
 	readonly form = new QuickAddForm();
 	/** Product barcode lookup: the exact match, then UPCitemdb (#114). */
-	readonly barcode = new QuickAddBarcode(this.form, (found) => {
-		this._duplicates = found;
-		this._duplicatesFromBarcode = true;
-	});
+	readonly barcode = new QuickAddBarcode(
+		this.form,
+		(found) => {
+			this._duplicates = { candidates: found, origin: 'barcode' };
+		},
+		(message, undo) => notify(message, undo)
+	);
 	/** The photos on the form; they upload after the item is created. */
 	readonly photos = new QuickAddPhotos();
 	/** The photo AI: looks at the photos whenever one is added or removed (#115). */
@@ -85,7 +90,7 @@ export class QuickAdd {
 		reserve: (count) => printerSettings.reserve(count),
 		print: (pairs, options) => tagPrint.print(pairs, options),
 		reprintLastAction: () => tagPrint.reprintLastAction(),
-		notify: (message, action) => showToast(message, 'success', 10_000, { action }),
+		notify: (message, action) => showToast(message, 'success', UNDO_TOAST_MS, { action }),
 	});
 	/** What a scanned location, product barcode or asset tag does to the form (#117, #118). */
 	readonly scan = new QuickAddScan(this.form, this.barcode, {
@@ -99,8 +104,11 @@ export class QuickAdd {
 	private _saving = $state(false);
 	private _error = $state<string | null>(null);
 	private _saved = $state<SavedItem | null>(null);
-	private _duplicates = $state<DuplicateCandidate[]>([]);
-	private _duplicatesFromBarcode = false;
+	/** The open duplicate sheet: its candidates and what asked (a barcode match or Save's check). */
+	private _duplicates = $state<{
+		candidates: DuplicateCandidate[];
+		origin: 'barcode' | 'save';
+	} | null>(null);
 	private _photoTotal = $state(0);
 	private _draftStatus = $state<DraftStatus>('none');
 	private _draftRestored = $state(false);
@@ -127,7 +135,7 @@ export class QuickAdd {
 
 	/** The likely duplicates the duplicate sheet shows; empty when the sheet is closed. */
 	get duplicates(): DuplicateCandidate[] {
-		return this._duplicates;
+		return this._duplicates?.candidates ?? [];
 	}
 	/** How many photos the saved item was given to upload, and how many still wait for a retry. */
 	get photoSummary(): { total: number; failed: number } {
@@ -176,16 +184,29 @@ export class QuickAdd {
 		};
 	}
 
-	/** Load the stored draft into the form and photos. Resolves true when there was one. */
+	/**
+	 * Load the stored draft into the form and photos. Resolves true when there was one. A draft
+	 * whose item was already created comes back as the confirmation with its failed photos.
+	 */
 	async restoreDraft(): Promise<boolean> {
 		// A form already filled in this session is newer than anything stored.
 		if (!this.form.isEmpty || this.photos.items.length > 0) return false;
 		const draft = await this.draftStore.load();
 		if (!draft) return false;
 		this.form.restore(draft.form);
-		this.photos.restore(draft.photos);
-		this._draftRestored = true;
+		this.photos.restore(draft.photos, { primaryPending: draft.saved?.primaryPending });
 		this._draftStatus = 'saved';
+		if (draft.saved) {
+			const { id, name, path, assetId } = draft.saved;
+			this._saved = { id, name, path, assetId, problems: [] };
+			this._photoTotal = draft.photos.length;
+			this._phase = 'saved';
+			void this.readProblems(id).then((problems) => {
+				if (this._saved?.id === id) this._saved = { ...this._saved, problems };
+			});
+		} else {
+			this._draftRestored = true;
+		}
 		return true;
 	}
 
@@ -231,7 +252,9 @@ export class QuickAdd {
 	/** Write the draft now (the tab is going to the background). */
 	async flushDraft(): Promise<void> {
 		clearTimeout(this.draftTimer);
-		if (this._phase === 'saved' || (this.form.isEmpty && this.photos.items.length === 0)) return;
+		// Saving and the confirmation own the stored draft (`keepSavedDraft`).
+		if (this._saving || this._phase === 'saved') return;
+		if (this.form.isEmpty && this.photos.items.length === 0) return;
 		const epoch = this.draftEpoch;
 		const ok = await this.draftStore.save({
 			form: this.form.snapshot(),
@@ -239,6 +262,30 @@ export class QuickAdd {
 			updatedAt: Date.now(),
 		});
 		if (epoch === this.draftEpoch) this._draftStatus = ok ? 'saved' : 'failed';
+	}
+
+	/**
+	 * The item exists: keep only what is still to upload in the stored draft, with the item's
+	 * marker, so a reload brings the confirmation (with Retry) back and never the form again.
+	 * Nothing to upload drops the draft.
+	 */
+	private async keepSavedDraft(saved: SavedItem): Promise<void> {
+		if (this.photos.items.length === 0) return this.dropDraft();
+		clearTimeout(this.draftTimer);
+		this.draftEpoch++;
+		const marker: SavedMarker = {
+			id: saved.id,
+			name: saved.name,
+			path: saved.path,
+			assetId: saved.assetId,
+			primaryPending: this.photos.primaryPending,
+		};
+		await this.draftStore.save({
+			form: this.form.snapshot(),
+			photos: this.photos.snapshot(),
+			updatedAt: Date.now(),
+			saved: marker,
+		});
 	}
 
 	/** Remove the stored draft and everything that says one exists. */
@@ -284,11 +331,7 @@ export class QuickAdd {
 			}
 		}
 		if (this.form.location) return;
-		const found = defaultLocation({
-			fromQuery: null,
-			remembered: loadLastLocation(),
-			pathOf: ctx.pathOf,
-		});
+		const found = defaultLocation({ remembered: loadLastLocation(), pathOf: ctx.pathOf });
 		if (found) this.form.setLocation(found, found.source);
 	}
 
@@ -325,63 +368,72 @@ export class QuickAdd {
 		this.applyPending();
 	}
 
-	/**
-	 * Save: first ask for likely duplicates (name, serial, barcode); any found open the duplicate
-	 * sheet (`duplicates`) and nothing is written. A failing check never blocks the save.
-	 */
-	async save(signal?: AbortSignal): Promise<void> {
+	/** One Save at a time, only with Name and Location; clears the last error first. */
+	private async attempt(task: () => Promise<void>): Promise<void> {
 		if (this._saving || !this.form.canSave || !this.form.location) return;
 		this._saving = true;
 		this._error = null;
 		try {
+			await task();
+		} finally {
+			this._saving = false;
+		}
+	}
+
+	/**
+	 * Save: first ask for likely duplicates (name, serial, barcode); any found open the duplicate
+	 * sheet (`duplicates`) and nothing is written. A failing check never blocks the save. A typed
+	 * Product barcode that is no barcode, or a tag picker that stays open, stops it with a reason.
+	 */
+	save(signal?: AbortSignal): Promise<void> {
+		return this.attempt(async () => {
+			if (!this.barcode.validate()) {
+				this._error = 'Fix the Product barcode first';
+				return;
+			}
+			// A press on Save closes the open tag picker, which hands its Tags over first.
+			if (!(await this.form.whenTagsSettled(TAGS_WAIT_MS))) {
+				this._error = 'Finish choosing the Tags first';
+				return;
+			}
 			const found = await this.findDuplicates(signal);
 			if (found.length > 0) {
-				this._duplicates = found;
-				this._duplicatesFromBarcode = false;
+				this._duplicates = { candidates: found, origin: 'save' };
 				return;
 			}
 			await this.write(signal);
-		} finally {
-			this._saving = false;
-		}
+		});
 	}
 
 	/** "It's another one": close the sheet and carry on saving without asking again. */
-	async saveAnother(signal?: AbortSignal): Promise<void> {
-		if (this._saving || !this.form.canSave || !this.form.location) return;
-		this._duplicates = [];
-		this._saving = true;
-		this._error = null;
-		try {
-			await this.write(signal);
-		} finally {
-			this._saving = false;
-		}
+	saveAnother(signal?: AbortSignal): Promise<void> {
+		return this.attempt(() => {
+			this._duplicates = null;
+			return this.write(signal);
+		});
 	}
 
 	/**
-	 * "It's another one" on the duplicate sheet: after a barcode match the lookup goes on; after
-	 * Save's check the save does.
+	 * "It's another one" on the duplicate sheet: after a barcode match the lookup goes on (and
+	 * Save's check will not show those items again for this draft); after Save's check the save does.
 	 */
 	async anotherOne(signal?: AbortSignal): Promise<void> {
-		if (!this._duplicatesFromBarcode) return this.saveAnother(signal);
-		this._duplicates = [];
-		this._duplicatesFromBarcode = false;
+		if (this._duplicates?.origin !== 'barcode') return this.saveAnother(signal);
+		this.form.rejectDuplicates(this._duplicates.candidates.map((c) => c.id));
+		this._duplicates = null;
 		await this.barcode.run(this.form.field('barcode').value, { skipMatch: true });
 	}
 
 	/** Close the duplicate sheet and keep the draft as it is. */
 	dismissDuplicates(): void {
-		this._duplicates = [];
-		this._duplicatesFromBarcode = false;
+		this._duplicates = null;
 	}
 
 	/** Just open or Discard: drop the draft, stored copy included (the view confirms first). */
 	discardDraft(): void {
 		void this.dropDraft();
-		this._duplicatesFromBarcode = false;
 		this._pending = null;
-		this._duplicates = [];
+		this._duplicates = null;
 		this._error = null;
 		this.form.reset();
 		this.photos.clear();
@@ -392,39 +444,49 @@ export class QuickAdd {
 		const text = (name: 'name' | 'serial' | 'barcode') => this.form.field(name).value.trim();
 		const draft = { name: text('name'), serial: text('serial'), barcode: text('barcode') };
 		try {
-			return (await items.likelyDuplicates(draft, signal)).candidates;
+			const { candidates } = await items.likelyDuplicates(draft, signal);
+			return candidates.filter((c) => !this.form.rejectedDuplicates.includes(c.id));
 		} catch {
 			return [];
 		}
 	}
 
-	/** One call creates the item (all or nothing), then the hints are read for the confirmation. */
+	/**
+	 * One call creates the item (all or nothing). The stored draft then turns into the item's
+	 * marker plus the photos still to upload, the photos go up (primary first), and the hints
+	 * are read for the confirmation. Photos that fail stay in the draft until Retry or discard.
+	 */
 	private async write(signal?: AbortSignal): Promise<void> {
 		const location = this.form.location;
 		if (!location) return;
 		try {
 			const result = await items.quickAdd(this.form.request(), signal);
 			saveLastLocation(location.id);
-			void this.dropDraft();
-			this._photoTotal = this.photos.items.length;
-			await this.uploadPhotos(result.item.id, signal);
-			const problems = await this.readProblems(result.item.id, signal);
-			this._saved = {
+			const created: SavedItem = {
 				id: result.item.id,
 				name: result.item.name,
 				path: location.path,
 				assetId: result.item.assetId ?? null,
-				problems,
+				problems: [],
 			};
+			this._photoTotal = this.photos.items.length;
+			await this.keepSavedDraft(created);
+			await this.uploadPhotos(created.id, signal);
+			const saved = { ...created, problems: await this.readProblems(created.id, signal) };
+			await this.keepSavedDraft(saved);
+			this._saved = saved;
 			this._phase = 'saved';
 		} catch (err) {
 			this._error = errorMessage(err, 'Could not save the item');
+			void this.flushDraft();
 		}
 	}
 
 	/** Upload the photos still on the form to the saved item (primary first). */
 	private uploadPhotos(itemId: string, signal?: AbortSignal): Promise<number> {
-		return this.photos.uploadTo((file) => items.uploadAttachment(itemId, file, { signal }));
+		return this.photos.uploadTo((file, { primary }) =>
+			items.uploadAttachment(itemId, file, { signal, primary })
+		);
 	}
 
 	private readProblems(itemId: string, signal?: AbortSignal): Promise<ItemProblem[]> {
@@ -442,21 +504,25 @@ export class QuickAdd {
 		try {
 			await this.uploadPhotos(saved.id, signal);
 			this._saved = { ...saved, problems: await this.readProblems(saved.id, signal) };
+			await this.keepSavedDraft(saved);
 		} finally {
 			this._saving = false;
 		}
 	}
 
-	/** A blank form with the same location (chip Last used). */
+	/** A blank form with the same location (chip Last used); failed photos are let go. */
 	addAnother(): void {
+		void this.dropDraft();
 		this.form.reset({ keepLocation: true });
 		this.photos.clear();
 		this._photoTotal = 0;
 		this._saved = null;
 		this._error = null;
-		this._duplicates = [];
+		this._duplicates = null;
 		this._draftRestored = false;
 		this._phase = 'form';
+		// A way in that arrived while the confirmation was up applies to the fresh form.
+		if (this._pending) this.applyPending();
 	}
 }
 

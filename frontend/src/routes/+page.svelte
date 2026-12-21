@@ -28,10 +28,11 @@
 		homeShortcuts,
 		lentCard,
 		RECENT_COUNT,
+		loadDraftSummary,
 		resumeDraftCard,
 	} from '$lib/components/home/home';
 	import ResumeDraftCard from '$lib/components/home/ResumeDraftCard.svelte';
-	import { idbDraftStore, type DraftSummary } from '$lib/services/quickAddDraftStore';
+	import type { DraftSummary } from '$lib/services/quickAddDraftStore';
 	import type { SearchHit, SearchIndexStatus } from '$lib/types';
 
 	let query = $state('');
@@ -93,7 +94,7 @@
 			if (!routeGuards.home()) return;
 			if (printerSettings.printingAvailable) void printerSettings.ensureLoaded();
 			void searchCounts.refresh();
-			void idbDraftStore.summary().then((s) => (draftSummary = s));
+			void loadDraftSummary().then((s) => (draftSummary = s));
 			await loadRecent();
 		})();
 		return () => {

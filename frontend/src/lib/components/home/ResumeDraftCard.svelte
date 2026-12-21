@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { ImageIcon } from 'lucide-svelte';
 	import IndexCard from '$lib/components/IndexCard.svelte';
-	import type { ResumeDraftCard } from './home';
+	import type { ResumeDraft } from './home';
 
 	/**
 	 * Home's Resume draft card (spec #42, Needs attention): the Quick-add draft's first photo, its
 	 * name ("Unnamed item" when it has none) and how long ago it was last edited. The whole card
 	 * opens `/add`, which restores the draft.
 	 */
-	let { card, href }: { card: ResumeDraftCard; href: string } = $props();
+	let { card, href }: { card: ResumeDraft; href: string } = $props();
 
 	let url = $state<string | null>(null);
 	$effect(() => {

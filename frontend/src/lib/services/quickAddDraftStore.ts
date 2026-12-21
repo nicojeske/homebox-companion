@@ -20,6 +20,22 @@ export interface StoredDraft {
 	photos: File[];
 	/** Epoch ms of the last edit. */
 	updatedAt: number;
+	/**
+	 * Present once the item was created: the draft then only keeps the photos that did not upload
+	 * (`photos`), and reopening `/add` shows the confirmation with Retry instead of the form.
+	 */
+	saved?: SavedMarker;
+}
+
+/** The created item a draft belongs to (see `StoredDraft.saved`). */
+export interface SavedMarker {
+	id: string;
+	name: string;
+	/** The location's full path. */
+	path: string;
+	assetId: string | null;
+	/** The chosen primary photo has not uploaded yet: its retry asks for primary. */
+	primaryPending: boolean;
 }
 
 /** What Home's Resume draft card shows. */

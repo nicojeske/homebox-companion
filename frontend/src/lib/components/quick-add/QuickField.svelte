@@ -2,10 +2,10 @@
 	import FillPill from '$lib/components/item-page/FillPill.svelte';
 	import {
 		FIELD_LABELS,
+		FIELD_MAX_LENGTH,
 		type FieldName,
 		type QuickAddForm,
 	} from '$lib/workflows/quickAddForm.svelte';
-	import { SOURCE_LABELS } from './sourceLabels';
 	import SourceChip from './SourceChip.svelte';
 
 	/**
@@ -23,6 +23,8 @@
 		readonly?: boolean;
 		/** The value is settled: Enter or leaving the field (Product barcode runs its lookup). */
 		oncommit?: () => void;
+		/** Why the typed value is no good (Product barcode's check digit); shown under the field. */
+		error?: string | null;
 	}
 
 	let {
@@ -33,6 +35,7 @@
 		wide = false,
 		readonly = false,
 		oncommit,
+		error = null,
 	}: Props = $props();
 
 	const field = $derived(form.field(name));
@@ -53,6 +56,7 @@
 				<textarea
 					id="qa-{name}"
 					rows="3"
+					maxlength={FIELD_MAX_LENGTH[name]}
 					class="{inputClass} resize-y"
 					value={field.value}
 					oninput={(e) => form.type(name, e.currentTarget.value)}
@@ -63,9 +67,11 @@
 					type="text"
 					{inputmode}
 					{readonly}
+					maxlength={FIELD_MAX_LENGTH[name]}
 					class={inputClass}
 					value={field.value}
 					oninput={(e) => form.type(name, e.currentTarget.value)}
+					aria-invalid={error ? 'true' : undefined}
 					onblur={oncommit}
 					onkeydown={(e) => {
 						if (e.key === 'Enter' && oncommit) {
@@ -77,13 +83,16 @@
 			{/if}
 			{#if field.source}<SourceChip source={field.source} />{/if}
 		</div>
+		{#if error}
+			<p role="alert" class="text-label text-late-red">{error}</p>
+		{/if}
 		{#if field.pills.length > 0}
 			<div class="flex flex-wrap gap-xs pb-xs">
 				{#each field.pills as pill (pill.source)}
 					<FillPill
 						{label}
 						value={pill.value}
-						source={SOURCE_LABELS[pill.source]}
+						source={pill.source}
 						onuse={() => form.usePill(name, pill.source)}
 						ondismiss={() => form.dismissPill(name, pill.source)}
 					/>

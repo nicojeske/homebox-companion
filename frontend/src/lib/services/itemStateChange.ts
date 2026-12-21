@@ -3,11 +3,24 @@
  * through the server's item state service, then toast its words ("Returned", "Lent to Jonas")
  * with an Undo that writes the change's snapshot back (`POST /items/{id}/state/undo`). Lend,
  * Gone, Not gone after all and Move call this with their own API call; the item page passes
- * `onChanged` to reload once an Undo went through.
+ * `onChanged` to reload once an Undo went through. Quick-add's This is it (`FromDraft`, which
+ * also uploads photos and so toasts on its own) shares `refreshAfterItemWrite`.
  */
 import { items, type StateChangeResult } from '$lib/api/items';
 import { searchCounts } from '$lib/search/counts.svelte';
+import { searchState } from '$lib/search/searchState.svelte';
 import { undoableToast } from './undoableToast';
+
+/**
+ * What the screens re-read after a state-changing write or its Undo (spec #41, Counts): the
+ * Lent out / Gone counts and an open Search. Every path that writes an item's state calls this:
+ * `changeItemState` below, and Quick-add's This is it (`FromDraft`). Chat approvals have their
+ * own (`chatToolRefresh.ts`).
+ */
+export function refreshAfterItemWrite(): void {
+	void searchCounts.refresh();
+	searchState.revalidate();
+}
 
 /**
  * Make the change; throws (the server's message) when it is refused, and then toasts nothing.
@@ -19,11 +32,11 @@ export async function changeItemState(
 	onChanged: () => unknown
 ): Promise<{ result: StateChangeResult; toastId: number }> {
 	const result = await change(itemId);
-	void searchCounts.refresh();
+	refreshAfterItemWrite();
 	const toastId = undoableToast(result.message, {
 		run: async () => {
 			await items.undoState(itemId, result.undo);
-			void searchCounts.refresh();
+			refreshAfterItemWrite();
 			onChanged();
 		},
 		undone: `Undone: ${result.message}`,

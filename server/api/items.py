@@ -4,7 +4,7 @@ import asyncio
 from datetime import date
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from loguru import logger
 
@@ -78,6 +78,7 @@ def _build_item_detail(full_item: dict[str, Any], raw_path: list[dict[str, Any]]
             primary=a.get("primary", False),
             mimeType=a.get("mimeType"),
             createdAt=a.get("createdAt"),
+            hasThumbnail=bool(a.get("thumbnail")),
         )
         for a in full_item.get("attachments", [])
         if a.get("id")
@@ -356,6 +357,7 @@ async def upload_item_attachment(
     file: Annotated[UploadFile, File(description="Image file to upload")],
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
+    primary: Annotated[bool, Form(description="Make this photo the item's primary one")] = False,
 ) -> dict[str, Any]:
     """Upload an attachment (image) to an existing item."""
     logger.info(f"Uploading attachment to item: {item_id}")
@@ -385,6 +387,7 @@ async def upload_item_attachment(
         filename=filename,
         mime_type=mime_type,
         attachment_type="photo",
+        primary=primary,
     )
     logger.info(f"Successfully uploaded attachment to item {item_id}")
     return result

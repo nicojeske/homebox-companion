@@ -16,6 +16,8 @@ export interface QuickAddPhoto {
 export class QuickAddPhotos {
 	private _items = $state<QuickAddPhoto[]>([]);
 	private nextId = 0;
+	/** The draft's primary photo has not gone up yet (it failed, or nothing was uploaded). */
+	private _primaryPending = true;
 
 	/** In order; the first is primary. */
 	get items(): QuickAddPhoto[] {
@@ -23,6 +25,13 @@ export class QuickAddPhotos {
 	}
 	get primary(): QuickAddPhoto | undefined {
 		return this._items[0];
+	}
+	/**
+	 * The chosen primary photo is still to upload. While it is, uploads ask Homebox for primary on
+	 * the first photo, so a retry puts it first even after a later photo got in ahead of it.
+	 */
+	get primaryPending(): boolean {
+		return this._primaryPending;
 	}
 
 	/** Add the images among `files`; returns how many files were not images. */
@@ -38,9 +47,10 @@ export class QuickAddPhotos {
 	}
 
 	/** Replace the list with files from a draft (first is primary). */
-	restore(files: Iterable<File>): void {
+	restore(files: Iterable<File>, options: { primaryPending?: boolean } = {}): void {
 		this.clear();
 		this.add(files);
+		this._primaryPending = options.primaryPending ?? true;
 	}
 
 	makePrimary(id: string): void {
@@ -57,16 +67,25 @@ export class QuickAddPhotos {
 	clear(): void {
 		this._items.forEach((p) => revokeObjectUrl(p.file));
 		this._items = [];
+		this._primaryPending = true;
 	}
 
 	/**
 	 * Upload every photo still here, in order (primary first), one at a time. Uploaded photos
-	 * leave the list; failed ones stay marked. Returns how many failed.
+	 * leave the list; failed ones stay marked. The chosen primary photo is sent with
+	 * `primary: true` while it is pending (`claimPrimary: false` for an item that has its own
+	 * primary, which stays). Returns how many failed.
 	 */
-	async uploadTo(upload: (file: File) => Promise<unknown>): Promise<number> {
+	async uploadTo(
+		upload: (file: File, options: { primary: boolean }) => Promise<unknown>,
+		{ claimPrimary = true }: { claimPrimary?: boolean } = {}
+	): Promise<number> {
+		const first = this._items[0];
 		for (const photo of [...this._items]) {
+			const primary = claimPrimary && this._primaryPending && photo === first;
 			try {
-				await upload(photo.file);
+				await upload(photo.file, { primary });
+				if (primary) this._primaryPending = false;
 				this.remove(photo.id);
 			} catch {
 				const current = this._items.find((p) => p.id === photo.id);

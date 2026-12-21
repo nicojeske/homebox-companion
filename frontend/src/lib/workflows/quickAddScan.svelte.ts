@@ -45,10 +45,13 @@ export class QuickAddScan {
 				return this.location(code);
 			case 'barcode':
 				return this.product(code.gtin);
-			case 'asset':
-				// A tag held by a location is the Asset tag field's block ("Already on Garage"), not
-				// a location scan: here a tag is only ever a tag for the new item.
+			case 'asset': {
+				// A tag held by a location names that location, like a location code (Scanning
+				// everywhere's rule); held by an item or spare, it is the Asset tag field's.
+				const found = await locationFromCode(code, this.deps.lookups).catch(() => null);
+				if (found && 'locationId' in found) return this.setLocation(found.locationId);
 				return this.deps.assetTag.enter(code.assetId);
+			}
 			default:
 				return { notForTask: null };
 		}
@@ -57,6 +60,11 @@ export class QuickAddScan {
 	private async location(code: ScannedCode): Promise<TaskOutcome> {
 		const found = await locationFromCode(code, this.deps.lookups);
 		if ('notForTask' in found) return found;
+		return this.setLocation(found.locationId);
+	}
+
+	private setLocation(locationId: string): TaskOutcome {
+		const found = { locationId };
 		const path = this.deps.pathOf(found.locationId);
 		if (path === undefined) return { notForTask: 'That is not a location in Homebox' };
 		const before = this.form.location;
@@ -68,13 +76,8 @@ export class QuickAddScan {
 	}
 
 	private product(gtin: string): TaskOutcome {
-		const before = this.form.field('barcode').value.trim();
-		if (before === gtin) return true;
-		const snapshot = this.form.snapshot();
-		this.form.dropLookupValues();
-		this.form.set('barcode', gtin, 'scan');
-		void this.barcode.run(gtin);
-		if (before) this.deps.notify(`Product barcode: ${before} → ${gtin}`, () => this.undo(snapshot));
+		if (this.form.field('barcode').value.trim() === gtin) return true;
+		void this.barcode.replace(gtin, 'scan');
 		return true;
 	}
 

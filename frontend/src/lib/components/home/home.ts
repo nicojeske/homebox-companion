@@ -11,7 +11,7 @@ import {
 import type { SearchCounts } from '$lib/types';
 import { localDate, shortDate } from '$lib/utils/itemState';
 import { formatAge } from '$lib/utils/formatAge';
-import type { DraftSummary } from '$lib/services/quickAddDraftStore';
+import { idbDraftStore, type DraftSummary } from '$lib/services/quickAddDraftStore';
 
 /** The shortcut dividers on Home, in order. Destinations come from the nav config. */
 const SHORTCUT_IDS: readonly NavId[] = ['move', 'scanShelf', 'printTags'];
@@ -78,7 +78,7 @@ export function lentCard(
 }
 
 /** What Home's Resume draft card shows. */
-export interface ResumeDraftCard {
+export interface ResumeDraft {
 	/** The draft's name, or "Unnamed item". */
 	name: string;
 	/** "5 minutes ago": when the draft was last edited. */
@@ -91,11 +91,16 @@ export interface ResumeDraftCard {
 export function resumeDraftCard(
 	summary: DraftSummary | null,
 	now: number = Date.now()
-): ResumeDraftCard | null {
+): ResumeDraft | null {
 	if (!summary) return null;
 	return {
 		name: summary.name.trim() || 'Unnamed item',
 		age: formatAge(summary.updatedAt, now),
 		photo: summary.photo,
 	};
+}
+
+/** The Quick-add draft stored on this device, for the Resume draft card; `null` when there is none. */
+export function loadDraftSummary(): Promise<DraftSummary | null> {
+	return idbDraftStore.summary();
 }

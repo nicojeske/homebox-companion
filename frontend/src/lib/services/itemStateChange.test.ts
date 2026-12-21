@@ -4,12 +4,16 @@ const mocks = vi.hoisted(() => ({
 	undoState: vi.fn(),
 	showToast: vi.fn(),
 	refreshCounts: vi.fn(),
+	revalidate: vi.fn(),
+}));
+vi.mock('$lib/search/searchState.svelte', () => ({
+	searchState: { revalidate: mocks.revalidate },
 }));
 vi.mock('$lib/search/counts.svelte', () => ({ searchCounts: { refresh: mocks.refreshCounts } }));
 vi.mock('$lib/api/items', () => ({ items: { undoState: mocks.undoState } }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.showToast }));
 
-import { changeItemState } from './itemStateChange';
+import { changeItemState, refreshAfterItemWrite } from './itemStateChange';
 
 const RESULT = {
 	message: 'Returned',
@@ -82,5 +86,22 @@ describe('changeItemState', () => {
 			changeItemState('item-1', () => Promise.reject(new Error('no')), vi.fn())
 		).rejects.toThrow();
 		expect(mocks.refreshCounts).not.toHaveBeenCalled();
+	});
+});
+
+describe('refreshAfterItemWrite', () => {
+	it('re-reads the counts and reruns an open Search', () => {
+		refreshAfterItemWrite();
+		expect(mocks.refreshCounts).toHaveBeenCalledOnce();
+		expect(mocks.revalidate).toHaveBeenCalledOnce();
+	});
+
+	it('is what a state change calls, on the write and on Undo', async () => {
+		const change = vi.fn().mockResolvedValue(RESULT);
+		mocks.undoState.mockResolvedValue(RESULT);
+		await changeItemState('item-1', change, vi.fn());
+		expect(mocks.revalidate).toHaveBeenCalledTimes(1);
+		await mocks.showToast.mock.calls[0][3].action.run();
+		expect(mocks.revalidate).toHaveBeenCalledTimes(2);
 	});
 });

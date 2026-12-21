@@ -124,6 +124,10 @@ class DraftValues(BaseModel):
     notes: str | None = None
 
 
+DRAFT_KEYS = tuple(field.alias or name for name, field in DraftValues.model_fields.items())
+"""The ``EntityUpdate`` keys (wire names) ``FromDraft`` fills when they are empty on the item."""
+
+
 class FromDraftRequest(BaseModel):
     """``POST /items/{id}/state/from-draft``: what This is it applies. Nothing is overwritten:
     ``values`` and ``barcode`` fill empty fields, ``assetId`` goes on an item that is not Tagged,

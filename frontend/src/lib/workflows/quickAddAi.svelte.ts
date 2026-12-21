@@ -44,6 +44,7 @@ export class QuickAddAi {
 	private _photoCount = $state(0);
 	private controller: AbortController | null = null;
 	private seen = '';
+	private seenLookup = '';
 
 	constructor(
 		private readonly form: QuickAddForm,
@@ -82,6 +83,13 @@ export class QuickAddAi {
 	/** The current photos are known and need no run (they came back with a restored draft). */
 	settle(): void {
 		this.seen = this.key();
+		this.seenLookup = this.lookupKey();
+	}
+
+	/** The product the barcode lookup found, as a key; empty without a hit. */
+	private lookupKey(): string {
+		const lookup = this.form.lookup;
+		return lookup?.status === 'hit' ? lookup.code : '';
 	}
 
 	/** Cancel a run in progress and clear the status. */
@@ -161,8 +169,12 @@ export class QuickAddAi {
 		return $effect.root(() => {
 			$effect(() => {
 				const key = this.key();
+				const lookup = this.lookupKey();
 				const on = enabled();
-				if (key === this.seen) return;
+				// A lookup that arrives after the photos is new context: look once more.
+				const lookupArrived = lookup !== '' && lookup !== this.seenLookup && key !== '';
+				this.seenLookup = lookup;
+				if (key === this.seen && !lookupArrived) return;
 				this.seen = key;
 				untrack(() => {
 					if (on) void this.refresh();

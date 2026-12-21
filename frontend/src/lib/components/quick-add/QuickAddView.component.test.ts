@@ -52,7 +52,7 @@ vi.mock('$lib/stores/locations.svelte', () => ({
 	locationStore: { pathOf: mocks.pathOf, flatList: [], tree: [] },
 }));
 vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => ({
-	default: (await import('./LocationPickerStub.svelte')).default,
+	default: (await import('./tests/LocationPickerStub.svelte')).default,
 }));
 
 import { QuickAdd } from '$lib/workflows/quickAdd.svelte';
@@ -291,7 +291,7 @@ describe('QuickAddView: saving', () => {
 		setup();
 		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Kabel' } });
 		await fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
-		expect(mocks.quickAdd).toHaveBeenCalledTimes(1);
+		await vi.waitFor(() => expect(mocks.quickAdd).toHaveBeenCalledTimes(1));
 	});
 
 	it('Ctrl+Enter does nothing while Name is missing', async () => {
@@ -510,9 +510,7 @@ describe('QuickAddView: photos', () => {
 		expect(mocks.upload).toHaveBeenLastCalledWith(
 			'i1',
 			expect.objectContaining({ name: 'b.jpg' }),
-			{
-				signal: undefined,
-			}
+			{ signal: undefined, primary: false }
 		);
 	});
 
@@ -585,6 +583,26 @@ describe('QuickAddView: the draft', () => {
 	});
 });
 
+describe('QuickAddView: the order of the form', () => {
+	it('follows the spec: Name, Location, Asset tag, Quantity, Tags, Description', () => {
+		setup();
+		const at = (text: string | RegExp) => screen.getAllByText(text, { selector: 'label, span' })[0];
+		const order = [
+			at('Name'),
+			at('Location'),
+			at('Asset tag'),
+			at('Quantity'),
+			at('Tags'),
+			at('Description'),
+		];
+		for (let i = 1; i < order.length; i++) {
+			expect(
+				order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy();
+		}
+	});
+});
+
 describe('QuickAddView: barcode lookup', () => {
 	const typeBarcode = async (value: string, how: 'blur' | 'enter' = 'blur') => {
 		const field = screen.getByLabelText('Product barcode');
@@ -592,6 +610,17 @@ describe('QuickAddView: barcode lookup', () => {
 		if (how === 'enter') await fireEvent.keyDown(field, { key: 'Enter' });
 		else await fireEvent.blur(field);
 	};
+
+	it('a typed barcode with a wrong check digit shows an inline error, and Save says to fix it', async () => {
+		setup();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Drill' } });
+		await typeBarcode('4006381333932');
+		expect(await screen.findByText('Check digit is wrong')).toBeInTheDocument();
+		expect(mocks.lookup).not.toHaveBeenCalled();
+		await fireEvent.click(saveButton());
+		expect(await screen.findByText('Fix the Product barcode first')).toBeInTheDocument();
+		expect(mocks.quickAdd).not.toHaveBeenCalled();
+	});
 
 	it('a typed valid EAN on leaving the field fills Name and Manufacturer with Lookup chips and shows the card', async () => {
 		setup();

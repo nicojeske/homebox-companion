@@ -219,3 +219,16 @@ def test_by_asset_id_location_populated_from_full_item_parent() -> None:
     data = response.json()
     assert data["locationId"] == "loc-9"
     assert data["locationName"] == "Basement"
+
+
+def test_detail_says_which_attachments_have_their_thumbnail() -> None:
+    """Homebox nests a photo's thumbnail in it; deleting a photo before that can wedge Homebox."""
+    item = {
+        **BASE_ITEM,
+        "attachments": [
+            {"id": "a1", "title": "a", "type": "photo", "thumbnail": {"id": "t1"}},
+            {"id": "a2", "title": "b", "type": "photo"},
+        ],
+    }
+    data = _make_client(_StubHomeboxClient(item)).get("/items/item-1").json()
+    assert [a["hasThumbnail"] for a in data["attachments"]] == [True, False]

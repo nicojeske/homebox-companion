@@ -164,8 +164,8 @@ class BarcodeLookup:
             return LookupResult(code=code, status=LookupStatus.ERROR)
 
         reply_code = body.get("code") if isinstance(body, dict) else None
-        logger.debug(
-            f"UPCitemdb {code}: {response.status_code} {reply_code}, "
+        logger.info(
+            f"UPCitemdb lookup {code}: {response.status_code} {reply_code}, "
             f"{response.headers.get('X-RateLimit-Remaining')} lookups left today"
         )
         now = datetime.fromtimestamp(self._clock(), UTC)

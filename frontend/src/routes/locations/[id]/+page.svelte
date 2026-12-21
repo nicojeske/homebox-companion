@@ -5,22 +5,25 @@
 	 * `LocationPageState`, the parts live in `lib/components/location-page/`.
 	 */
 	import { onMount, untrack } from 'svelte';
-	import { MapPin } from 'lucide-svelte';
+	import { MapPin, Settings } from 'lucide-svelte';
 	import { page } from '$app/state';
 	import EmptyDrawer from '$lib/components/EmptyDrawer.svelte';
 	import IndexingNote from '$lib/components/IndexingNote.svelte';
 	import ItemGrid from '$lib/components/location-page/ItemGrid.svelte';
 	import LocationHero from '$lib/components/location-page/LocationHero.svelte';
+	import LocationSettingsSheet from '$lib/components/location-page/LocationSettingsSheet.svelte';
 	import LocationMissing from '$lib/components/location-page/LocationMissing.svelte';
 	import SubLocationTiles from '$lib/components/location-page/SubLocationTiles.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { LocationPageState } from '$lib/locations/locationPage.svelte';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { routeGuards } from '$lib/utils/routeGuard';
 
 	const loader = new LocationPageState();
 	const locationId = $derived(page.params.id);
 	let ready = $state(false);
+	let settingsOpen = $state(false);
 
 	onMount(() => {
 		void getInitPromise().then(() => {
@@ -48,7 +51,23 @@
 		{#if data.status.building}
 			<IndexingNote status={data.status} class="text-label text-ink-faded" />
 		{/if}
-		<LocationHero location={data.location} counts={data.counts} />
+		<LocationHero location={data.location} counts={data.counts}>
+			{#snippet gear()}
+				<button
+					type="button"
+					class="relative shrink-0 rounded-tag p-xs text-ink-faded hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+					aria-label="Location settings"
+					onclick={() => (settingsOpen = true)}
+				>
+					<Settings size={18} aria-hidden="true" />
+				</button>
+			{/snippet}
+		</LocationHero>
+		<LocationSettingsSheet
+			bind:open={settingsOpen}
+			location={data.location}
+			onchanged={() => loader.reload()}
+		/>
 		<SubLocationTiles tiles={data.subLocations} />
 		<ItemGrid items={data.items} />
 	{:else if loader.status === 'failed'}

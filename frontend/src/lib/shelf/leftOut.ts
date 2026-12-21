@@ -1,0 +1,89 @@
+/**
+ * Left out (spec #46, ticket #172): plain functions over the session record. A left-out card
+ * leaves `record.cards` (so Submit all, Print n and the duplicate checks see only included
+ * cards) and waits in `record.leftOut` with its reason and its place; Put back reverses it.
+ *
+ * Other tickets leave cards out through `leaveOut` with their own reason: #177 passes
+ * `{kind:'have', ...}` ("already have it · will update: ..."), #178 `{kind:'same', cardId}`
+ * ("same as card 3"). `reasonText` words every reason for the list.
+ */
+import type {
+	ShelfCardRecord,
+	ShelfLeftOutReason,
+	ShelfLeftOutRecord,
+	ShelfSessionRecord,
+} from '$lib/services/shelfSessionStore';
+
+/** Leaves a card out; false when it is not on the list. */
+export function leaveOut(
+	record: ShelfSessionRecord,
+	cardId: string,
+	reason: ShelfLeftOutReason = { kind: 'removed' }
+): boolean {
+	const at = record.cards.findIndex((c) => c.id === cardId);
+	if (at < 0) return false;
+	const [card] = record.cards.splice(at, 1);
+	const slot = record.cards.slice(0, at).filter((c) => c.tileId === card.tileId).length;
+	record.leftOut.push({ id: card.id, card, slot, reason });
+	if (record.marks.card === cardId) record.marks.card = null;
+	return true;
+}
+
+/** Where a card goes back: tile order, then its slot among its tile's cards. */
+function insertAt(record: ShelfSessionRecord, card: ShelfCardRecord, slot: number): number {
+	const order = (id: string) => record.tiles.findIndex((t) => t.id === id);
+	const own = order(card.tileId);
+	const same = record.cards
+		.map((c, i) => [c, i] as const)
+		.filter(([c]) => c.tileId === card.tileId);
+	if (same.length > 0) return slot < same.length ? same[slot][1] : same[same.length - 1][1] + 1;
+	const after = record.cards.findIndex((c) => order(c.tileId) > own);
+	return after < 0 ? record.cards.length : after;
+}
+
+/** Put back: the card returns to its place on the list; false when there is no such entry. */
+export function putBack(record: ShelfSessionRecord, cardId: string): boolean {
+	const entry = record.leftOut.find((e) => e.id === cardId);
+	if (!entry) return false;
+	record.leftOut = record.leftOut.filter((e) => e !== entry);
+	record.cards.splice(insertAt(record, entry.card, entry.slot), 0, entry.card);
+	return true;
+}
+
+/** The reason as the Left out list says it. */
+export function reasonText(reason: ShelfLeftOutReason, record: ShelfSessionRecord): string {
+	switch (reason.kind) {
+		case 'removed':
+			return 'removed';
+		case 'have':
+			return `already have it · will update: ${reason.will}`;
+		case 'same': {
+			const at = record.cards.findIndex((c) => c.id === reason.cardId);
+			return at < 0 ? 'same as another card' : `same as card ${at + 1}`;
+		}
+	}
+}
+
+export interface LeftOutRow {
+	id: string;
+	name: string | null;
+	photoId: string | null;
+	reason: string;
+}
+
+export function leftOutRows(record: ShelfSessionRecord): LeftOutRow[] {
+	return record.leftOut.map((e: ShelfLeftOutRecord) => ({
+		id: e.id,
+		name: e.card.form.fields.name.value.trim() || null,
+		photoId: e.card.photoIds[0] ?? null,
+		reason: reasonText(e.reason, record),
+	}));
+}
+
+/** Cards and left-out entries read from a tile: what removing the tile takes with it. */
+export function cardsOfTile(record: ShelfSessionRecord, tileId: string): number {
+	return (
+		record.cards.filter((c) => c.tileId === tileId).length +
+		record.leftOut.filter((e) => e.card.tileId === tileId).length
+	);
+}

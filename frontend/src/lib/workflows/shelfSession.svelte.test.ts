@@ -1,4 +1,5 @@
-import { newTile } from '$lib/shelf/tiles';
+import { leaveOut } from '$lib/shelf/leftOut';
+import { addTile, newTile, setTileResult } from '$lib/shelf/tiles';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	newSessionRecord,
@@ -149,5 +150,26 @@ describe('ShelfSession', () => {
 		expect(s.hasWork).toBe(false);
 		s.update((r) => r.tiles.push({ ...newTile('t1', 'x'), photoIds: [] }));
 		expect(s.hasWork).toBe(true);
+	});
+
+	it('left-out entries survive a reload', async () => {
+		const s = make();
+		await s.load();
+		await s.start('loc', 'review');
+		s.update((r) => {
+			const tile = addTile(r, 'p1');
+			setTileResult(r, tile.id, {
+				cards: [{ id: 'c1', tileId: tile.id, photoIds: ['p1'] } as never],
+			});
+			leaveOut(r, 'c1');
+		});
+		await s.flush();
+		const again = make();
+		await again.load();
+		expect(again.record!.cards).toEqual([]);
+		expect(again.record!.leftOut.map((e) => [e.id, e.reason])).toEqual([
+			['c1', { kind: 'removed' }],
+		]);
+		expect(again.hasWork).toBe(true);
 	});
 });

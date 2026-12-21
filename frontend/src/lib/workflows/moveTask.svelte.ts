@@ -225,12 +225,14 @@ export class MoveTask {
 			// A failed row from an earlier visit is retried as part of this one.
 			const entry = this.#deps.store.moveLog.find((e) => e.id === key);
 			if (entry?.status !== 'failed' || !entry.under) return;
+			const under = entry.under;
+			if (under.kind !== 'location' && under.kind !== 'lend' && under.kind !== 'gone') return;
 			row = {
 				key: `row-${++this.#seq}`,
 				itemId: entry.itemId,
 				name: entry.name,
 				photoId: entry.photoId,
-				under: entry.under,
+				under,
 				status: 'failed',
 				label: '',
 				reason: entry.reason ?? '',
@@ -323,7 +325,6 @@ export class MoveTask {
 			await this.#settle(row, {
 				status: 'done',
 				label: outcome.label,
-				destination: destinationShort(row.under),
 				snapshot: outcome.snapshot,
 			});
 			row.status = 'done';

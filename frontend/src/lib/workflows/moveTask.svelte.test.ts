@@ -143,6 +143,24 @@ describe('Destination', () => {
 		expect(task.destinationPath).toBe('Home › Garage');
 	});
 
+	it.each([
+		{ kind: 'lend', borrower: 'Jonas' },
+		{ kind: 'gone', reason: 'Sold' },
+	] as const)(
+		'a %o first Destination takes the waiting items, persisted with Undo',
+		async (dest) => {
+			const { task, store } = makeTask();
+			await task.start();
+			await task.handleCode(code('drill'));
+			await task.setDestination(dest);
+			await task.whenIdle();
+			expect(fileUnder).toHaveBeenCalledWith('i1', dest);
+			expect(task.waitingCount).toBe(0);
+			expect(task.visitRows[0]).toMatchObject({ status: 'done', canUndo: true });
+			expect(store.moveLog).toHaveLength(1);
+		}
+	);
+
 	it('picking a Destination in the picker takes the waiting items too', async () => {
 		const { task } = makeTask();
 		await task.start();

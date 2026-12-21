@@ -350,6 +350,8 @@ export interface ItemAttachmentRef {
 	primary: boolean;
 	mimeType: string | null;
 	createdAt: string | null;
+	/** Homebox made the photo's thumbnail; deleting a photo before that can wedge Homebox. */
+	hasThumbnail?: boolean;
 }
 
 /** One ancestor location in the item's breadcrumb path */

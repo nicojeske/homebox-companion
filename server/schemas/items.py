@@ -167,6 +167,8 @@ class ItemAttachmentRef(BaseModel):
     primary: bool = False
     mimeType: str | None = None
     createdAt: str | None = None
+    hasThumbnail: bool = False
+    """Homebox has made the photo's thumbnail; a photo is not safe to delete before (docs/homebox-api.md)."""
 
 
 class ItemPathSegment(BaseModel):

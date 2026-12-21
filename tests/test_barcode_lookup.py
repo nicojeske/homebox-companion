@@ -9,6 +9,7 @@ https://www.upcitemdb.com/wp/docs/main/development/errors/
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +63,8 @@ BARE_HIT_BODY: dict[str, Any] = {
             "title": "New Schneider Modicon Premium 38 TSXPCI 57354M FIP",
             "brand": "",
             "category": "",
+            "model": "",
+            "description": "  ",
             "images": [],
             "offers": [],
         }
@@ -110,7 +113,7 @@ def _lookup(cache_file: Path, upc: FakeUpcItemDb, clock: Clock | None = None) ->
 
 
 @pytest.mark.asyncio
-async def test_a_hit_returns_title_brand_image_and_category(cache_file: Path) -> None:
+async def test_a_hit_returns_title_brand_model_image_and_category(cache_file: Path) -> None:
     upc = FakeUpcItemDb({STABILO: (200, HIT_BODY)})
 
     result = await _lookup(cache_file, upc).lookup(STABILO)
@@ -121,19 +124,25 @@ async def test_a_hit_returns_title_brand_image_and_category(cache_file: Path) ->
         brand="STABILO",
         image_url="http://www.misterart.com/static/images/skupix/1200x1600/9/s98580.jpg",
         category="Office Supplies > Office Instruments > Writing & Drawing Instruments > Pens & Pencils > Pens",
+        model="88/57",
     )
     assert result.cached is False
     assert upc.calls == [STABILO]
 
 
 @pytest.mark.asyncio
-async def test_a_hit_without_brand_image_or_category_leaves_them_out(cache_file: Path) -> None:
+async def test_a_hit_without_brand_model_description_image_or_category_leaves_them_out(cache_file: Path) -> None:
     upc = FakeUpcItemDb({"2000000000008": (200, BARE_HIT_BODY)})
 
     result = await _lookup(cache_file, upc).lookup("2000000000008")
 
     assert result.product == Product(
-        title="New Schneider Modicon Premium 38 TSXPCI 57354M FIP", brand=None, image_url=None, category=None
+        title="New Schneider Modicon Premium 38 TSXPCI 57354M FIP",
+        brand=None,
+        image_url=None,
+        category=None,
+        model=None,
+        description=None,
     )
 
 
@@ -311,3 +320,47 @@ async def test_each_upcitemdb_request_is_logged_at_info_with_its_status(cache_fi
     assert len(upc_lines) == 1
     assert upc_lines[0].startswith("INFO")
     assert STABILO in upc_lines[0] and "200" in upc_lines[0] and "93" in upc_lines[0]
+
+
+@pytest.mark.asyncio
+async def test_a_hit_carries_the_description(cache_file: Path) -> None:
+    body = {"code": "OK", "items": [{**HIT_BODY["items"][0], "description": " Fineliner, 5 colours "}]}
+    upc = FakeUpcItemDb({STABILO: (200, body)})
+
+    result = await _lookup(cache_file, upc).lookup(STABILO)
+
+    assert result.product is not None
+    assert result.product.description == "Fineliner, 5 colours"
+
+
+def _write_old_hit(cache_file: Path) -> None:
+    """A cache file as version 1 wrote it: the product has no ``model`` or ``description`` key."""
+    old = {"title": "Stabilo Point 88", "brand": "STABILO", "image_url": None, "category": None}
+    entry = {"status": "hit", "product": old, "looked_up_at": 1.0}
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text(json.dumps({"version": 1, "entries": {STABILO: entry}}), encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_a_hit_cached_before_model_and_description_is_asked_again_once(cache_file: Path) -> None:
+    _write_old_hit(cache_file)
+    upc = FakeUpcItemDb({STABILO: (200, HIT_BODY)})
+    lookup = _lookup(cache_file, upc)
+
+    first = await lookup.lookup(STABILO)
+    second = await lookup.lookup(STABILO)
+
+    assert upc.calls == [STABILO]
+    assert first.cached is False and first.product and first.product.model
+    assert second.cached is True and second.product and second.product.model
+
+
+@pytest.mark.asyncio
+async def test_an_old_hit_is_kept_when_asking_again_fails(cache_file: Path) -> None:
+    _write_old_hit(cache_file)
+    upc = FakeUpcItemDb({STABILO: (429, {})})
+
+    result = await _lookup(cache_file, upc).lookup(STABILO)
+
+    assert result.status is LookupStatus.HIT
+    assert result.product and result.product.title == "Stabilo Point 88"

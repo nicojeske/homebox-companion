@@ -10,6 +10,8 @@ import {
 } from '$lib/navigation/config';
 import type { SearchCounts } from '$lib/types';
 import { localDate, shortDate } from '$lib/utils/itemState';
+import { formatAge } from '$lib/utils/formatAge';
+import { idbDraftStore, type DraftSummary } from '$lib/services/quickAddDraftStore';
 
 /** The shortcut dividers on Home, in order. Destinations come from the nav config. */
 const SHORTCUT_IDS: readonly NavId[] = ['move', 'scanShelf', 'printTags'];
@@ -73,4 +75,32 @@ export function lentCard(
 		breakdown = `lent out · next ${next.name}, ${next.lentTo}, ${due}`;
 	}
 	return { count: counts.lent, late: false, breakdown };
+}
+
+/** What Home's Resume draft card shows. */
+export interface ResumeDraft {
+	/** The draft's name, or "Unnamed item". */
+	name: string;
+	/** "5 minutes ago": when the draft was last edited. */
+	age: string;
+	/** The draft's first photo, if it has one. */
+	photo: Blob | null;
+}
+
+/** The Resume draft card (Needs attention); `null` (no card) when no draft is stored. */
+export function resumeDraftCard(
+	summary: DraftSummary | null,
+	now: number = Date.now()
+): ResumeDraft | null {
+	if (!summary) return null;
+	return {
+		name: summary.name.trim() || 'Unnamed item',
+		age: formatAge(summary.updatedAt, now),
+		photo: summary.photo,
+	};
+}
+
+/** The Quick-add draft stored on this device, for the Resume draft card; `null` when there is none. */
+export function loadDraftSummary(): Promise<DraftSummary | null> {
+	return idbDraftStore.summary();
 }

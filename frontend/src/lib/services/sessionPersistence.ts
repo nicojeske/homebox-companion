@@ -14,6 +14,7 @@
 import { browser } from '$app/environment';
 import { openDB, type IDBPDatabase } from 'idb';
 import type { StoredSession } from './serialize';
+import { formatAge } from '$lib/utils/formatAge';
 import { createLogger } from '$lib/utils/logger';
 
 const log = createLogger({ prefix: 'SessionPersistence' });
@@ -92,22 +93,6 @@ export interface SessionSummary {
 	status: string;
 	/** Number of confirmed items (if in review/confirm stage) */
 	confirmedCount: number;
-}
-
-/**
- * Format a timestamp as a human-readable relative time.
- */
-function formatAge(timestamp: number): string {
-	const now = Date.now();
-	const diffMs = now - timestamp;
-	const diffMins = Math.floor(diffMs / (1000 * 60));
-	const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-	const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-	if (diffMins < 1) return 'just now';
-	if (diffMins < 60) return `${diffMins} minute${diffMins === 1 ? '' : 's'} ago`;
-	if (diffHours < 24) return `${diffHours} hour${diffHours === 1 ? '' : 's'} ago`;
-	return `${diffDays} day${diffDays === 1 ? '' : 's'} ago`;
 }
 
 // =============================================================================

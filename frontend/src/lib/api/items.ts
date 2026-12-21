@@ -10,6 +10,7 @@ import type {
 	BatchCreateResponse,
 	GoneReason,
 	ItemDetail,
+	ItemPathSegment,
 	ItemState,
 } from '../types';
 
@@ -21,6 +22,8 @@ export interface CreateOptions {
 
 export interface UploadOptions {
 	signal?: AbortSignal;
+	/** Make this photo the item's primary one in the same call (docs/homebox-api.md, Photos). */
+	primary?: boolean;
 }
 
 /** Build a `?a=1&b=2` query string, omitting undefined/empty values. */
@@ -131,7 +134,94 @@ export interface ItemQrLookupResult {
 	locationName: string | null;
 }
 
+/**
+ * The draft's text values that can fill an item's empty fields (`server/schemas/item_state.py`
+ * `DraftValues`); the one list both the one-call save and This is it carry.
+ */
+export interface DraftValues {
+	description?: string;
+	manufacturer?: string;
+	modelNumber?: string;
+	serialNumber?: string;
+	purchasePrice?: number;
+	purchaseFrom?: string;
+	notes?: string;
+}
+
+/** The body of `POST /api/items/quick-add` (`server/schemas/quick_add.py`). */
+export interface QuickAddRequest extends DraftValues {
+	name: string;
+	locationId: string;
+	quantity: number;
+	tagIds: string[];
+	assetId?: string;
+	barcode?: string;
+	moveTagFrom?: string;
+}
+
+/**
+ * The body of `POST /api/items/{id}/state/from-draft` (This is it): `values` and `barcode` fill
+ * empty fields only, `assetId` goes on an item that is not Tagged, `locationId` moves it.
+ */
+export interface FromDraftBody {
+	values?: DraftValues;
+	assetId?: string;
+	barcode?: string;
+	locationId?: string;
+}
+
+/** One of an item's open hints (`server/services/item_problems.py`), in the server's order. */
+export type ItemProblem = 'no_photo' | 'not_tagged' | 'vague_name';
+
+/** `POST /items/quick-add`'s answer: the created item and, with Move tag here, the old holder. */
+export interface QuickAddResult {
+	item: { id: string; name: string; assetId: string | null };
+	movedFrom: { id: string; name: string; isLocation: boolean } | null;
+}
+
+/** Why an existing item is a likely duplicate of the draft (`server/schemas/duplicates.py`). */
+export type DuplicateReason = 'barcode' | 'serial' | 'name';
+
+/** One existing item that looks like the draft, best first. */
+export interface DuplicateCandidate {
+	id: string;
+	name: string;
+	assetId: string | null;
+	thumbnailId: string | null;
+	/** Rooms first, the item's own location last. */
+	path: ItemPathSegment[];
+	state: ItemState;
+	reasons: DuplicateReason[];
+}
+
+/** What the draft is compared by; send what is filled. */
+export interface DuplicateDraft {
+	name?: string;
+	serial?: string;
+	barcode?: string;
+}
+
 export const items = {
+	/** Up to 3 existing items that look like the draft (`POST /items/likely-duplicates`). */
+	likelyDuplicates: (draft: DuplicateDraft, signal?: AbortSignal) =>
+		request<{ candidates: DuplicateCandidate[] }>('/items/likely-duplicates', {
+			method: 'POST',
+			body: JSON.stringify(draft),
+			signal,
+		}),
+
+	/** The one-call save of Quick-add (`server/api/item_quick_add.py`); all or nothing. */
+	quickAdd: (body: QuickAddRequest, signal?: AbortSignal) =>
+		request<QuickAddResult>('/items/quick-add', {
+			method: 'POST',
+			body: JSON.stringify(body),
+			signal,
+		}),
+
+	/** An item's open problems ("hints" on Quick-add's confirmation), from the search index. */
+	problems: (itemId: string, signal?: AbortSignal) =>
+		request<{ problems: ItemProblem[] }>(`/items/${itemId}/problems`, { signal }),
+
 	create: (data: BatchCreateRequest, options: CreateOptions = {}) =>
 		request<BatchCreateResponse>('/items', {
 			method: 'POST',
@@ -229,6 +319,14 @@ export const items = {
 			body: JSON.stringify({ locationId }),
 		}),
 
+	/** This is it: a draft's values, tag and location on an existing item (nothing overwritten). */
+	fromDraft: (itemId: string, body: FromDraftBody, signal?: AbortSignal) =>
+		request<StateChangeResult>(`/items/${itemId}/state/from-draft`, {
+			method: 'POST',
+			body: JSON.stringify(body),
+			signal,
+		}),
+
 	/** Undo a state change with its snapshot (409 when the item has changed since). */
 	undoState: (itemId: string, undo: StateUndo) =>
 		request<StateChangeResult>(`/items/${itemId}/state/undo`, {
@@ -249,6 +347,7 @@ export const items = {
 
 		const formData = new FormData();
 		formData.append('file', file);
+		if (options.primary) formData.append('primary', 'true');
 		return requestFormData<unknown>(`/items/${itemId}/attachments`, formData, {
 			errorMessage: 'Failed to upload attachment',
 			signal: options.signal,

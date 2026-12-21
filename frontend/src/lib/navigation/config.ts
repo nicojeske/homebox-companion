@@ -10,6 +10,7 @@ import {
 	House,
 	Layers,
 	MessageSquare,
+	Plus,
 	Printer,
 	ScanLine,
 	Search,
@@ -38,6 +39,7 @@ export function getScanHref(workflowStatus: ScanStatus): string {
 
 /** Every place the shell links to. Later specs add theirs here (see the order notes below). */
 export type NavId =
+	| 'add'
 	| 'home'
 	| 'search'
 	| 'scan'
@@ -130,6 +132,15 @@ export function navPath(url: Pick<URL, 'pathname' | 'searchParams'>): string {
 }
 
 export const NAV_DESTINATIONS: Readonly<Record<NavId, NavDestination>> = {
+	add: {
+		id: 'add',
+		label: 'Add item',
+		tabLabel: 'Add',
+		href: '/add',
+		icon: Plus,
+		activeRoutes: ['/add'],
+		sidebarGroup: 'top',
+	},
 	home: {
 		id: 'home',
 		label: 'Home',
@@ -240,13 +251,12 @@ export type TabSlotConfig =
 
 /**
  * The five columns of the phone tab bar, left to right (DESIGN.md, Bottom tabs).
- * - Quick-add sets the disc's `mouse` to its Add destination.
  * - Cleanup replaces the empty fourth column with `{ kind: 'tab', id: 'cleanup' }`.
  */
 export const PHONE_TAB_SLOTS: readonly TabSlotConfig[] = [
 	{ kind: 'tab', id: 'home' },
 	{ kind: 'tab', id: 'search' },
-	{ kind: 'disc', touch: 'scan', mouse: null },
+	{ kind: 'disc', touch: 'scan', mouse: 'add' },
 	{ kind: 'empty' },
 	{ kind: 'more' },
 ];
@@ -339,6 +349,7 @@ const SIDEBAR_GROUPS: readonly { group: SidebarGroup; label: string | null }[] =
  * as the group's button. Later specs add their ids here (Locations).
  */
 const SIDEBAR_ORDER: readonly NavId[] = [
+	'add',
 	'home',
 	'move',
 	'scanShelf',

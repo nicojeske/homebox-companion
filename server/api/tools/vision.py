@@ -115,6 +115,7 @@ async def detect_items(
     additional_images: Annotated[
         list[UploadFile] | None, File(description="Additional images for the same item")
     ] = None,
+    quick_add: Annotated[bool, Form()] = False,
 ) -> DetectionResponse:
     """Analyze an uploaded image and detect items using LLM vision.
 
@@ -126,7 +127,10 @@ async def detect_items(
         extra_instructions: Optional user hint about what's in the image.
         extract_extended_fields: If True, also extract extended fields.
         additional_images: Optional additional images for the same item(s).
+        quick_add: The Quick-add form's call: one item (``single_item`` is implied), no
+            duplicate matching and no compressed copies (the form uploads its own photos).
     """
+    single_item = single_item or quick_add
     additional_count = len(additional_images) if additional_images else 0
     logger.info(f"Detecting items from image: {image.filename} (+ {additional_count} additional)")
     logger.info(f"Single item mode: {single_item}, Extra instructions: {extra_instructions}")
@@ -184,9 +188,11 @@ async def detect_items(
         output_language=ctx.output_language,
         custom_fields=ctx.custom_fields,
     )
-    compression_task = compress_all_images()
-
-    detected, compressed_images = await asyncio.gather(detection_task, compression_task)
+    if quick_add:
+        detected = (await detection_task)[:1]
+        compressed_images: list[CompressedImage] = []
+    else:
+        detected, compressed_images = await asyncio.gather(detection_task, compress_all_images())
 
     logger.info(f"Detected {len(detected)} items, compressed {len(compressed_images)} images")
 
@@ -212,7 +218,7 @@ async def detect_items(
     # ==========================================================================
     # DUPLICATE DETECTION: Check items with serial numbers for existing matches
     # ==========================================================================
-    items_with_serials = [item for item in response_items if item.serial_number]
+    items_with_serials = [] if quick_add else [item for item in response_items if item.serial_number]
     if items_with_serials:
         logger.info(f"Checking {len(items_with_serials)} item(s) with serial numbers for duplicates")
         client = get_client()

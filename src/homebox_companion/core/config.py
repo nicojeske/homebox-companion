@@ -44,6 +44,8 @@ Environment Variables:
         embedding model (default: true). See docs/adr/0003-local-embeddings-for-search.md.
     HBC_SEARCH_MODEL_DIR: Folder with the embedding model files (default: the user's cache,
         ~/.cache/homebox-companion/embedding/<model id>; the Docker image sets it to the baked-in copy).
+    HBC_DUPLICATE_NAME_THRESHOLD: How alike (0 to 100) a draft's name and an item's name must be for
+        Quick-add's Likely duplicate check to call them a Similar name (default: 90).
 
 AI Output Customization env vars (HBC_AI_*) are handled separately in
 field_preferences.py via FieldPreferencesDefaults.
@@ -54,11 +56,15 @@ from __future__ import annotations
 from enum import StrEnum
 from functools import lru_cache
 
-from pydantic import computed_field
+from pydantic import Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Demo server for testing - users should replace with their own instance
 DEMO_HOMEBOX_URL = "https://demo.homebox.software"
+
+
+DEFAULT_NAME_THRESHOLD = 90.0
+"""Least name similarity (0 to 100) for Similar name; from tests/test_duplicates_probe_live.py."""
 
 
 class ImageQuality(StrEnum):
@@ -172,6 +178,11 @@ class Settings(BaseSettings):
     # Search: "Maybe you meant" through the local embedding model (ADR 0003)
     search_semantic: bool = True  # HBC_SEARCH_SEMANTIC
     search_model_dir: str = ""  # HBC_SEARCH_MODEL_DIR (empty = the user's cache, see embedding_model.py)
+
+    # Quick-add's Likely duplicate check: least name similarity for Similar name (search/duplicates.py)
+    duplicate_name_threshold: float = Field(
+        default=DEFAULT_NAME_THRESHOLD, ge=0, le=100
+    )  # HBC_DUPLICATE_NAME_THRESHOLD
 
     @computed_field
     @property

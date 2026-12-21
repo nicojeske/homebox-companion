@@ -57,6 +57,17 @@
 			<entry.icon size={18} aria-hidden="true" />
 			<span class="flex-1">{entry.label}</span>
 		</button>
+	{:else if entry.id === 'add'}
+		<!-- Add item: the full-width brass button under the brand line, on every device -->
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
+		<a
+			href={resolveNavHref(entry.href)}
+			aria-current={current ? 'page' : undefined}
+			class="mb-sm flex min-h-button-primary w-full items-center justify-center gap-sm rounded-control bg-brass-fill font-interface text-body font-bold text-on-brass {FOCUS_RING}"
+		>
+			<entry.icon size={20} strokeWidth={2.5} aria-hidden="true" />
+			<span>{entry.label}</span>
+		</a>
 	{:else if entry.action === 'camera'}
 		<!-- The Scan button of the Do group (wide touch devices only): opens the camera scan -->
 		<button

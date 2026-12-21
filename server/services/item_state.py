@@ -15,6 +15,10 @@ Notes line (``Gone: given away to Lisa · box of cables``); ``NotGone`` takes al
 on a gone item brings it back first. ``Gone reason`` / ``Gone date`` on an item that isn't
 archived are ignored and dropped by its next change (``_plan``).
 
+``FromDraft`` (Quick-add's This is it, spec #42) is the one change that writes more than state: a
+draft's empty-field fills, Asset ID and ``Barcode`` plus an optional ``Move``, in one write, with
+the same Undo (``DRAFT_KEYS``, ``assetId`` and ``Barcode`` are undoable for it).
+
 Adding a change: a dataclass, a ``_plan`` case calling one planning function, and, if it
 writes a name not yet in ``UNDOABLE_FIELDS`` / ``UNDOABLE_ENTITY_KEYS``, that name. A change that
 also brings a gone item back merges ``_back(item)`` into its write (see ``_lend``).
@@ -29,6 +33,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
+from dataclasses import field as dataclass_field
 from datetime import date
 from typing import TYPE_CHECKING, Any, get_args
 
@@ -37,6 +42,7 @@ from loguru import logger
 
 from homebox_companion.homebox.payloads import entity_update_payload, parent_ref
 from server.schemas.item_state import (
+    DRAFT_KEYS,
     GoneReason,
     GoneState,
     ItemState,
@@ -45,8 +51,10 @@ from server.schemas.item_state import (
     StateUndo,
     StateWrite,
 )
+from server.services.asset_ids import is_tagged
 from server.services.borrowers import Borrowers, borrower_key, lent_to_values
 from server.services.companion_fields import (
+    BARCODE_FIELD,
     DUE_BACK_FIELD,
     GONE_DATE_FIELD,
     GONE_REASON_FIELD,
@@ -60,10 +68,12 @@ from server.services.item_fields import merge_custom_fields
 if TYPE_CHECKING:
     from homebox_companion import HomeboxClient
 
-UNDOABLE_FIELDS = frozenset(STATE_FIELDS)
-"""Custom fields an Undo may write back: the ones state changes touch."""
-UNDOABLE_ENTITY_KEYS = frozenset({"archived", "soldDate", "soldTo", "soldPrice", "soldNotes", "notes", "parentId"})
-"""``EntityUpdate`` keys an Undo may write back (Gone, Not gone after all and Move use them)."""
+UNDOABLE_FIELDS = frozenset({*STATE_FIELDS, BARCODE_FIELD})
+"""Custom fields an Undo may write back: the ones state changes touch, and ``Barcode`` (FromDraft)."""
+UNDOABLE_ENTITY_KEYS = frozenset(
+    {"archived", "soldDate", "soldTo", "soldPrice", "soldNotes", "notes", "parentId", "assetId", *DRAFT_KEYS}
+)
+"""``EntityUpdate`` keys an Undo may write back (Gone, Not gone after all, Move and FromDraft use them)."""
 
 
 @dataclass(frozen=True)
@@ -125,7 +135,25 @@ class Move:
     location_name: str = ""
 
 
-type StateChange = Lend | Returned | Gone | NotGone | Move | Undo
+@dataclass(frozen=True)
+class FromDraft:
+    """Quick-add's "This is it" (spec #42): a draft's values on an existing item, in one write.
+
+    Nothing is overwritten: ``values`` (keys in ``DRAFT_KEYS``) and ``barcode`` fill only what is
+    empty on the item, ``asset_id`` goes on only while the item is not Tagged. ``location_id`` moves
+    it with ``Move``'s rules (a lent item is returned, a gone item comes back; at home in the same
+    place nothing is written for it). 409 when there is nothing left to write. The caller has
+    checked ``asset_id`` against the Asset ID rule (``check_asset_id``) and normalised ``barcode``.
+    """
+
+    values: dict[str, Any] = dataclass_field(default_factory=dict)
+    asset_id: str | None = None
+    barcode: str | None = None
+    location_id: str | None = None
+    location_name: str = ""
+
+
+type StateChange = Lend | Returned | Gone | NotGone | Move | FromDraft | Undo
 
 GONE_REASONS: tuple[str, ...] = get_args(GoneReason.__value__)
 _LINE_REASONS = ("Given away", "Thrown away", "Lost")
@@ -303,6 +331,11 @@ def _not_gone(item: dict[str, Any]) -> tuple[StateWrite, str]:
     return _back(item), "Not gone after all"
 
 
+def _home_there(item: dict[str, Any], location_id: str) -> bool:
+    """The item is at home in that location: a move there would change nothing."""
+    return parent_ref(item).get("id") == location_id and not item.get("archived") and not _text(item, LENT_TO_FIELD)
+
+
 def _move(item: dict[str, Any], change: Move) -> tuple[StateWrite, str]:
     """The destination wins. Already there: a lent item is just returned, a gone item just comes
     back; only an item at home there has nothing to change (409)."""
@@ -317,9 +350,35 @@ def _move(item: dict[str, Any], change: Move) -> tuple[StateWrite, str]:
         return StateWrite(fields=dict.fromkeys(_LOAN_FIELDS), entity=entity), (
             "Returned" if stays else "Returned and moved"
         )
-    if stays:
+    if _home_there(item, change.location_id):
         raise HTTPException(status_code=409, detail=f"{_name(item)} is already in {change.location_name}")
     return StateWrite(entity=entity), f"Moved to {change.location_name}"
+
+
+def _is_blank(value: Any) -> bool:
+    return value is None or value == 0 or (isinstance(value, str) and not value.strip())
+
+
+def _from_draft(item: dict[str, Any], change: FromDraft) -> tuple[StateWrite, str]:
+    unknown = change.values.keys() - set(DRAFT_KEYS)
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"Cannot fill {', '.join(sorted(unknown))}")
+    entity: dict[str, Any] = {
+        key: value for key, value in change.values.items() if not _is_blank(value) and _is_blank(item.get(key))
+    }
+    if change.asset_id and not is_tagged(item.get("assetId")):
+        entity["assetId"] = change.asset_id
+    fields: dict[str, str | None] = {}
+    if change.barcode and not _text(item, BARCODE_FIELD):
+        fields[BARCODE_FIELD] = change.barcode
+    if change.location_id:
+        if not _home_there(item, change.location_id):
+            moved, _ = _move(item, Move(change.location_id, change.location_name))
+            fields.update(moved.fields)
+            entity.update(moved.entity)
+    if not fields and not entity:
+        raise HTTPException(status_code=409, detail=f"There is nothing to add to {_name(item)}")
+    return StateWrite(fields=fields, entity=entity), "Updated from your draft"
 
 
 def _undo(item: dict[str, Any], snapshot: StateUndo) -> tuple[StateWrite, str]:
@@ -345,6 +404,8 @@ def _plan(item: dict[str, Any], change: StateChange, today: date) -> tuple[State
             write, message = _not_gone(item)
         case Move():
             write, message = _move(item, change)
+        case FromDraft():
+            write, message = _from_draft(item, change)
         case Undo():
             return _undo(item, change.snapshot)
     return _drop_stale_gone(item, write), message
@@ -386,8 +447,9 @@ def _values_of(item: dict[str, Any], write: StateWrite) -> tuple[dict[str, Any],
     return _values_of_write(_current(item, write))
 
 
-async def _with_destination(client: HomeboxClient, token: str, change: Move) -> Move:
-    destination = await get_entity_or_404(client, token, change.location_id, "Location")
+async def _with_destination[C: Move | FromDraft](client: HomeboxClient, token: str, change: C, location_id: str) -> C:
+    """``change`` with the destination's name, read from Homebox (404 when it is missing, 422 for an item)."""
+    destination = await get_entity_or_404(client, token, location_id, "Location")
     if not is_location(destination):
         raise HTTPException(status_code=422, detail="That is not a location")
     return replace(change, location_name=destination.get("name") or "")
@@ -399,8 +461,8 @@ async def change_item_state(
     """Make one state change on the item: one GET-merge-PUT. 404 for a missing item, 409 when the
     change does not apply (Returned at home, an Undo after the item changed), 422 for bad input."""
     item = await get_entity_or_404(client, token, item_id)
-    if isinstance(change, Move):
-        change = await _with_destination(client, token, change)
+    if isinstance(change, Move | FromDraft) and change.location_id:
+        change = await _with_destination(client, token, change, change.location_id)
     write, message = _plan(item, change, today)
     before = _current(item, write)
     payload = entity_update_payload(item)

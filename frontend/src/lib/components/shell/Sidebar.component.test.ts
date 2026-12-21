@@ -25,6 +25,16 @@ const sections = () =>
 	sidebarNav({ deviceKind: 'mouse', demo: false, scanShelfHref: '/capture', printing: true });
 
 describe('Sidebar', () => {
+	it('opens with the brass Add item link above Home', () => {
+		render(Sidebar, { sections: sections(), path: '/' });
+
+		const add = screen.getByRole('link', { name: 'Add item' });
+		expect(add).toHaveAttribute('href', '/add');
+		expect(add).toHaveClass('bg-brass-fill');
+		const home = screen.getByRole('link', { name: 'Home' });
+		expect(add.compareDocumentPosition(home) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
 	it('shows the next tag number, typed, on the Print tags entry', async () => {
 		render(Sidebar, { sections: sections(), path: '/' });
 

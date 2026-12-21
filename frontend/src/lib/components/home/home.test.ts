@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NavContext } from '$lib/navigation/config';
 import type { SearchCounts } from '$lib/types';
-import { guideWords, homeShortcuts, lentCard } from './home';
+import { guideWords, homeShortcuts, lentCard, resumeDraftCard } from './home';
 
 const ctx = (deviceKind: 'touch' | 'mouse', printing = false): NavContext => ({
 	deviceKind,
@@ -91,5 +91,30 @@ describe('lentCard', () => {
 	it('is hidden when nothing is lent or the counts are not known yet', () => {
 		expect(lentCard(counts({ lent: 0 }))).toBeNull();
 		expect(lentCard(null)).toBeNull();
+	});
+});
+
+describe('resumeDraftCard', () => {
+	const now = Date.UTC(2026, 0, 10, 12, 0, 0);
+
+	it('shows the draft name, its age and the first photo', () => {
+		const photo = new Blob(['x']);
+		expect(resumeDraftCard({ name: 'Kabel', photo, updatedAt: now - 5 * 60_000 }, now)).toEqual({
+			name: 'Kabel',
+			age: '5 minutes ago',
+			photo,
+		});
+	});
+
+	it('says Unnamed item when the draft has no name', () => {
+		expect(resumeDraftCard({ name: '  ', photo: null, updatedAt: now }, now)).toMatchObject({
+			name: 'Unnamed item',
+			age: 'just now',
+			photo: null,
+		});
+	});
+
+	it('is no card without a draft', () => {
+		expect(resumeDraftCard(null, now)).toBeNull();
 	});
 });

@@ -1341,6 +1341,7 @@ class HomeboxClient:
         filename: str,
         mime_type: str = "image/jpeg",
         attachment_type: str = "photo",
+        primary: bool = False,
     ) -> dict[str, Any]:
         """Upload an attachment (image) to an item.
 
@@ -1351,12 +1352,17 @@ class HomeboxClient:
             filename: Name for the uploaded file.
             mime_type: MIME type of the file.
             attachment_type: Type of attachment (default: "photo").
+            primary: Make this photo the item's primary one in the same call (un-flags the old
+                primary; docs/homebox-api.md, Photos). Without it only an item with no photo at all
+                makes its first upload primary.
 
         Returns:
             The attachment response dictionary (raw API response).
         """
         files = {"file": (filename, file_bytes, mime_type)}
         data = {"type": attachment_type, "name": filename}
+        if primary:
+            data["primary"] = "true"
         response = await self.client.post(
             f"{self.base_url}/entities/{item_id}/attachments",
             headers=self._raw_auth_headers(token),

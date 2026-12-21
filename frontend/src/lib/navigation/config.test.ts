@@ -42,10 +42,17 @@ describe('phoneNav tab bar', () => {
 		expect(disc.kind === 'disc' && disc.entry.action).toBe('camera');
 	});
 
-	it('on a mouse device the centre slot is empty and nothing scans', () => {
+	it('on a mouse device the centre slot is Add and nothing scans', () => {
 		const nav = phoneNav(mouse);
-		expect(slots(nav.tabs)).toEqual(['home', 'search', 'empty', 'empty', 'more']);
+		expect(slots(nav.tabs)).toEqual(['home', 'search', 'disc:add', 'empty', 'more']);
 		expect(ids(nav.more)).not.toContain('scan');
+	});
+
+	it('the mouse disc opens /add as a link, the camera is not involved', () => {
+		const disc = phoneNav(mouse).tabs[2];
+		expect(disc.kind === 'disc' && disc.entry.href).toBe('/add');
+		expect(disc.kind === 'disc' && disc.entry.action).toBeUndefined();
+		expect(disc.kind === 'disc' && disc.entry.tabLabel).toBe('Add');
 	});
 });
 
@@ -121,6 +128,22 @@ describe('Print tags, where this browser can print', () => {
 	});
 });
 
+describe('Add item', () => {
+	it('is the first entry of the desktop sidebar, above Home, on touch and mouse', () => {
+		for (const ctx of [touch, mouse]) {
+			const top = sidebarNav(ctx).find((s) => s.group === 'top');
+			expect(ids(top!.entries)).toEqual(['add', 'home']);
+			expect(top!.entries[0].label).toBe('Add item');
+		}
+	});
+
+	it('titles /add and lights the disc on a mouse phone', () => {
+		expect(headerTitle('/add')).toBe('Add item');
+		const nav = phoneNav(mouse);
+		expect(activePhoneSlot('/add', nav)).toBe(2);
+	});
+});
+
 describe('activePhoneSlot', () => {
 	const active = (path: string, ctx = touch) => {
 		const nav = phoneNav(ctx);
@@ -183,7 +206,7 @@ describe('sidebarNav', () => {
 
 	it('lists only Home, Lent out, Gone, Search, Chat and Settings for a mouse, hiding empty groups', () => {
 		expect(shape(mouse)).toEqual([
-			'top:home',
+			'top:add,home',
 			'check:lent,gone',
 			'find:search',
 			'ask:chat',
@@ -193,7 +216,7 @@ describe('sidebarNav', () => {
 
 	it('adds the Do group with Scan last on a touch device', () => {
 		expect(shape(touch)).toEqual([
-			'top:home',
+			'top:add,home',
 			'do:move,scanShelf,scan',
 			'check:lent,gone',
 			'find:search',

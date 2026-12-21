@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { Package } from 'lucide-svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import Stamp from '$lib/components/Stamp.svelte';
@@ -121,7 +121,8 @@
 	$effect(() => {
 		const current = itemDetailWorkflow.item;
 		if (current && seen && current !== seen && current.id === seen.id && current.id === itemId) {
-			onchanged?.(current);
+			// The caller's reaction (rerun a search) is not this effect's input.
+			untrack(() => onchanged?.(current));
 		}
 		seen = current;
 	});

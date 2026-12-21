@@ -29,7 +29,7 @@
 	import { getScanHref, headerTitle, navPath, phoneNav, sidebarNav } from '$lib/navigation/config';
 	import { handleShortcutKeydown } from '$lib/navigation/shortcuts';
 	import { watchFreshness } from '$lib/search/freshness';
-	import { searchCounts } from '$lib/search/counts.svelte';
+	import { countsKey, searchCounts } from '$lib/search/counts.svelte';
 	import { searchState } from '$lib/search/searchState.svelte';
 	// Imported for its effect: keeps <html data-theme> and theme-color in step with the system
 	// setting and the Appearance choice (the first paint is set by app.html).
@@ -83,14 +83,17 @@
 	});
 
 	// Lent out and Gone counts (nav entries, the More tab's dot, Home's card): read when the app
-	// opens and again whenever the index finished a refresh. Item state changes refresh them
-	// themselves (`changeItemState`).
+	// opens, whenever the index finished a refresh, and as a first build goes on (`countsKey`;
+	// `searchState.refresh` follows the app-open refresh to its end). Item state changes refresh
+	// them themselves (`changeItemState`, `refreshAfterChatTool`).
+	// Derived, so a search answer with the same key doesn't re-read them.
+	const countsTrigger = $derived(countsKey(searchState.status));
 	$effect(() => {
 		if (!isAuthenticated) {
 			searchCounts.reset();
 			return;
 		}
-		void searchState.status?.updated_at;
+		void countsTrigger;
 		untrack(() => void searchCounts.refresh());
 	});
 

@@ -40,6 +40,7 @@ async function searched(maybeMeant: SearchHit[] | undefined): Promise<SearchStat
 	const search = new SearchState({
 		query: async () => answer,
 		refresh: async () => answer.status,
+		status: async () => answer.status,
 		navigate: () => {},
 	});
 	search.open(new URLSearchParams('q=Wasserkocher'));

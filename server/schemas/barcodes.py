@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
+from .item_state import ItemState
 from .items import ItemPathSegment
 
 
@@ -11,15 +12,18 @@ class BarcodeMatch(BaseModel):
     """An item whose ``Barcode`` custom field holds the code, for a list row.
 
     ``thumbnailId`` is the primary photo's attachment id; ``path`` the item's location
-    from the top-level room down (empty when it has none).
+    from the top-level room down (empty when it has none); ``state`` its state (lent, gone)
+    for the mini stamp.
     """
 
     id: str
     name: str
     assetId: str | None = None
+    quantity: int = 1
     thumbnailId: str | None = None
     archived: bool = False
     path: list[ItemPathSegment] = []
+    state: ItemState = ItemState()
 
 
 class BarcodeMatchesResponse(BaseModel):

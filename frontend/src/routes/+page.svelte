@@ -19,7 +19,9 @@
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import ShortcutDivider from '$lib/components/ShortcutDivider.svelte';
 	import AttentionCard from '$lib/components/AttentionCard.svelte';
-	import Skeleton from '$lib/components/Skeleton.svelte';
+	import DrawerSkeleton from '$lib/components/DrawerSkeleton.svelte';
+	import EmptyDrawer from '$lib/components/EmptyDrawer.svelte';
+	import IndexingNote from '$lib/components/IndexingNote.svelte';
 	import ItemRow from '$lib/components/items/ItemRow.svelte';
 	import { guideWords, homeShortcuts, lentCard, RECENT_COUNT } from '$lib/components/home/home';
 	import type { SearchHit, SearchIndexStatus } from '$lib/types';
@@ -101,7 +103,7 @@
 
 		{#if lent}
 			<SectionTab label="Needs attention" />
-			<div class="grid grid-cols-2 gap-[10px]">
+			<div class="grid grid-cols-2 gap-pair">
 				<AttentionCard
 					title="Lent out"
 					count={lent.count}
@@ -133,30 +135,11 @@
 	<div>
 		<SectionTab label="Recently added" guideWords={words} />
 		{#if entries === null}
-			<div
-				class="divide-y divide-ruled-line rounded-card border border-card-edge bg-card-stock px-md py-hairline"
-				role="status"
-				aria-label="Loading recently added items"
-			>
-				{#each Array(4) as _, i (i)}
-					<div class="flex items-center gap-md py-[10px]">
-						<Skeleton width="42px" height="42px" rounded="sm" />
-						<div class="flex-1 space-y-sm">
-							<Skeleton width="60%" height="14px" />
-							<Skeleton width="40%" height="12px" />
-						</div>
-					</div>
-				{/each}
-			</div>
+			<DrawerSkeleton label="Loading recently added items" />
 		{:else if entries.length === 0}
-			<div
-				class="flex flex-col items-center gap-sm rounded-card border border-dashed border-ink-pencil px-lg py-section text-center font-interface"
-			>
-				<Inbox size={24} class="text-ink-faded" aria-hidden="true" />
+			<EmptyDrawer icon={Inbox}>
 				{#if status?.building}
-					<p class="text-body text-ink" role="status">
-						Indexing {status.indexed} of {status.total} items…
-					</p>
+					<IndexingNote {status} class="text-body text-ink" />
 				{:else}
 					<p class="text-body text-ink">
 						{failed ? 'Could not load recently added items.' : 'Nothing added yet.'}
@@ -165,7 +148,7 @@
 						<p class="text-label text-ink-faded">Items you add to Homebox show up here.</p>
 					{/if}
 				{/if}
-			</div>
+			</EmptyDrawer>
 		{:else}
 			<DrawerList ariaLabel="Recently added items">
 				{#each entries as item (item.id)}

@@ -306,6 +306,9 @@ class AuthStore {
 			import('./collection.svelte.ts')
 				.then(({ collectionStore }) => collectionStore.clear())
 				.catch((err) => log.warn('Failed to clear collection state:', err)),
+			import('../components/items/thumbnails.svelte.ts')
+				.then(({ resetThumbnails }) => resetThumbnails())
+				.catch((err) => log.warn('Failed to clear item thumbnails:', err)),
 		];
 		await Promise.allSettled(cleanupTasks);
 	}

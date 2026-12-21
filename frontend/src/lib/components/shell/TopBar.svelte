@@ -25,7 +25,7 @@
 	{#if !onSearch}
 		<!-- A fresh, empty field on every screen. -->
 		{#key page.url.pathname}
-			<SearchField size="bar" primary class="max-w-[560px] flex-1" />
+			<SearchField size="bar" primary class="max-w-top-bar-field flex-1" />
 		{/key}
 	{/if}
 	<div class="ml-auto flex items-center gap-sm">

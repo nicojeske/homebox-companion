@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SearchCounts } from '$lib/types';
-import { SearchCountsState } from './counts.svelte';
+import { countsKey, SearchCountsState } from './counts.svelte';
+import type { SearchIndexStatus } from '$lib/types';
 
 const counts = (over: Partial<SearchCounts> = {}): SearchCounts => ({
 	lent: 3,
@@ -64,5 +65,30 @@ describe('SearchCountsState', () => {
 
 		expect(calls).toBe(2);
 		expect(state.lent).toBe(2);
+	});
+});
+
+describe('countsKey: when the layout re-reads the counts', () => {
+	const ready: SearchIndexStatus = {
+		building: false,
+		refreshing: false,
+		indexed: 120,
+		total: 120,
+		updated_at: '2026-12-21T10:00:00Z',
+	};
+
+	it('moves when a refresh finished, not while one runs', () => {
+		const running = countsKey({ ...ready, refreshing: true, indexed: 80 });
+		expect(countsKey(ready)).toBe(running);
+		expect(countsKey({ ...ready, updated_at: '2026-12-21T10:05:00Z' })).not.toBe(running);
+	});
+
+	it('moves with every step of a first build, so the counts fill in with the index', () => {
+		const build = { ...ready, building: true, refreshing: true, updated_at: null };
+		expect(countsKey({ ...build, indexed: 60 })).not.toBe(countsKey({ ...build, indexed: 120 }));
+	});
+
+	it('is stable before any status', () => {
+		expect(countsKey(null)).toBe(countsKey(null));
 	});
 });

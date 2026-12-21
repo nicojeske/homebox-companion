@@ -8,21 +8,25 @@
 	 *
 	 * The header names the view ("Lent out · 3 overdue", "Gone · 4"); a list in A-Z order (filters
 	 * without a query) carries the guide words of the rows in view; under Lent out the third line reads
-	 * the loan.
+	 * the loan. Those rules are `resultsView` (lib/search); this renders them.
 	 */
 	import { onMount } from 'svelte';
 	import { PackageSearch, RefreshCw } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
+	import DrawerSkeleton from '$lib/components/DrawerSkeleton.svelte';
+	import EmptyDrawer from '$lib/components/EmptyDrawer.svelte';
+	import IndexingNote from '$lib/components/IndexingNote.svelte';
 	import Loader from '$lib/components/Loader.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
-	import Skeleton from '$lib/components/Skeleton.svelte';
 	import ItemRow from '$lib/components/items/ItemRow.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { updatedAgo } from '$lib/search/freshness';
 	import { loanLine } from '$lib/search/loanLine';
 	import { hasFilters } from '$lib/search/params';
+	import { resultsView } from '$lib/search/resultsView';
+	import { searchCounts } from '$lib/search/counts.svelte';
 	import { searchState } from '$lib/search/searchState.svelte';
 	import { device } from '$lib/stores/device.svelte';
 
@@ -39,22 +43,17 @@
 	const status = $derived(searchState.status);
 	const typed = $derived(params.q.trim() !== '');
 	const recent = $derived(!typed && !hasFilters(params));
-	/** Lent out and Gone list their own order; a typed query ranks by relevance instead. */
-	const lentView = $derived(!typed && params.state === 'lent');
-	const goneView = $derived(!typed && params.state === 'gone');
-	/** Filters without a query and no State: the list is A-Z. */
-	const alphabetical = $derived(!typed && hasFilters(params) && params.state === 'any');
-	const overdueCount = $derived(searchState.hits.filter((h) => h.state.loan?.overdue).length);
-	const label = $derived.by(() => {
-		if (recent) return 'Recently added';
-		const total = searchState.total;
-		if (lentView) {
-			if (overdueCount === 0) return `Lent out · ${total}`;
-			return `Lent out · ${overdueCount}${searchState.hasMore ? '+' : ''} overdue`;
-		}
-		if (goneView) return `Gone · ${total}`;
-		return `${total} ${total === 1 ? 'result' : 'results'}`;
-	});
+	const view = $derived(
+		resultsView({
+			params,
+			hits: searchState.hits,
+			total: searchState.total,
+			hasMore: searchState.hasMore,
+			overdue: searchCounts.counts?.overdue ?? null,
+		})
+	);
+	const label = $derived(view.label);
+	const alphabetical = $derived(view.alphabetical);
 
 	// Guide words: the first and last name among the rows in view.
 	let listEl = $state<HTMLElement | null>(null);
@@ -149,30 +148,12 @@
 {/snippet}
 
 <section aria-busy={searchState.loading}>
-	{#if status?.building}
-		<p class="mb-sm font-interface text-label text-ink-faded" role="status">
-			Indexing {status.indexed} of {status.total} items…
-		</p>
-	{/if}
+	{#if status?.building}<IndexingNote {status} class="mb-sm text-label text-ink-faded" />{/if}
 
 	<SectionTab {label} {guideWords} flush actions={refreshAction} />
 
 	{#if waiting && !searchState.error}
-		<div
-			class="divide-y divide-ruled-line rounded-card border border-card-edge bg-card-stock px-md py-hairline"
-			role="status"
-			aria-label="Searching"
-		>
-			{#each Array(6) as _, i (i)}
-				<div class="flex items-center gap-md py-[10px]">
-					<Skeleton width="42px" height="42px" rounded="sm" />
-					<div class="flex-1 space-y-sm">
-						<Skeleton width="60%" height="14px" />
-						<Skeleton width="40%" height="12px" />
-					</div>
-				</div>
-			{/each}
-		</div>
+		<DrawerSkeleton rows={6} label="Searching" />
 	{:else if searchState.error}
 		<div
 			class="flex flex-col items-center gap-md rounded-card border border-dashed border-ink-pencil px-lg py-section text-center font-interface"
@@ -181,10 +162,7 @@
 			<Button variant="line" onclick={() => searchState.submit()}>Try again</Button>
 		</div>
 	{:else if searchState.hits.length === 0}
-		<div
-			class="flex flex-col items-center gap-sm rounded-card border border-dashed border-ink-pencil px-lg py-section text-center font-interface"
-		>
-			<PackageSearch size={24} class="text-ink-faded" aria-hidden="true" />
+		<EmptyDrawer icon={PackageSearch}>
 			<p class="text-body text-ink">
 				{#if typed}
 					Nothing matches “{params.q.trim()}”.
@@ -199,7 +177,7 @@
 			{:else if typed}
 				<p class="text-label text-ink-faded">Try fewer words, or another name for it.</p>
 			{/if}
-		</div>
+		</EmptyDrawer>
 	{:else}
 		<div bind:this={listEl}>
 			<DrawerList ariaLabel={label}>
@@ -219,7 +197,7 @@
 						href={onopen ? undefined : resolveNavHref(`/items/${item.id}`)}
 						onclick={onopen ? () => onopen(item.id) : undefined}
 						selected={openId === item.id}
-						detail={lentView && item.state.loan ? loan : undefined}
+						detail={view.loanLines && item.state.loan ? loan : undefined}
 					/>
 				{/each}
 			</DrawerList>

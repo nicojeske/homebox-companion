@@ -3,8 +3,8 @@
 	 * Search (spec #41, Search screen): the query and filters live in the URL, which this route
 	 * hands to the search state on every change. It only composes the parts; the state lives in
 	 * `$lib/search/searchState.svelte` and each part in `$lib/components/search/`:
-	 * the field with the typed-code row, the filter chips (#100), Did you mean, Places (#100), the
-	 * results, and Maybe you meant (#103). Touch devices pull to refresh the index; mouse devices
+	 * the field, the filter chips (#100), the typed-code row ("Open 001-281 · …", first under the
+	 * filters), Did you mean, Places (#100), the results, and Maybe you meant (#103). Touch devices pull to refresh the index; mouse devices
 	 * have the refresh icon on the results' header.
 	 *
 	 * From 1024px the list and detail (`ListDetail`, #101) wraps them: a result opens in the
@@ -14,6 +14,7 @@
 	import { onMount, untrack } from 'svelte';
 	import type { Snapshot } from '@sveltejs/kit';
 	import { page } from '$app/state';
+	import OpenCodeRow from '$lib/components/OpenCodeRow.svelte';
 	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
 	import ItemView from '$lib/components/item-page/ItemView.svelte';
 	import ListDetail from '$lib/components/panes/ListDetail.svelte';
@@ -84,6 +85,7 @@
 			<div class="flex flex-col gap-lg pb-section">
 				<SearchQueryField />
 				<FilterChips />
+				<OpenCodeRow query={searchState.text} />
 				<DidYouMean />
 				<Places />
 				<SearchResults {onopen} {openId} />

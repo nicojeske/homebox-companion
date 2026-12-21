@@ -4,7 +4,14 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 import type { SearchRequest } from '$lib/api/search';
 import type { SearchHit, SearchIndexStatus, SearchResponse } from '$lib/types';
-import { DEBOUNCE_MS, PAGE_SIZE, POLL_MS, SEARCH_FAILED, SearchState } from './searchState.svelte';
+import {
+	DEBOUNCE_MS,
+	MAX_REFRESH_POLLS,
+	PAGE_SIZE,
+	POLL_MS,
+	SEARCH_FAILED,
+	SearchState,
+} from './searchState.svelte';
 
 const READY: SearchIndexStatus = {
 	building: false,
@@ -48,17 +55,19 @@ function answer(over: Partial<SearchResponse> = {}): SearchResponse {
 function setup() {
 	const query = vi.fn<(req: SearchRequest, signal: AbortSignal) => Promise<SearchResponse>>();
 	const refresh = vi.fn<() => Promise<SearchIndexStatus>>();
+	const status = vi.fn<() => Promise<SearchIndexStatus>>();
 	const urls: string[] = [];
 	const state: SearchState = new SearchState({
 		query,
 		refresh,
+		status,
 		navigate: (href) => {
 			urls.push(href);
 			state.open(new URL(href, 'http://app.test'));
 		},
 	});
 	const open = (qs = '') => state.open(new URLSearchParams(qs));
-	return { state, query, refresh, urls, open };
+	return { state, query, refresh, status, urls, open };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -307,12 +316,53 @@ describe('Search state: the index', () => {
 		expect(state.refreshing).toBe(false);
 	});
 
-	it('refresh with Search closed only starts the refresh (the app opening)', async () => {
-		const { state, query, refresh } = setup();
+	it('refresh with Search closed follows the refresh to its end through the status alone (the app opening)', async () => {
+		const { state, query, refresh, status } = setup();
 		refresh.mockResolvedValue({ ...READY, refreshing: true });
-		await state.refresh();
+		status
+			.mockResolvedValueOnce({ ...READY, refreshing: true })
+			.mockResolvedValueOnce({ ...READY, updated_at: '2026-12-21T10:05:00Z' });
+
+		const done = state.refresh();
+		await vi.runAllTimersAsync();
+		await done;
+
 		expect(refresh).toHaveBeenCalledTimes(1);
+		expect(status).toHaveBeenCalledTimes(2);
 		expect(query).not.toHaveBeenCalled();
+		// The finished refresh's time: what the layout re-reads the counts on.
+		expect(state.status?.updated_at).toBe('2026-12-21T10:05:00Z');
+		expect(state.refreshing).toBe(false);
+	});
+
+	it('refresh follows a long first build past the poll cap (a refresh that is only reading stops at it)', async () => {
+		const { state, refresh, status } = setup();
+		const building = { ...READY, building: true, refreshing: false, updated_at: null };
+		refresh.mockResolvedValue({ ...building, indexed: 0 });
+		for (let i = 1; i <= MAX_REFRESH_POLLS + 10; i++)
+			status.mockResolvedValueOnce({ ...building, indexed: i });
+		status.mockResolvedValueOnce({ ...READY });
+
+		const done = state.refresh();
+		await vi.runAllTimersAsync();
+		await done;
+
+		expect(status).toHaveBeenCalledTimes(MAX_REFRESH_POLLS + 11);
+		expect(state.status).toEqual(READY);
+	});
+
+	it('refresh follows a first build to its end with Search closed', async () => {
+		const { state, refresh, status } = setup();
+		const building = { ...READY, building: true, refreshing: true, updated_at: null };
+		refresh.mockResolvedValue({ ...building, indexed: 0 });
+		status.mockResolvedValueOnce({ ...building, indexed: 60 }).mockResolvedValueOnce({ ...READY });
+
+		const done = state.refresh();
+		await vi.runAllTimersAsync();
+		await done;
+
+		expect(status).toHaveBeenCalledTimes(2);
+		expect(state.status).toEqual(READY);
 	});
 });
 

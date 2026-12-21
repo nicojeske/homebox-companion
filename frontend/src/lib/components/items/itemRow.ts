@@ -1,7 +1,7 @@
 /**
  * The shared item row's words (spec #41, Rows): the mini stamp an item away from home carries, and
  * the match line naming the field a search matched outside the name and path. Used by Search,
- * Home's Recently added and the item pickers.
+ * Home's Recently added, the item pickers, a barcode's items and an asset ID's holders.
  */
 import type { ItemPathSegment, ItemState, SearchHit, SnippetPart } from '$lib/types';
 
@@ -41,4 +41,30 @@ export function matchLineFor(
 	const { matchField, matchLabel, snippet } = item;
 	if (!matchField || SHOWN_FIELDS.has(matchField) || !matchLabel || !snippet?.length) return null;
 	return { label: matchLabel, parts: snippet };
+}
+
+/** A list entry from outside the index (a barcode's items, an asset ID's holders). */
+export interface ListedItem {
+	id: string;
+	name: string;
+	assetId: string | null;
+	thumbnailId: string | null;
+	archived: boolean;
+	path: ItemPathSegment[];
+	quantity?: number;
+	/** The state the server read; without it, archived still reads Gone. */
+	state?: ItemState | null;
+}
+
+/** The row for `entry`, with its state for the mini stamp. */
+export function rowItemOf(entry: ListedItem): RowItem {
+	return {
+		id: entry.id,
+		name: entry.name,
+		assetId: entry.assetId,
+		quantity: entry.quantity ?? 1,
+		thumbnailId: entry.thumbnailId,
+		path: entry.path,
+		state: entry.state ?? { status: entry.archived ? 'gone' : 'home', loan: null },
+	};
 }

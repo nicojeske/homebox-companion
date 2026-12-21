@@ -7,9 +7,8 @@
 
 import { browser } from '$app/environment';
 import { chat, type ChatEvent, type ChatStatusResponse, type PendingApproval } from '../api/chat';
-import { locationNavigator } from '../services/locationNavigator.svelte';
+import { refreshAfterChatTool } from '../services/chatToolRefresh';
 import { chatLogger as log } from '../utils/logger';
-import { tagStore } from './tags.svelte';
 
 // =============================================================================
 // TYPES
@@ -58,12 +57,6 @@ export interface ChatMessage {
 // =============================================================================
 // CONSTANTS
 // =============================================================================
-
-/** Tools that modify tags - used for cache invalidation */
-const TAG_TOOLS = new Set(['create_tag', 'update_tag', 'delete_tag']);
-
-/** Tools that modify locations - used for cache invalidation */
-const LOCATION_TOOLS = new Set(['create_location', 'update_location', 'delete_location']);
 
 /**
  * Storage schema for localStorage persistence.
@@ -844,6 +837,8 @@ class ChatStore {
 		try {
 			const result = await chat.approveAction(approvalId, modifiedParams);
 			this._pendingApprovals = this._pendingApprovals.filter((a) => a.id !== approvalId);
+			// Bring the screens in step with the change (counts, an open Search, tags, locations).
+			if (result.success) void refreshAfterChatTool(toolName);
 
 			// Record outcome for AI context in next message
 			// Note: ApprovalOutcome still uses item_name for backward compatibility
@@ -895,37 +890,9 @@ class ChatStore {
 
 			// Persist updated messages to localStorage
 			this.saveToStorage();
-
-			// Refresh caches if needed based on the tool that was executed
-			if (result.success) {
-				await this.refreshCachesForTool(toolName);
-			}
 		} catch (error) {
 			this._error = error instanceof Error ? error.message : 'Failed to approve action';
 			throw error; // Re-throw to allow caller to handle (e.g., bulk operations)
-		}
-	}
-
-	/**
-	 * Refresh frontend caches based on the tool that was executed.
-	 * This ensures the UI reflects changes made by approved tool actions.
-	 */
-	private async refreshCachesForTool(toolName: string): Promise<void> {
-		try {
-			// Refresh tags cache when tags are created/updated/deleted
-			if (TAG_TOOLS.has(toolName)) {
-				log.debug(`Refreshing tags cache after ${toolName}`);
-				await tagStore.fetchTags(true); // force refresh
-			}
-
-			// Refresh locations cache when locations are created/updated/deleted
-			if (LOCATION_TOOLS.has(toolName)) {
-				log.debug(`Refreshing locations cache after ${toolName}`);
-				await locationNavigator.loadTree(); // reloads tree and flat list
-			}
-		} catch (error) {
-			// Don't fail the approval if cache refresh fails - just log it
-			log.warn(`Failed to refresh caches after ${toolName}:`, error);
 		}
 	}
 

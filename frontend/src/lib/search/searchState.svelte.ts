@@ -12,8 +12,9 @@
  *   scroll position comes back, and re-asks for them so an edit made meanwhile shows.
  * - 50 rows a page; `loadMore` appends the next 50.
  * - While the index builds, the search reruns every second ("Indexing 320 of 850 items…").
- * - `refresh` (pull-to-refresh, the refresh icon, the app opening) refreshes the index and, while
- *   Search is open, reruns the search once the refresh is done.
+ * - `refresh` (pull-to-refresh, the refresh icon, the app opening) refreshes the index and follows
+ *   it to its end: while Search is open it reruns the search, otherwise it reads the index status,
+ *   so `status.updated_at` moves when the refresh is done (the layout re-reads the counts then).
  */
 import { goto } from '$app/navigation';
 import { search as searchApi, type SearchRequest } from '$lib/api/search';
@@ -40,7 +41,7 @@ export const DEBOUNCE_MS = 200;
 export const MAX_LIMIT = 200;
 /** How often the search reruns while the index builds or refreshes. */
 export const POLL_MS = 1000;
-/** Give up waiting for a refresh after this many polls. */
+/** Give up waiting for a refresh after this many polls (a first build is waited for to its end). */
 export const MAX_REFRESH_POLLS = 60;
 
 export const SEARCH_FAILED = 'Could not search. Check the connection and try again.';
@@ -49,6 +50,8 @@ export const SEARCH_FAILED = 'Could not search. Check the connection and try aga
 export interface SearchDeps {
 	query(req: SearchRequest, signal: AbortSignal): Promise<SearchResponse>;
 	refresh(): Promise<SearchIndexStatus>;
+	/** The index status, for following a refresh while Search is closed. */
+	status(): Promise<SearchIndexStatus>;
 	/** Show `href` in the address bar without a history entry; the route then calls `open`. */
 	navigate(href: string): void;
 }
@@ -246,17 +249,22 @@ export class SearchState {
 	}
 
 	/**
-	 * Refresh the index (edits made directly in Homebox come in). While Search is open, the search
-	 * reruns until the refresh is done; resolves then (pull-to-refresh shows its spinner till then).
+	 * Refresh the index (edits made directly in Homebox come in) and follow it to its end: while
+	 * Search is open the search reruns each second, otherwise the status is read. Resolves when the
+	 * refresh is done (pull-to-refresh shows its spinner till then).
 	 */
 	async refresh(): Promise<void> {
 		if (this._refreshing) return;
 		this._refreshing = true;
 		try {
 			this._status = await this.deps.refresh();
-			for (let i = 0; i < MAX_REFRESH_POLLS && this._active; i++) {
-				await this._run({ revalidate: true, poll: false });
-				if (!this._status?.refreshing) break;
+			// A first build is followed to its end however long it takes; any other refresh gives
+			// up after MAX_REFRESH_POLLS.
+			for (let i = 0; ; i++) {
+				if (this._active) await this._run({ revalidate: true, poll: false });
+				else if (i > 0) this._status = await this.deps.status();
+				if (!this._status?.refreshing && !this._status?.building) break;
+				if (!this._status.building && i >= MAX_REFRESH_POLLS - 1) break;
 				await sleep(POLL_MS);
 			}
 		} catch (error) {
@@ -363,6 +371,7 @@ export function appSearchHref(href: string): string {
 export const searchState = new SearchState({
 	query: (req, signal) => searchApi.query(req, signal),
 	refresh: () => searchApi.refresh(),
+	status: () => searchApi.query({ limit: 1 }).then((res) => res.status),
 	navigate: (href) =>
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by appSearchHref
 		void goto(appSearchHref(href), { replaceState: true, keepFocus: true, noScroll: true }),

@@ -60,9 +60,5 @@ export type {
 	Tag,
 	DetectedItem,
 	DetectionResponse,
-	ItemInput,
-	BatchCreateRequest,
-	BatchCreateResponse,
-	AdvancedItemDetails,
 	CorrectionResponse,
 } from '../types';

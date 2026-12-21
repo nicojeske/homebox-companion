@@ -15,7 +15,6 @@
  * `printTag` (#179), `barcode`'s match callback (#177 makes the card a likely duplicate).
  */
 import { entities } from '$lib/api/entities';
-import type { DuplicateCandidate } from '$lib/api/items';
 import { vision } from '$lib/api/vision';
 import type { FieldsSession } from '$lib/components/quick-add/fieldsSession';
 import { splitCards, replaceCard } from '$lib/shelf/cardSplit';
@@ -67,8 +66,6 @@ export interface CardFormDeps {
 	}): void;
 	/** Replace the card in the list by these cards (Tell the AI answered with several items). */
 	split?(cards: ShelfCardRecord[]): void;
-	/** Existing items the barcode matched: #177 turns these into the card's duplicate line. */
-	onBarcodeMatches?(candidates: DuplicateCandidate[]): void;
 }
 
 function notify(message: string, undo?: () => void): void {
@@ -85,7 +82,8 @@ export class CardFormSession implements FieldsSession {
 	readonly photos = new QuickAddPhotos();
 	readonly barcode = new QuickAddBarcode(
 		this.form,
-		(found) => this.deps.onBarcodeMatches?.(found),
+		// The card's duplicate line re-reads on a barcode change (shelfDuplicates), not from here.
+		() => {},
 		(message, undo) => notify(message, undo)
 	);
 	readonly ai = new QuickAddAi(this.form, this.photos, {

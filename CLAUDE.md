@@ -10,7 +10,7 @@
 
 **Shell:** `/login` → Home at `/` (search, shortcuts, Recently added). Phone layout below 1024px (tab bar, More sheet), desktop sidebar and top bar from 1024px.
 
-**Scan flow (touch devices only):** Location → Capture → AI Analysis → Review → Summary → Submit to Homebox. Mouse devices are redirected to Home from `/move`, `/relocate` (which redirects to `/move`) and the scan-flow routes.
+**Scan a shelf (touch devices only):** `/shelf/location` → `/shelf/capture` → `/shelf/review` → `/shelf/done`: Location, Capture (tiles), Find items (AI reads each tile into cards), Review (cards, duplicates, Print n), Submit all (one `POST /api/items/quick-add` per card, then its photos). Mouse devices are redirected to Home from `/move`, `/relocate` (which redirects to `/move`) and `/shelf/*`. The old routes `/location`, `/capture`, `/review`, `/summary` and `/success` redirect to `/shelf/location`.
 
 **Camera scan (touch devices only):** the Scan button opens a full-screen camera in place (`lib/components/camera/ScanCamera.svelte`, state in `lib/scan/camera/`); codes go to the scan router (`lib/scan/`). Inside the Move task the Scan button opens the task's camera strip instead (`ScanTask.openCamera`). `/scan?code=` is only a redirect that applies the scan rule.
 
@@ -44,7 +44,8 @@
 - `server/services/cleanup.py`: the problems service (`Cleanup`: overview, rows, groups, item), the only reader of what Cleanup lists and the only writer of Dismissals (`services/dismissals.py`, whose `KINDS` is where a new kind registers). The finders are `item_problems.py`, `duplicate_groups.py`, `shared_asset_ids.py`, `messy_tags.py` and `messy_locations.py`; a new group kind is a finder, a `Cleanup._build` line, `dismissals.KINDS`, the schema `GroupKind` and `lib/cleanup/kinds.ts` + `groups.ts`. Routes: `server/api/cleanup.py` (`/api/cleanup`). `services/duplicate_keep.py` is Keep (attachments, fields, children, deletes, last).
 - `server/services/tags.py`: the Tag service, the only writer of Tag rename (name-clash 409) and delete (only-if-unused guard), behind `PATCH`/`DELETE /api/tags` and, through `Tags` (`mcp/tags.py`) and `services/tag_tools.py`, the chat tools. Asset ID writes (`entity_writes.put_asset_id`, Shared asset ID's clears and Move tag here) are the documented exception to the item state and location services: an asset-ID-only PUT keeps every other field.
 - `frontend/src/lib/cleanup/` (kinds, groups, queue, rooms, counts, keep plan, compare rows), `workflows/cleanup.svelte.ts` (`CleanupPage`, the only place the lists and writes of Cleanup live), `oneAtATime.svelte.ts`, `roomWalk.svelte.ts` (Room walk), `needsALook.svelte.ts`, `compare.svelte.ts`, `components/cleanup/` (`GroupFixHost` is the one dispatch from a group to its pane; test stubs are in `tests/`) and `routes/cleanup/`. Photo fix lives in `item-detail.svelte.ts` (`addPhotos(..., { photoFix })`, the replacements) and `components/item-page/`. After a Tag write call `services/tagWrite.ts` (`refreshAfterTagWrite`).
-- `frontend/src/lib/workflows/`: scan-flow state (see below).
+- `frontend/src/routes/shelf/` (`+layout.svelte` holds the session, the Continue / Start new choice and registers the one scan task; `location`, `capture`, `review`, `done`) + `lib/components/shelf/` + `lib/shelf/` (pure models: tiles, cards, review rows, left out, duplicates, submit, Print n) + `lib/scan/shelfScan.svelte.ts` / `shelfCode.ts` (scans per step). The session is `lib/workflows/shelfSession.svelte.ts` (`shelfSession`) over `lib/services/shelfSessionStore.ts` (IndexedDB `hbc-shelf-session`: one record per device plus photo Blobs in their own store; the retired `hbc-scan-recovery` database is dropped on first use). Logout and a collection switch call `shelfSession.discard()`. Runners: `shelfAnalysis.svelte.ts` (one `/detect` per tile), `shelfDuplicates.svelte.ts`, `shelfSubmit.svelte.ts`, `shelfPrintN.svelte.ts`; the card form is `shelfCardForm.svelte.ts` + `QuickAddFields`. Server: `POST /api/items/likely-duplicates/batch` (`server/api/duplicates.py`); `/detect` carries no duplicate match.
+- `frontend/src/lib/workflows/`: workflow services and screen state (see below).
 - `frontend/src/lib/navigation/`: nav entries as data (`config.ts`, which later specs extend), the `/` shortcut (`shortcuts.ts`), safe login return-to (`returnTo.ts`). Route guards: `lib/utils/routeGuard.ts`.
 - `frontend/src/lib/components/shell/`: phone header, tab bar, More sheet; desktop sidebar and top bar.
 - `frontend/src/lib/stores/`: `device.svelte.ts` (touch vs mouse, wide layout), `theme.svelte.ts`, `shell.svelte.ts` (header title).
@@ -64,7 +65,7 @@ User-defined instructions in `ai/prompts.py` **replace** the hardcoded defaults 
 `hardcoded defaults → env vars → config file` (each layer fully overrides the previous). See `core/field_preferences.py`.
 
 ### Workflow Services Own Frontend State
-Pages are thin views. All scan flow state lives in `lib/workflows/`. Never mutate workflow state directly from page components—use service methods.
+Pages are thin views. All shelf scan, Quick-add and Move state lives in `lib/workflows/`. Never mutate workflow state directly from page components—use service methods.
 
 ### LiteLLM for All LLM Calls
 All AI interactions go through LiteLLM for multi-provider support. Officially supported models: `gpt-5-mini`, `gpt-5-nano`. Other models require `HBC_LLM_ALLOW_UNSAFE_MODELS=true`.

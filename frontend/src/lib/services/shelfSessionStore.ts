@@ -9,7 +9,7 @@
  * record as a whole, so it needs no change for that. The session talks to the `ShelfStore`
  * interface, so tests inject an in-memory one or run this one on fake-indexeddb.
  */
-import { openDB, type IDBPDatabase } from 'idb';
+import { deleteDB, openDB, type IDBPDatabase } from 'idb';
 import type { FormSnapshot } from '$lib/workflows/quickAddForm.svelte';
 import type { ThumbnailTransform } from '$lib/types';
 import type { ThisIsItLine } from '$lib/workflows/quickAddThisIsIt.svelte';
@@ -191,10 +191,19 @@ const PHOTO_STORE = 'photos';
 const SESSION_KEY = 'current';
 const SUMMARY_KEY = 'summary';
 
+/** The retired scan flow's recovery database (spec #46): its sessions are dropped, not migrated. */
+const OLD_SCAN_RECOVERY_DB = 'hbc-scan-recovery';
+
 export class IdbShelfStore implements ShelfStore {
 	#db: Promise<IDBPDatabase> | null = null;
 
 	#open(): Promise<IDBPDatabase> {
+		if (!this.#db) {
+			// Best effort, once per page load; a missing database is a no-op.
+			deleteDB(OLD_SCAN_RECOVERY_DB).catch((error) =>
+				log.warn('Could not drop the old recovery database:', error)
+			);
+		}
 		this.#db ??= openDB(DB_NAME, DB_VERSION, {
 			upgrade(db) {
 				db.createObjectStore(SESSION_STORE);

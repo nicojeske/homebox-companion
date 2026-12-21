@@ -11,42 +11,6 @@ from server.services.asset_ids import normalize_asset_id
 _NOT_CLEARABLE_FIELDS = ("name", "quantity", "insured", "archived")
 
 
-class ItemInput(BaseModel):
-    """Item data for creation with all Homebox fields.
-
-    Note: In Homebox 0.26+, both ``location_id`` and ``parent_id`` map to the
-    API's ``parentId`` field. ``location_id`` is the primary field (container
-    selection from the UI), while ``parent_id`` is a legacy alias kept for
-    backward compatibility.
-    """
-
-    name: str
-    quantity: int = 1
-    description: str | None = None
-    location_id: str | None = None  # Container (location) to place the item in
-    tag_ids: list[str] | None = None
-    parent_id: str | None = None  # Legacy alias for location_id (both map to parentId)
-    # Custom asset ID (for pre-printed QR codes). Homebox can't accept this at create
-    # time (see `create_items` in server/api/items.py) — it's applied via a follow-up
-    # PUT, same as the standalone item-update route.
-    asset_id: str | None = None
-    # Advanced fields
-    serial_number: str | None = None
-    model_number: str | None = None
-    manufacturer: str | None = None
-    purchase_price: float | None = None
-    purchase_from: str | None = None
-    notes: str | None = None
-    insured: bool = False
-    # Custom fields: map of display name → text value
-    custom_fields: dict[str, str] | None = None
-
-    @field_validator("asset_id", mode="before")
-    @classmethod
-    def _normalize_asset_id(cls, value: str | None) -> str | None:
-        return normalize_asset_id(value)
-
-
 class AttachmentUpdateRequest(BaseModel):
     """Body for PUT /api/items/{item_id}/attachments/{attachment_id}.
 
@@ -126,13 +90,6 @@ class ItemUpdateRequest(BaseModel):
             if field_name in self.model_fields_set and getattr(self, field_name) is None:
                 raise ValueError(f"'{field_name}' cannot be cleared (explicit null is not allowed)")
         return self
-
-
-class BatchCreateRequest(BaseModel):
-    """Batch item creation request."""
-
-    items: list[ItemInput]
-    location_id: str | None = None
 
 
 class ItemTagRef(BaseModel):

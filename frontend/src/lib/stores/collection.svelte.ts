@@ -4,7 +4,7 @@
  * Manages the active Homebox group (collection) selection.
  * Persists the selected group to localStorage so it survives page refreshes.
  *
- * When the user switches collections, dependent stores (locations, tags, scan workflow)
+ * When the user switches collections, dependent stores (locations, tags, shelf session)
  * must be cleared and re-fetched. This is triggered by consumers watching `selectedId`.
  */
 import { browser } from '$app/environment';

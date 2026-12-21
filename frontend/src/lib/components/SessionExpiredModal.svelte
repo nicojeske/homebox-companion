@@ -6,7 +6,7 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { resetLocationState } from '$lib/stores/locations.svelte';
-	import { scanWorkflow } from '$lib/workflows/scan.svelte';
+	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import { authLogger as log } from '$lib/utils/logger';
 	import Button from './Button.svelte';
 	import Modal from './Modal.svelte';
@@ -50,7 +50,7 @@
 	}
 
 	function handleLogout() {
-		scanWorkflow.reset();
+		void shelfSession.discard();
 		resetLocationState();
 		authStore.logout();
 		goto(resolve('/login'));

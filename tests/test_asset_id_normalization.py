@@ -1,5 +1,5 @@
 """Tests for `normalize_asset_id` (server/services/asset_ids.py) and its use as a
-pydantic validator on ItemInput.asset_id / ItemUpdateRequest.asset_id.
+pydantic validator on ItemUpdateRequest.asset_id.
 
 The frontend's `parseScannedCode()` already normalizes compact tags before a
 browser ever sends a request, but nothing enforced that server-side — this is
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from server.schemas.items import ItemInput, ItemUpdateRequest
+from server.schemas.items import ItemUpdateRequest
 from server.services.asset_ids import normalize_asset_id
 
 
@@ -46,20 +46,6 @@ def test_normalize_asset_id_empty_means_clear(empty: str | None) -> None:
 def test_normalize_asset_id_rejects_garbage(garbage: str) -> None:
     with pytest.raises(ValueError):
         normalize_asset_id(garbage)
-
-
-def test_item_input_normalizes_asset_id() -> None:
-    item = ItemInput(name="Drill", asset_id="a1110")
-    assert item.asset_id == "001-110"
-
-
-def test_item_input_rejects_malformed_asset_id() -> None:
-    with pytest.raises(ValueError):
-        ItemInput(name="Drill", asset_id="not-an-id")
-
-
-def test_item_input_asset_id_defaults_to_none() -> None:
-    assert ItemInput(name="Drill").asset_id is None
 
 
 def test_item_update_request_normalizes_asset_id() -> None:

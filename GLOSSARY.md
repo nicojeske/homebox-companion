@@ -90,6 +90,34 @@ _Avoid_: Maintenance (Homebox uses that for item service records)
 Cataloguing many existing things at once for the first time, typically a whole shelf, box or room from photos.
 _Avoid_: Initial import, bulk scan
 
+**Scan a shelf**:
+The **Onboarding** flow, touch devices only: **Location** (where the shelf is), **Capture** (photograph it as **tiles**), **Review** (a **card** per thing found), then **Submit all**. It lives at `/shelf/*` and keeps one session per device until it is finished or discarded.
+_Avoid_: Scan flow, batch scan, import
+
+**Tile**:
+One photo box on **Capture**: one thing (the default, up to five photos of it) or several things (one photo the AI reads for each thing in it). Find items reads each tile into **cards**.
+_Avoid_: Photo, shot, capture item
+
+**Card**:
+One thing found on **Review**: a **Quick-add**-shaped form (name, fields, **Tags**, **Tag number**, **Product barcode**) plus its photos. Submit all creates one item per card.
+_Avoid_: Row, result, draft item
+
+**Marked tile / marked card**:
+The tile (on **Capture**) or card (on **Review**) the next scanned code goes to, drawn with a brass mark; **Print n** and scans move it on.
+_Avoid_: Selected, active
+
+**Left out**:
+Cards set aside on **Review** (removed, an existing item has it, or the same thing as another card). They are never created, and **Put back** returns them.
+_Avoid_: Deleted, skipped, discarded
+
+**Print n**:
+The **Review** action that prints one tag for every card still without a **Tag number** and puts each number on its card; nothing is written to Homebox before **Submit all**.
+_Avoid_: Bulk print, print all
+
+**Submit all**:
+The one action that creates the items for every card on **Review** (and applies the **This is it** answers of **Left out** cards), four at a time, with Retry for the ones that failed.
+_Avoid_: Save all, confirm all, import
+
 **Quick-add**:
 Adding one single new thing on one screen, started from a scan, a photo or a typed name.
 _Avoid_: Single add, fast capture

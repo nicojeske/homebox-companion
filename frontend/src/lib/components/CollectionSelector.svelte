@@ -3,7 +3,7 @@
 	import { collectionStore } from '$lib/stores/collection.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { clearTagsCache, fetchTags } from '$lib/stores/tags.svelte';
-	import { scanWorkflow } from '$lib/workflows/scan.svelte';
+	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 
@@ -45,7 +45,7 @@
 			// Clear dependent state and re-fetch for the new collection
 			locationStore.clear();
 			clearTagsCache();
-			scanWorkflow.reset();
+			void shelfSession.discard();
 			// Reload data for the new collection
 			try {
 				await Promise.all([locationNavigator.loadTree(), fetchTags(true)]);

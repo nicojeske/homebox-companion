@@ -1,7 +1,5 @@
 import { resolve } from '$app/paths';
 import { showToast } from '$lib/stores/ui.svelte';
-import { STATUS_TO_ROUTE } from '$lib/utils/routeGuard';
-import type { ScanStatus } from '$lib/types';
 import type { DeviceKind } from '$lib/stores/device.svelte';
 import type { PartIcon } from '$lib/components/partStyles';
 import {
@@ -22,17 +20,6 @@ import {
 
 // Type-safe route type for dynamic paths
 type AppRoute = Parameters<typeof resolve>[0];
-
-/**
- * Get the current scan workflow href based on workflow status.
- * This must be called reactively from a component that has access to the workflow state.
- *
- * Delegates to `STATUS_TO_ROUTE` (`lib/utils/routeGuard.ts`) - the same map the route
- * guards use - so the nav tab's target and what the guards actually allow can't drift apart.
- */
-export function getScanHref(workflowStatus: ScanStatus): string {
-	return STATUS_TO_ROUTE[workflowStatus];
-}
 
 // ---------------------------------------------------------------------------
 // Shell navigation (spec #37): one list of destinations, placed by the phone
@@ -186,7 +173,7 @@ export const NAV_DESTINATIONS: Readonly<Record<NavId, NavDestination>> = {
 		tabLabel: 'Shelf',
 		href: '/shelf/location',
 		icon: Layers,
-		activeRoutes: ['/shelf', '/location', '/capture', '/review', '/summary', '/success'],
+		activeRoutes: ['/shelf'],
 		touchOnly: true,
 		sidebarGroup: 'do',
 	},

@@ -37,8 +37,8 @@ describe('lookupLine', () => {
 });
 
 describe('similarNamesQuery', () => {
-	it('is the looked-up title for a hit only', () => {
-		expect(similarNamesQuery(lookup({}))).toBe('Gel Pen 0.7');
+	it('is the looked-up title and brand for a hit only', () => {
+		expect(similarNamesQuery(lookup({}))).toEqual({ title: 'Gel Pen 0.7', brand: 'Pilot' });
 		expect(similarNamesQuery(lookup({ status: 'miss', product: null }))).toBeNull();
 		expect(similarNamesQuery(lookup({ status: 'limit_reached', product: null }))).toBeNull();
 		expect(similarNamesQuery(null)).toBeNull();

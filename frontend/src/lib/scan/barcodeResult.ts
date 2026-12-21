@@ -31,10 +31,16 @@ export function lookupLine(lookup: BarcodeLookup): string {
 	}
 }
 
-/** The looked-up title that drives "Similar names in your inventory"; null without a hit. */
-export function similarNamesQuery(lookup: BarcodeLookup | null): string | null {
+/**
+ * The looked-up title and brand that drive "Similar names in your inventory" and the put-on
+ * ranking (see `similarNames.ts`); null without a hit.
+ */
+export function similarNamesQuery(
+	lookup: BarcodeLookup | null
+): { title: string; brand: string | null } | null {
 	if (lookup?.status !== 'hit') return null;
-	return lookup.product?.title.trim() || null;
+	const title = lookup.product?.title.trim();
+	return title ? { title, brand: lookup.product?.brand ?? null } : null;
 }
 
 /** "Look up again" is offered on a result served from the cache. */

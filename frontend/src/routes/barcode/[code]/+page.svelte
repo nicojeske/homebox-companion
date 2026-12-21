@@ -21,6 +21,7 @@
 		matchCountLine,
 		similarNamesQuery,
 	} from '$lib/scan/barcodeResult';
+	import { findSimilarItems } from '$lib/scan/similarNames';
 	import { applyRouteGuard } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { createLogger } from '$lib/utils/logger';
@@ -49,8 +50,13 @@
 			return;
 		}
 		try {
-			const result = await itemsApi.search({ q: query, pageSize: SIMILAR_LIMIT });
-			if (!destroyed) similar = result.items;
+			const found = await findSimilarItems(
+				query.title,
+				query.brand,
+				async (q) => (await itemsApi.search({ q, pageSize: SIMILAR_LIMIT })).items,
+				SIMILAR_LIMIT
+			);
+			if (!destroyed) similar = found;
 		} catch (err) {
 			log.warn('Similar names search failed', err);
 			similar = [];

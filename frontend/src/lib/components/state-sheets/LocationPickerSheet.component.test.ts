@@ -160,6 +160,14 @@ describe('LocationPickerSheet', () => {
 		expect(onpick).not.toHaveBeenCalled();
 	});
 
+	it('lets a lent or gone item be moved to where it is (that ends the loan or brings it back)', async () => {
+		mount({ herePickable: true });
+
+		await fireEvent.click(screen.getByRole('button', { name: /Workbench/ }));
+		expect(onpick).toHaveBeenCalledWith('w');
+		expect(await lastTask().onCode({ kind: 'location', locationId: 'w' }, 'x')).toBe(true);
+	});
+
 	it('takes no scans and shows no scan hint when closed or on a mouse device', () => {
 		mount({ open: false });
 		expect(mocks.tasks).toHaveLength(0);

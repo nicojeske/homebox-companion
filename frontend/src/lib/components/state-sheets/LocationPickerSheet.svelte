@@ -23,15 +23,27 @@
 		open: boolean;
 		/** The item's name (or a summary such as "3 items"), shown under the title. */
 		itemName: string;
-		/** The location the item is in: shown as "here" and not pickable. */
+		/** The location the item is in: shown as "here", and not pickable unless `herePickable`. */
 		currentId?: string | null;
+		/**
+		 * "here" can be picked too: a lent or gone item moved to where it is ends the loan or comes
+		 * back (the server's Move does that).
+		 */
+		herePickable?: boolean;
 		/** Move to this location; resolves true when it was done. */
 		onpick: (locationId: string) => Promise<boolean>;
 		/** A move is running. */
 		busy?: boolean;
 	}
 
-	let { open = $bindable(), itemName, currentId = null, onpick, busy = false }: Props = $props();
+	let {
+		open = $bindable(),
+		itemName,
+		currentId = null,
+		herePickable = false,
+		onpick,
+		busy = false,
+	}: Props = $props();
 
 	let query = $state('');
 	const rows = $derived(pickerRows(locationStore.flatList, query, currentId));
@@ -62,7 +74,7 @@
 					const found = await locationFromCode(code, entities);
 					if ('notForTask' in found) return found;
 					if (busy) return false;
-					if (found.locationId === currentId) {
+					if (found.locationId === currentId && !herePickable) {
 						showToast(`${itemName} is already there`, 'warning');
 						return false;
 					}
@@ -107,7 +119,7 @@
 							style:padding-left={query.trim()
 								? undefined
 								: `calc(${spacing.md} + ${row.depth} * ${spacing.lg})`}
-							disabled={row.here || busy}
+							disabled={(row.here && !herePickable) || busy}
 							onclick={() => void pick(row.id)}
 						>
 							<span class="min-w-0 flex-1">

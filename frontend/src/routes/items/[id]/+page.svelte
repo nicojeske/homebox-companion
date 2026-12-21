@@ -197,6 +197,7 @@
 			bind:open={moveOpen}
 			itemName={item.name}
 			currentId={item.parent?.isLocation ? item.parent.id : null}
+			herePickable={item.state.status !== 'home'}
 			busy={itemDetailWorkflow.stateChanging}
 			onpick={(locationId) => itemDetailWorkflow.move(locationId)}
 		/>

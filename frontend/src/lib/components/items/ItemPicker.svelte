@@ -70,7 +70,15 @@
 		const mine = (controller = new AbortController());
 		failed = null;
 		try {
-			const found = text ? await searchRows(text, mine.signal) : await startItems(mine.signal);
+			// Search results name only their direct location: the tree gives `fromSearch` full paths.
+			const [found] = await Promise.all([
+				text
+					? itemsApi
+							.search({ q: text, pageSize: 25, signal: mine.signal })
+							.then((r) => r.items.map((item) => fromSearch(item)))
+					: startItems(mine.signal),
+				locationPaths,
+			]);
 			if (mine.signal.aborted) return;
 			results = found;
 			for (const item of found) {
@@ -93,18 +101,13 @@
 		}
 	}
 
-	/** Homebox's search, each row with its full location path (from the location tree). */
-	async function searchRows(text: string, signal: AbortSignal): Promise<PickerItem[]> {
-		const [result] = await Promise.all([
-			itemsApi.search({ q: text, pageSize: 25, signal }),
-			locationStore.flatList.length > 0
-				? Promise.resolve()
-				: locationNavigator.loadTree().catch(() => {
-						// rows fall back to the direct location
-					}),
-		]);
-		return result.items.map((r) => fromSearch(r, (id) => locationStore.pathOf(id)));
-	}
+	/** The location tree, loaded once, for full paths on search rows. */
+	const locationPaths: Promise<void> =
+		locationStore.flatList.length > 0
+			? Promise.resolve()
+			: locationNavigator.loadTree().catch(() => {
+					// rows fall back to the direct location
+				});
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function onInput() {

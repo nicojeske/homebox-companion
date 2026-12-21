@@ -6,6 +6,7 @@
  */
 import type { ItemSearchResult, RecentItem } from '$lib/types';
 import { overlap, significantWords } from '$lib/scan/similarNames';
+import { locationStore } from '$lib/stores/locations.svelte';
 import { isTagged } from '$lib/utils/assetId';
 
 export interface PickerItem {
@@ -54,12 +55,12 @@ export function replaceQuestion(newAssetId: string): PickerConfirmFor {
 }
 
 /**
- * A search result as a row. A search result names only its direct location; `pathOf` (the
- * location tree's full paths, when loaded) gives the whole path, as the recent list shows.
+ * A search result as a row. A search result names only its direct location; `pathOf` (by
+ * default the loaded location tree) gives the whole path, as the recent list shows.
  */
 export function fromSearch(
 	r: ItemSearchResult,
-	pathOf: (locationId: string) => string | undefined = () => undefined
+	pathOf: (locationId: string) => string | undefined = (id) => locationStore.pathOf(id)
 ): PickerItem {
 	const location = r.location;
 	return {

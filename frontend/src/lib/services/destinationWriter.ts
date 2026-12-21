@@ -34,7 +34,9 @@ export type WriteOutcome =
 	  }
 	/** Nothing to write (already there): no service call was made. */
 	| { kind: 'noop'; label: string; name: string; photoId: string | null }
-	| { kind: 'failed'; reason: string };
+	| { kind: 'failed'; reason: string }
+	/** Bulk Delete (#144): the item is gone for good; there is no snapshot, so no Undo entry. */
+	| { kind: 'deleted' };
 
 type Plan =
 	| { label: string; write: () => Promise<{ undo: StateUndo; state: ItemState }> }

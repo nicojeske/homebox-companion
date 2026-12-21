@@ -6,6 +6,7 @@
  * To plug in a new action: add a variant to `BulkActionSpec`, one case in `performerFor` (what one
  * item's write is, returning a `WriteOutcome`) and one in `confirmFor` (the confirm sheet's words).
  */
+import { items } from '$lib/api/items';
 import type { ItemState } from '$lib/types';
 import { fileUnder, type Destination, type WriteOutcome } from './destinationWriter';
 
@@ -19,7 +20,18 @@ export interface BulkTarget {
 	parentId?: string | null;
 }
 
-export type BulkActionSpec = {
+export type BulkActionSpec =
+	| DestinationSpec
+	| {
+			/** Deletes each item for good (no Undo: the batch has no snapshots). */
+			kind: 'delete';
+			name: string;
+			past: string;
+			title: string;
+			verb: string;
+	  };
+
+type DestinationSpec = {
 	/** Writes each item through the Destination writer (Move; later Lend, Gone, Returned, Not gone after all). */
 	kind: 'destination';
 	destination: Destination;
@@ -39,6 +51,18 @@ export function performerFor(spec: BulkActionSpec): Performer {
 	switch (spec.kind) {
 		case 'destination':
 			return (id) => fileUnder(id, spec.destination);
+		case 'delete':
+			return async (id) => {
+				try {
+					await items.delete(id);
+					return { kind: 'deleted' };
+				} catch (error) {
+					return {
+						kind: 'failed',
+						reason: error instanceof Error ? error.message : 'Something went wrong',
+					};
+				}
+			};
 	}
 }
 
@@ -50,6 +74,16 @@ export function moveSpec(location: { id: string; name: string }): BulkActionSpec
 		past: `moved to ${location.name}`,
 		title: `Moving to ${location.name}`,
 		verb: 'Move',
+	};
+}
+
+export function deleteSpec(): BulkActionSpec {
+	return {
+		kind: 'delete',
+		name: 'Delete',
+		past: 'deleted',
+		title: 'Deleting',
+		verb: 'Delete',
 	};
 }
 
@@ -68,8 +102,10 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[]): Confirmation {
 	const n = targets.length;
-	const items = `${n} ${plural(n, 'item', 'items')}`;
+	const count = `${n} ${plural(n, 'item', 'items')}`;
 	switch (spec.kind) {
+		case 'delete':
+			return { title: spec.name, headline: count, lines: [], button: `${spec.verb} ${n}` };
 		case 'destination': {
 			const d = spec.destination;
 			const lent = targets.filter((t) => t.state?.status === 'lent').length;
@@ -91,12 +127,12 @@ export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[])
 					lines.push(`${already} ${plural(already, 'is', 'are')} already there and skipped.`);
 				return {
 					title: spec.name,
-					headline: `${items} → ${d.name}`,
+					headline: `${count} → ${d.name}`,
 					lines,
 					button: `${spec.verb} ${n}`,
 				};
 			}
-			return { title: spec.name, headline: items, lines, button: `${spec.verb} ${n}` };
+			return { title: spec.name, headline: count, lines, button: `${spec.verb} ${n}` };
 		}
 	}
 }

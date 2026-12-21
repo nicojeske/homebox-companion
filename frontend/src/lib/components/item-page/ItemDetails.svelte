@@ -11,13 +11,14 @@
 	import EditPencil from './EditPencil.svelte';
 	import FillPill from './FillPill.svelte';
 	import ItemTagChips from './ItemTagChips.svelte';
+	import ReplacePill from './ReplacePill.svelte';
 	import RowEditor from './RowEditor.svelte';
 
 	/**
 	 * The item's Details (spec #40, Item page > Details; DESIGN.md, Cabinet panes): the Tags as
 	 * chips first, then every filled field as a ruled line that edits in place, then the empty
 	 * fields folded into "+ Field" chips that open the same input. One row is open at a time
-	 * (the workflow's `openRow`); a save is the workflow's `saveRow`. From 1024px the lines sit
+	 * (the workflow's `openRow`); Photo fix replacements sit under their filled rows; a save is the workflow's `saveRow`. From 1024px the lines sit
 	 * in two columns, with multi-line fields across both; `oneColumn` keeps one column at every
 	 * width (the desktop detail pane, spec #41).
 	 */
@@ -91,19 +92,33 @@
 						oncancel={() => itemDetailWorkflow.closeRow()}
 					/>
 				{:else}
-					<button
-						type="button"
-						class="group flex min-h-touch w-full min-w-0 items-center justify-between gap-sm rounded-tag py-sm text-left {FOCUS_RING}"
-						onclick={() => itemDetailWorkflow.openRow(row.key)}
-						aria-label="Edit {row.label}: {shownValue(row)}"
-					>
-						<span
-							class="min-w-0 break-words font-record text-typed-entry text-ink {wide(row)
-								? 'whitespace-pre-wrap'
-								: ''}">{shownValue(row)}</span
+					<div class="min-w-0">
+						<button
+							type="button"
+							class="group flex min-h-touch w-full min-w-0 items-center justify-between gap-sm rounded-tag py-sm text-left {FOCUS_RING}"
+							onclick={() => itemDetailWorkflow.openRow(row.key)}
+							aria-label="Edit {row.label}: {shownValue(row)}"
 						>
-						<EditPencil />
-					</button>
+							<span
+								class="min-w-0 break-words font-record text-typed-entry text-ink {wide(row)
+									? 'whitespace-pre-wrap'
+									: ''}">{shownValue(row)}</span
+							>
+							<EditPencil />
+						</button>
+						{#if itemDetailWorkflow.fillReplacements[row.key] !== undefined}
+							<div class="pb-sm">
+								<ReplacePill
+									label={row.label}
+									oldValue={row.value}
+									value={itemDetailWorkflow.fillReplacements[row.key]}
+									busy={itemDetailWorkflow.rowSaving}
+									onuse={() => void itemDetailWorkflow.useReplacement(row.key)}
+									ondismiss={() => itemDetailWorkflow.dismissReplacement(row.key)}
+								/>
+							</div>
+						{/if}
+					</div>
 				{/if}
 			</div>
 		{/each}

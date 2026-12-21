@@ -362,7 +362,7 @@ Brass and blunt.
 
 ### Chips
 - **Style:** raised oak fill, 1px Card Edge border, 6px corners, 36px tall, Libre Franklin 700 at 14px. Used for the item page's action row (Move, Lend…, Gone…).
-- **AI chip:** a dashed Pencil border and Faded Ink text at weight 500, with the lucide Images icon ("Fill empty fields from photos"). Never a sparkles glyph, and never a scan-bracket glyph.
+- **AI chip:** a dashed Pencil border and Faded Ink text at weight 500, with the lucide Images icon ("Suggest from photos"). Never a sparkles glyph, and never a scan-bracket glyph.
 
 ### Index card
 The core object.

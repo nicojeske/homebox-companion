@@ -5,6 +5,7 @@ import {
 	emptyFillFields,
 	fillPhotoCount,
 	openTagSuggestions,
+	replacementRows,
 	rowSuggestions,
 } from './photoFill';
 
@@ -59,7 +60,7 @@ describe('photoFill', () => {
 		]);
 	});
 
-	it('is fillable only with a photo and an empty field', () => {
+	it('can suggest from photos whenever there is a photo, even with nothing empty', () => {
 		expect(canFillFromPhotos(ITEM)).toBe(true);
 		expect(canFillFromPhotos({ ...ITEM, attachments: [] })).toBe(false);
 		const full = {
@@ -72,7 +73,7 @@ describe('photoFill', () => {
 			notes: 'n',
 			tags: [{ id: 't', name: 'Tools' }],
 		};
-		expect(canFillFromPhotos(full)).toBe(false);
+		expect(canFillFromPhotos(full)).toBe(true);
 	});
 
 	it('turns row suggestions into input text', () => {
@@ -84,5 +85,16 @@ describe('photoFill', () => {
 	it('drops suggested Tags the item carries (normalised)', () => {
 		const item = { ...ITEM, tags: [{ id: 't', name: 'Power-Tools' }] };
 		expect(openTagSuggestions(['power tools', 'Garage'], item)).toEqual(['Garage']);
+	});
+
+	it('turns replacements into row key -> new text, dropping empty ones', () => {
+		expect(
+			replacementRows({
+				name: ' Drill ',
+				manufacturer: null,
+				modelNumber: 'GSR 12',
+				description: '',
+			})
+		).toEqual({ name: 'Drill', modelNumber: 'GSR 12' });
 	});
 });

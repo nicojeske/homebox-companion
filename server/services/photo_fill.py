@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from loguru import logger
 
 from homebox_companion import analyze_item_details_from_images, encode_image_bytes_to_data_uri
-from server.schemas.photo_fill import PhotoFillResponse, PhotoFillSuggestions
+from server.schemas.photo_fill import PhotoFillReplacements, PhotoFillResponse, PhotoFillSuggestions
 
 if TYPE_CHECKING:
     from homebox_companion import HomeboxClient
@@ -50,6 +50,27 @@ def empty_fields(item: dict[str, Any]) -> set[str]:
     return empty
 
 
+def _same(a: Any, b: Any) -> bool:
+    """Equal ignoring case and any whitespace."""
+    return "".join(str(a or "").split()).casefold() == "".join(str(b or "").split()).casefold()
+
+
+def _replacements(item: dict[str, Any], details: Any) -> PhotoFillReplacements:
+    """The AI's Name, Manufacturer, Model and Description where they differ from a filled value."""
+    values: dict[str, str] = {}
+    for name, key, offered in (
+        ("name", "name", details.name),
+        ("manufacturer", "manufacturer", details.manufacturer),
+        ("model_number", "modelNumber", details.model_number),
+        ("description", "description", details.description),
+    ):
+        current = item.get(key)
+        if _blank(current) or _blank(offered) or _same(current, offered):
+            continue  # an empty field gets a plain suggestion, not a replacement
+        values[name] = offered.strip()
+    return PhotoFillReplacements(**values)
+
+
 def photo_attachments(item: dict[str, Any]) -> list[dict[str, Any]]:
     """The item's photo attachments to look at: primary first, then upload order, capped."""
     photos = [a for a in item.get("attachments") or [] if a.get("type") == "photo"]
@@ -71,12 +92,16 @@ def _tag_names(details_tag_ids: list[str] | None, suggested: list[str] | None, c
 
 
 async def fill_from_photos(
-    client: HomeboxClient, token: str, item: dict[str, Any], ctx: VisionContext
+    client: HomeboxClient, token: str, item: dict[str, Any], ctx: VisionContext, *, replace: bool = False
 ) -> PhotoFillResponse:
-    """Analyse the item's photos and return values for its empty fields only."""
+    """Analyse the item's photos and return values for its empty fields.
+
+    With ``replace`` (Photo fix) it also returns replacements for filled Name, Manufacturer, Model
+    and Description, and runs even when no field is empty.
+    """
     wanted = empty_fields(item)
     photos = photo_attachments(item)
-    if not wanted or not photos:
+    if (not wanted and not replace) or not photos:
         return PhotoFillResponse(photoCount=len(photos), suggestions=PhotoFillSuggestions())
 
     blobs = await asyncio.gather(*(client.get_attachment(token, item["id"], p["id"]) for p in photos))
@@ -107,4 +132,8 @@ async def fill_from_photos(
     }
     if "tags" in wanted:
         values["tags"] = _tag_names(details.tag_ids, details.suggested_tags, ctx)
-    return PhotoFillResponse(photoCount=len(photos), suggestions=PhotoFillSuggestions(**values))
+    return PhotoFillResponse(
+        photoCount=len(photos),
+        suggestions=PhotoFillSuggestions(**values),
+        replacements=_replacements(item, details) if replace else PhotoFillReplacements(),
+    )

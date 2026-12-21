@@ -25,7 +25,12 @@ import { dismissToast, showToast } from '$lib/stores/ui.svelte';
 import { changeItemState } from '$lib/services/itemStateChange';
 import { createLogger } from '$lib/utils/logger';
 import { itemRow, rowChange } from '$lib/utils/itemRows';
-import { openTagSuggestions, rowSuggestions, type RowSuggestions } from '$lib/utils/photoFill';
+import {
+	openTagSuggestions,
+	replacementRows,
+	rowSuggestions,
+	type RowSuggestions,
+} from '$lib/utils/photoFill';
 import { imageFiles, uploadErrorMessage } from '$lib/utils/photoUpload';
 import { assetIdNumber, formatAssetId, isTagged } from '$lib/utils/assetId';
 import {
@@ -87,6 +92,7 @@ export class ItemDetailWorkflow {
 	// "Fill empty fields from photos": suggestions only, kept until the page is left.
 	private _fillStatus = $state<FillStatus>('idle');
 	private _fillRows = $state<RowSuggestions>({});
+	private _fillReplacements = $state<RowSuggestions>({});
 	private _fillTags = $state<string[]>([]);
 	private _fillPhotos = $state(0);
 	private _aiUnavailable = $state<string | null>(null);
@@ -130,6 +136,11 @@ export class ItemDetailWorkflow {
 
 	get fillStatus(): FillStatus {
 		return this._fillStatus;
+	}
+
+	/** Photo fix: row key (`name` included) -> the AI's replacement for that filled field. */
+	get fillReplacements(): RowSuggestions {
+		return this._fillReplacements;
 	}
 
 	/** Photos the last Fill call looked at (for "Looking at 3 photos…"). */
@@ -351,6 +362,7 @@ export class ItemDetailWorkflow {
 			const result = await itemFill.fromPhotos(item.id, abort.signal);
 			if (abort.signal.aborted) return;
 			this._fillRows = rowSuggestions(result.suggestions);
+			this._fillReplacements = replacementRows(result.replacements);
 			this._fillTags = result.suggestions.tags;
 			this._fillStatus = 'done';
 		} catch (error) {
@@ -365,6 +377,7 @@ export class ItemDetailWorkflow {
 		return (
 			this._fillStatus === 'done' &&
 			Object.keys(this._fillRows).length === 0 &&
+			Object.keys(this._fillReplacements).length === 0 &&
 			this.fillTags.length === 0
 		);
 	}
@@ -372,6 +385,27 @@ export class ItemDetailWorkflow {
 	/** x on a pill: drop the offered value (the field stays empty). */
 	dismissFill(key: string): void {
 		this._fillRows = Object.fromEntries(Object.entries(this._fillRows).filter(([k]) => k !== key));
+	}
+
+	/** x on a replacement pill. */
+	dismissReplacement(key: string): void {
+		this._fillReplacements = Object.fromEntries(
+			Object.entries(this._fillReplacements).filter(([k]) => k !== key)
+		);
+	}
+
+	/** "Use" on a replacement: save that one field like an inline check; a refusal is a toast. */
+	async useReplacement(key: string): Promise<boolean> {
+		const value = this._fillReplacements[key];
+		if (value === undefined) return false;
+		const saved = await this.saveRow(key, value);
+		if (saved) {
+			this.dismissReplacement(key);
+		} else {
+			showToast(this._rowError ?? 'Could not save. Try again.', 'error');
+			this._rowError = null;
+		}
+		return saved;
 	}
 
 	/** x on a suggested Tag. */
@@ -398,6 +432,7 @@ export class ItemDetailWorkflow {
 		this._fillAbort = null;
 		this._fillStatus = 'idle';
 		this._fillRows = {};
+		this._fillReplacements = {};
 		this._fillTags = [];
 		this._fillPhotos = 0;
 	}

@@ -93,4 +93,10 @@ describe('pickerRows', () => {
 		];
 		expect(pickerRows(tree, '', undefined, 'a').map((r) => r.id)).toEqual(['b']);
 	});
+
+	it('leaves out the given ids too (catch-all locations and what is below them)', () => {
+		const rows = pickerRows(LIST, '', null, null, new Set(['w', 'a']));
+		expect(rows.map((r) => r.id)).toEqual(['g', 'c', 'b']);
+		expect(pickerRows(LIST, 'shelf', null, null, new Set(['a'])).map((r) => r.id)).toEqual(['b']);
+	});
 });

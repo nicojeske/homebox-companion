@@ -184,7 +184,7 @@ describe("a kind's list", () => {
 describe('dismissing', () => {
 	it('drops the row and lowers the counts at once; on the phone the fix returns to the list', async () => {
 		const { counts, deps } = await show({ kind: 'notTagged', subject: 'a' });
-		await fireEvent.click(screen.getByRole('button', { name: "Won't tag this" }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Dismiss problem' }));
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/cleanup/notTagged'));
 		expect(deps.dismissals.add).toHaveBeenCalledWith([{ kind: 'not_tagged', subject: ['a'] }]);
 		expect(counts.adjust).toHaveBeenCalledWith(-1);
@@ -202,7 +202,7 @@ describe('dismissing', () => {
 		device.isWide = true;
 		matchMediaAt(1400);
 		await show({ kind: 'notTagged', subject: 'b' });
-		await fireEvent.click(screen.getByRole('button', { name: "Won't tag this" }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Dismiss problem' }));
 		// Garage's b is first in the display order, so Kitchen's a follows it.
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/cleanup/notTagged/a'));
 	});

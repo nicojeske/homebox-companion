@@ -7,7 +7,8 @@
 	import GoneSheet from '$lib/components/state-sheets/GoneSheet.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
 	import LendSheet from '$lib/components/state-sheets/LendSheet.svelte';
-	import { items as itemsApi } from '$lib/api/items';
+	import NeedsALook from '$lib/components/cleanup/NeedsALook.svelte';
+	import { items as itemsApi, type ItemProblem } from '$lib/api/items';
 	import { getConfig } from '$lib/api/settings';
 	import { itemWriteSignal } from '$lib/services/itemWriteSignal.svelte';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
@@ -34,6 +35,7 @@
 	 *
 	 * `layout`: `page` is one column on the phone and, from 1024px (DESIGN.md, Cabinet panes), the
 	 * card column left with the ruled form right; `pane` is one column at every width.
+	 * The Needs a look block sits under the slip (it is hidden when there is nothing to fix).
 	 * The caller checks the route guard first; this loads the item and keeps it loaded.
 	 */
 	interface Props {
@@ -43,9 +45,20 @@
 		ondeleted: () => void | Promise<void>;
 		/** The item changed here (an edit, a state change, a photo): the list beside it reruns. */
 		onchanged?: (item: ItemDetail) => void;
+		/** Cleanup's open row: its problem is ringed in the Needs a look block. */
+		highlight?: ItemProblem;
+		/** Dismiss the highlighted problem for the host (Cleanup then opens the next row). */
+		ondismissproblem?: () => void;
 	}
 
-	let { itemId, layout = 'page', ondeleted, onchanged }: Props = $props();
+	let {
+		itemId,
+		layout = 'page',
+		ondeleted,
+		onchanged,
+		highlight,
+		ondismissproblem,
+	}: Props = $props();
 
 	const log = createLogger({ prefix: 'ItemView' });
 
@@ -186,6 +199,12 @@
 			<ItemCard {item} photoUrl={cardPhotoUrl} stamp={stamp ? cardStamp : undefined} />
 			<FillFromPhotosLink {item} />
 			<ItemStatusCard state={item.state} onedit={() => (lendOpen = true)} />
+			<NeedsALook
+				{item}
+				{highlight}
+				ondismiss={ondismissproblem}
+				onchange={() => onchanged?.(item)}
+			/>
 			<ItemActions
 				{item}
 				onmove={() => (moveOpen = true)}

@@ -1,0 +1,27 @@
+/**
+ * The Needs a look block's fixes, one entry per problem (spec #45). Adding a problem's fix is
+ * this entry plus its component: the sentence in `text`, the buttons in `fix`. The row, its
+ * Dismissal (words from `lib/cleanup/kinds.ts`), the highlight and the refresh are the block's.
+ */
+import MoveFix from './MoveFix.svelte';
+import RenameFix from './RenameFix.svelte';
+import type { FixRegistry } from './types';
+
+export const FIXES: FixRegistry = {
+	no_photo: { text: () => 'Nobody has photographed this yet.' },
+	not_tagged: { text: () => 'This has no asset tag yet.' },
+	vague_name: {
+		text: (look) =>
+			look.vagueReason
+				? `The name does not say what it is (${look.vagueReason.text}).`
+				: 'The name does not say what it is.',
+		fix: RenameFix,
+	},
+	catch_all: {
+		text: (look) =>
+			look.catchAll
+				? `Still in ${look.catchAll.name}, a catch-all location.`
+				: 'Still in a catch-all location.',
+		fix: MoveFix,
+	},
+};

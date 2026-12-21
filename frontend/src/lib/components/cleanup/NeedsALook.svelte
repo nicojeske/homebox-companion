@@ -1,0 +1,111 @@
+<script lang="ts">
+	/**
+	 * The Needs a look · n block (spec #45): an item's open problems, each with its fix and its
+	 * Dismissal in place, the one you came for (`highlight`) ringed. One component for the item
+	 * page's strip, Search's detail pane (both are `ItemView`) and Cleanup's fix pane. Hidden when
+	 * there is nothing; a quiet "n dismissed" opens the Restore list. It reads the item's problems
+	 * again whenever the open item changes (a fix, a rename, a Move) or another screen wrote it.
+	 * Fixes are `fixes/index.ts`; kinds' words are `lib/cleanup/kinds.ts`.
+	 */
+	import { untrack } from 'svelte';
+	import Button from '$lib/components/Button.svelte';
+	import NeedsLookNote from '$lib/components/NeedsLookNote.svelte';
+	import type { ItemProblem } from '$lib/api/items';
+	import { kindOfProblem } from '$lib/cleanup/kinds';
+	import { showToast } from '$lib/stores/ui.svelte';
+	import type { ItemDetail } from '$lib/types';
+	import { errorMessage } from '$lib/utils/errorMessage';
+	import { NeedsALook } from '$lib/workflows/needsALook.svelte';
+	import { FIXES } from './fixes';
+
+	interface Props {
+		item: ItemDetail;
+		/** The problem the visitor came for (Cleanup's open row). */
+		highlight?: ItemProblem;
+		/**
+		 * Dismisses the highlighted problem for the host (Cleanup also moves on to the next row);
+		 * the others dismiss here.
+		 */
+		ondismiss?: () => void;
+		/** A dismissal or restore happened: the host's own lists read again. */
+		onchange?: () => void;
+	}
+
+	let { item, highlight, ondismiss, onchange }: Props = $props();
+
+	const look = new NeedsALook(undefined, () => onchange?.());
+	let showDismissed = $state(false);
+
+	// A new copy of the item (every write reloads it) means the problems may have changed.
+	$effect(() => {
+		const id = item.id;
+		void item;
+		untrack(() => void look.load(id));
+	});
+
+	async function dismiss(problem: ItemProblem): Promise<void> {
+		if (problem === highlight && ondismiss) return ondismiss();
+		try {
+			await look.dismiss(problem, item.name);
+		} catch (err) {
+			showToast(`Could not dismiss: ${errorMessage(err, 'try again')}`, 'error');
+		}
+	}
+
+	async function restore(problem: ItemProblem): Promise<void> {
+		try {
+			await look.restore(problem);
+		} catch (err) {
+			showToast(`Could not restore: ${errorMessage(err, 'try again')}`, 'error');
+		}
+	}
+</script>
+
+{#if look.open.length > 0 || look.dismissed.length > 0}
+	<section class="flex flex-col gap-sm" aria-label="Needs a look">
+		{#if look.open.length > 0}
+			<h2 class="font-interface text-label font-bold text-ink-faded">
+				Needs a look · {look.open.length}
+			</h2>
+			{#each look.open as problem (problem)}
+				{@const spec = FIXES[problem]}
+				{@const Fix = spec.fix}
+				<div
+					class="rounded-card {problem === highlight ? 'ring-2 ring-brass-ink' : ''}"
+					data-problem={problem}
+				>
+					<NeedsLookNote>
+						{spec.text(look)}
+						{#snippet actions()}
+							{#if Fix}<Fix {look} />{/if}
+							<Button variant="text" size="sm" onclick={() => void dismiss(problem)}
+								>{kindOfProblem(problem).dismissLabel}</Button
+							>
+						{/snippet}
+					</NeedsLookNote>
+				</div>
+			{/each}
+		{/if}
+		{#if look.dismissed.length > 0}
+			<button
+				type="button"
+				class="self-start text-label text-ink-faded underline"
+				aria-expanded={showDismissed}
+				onclick={() => (showDismissed = !showDismissed)}
+			>
+				{look.dismissed.length} dismissed
+			</button>
+			{#if showDismissed}
+				<ul class="flex flex-col gap-xs">
+					{#each look.dismissed as problem (problem)}
+						<li class="flex items-center justify-between gap-md text-label text-ink-faded">
+							<span>{kindOfProblem(problem).label}</span>
+							<Button variant="text" size="sm" onclick={() => void restore(problem)}>Restore</Button
+							>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		{/if}
+	</section>
+{/if}

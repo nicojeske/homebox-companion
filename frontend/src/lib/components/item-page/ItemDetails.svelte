@@ -27,8 +27,9 @@
 	const shown = $derived(rows.filter((row) => row.filled || row.key === openKey));
 	const folded = $derived(rows.filter((row) => !row.filled && row.key !== openKey));
 
+	/** Multi-line fields, and the open row (room for its input and error), span both columns. */
 	function wide(row: ItemRow): boolean {
-		return row.kind === 'multiline';
+		return row.kind === 'multiline' || row.key === openKey;
 	}
 </script>
 
@@ -50,7 +51,7 @@
 
 		{#each shown as row (row.key)}
 			<div
-				class="grid min-h-touch grid-cols-[120px_minmax(0,1fr)] items-center border-b border-ruled-line {wide(
+				class="grid min-h-touch grid-cols-[120px_minmax(0,1fr)] items-start border-b border-ruled-line {wide(
 					row
 				)
 					? 'lg:col-span-2'
@@ -68,7 +69,7 @@
 				{:else}
 					<button
 						type="button"
-						class="group flex min-h-touch min-w-0 items-center justify-between gap-sm rounded-tag py-sm text-left {FOCUS_RING}"
+						class="group flex min-h-touch w-full min-w-0 items-center justify-between gap-sm rounded-tag py-sm text-left {FOCUS_RING}"
 						onclick={() => itemDetailWorkflow.openRow(row.key)}
 						aria-label="Edit {row.label}: {row.value}"
 					>

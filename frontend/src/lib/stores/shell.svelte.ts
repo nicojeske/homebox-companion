@@ -11,6 +11,8 @@
  * ```
  */
 
+import { untrack } from 'svelte';
+
 let titleOverride = $state<string | null>(null);
 let titleToken = 0;
 let moreOpen = $state(false);
@@ -35,10 +37,9 @@ export function setHeaderTitle(title: string): () => void {
  * `$effect(() => useFullWidth())`.
  */
 export function useFullWidth(): () => void {
-	fullWidthPages++;
-	return () => {
-		fullWidthPages--;
-	};
+	// Untracked: the calling effect must not depend on the count it changes.
+	untrack(() => fullWidthPages++);
+	return () => untrack(() => fullWidthPages--);
 }
 
 export const shell = {

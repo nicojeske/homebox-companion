@@ -1,0 +1,223 @@
+<script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { Camera, ImageIcon, LoaderCircle, Plus, Star } from 'lucide-svelte';
+	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
+	import { STRIP_TILE_PX, stepPhoto, stripOrder } from '$lib/components/gallery';
+	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { device } from '$lib/stores/device.svelte';
+	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
+	import { createLogger } from '$lib/utils/logger';
+	import { clipboardImages } from '$lib/utils/photoUpload';
+	import type { ItemDetail } from '$lib/types';
+	import PhotoViewer from './PhotoViewer.svelte';
+
+	/**
+	 * The item card's photo strip (spec #40, Item card; DESIGN.md, Full card): every photo, the
+	 * primary first and starred, ending in a dashed + tile. On touch the + opens the camera; on
+	 * mouse it opens a file picker, and Ctrl+V pastes an image (the card takes a drop). A tile
+	 * opens the viewer, where Set as primary and Delete act on the photo shown. Upload errors show
+	 * under the strip. The card calls `openViewer` from its photo and `addPhoto` when it has none.
+	 */
+	interface Props {
+		item: ItemDetail;
+	}
+
+	let { item }: Props = $props();
+
+	const log = createLogger({ prefix: 'ItemPhotos' });
+
+	const photos = $derived(stripOrder(item.attachments));
+	const ids = $derived(photos.map((p) => p.id));
+	const uploading = $derived(itemDetailWorkflow.photosUploading);
+
+	let fileInput = $state<HTMLInputElement | null>(null);
+
+	/** Open the camera (touch) or the file picker (mouse). */
+	export function addPhoto(): void {
+		fileInput?.click();
+	}
+
+	function handleFileSelect(event: Event): void {
+		const input = event.currentTarget as HTMLInputElement;
+		const files = Array.from(input.files ?? []);
+		input.value = ''; // the same file can be chosen again later
+		if (files.length > 0) void itemDetailWorkflow.addPhotos(files);
+	}
+
+	function handlePaste(event: ClipboardEvent): void {
+		const images = clipboardImages(event.clipboardData);
+		if (images.length === 0) return; // text pastes go on as usual
+		event.preventDefault();
+		void itemDetailWorkflow.addPhotos(images);
+	}
+
+	// ---------------------------------------------------------------------------
+	// Thumbnails: blob URLs keyed by photo ID, revoked when the photo is gone or on leave
+	// ---------------------------------------------------------------------------
+
+	let thumbnails = $state<Record<string, string>>({});
+	const revokes: Record<string, () => void> = {};
+
+	onDestroy(() => {
+		for (const revoke of Object.values(revokes)) revoke();
+	});
+
+	$effect(() => {
+		const current = new Set(ids);
+		for (const id of ids) if (!(id in thumbnails) && !(id in revokes)) loadThumbnail(id);
+		for (const id of Object.keys(thumbnails)) {
+			if (current.has(id)) continue;
+			revokes[id]?.();
+			delete revokes[id];
+			const next = { ...thumbnails };
+			delete next[id];
+			thumbnails = next;
+		}
+	});
+
+	function loadThumbnail(id: string): void {
+		revokes[id] = () => {}; // loading: don't ask twice
+		itemsApi
+			.getThumbnail(item.id, id, { width: 256 })
+			.then((result: BlobUrlResult) => {
+				revokes[id] = result.revoke;
+				thumbnails = { ...thumbnails, [id]: result.url };
+			})
+			.catch((err) => {
+				delete revokes[id];
+				log.debug(`Failed to load thumbnail for photo ${id}:`, err);
+			});
+	}
+
+	// ---------------------------------------------------------------------------
+	// Viewer
+	// ---------------------------------------------------------------------------
+
+	let viewingId = $state<string | null>(null);
+	let pendingId = $state<string | null>(null);
+	let returnFocus: HTMLElement | null = null;
+
+	/** Open the viewer on `photoId` (the primary photo when it is not one of the item's). */
+	export function openViewer(photoId?: string | null): void {
+		const id = photoId && ids.includes(photoId) ? photoId : (ids[0] ?? null);
+		if (!id) return;
+		returnFocus = document.activeElement as HTMLElement | null;
+		viewingId = id;
+	}
+
+	function closeViewer(): void {
+		viewingId = null;
+		returnFocus?.focus();
+		returnFocus = null;
+	}
+
+	async function setPrimary(id: string): Promise<void> {
+		pendingId = id;
+		try {
+			await itemDetailWorkflow.setPrimaryAttachment(id);
+		} finally {
+			pendingId = null;
+		}
+	}
+
+	async function remove(id: string): Promise<void> {
+		const next = stepPhoto(ids, id, 1);
+		pendingId = id;
+		try {
+			const deleted = await itemDetailWorkflow.deleteAttachment(id);
+			if (deleted && viewingId === id) {
+				if (next && next !== id) viewingId = next;
+				else closeViewer();
+			}
+		} finally {
+			pendingId = null;
+		}
+	}
+</script>
+
+<svelte:window onpaste={handlePaste} />
+
+<div class="mt-md">
+	<ul aria-label="Photos" class="flex gap-sm overflow-x-auto pb-xs">
+		{#each photos as photo, index (photo.id)}
+			<li class="shrink-0">
+				<button
+					type="button"
+					class="relative block rounded-tag {FOCUS_RING}"
+					style="width: {STRIP_TILE_PX}px; height: {STRIP_TILE_PX}px;"
+					onclick={() => openViewer(photo.id)}
+					aria-label="View photo {index + 1} of {photos.length}{photo.primary ? ' (primary)' : ''}"
+				>
+					{#if thumbnails[photo.id]}
+						<img
+							src={thumbnails[photo.id]}
+							alt=""
+							class="h-full w-full rounded-tag object-cover"
+							draggable="false"
+						/>
+					{:else}
+						<span
+							class="grid h-full w-full place-items-center rounded-tag bg-tab-ledge text-ink-faded"
+							aria-hidden="true"
+						>
+							<ImageIcon size={22} />
+						</span>
+					{/if}
+					{#if photo.primary}
+						<span
+							data-theme="night"
+							class="absolute left-xs top-xs rounded-round bg-oak/80 p-xs"
+							title="Primary photo"
+						>
+							<Star size={12} class="fill-current text-ink" aria-hidden="true" />
+						</span>
+					{/if}
+				</button>
+			</li>
+		{/each}
+		<li class="shrink-0">
+			<button
+				type="button"
+				class="grid place-items-center rounded-tag border border-dashed border-ink-pencil text-ink-faded transition-colors hover:border-ink-faded hover:text-ink disabled:cursor-wait {FOCUS_RING}"
+				style="width: {STRIP_TILE_PX}px; height: {STRIP_TILE_PX}px;"
+				onclick={addPhoto}
+				disabled={uploading}
+				aria-label={uploading ? 'Adding photo…' : device.isTouch ? 'Take a photo' : 'Add a photo'}
+			>
+				{#if uploading}
+					<LoaderCircle size={20} class="animate-spin" aria-hidden="true" />
+				{:else if device.isTouch}
+					<Camera size={20} aria-hidden="true" />
+				{:else}
+					<Plus size={20} aria-hidden="true" />
+				{/if}
+			</button>
+		</li>
+	</ul>
+	{#if itemDetailWorkflow.photoError}
+		<p role="alert" class="mt-xs text-label text-late-red">{itemDetailWorkflow.photoError}</p>
+	{:else if device.isMouse && photos.length === 0}
+		<p class="mt-xs text-label text-ink-faded">Choose, drop or paste (Ctrl+V) a photo.</p>
+	{/if}
+	<input
+		bind:this={fileInput}
+		type="file"
+		accept="image/*"
+		capture={device.isTouch ? 'environment' : undefined}
+		multiple={device.isMouse}
+		class="hidden"
+		onchange={handleFileSelect}
+	/>
+</div>
+
+<PhotoViewer
+	itemId={item.id}
+	{photos}
+	{viewingId}
+	{thumbnails}
+	{pendingId}
+	onclose={closeViewer}
+	onstep={(id) => (viewingId = id)}
+	onsetprimary={(id) => void setPrimary(id)}
+	ondelete={(id) => void remove(id)}
+/>

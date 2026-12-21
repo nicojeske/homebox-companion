@@ -21,16 +21,13 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from server.services.companion_fields import BARCODE_FIELD
 from server.services.item_fields import merge_custom_fields
 
 __all__ = [
-    "BARCODE_FIELD",
     "merge_barcode_field",
     "normalize_product_barcode",
 ]
-
-BARCODE_FIELD = "Barcode"
-"""The item's text custom field holding its product barcode (GTIN-13, or EAN-8)."""
 
 
 def _check_digit_ok(digits: str) -> bool:

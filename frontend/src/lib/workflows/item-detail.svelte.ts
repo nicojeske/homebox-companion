@@ -1,25 +1,32 @@
 /**
- * ItemDetailWorkflow — state management for the /items/[id] detail/edit page.
+ * ItemDetailWorkflow — state management for the /items/[id] page ("Fix-it", spec #40).
  *
- * Owns the loaded item snapshot, its custom field definitions, and the
- * view/edit mode. The editable draft itself is page-local `$state` (synced
- * from `item` + `customFieldDefs` via `draftFromItem()` when edit mode
- * starts) — the same pattern the review page uses for `editedItem` — so the
- * shared form components' `bind:` props never mutate workflow state
- * directly; `save()` takes the draft as a parameter and diffs it itself.
- *
- * `save()` sends only the fields that actually changed (`diffItem`). With no
- * ETag/versioning support in Homebox, the fetch-then-merge PUT means two open
- * edit sessions on the same item can still clobber each other, but diffing
- * shrinks the window to genuinely conflicting fields rather than the whole
- * record.
+ * Owns the loaded item snapshot, its custom field definitions and the one inline row that is
+ * open. There is no edit mode: every field is a row that edits in place (`openRow`, then
+ * `saveRow` or `closeRow`). A save writes only that row's change (`rowChange` in
+ * `$lib/utils/itemRows`) through `PUT /items/{id}`, the server's GET-merge-PUT, then reloads
+ * the item. With no ETag/versioning in Homebox, two pages editing the same item can still
+ * overwrite each other's field, but only that field.
  */
-import { items as itemsApi } from '$lib/api/items';
+import {
+	items as itemsApi,
+	type GoneInput,
+	type LendInput,
+	type StateChangeResult,
+} from '$lib/api/items';
 import { ApiError } from '$lib/api/client';
-import { customFields as customFieldsApi, type CustomFieldDefinition } from '$lib/api/settings';
-import { showToast } from '$lib/stores/ui.svelte';
+import { itemFill } from '$lib/api/itemFill';
+import {
+	customFields as customFieldsApi,
+	getConfig,
+	type CustomFieldDefinition,
+} from '$lib/api/settings';
+import { dismissToast, showToast } from '$lib/stores/ui.svelte';
+import { changeItemState } from '$lib/services/itemStateChange';
 import { createLogger } from '$lib/utils/logger';
-import { diffItem, type ItemDraft } from '$lib/utils/itemDiff';
+import { itemRow, rowChange } from '$lib/utils/itemRows';
+import { openTagSuggestions, rowSuggestions, type RowSuggestions } from '$lib/utils/photoFill';
+import { imageFiles, uploadErrorMessage } from '$lib/utils/photoUpload';
 import { assetIdNumber, formatAssetId, isTagged } from '$lib/utils/assetId';
 import {
 	pairUp,
@@ -33,13 +40,20 @@ import type { ItemDetail } from '$lib/types';
 
 const log = createLogger({ prefix: 'ItemDetailWorkflow' });
 
-export type ItemDetailMode = 'view' | 'edit';
-
 /** "· spare " held together (non-breaking spaces), so a wrapped toast never splits it. */
 const SPARE = '·\u00a0spare\u00a0';
 
 /** How long the printed toast stays, so there is time to press Reprint last. */
 const PRINTED_TOAST_MS = 10_000;
+
+/** The open-row key of the Tag picker: it counts as the page's one open row. */
+export const TAGS_ROW = 'tags';
+
+/** "Fill empty fields from photos": idle, the AI reading, done (suggestions may be empty), failed. */
+export type FillStatus = 'idle' | 'running' | 'done' | 'failed';
+
+/** Why the Fill link is disabled when the server has no LLM key. */
+export const AI_UNAVAILABLE_REASON = 'AI is not set up. Add a model in Settings.';
 
 export class ItemDetailWorkflow {
 	readonly #tagPrint: Pick<TagPrintService, 'print' | 'reprintLastAction'>;
@@ -59,12 +73,25 @@ export class ItemDetailWorkflow {
 
 	private _item = $state<ItemDetail | null>(null);
 	private _customFieldDefs = $state<CustomFieldDefinition[]>([]);
-	private _mode = $state<ItemDetailMode>('view');
+	/** The key of the one inline row being edited (see `$lib/utils/itemRows`), or null. */
+	private _openRow = $state<string | null>(null);
+	private _rowError = $state<string | null>(null);
+	private _rowSaving = $state(false);
 
 	private _isLoading = $state(false);
 	private _isSaving = $state(false);
+	private _stateChanging = $state(false);
 	private _isPrinting = $state(false);
 	private _error = $state<string | null>(null);
+
+	// "Fill empty fields from photos": suggestions only, kept until the page is left.
+	private _fillStatus = $state<FillStatus>('idle');
+	private _fillRows = $state<RowSuggestions>({});
+	private _fillTags = $state<string[]>([]);
+	private _fillPhotos = $state(0);
+	private _aiUnavailable = $state<string | null>(null);
+	private _fillAbort: AbortController | null = null;
+	private _loadedId: string | null = null;
 
 	/** Monotonic token to discard stale responses from superseded loads (e.g. rapid back/forward). */
 	private _loadToken = 0;
@@ -81,8 +108,48 @@ export class ItemDetailWorkflow {
 		return this._customFieldDefs;
 	}
 
-	get mode(): ItemDetailMode {
-		return this._mode;
+	/** The key of the inline row that is open, or null. */
+	get openRowKey(): string | null {
+		return this._openRow;
+	}
+
+	/** Why the open row's last save was refused or failed; shown on the row. */
+	get rowError(): string | null {
+		return this._rowError;
+	}
+
+	/** The open row is being written. */
+	get rowSaving(): boolean {
+		return this._rowSaving;
+	}
+
+	/** Names of the app's custom field definitions (offered as "+" chips when empty). */
+	get knownFieldNames(): string[] {
+		return this._customFieldDefs.map((def) => def.name);
+	}
+
+	get fillStatus(): FillStatus {
+		return this._fillStatus;
+	}
+
+	/** Photos the last Fill call looked at (for "Looking at 3 photos…"). */
+	get fillPhotos(): number {
+		return this._fillPhotos;
+	}
+
+	/** Offered values by row key; the page shows one only while its row is still empty. */
+	get fillRows(): RowSuggestions {
+		return this._fillRows;
+	}
+
+	/** Suggested Tag names the item does not carry yet. */
+	get fillTags(): string[] {
+		return this._item ? openTagSuggestions(this._fillTags, this._item) : [];
+	}
+
+	/** The reason AI is unavailable (no model configured), or null when it can run. */
+	get aiUnavailable(): string | null {
+		return this._aiUnavailable;
 	}
 
 	get isLoading(): boolean {
@@ -91,6 +158,11 @@ export class ItemDetailWorkflow {
 
 	get isSaving(): boolean {
 		return this._isSaving;
+	}
+
+	/** An item state change (Returned, Lend, Gone…) is being written. */
+	get stateChanging(): boolean {
+		return this._stateChanging;
 	}
 
 	/** A tag is being printed for this item. */
@@ -113,6 +185,10 @@ export class ItemDetailWorkflow {
 
 	async load(itemId: string): Promise<void> {
 		const token = ++this._loadToken;
+		this.dismissUndoToastsNotFor(itemId);
+		// Plain field, not `_item`: the page calls load from an $effect, which must not track state.
+		if (this._loadedId !== itemId) this.clearFill();
+		this._loadedId = itemId;
 		this._isLoading = true;
 		this._error = null;
 
@@ -132,7 +208,8 @@ export class ItemDetailWorkflow {
 
 			this._item = item;
 			this._customFieldDefs = defs;
-			this._mode = 'view';
+			this._openRow = null;
+			this._rowError = null;
 		} catch (error) {
 			if (token !== this._loadToken) return;
 			log.error('Failed to load item', error);
@@ -149,23 +226,92 @@ export class ItemDetailWorkflow {
 	}
 
 	// =========================================================================
-	// EDIT MODE
+	// INLINE ROWS
 	// =========================================================================
 
-	startEdit(): void {
-		if (!this._item) return;
-		this._mode = 'edit';
+	/** Open one row for editing; any other open row closes (its typing is dropped). */
+	openRow(key: string): void {
+		if (this._rowSaving) return;
+		this._openRow = key;
+		this._rowError = null;
 	}
 
-	cancelEdit(): void {
-		this._mode = 'view';
+	/** Close the open row without saving (Esc, Cancel). */
+	closeRow(): void {
+		if (this._rowSaving) return;
+		this._openRow = null;
+		this._rowError = null;
 	}
 
 	/**
-	 * Move tag here (or its Undo) wrote this item's Asset ID while it is being edited: reload it,
-	 * so the page and a cancelled edit show what Homebox holds. The draft is left alone.
+	 * Save what was typed into row `key`: refused values and failed writes stay on the row as
+	 * `rowError`; an unchanged value just closes it. True once the row is saved (or unchanged).
+	 */
+	async saveRow(key: string, input: string): Promise<boolean> {
+		const item = this._item;
+		const row = item ? itemRow(item, key, this.knownFieldNames) : null;
+		if (!item || !row || this._rowSaving) return false;
+
+		const change = rowChange(row, input);
+		if (change.kind === 'invalid') {
+			this._rowError = change.error;
+			return false;
+		}
+		if (change.kind === 'write') {
+			this._rowSaving = true;
+			this._rowError = null;
+			try {
+				await itemsApi.update(item.id, change.update);
+			} catch (error) {
+				log.error(`Failed to save ${row.label}`, error);
+				// A refusal (an Asset ID held elsewhere, a bad Barcode) comes with the server's wording.
+				const refused = error instanceof ApiError && error.status === 422;
+				this._rowError = refused ? error.message : 'Could not save. Try again.';
+				return false;
+			} finally {
+				this._rowSaving = false;
+			}
+			await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+		}
+		if (this._openRow === key) this._openRow = null;
+		this._rowError = null;
+		return true;
+	}
+
+	/**
+	 * Save the Tag picker's chip list: `tagIds` is the exact list (PUT /items/{id}, which sets it
+	 * as is). An unchanged list just closes the picker. Failures stay on the row.
+	 */
+	async saveTags(ids: string[]): Promise<boolean> {
+		const item = this._item;
+		if (!item || this._rowSaving) return false;
+		const before = item.tags.map((tag) => tag.id);
+		const unchanged = ids.length === before.length && ids.every((id, i) => id === before[i]);
+		if (!unchanged) {
+			this._rowSaving = true;
+			this._rowError = null;
+			try {
+				await itemsApi.update(item.id, { tagIds: ids });
+			} catch (error) {
+				log.error('Failed to save tags', error);
+				this._rowError = 'Could not save. Try again.';
+				return false;
+			} finally {
+				this._rowSaving = false;
+			}
+			await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+		}
+		if (this._openRow === TAGS_ROW) this._openRow = null;
+		this._rowError = null;
+		return true;
+	}
+
+	/**
+	 * Move tag here (or its Undo) wrote this item's Asset ID from the open asset ID edit: reload
+	 * the item and close the edit, so the tag row shows what Homebox holds.
 	 */
 	async assetIdMoved(): Promise<void> {
+		if (this._openRow === 'assetId') this.closeRow();
 		try {
 			await this.refresh();
 		} catch (error) {
@@ -173,60 +319,86 @@ export class ItemDetailWorkflow {
 		}
 	}
 
-	/** Diff `draft` against the loaded snapshot and PUT only what changed. */
-	async save(draft: ItemDraft): Promise<boolean> {
-		if (!this._item) return false;
+	// =========================================================================
+	// FILL EMPTY FIELDS FROM PHOTOS
+	// =========================================================================
 
-		const changes = diffItem(this._item, draft);
-		if (Object.keys(changes).length === 0) {
-			this._mode = 'view';
-			return true;
-		}
-
-		this._isSaving = true;
-		this._error = null;
+	/** Ask the server whether AI can run; unknown (config unreachable) counts as available. */
+	async checkAi(): Promise<void> {
 		try {
-			await itemsApi.update(this._item.id, changes);
-			await this.refresh();
-			this._mode = 'view';
-			showToast('Item saved', 'success');
-			return true;
+			const config = await getConfig();
+			this._aiUnavailable = config.llm_configured === false ? AI_UNAVAILABLE_REASON : null;
 		} catch (error) {
-			log.error('Failed to save item', error);
-			// A refused Asset ID (422) comes with the server's own wording.
-			const refused = error instanceof ApiError && error.status === 422;
-			const message = refused ? error.message : 'Failed to save item';
-			this._error = message;
-			showToast(message, 'error');
-			return false;
-		} finally {
-			this._isSaving = false;
+			log.debug('Could not read the AI status', error);
 		}
+	}
+
+	/** Read the item's photos and keep what the server offers for its empty fields. */
+	async runFill(photoCount: number): Promise<void> {
+		const item = this._item;
+		if (!item || this._fillStatus === 'running') return;
+		this._fillAbort?.abort();
+		const abort = (this._fillAbort = new AbortController());
+		this._fillStatus = 'running';
+		this._fillPhotos = photoCount;
+		try {
+			const result = await itemFill.fromPhotos(item.id, abort.signal);
+			if (abort.signal.aborted) return;
+			this._fillRows = rowSuggestions(result.suggestions);
+			this._fillTags = result.suggestions.tags;
+			this._fillStatus = 'done';
+		} catch (error) {
+			if (abort.signal.aborted) return;
+			log.error('Fill from photos failed', error);
+			this._fillStatus = 'failed';
+		}
+	}
+
+	/** True when the last run came back with nothing left to offer. */
+	get fillEmpty(): boolean {
+		return (
+			this._fillStatus === 'done' &&
+			Object.keys(this._fillRows).length === 0 &&
+			this.fillTags.length === 0
+		);
+	}
+
+	/** x on a pill: drop the offered value (the field stays empty). */
+	dismissFill(key: string): void {
+		this._fillRows = Object.fromEntries(Object.entries(this._fillRows).filter(([k]) => k !== key));
+	}
+
+	/** x on a suggested Tag. */
+	dismissFillTag(name: string): void {
+		this._fillTags = this._fillTags.filter((tag) => tag !== name);
+	}
+
+	/** "use" on a pill: save the value like an inline check; a refusal shows as a toast. */
+	async useFill(key: string): Promise<boolean> {
+		const value = this._fillRows[key];
+		if (value === undefined) return false;
+		const saved = await this.saveRow(key, value);
+		if (saved) {
+			this.dismissFill(key);
+		} else {
+			showToast(this._rowError ?? 'Could not save. Try again.', 'error');
+			this._rowError = null;
+		}
+		return saved;
+	}
+
+	private clearFill(): void {
+		this._fillAbort?.abort();
+		this._fillAbort = null;
+		this._fillStatus = 'idle';
+		this._fillRows = {};
+		this._fillTags = [];
+		this._fillPhotos = 0;
 	}
 
 	// =========================================================================
 	// ACTIONS
 	// =========================================================================
-
-	/** Move to a different location — the same single-field PUT relocateWorkflow makes. */
-	async moveTo(locationId: string | null, locationName?: string): Promise<boolean> {
-		if (!this._item) return false;
-
-		this._isSaving = true;
-		this._error = null;
-		try {
-			await itemsApi.update(this._item.id, { locationId });
-			await this.refresh();
-			showToast(locationName ? `Moved to ${locationName}` : 'Item moved', 'success');
-			return true;
-		} catch (error) {
-			log.error('Failed to move item', error);
-			showToast('Failed to move item', 'error');
-			return false;
-		} finally {
-			this._isSaving = false;
-		}
-	}
 
 	/** Delete the item permanently. Caller is responsible for navigating away on success. */
 	async deleteItemPermanently(): Promise<boolean> {
@@ -240,6 +412,104 @@ export class ItemDetailWorkflow {
 			showToast('Failed to delete item', 'error');
 			return false;
 		}
+	}
+
+	// =========================================================================
+	// ITEM STATE (spec #40, State changes)
+	// =========================================================================
+
+	/** Returned: the loan is over. The toast's Undo puts it back. */
+	returned(): Promise<boolean> {
+		return this.changeState((itemId) => itemsApi.returned(itemId));
+	}
+
+	/**
+	 * Move (from the location picker): sets the location; a lent item's loan ends, a gone item
+	 * comes back. The toast's Undo restores the location and the state.
+	 */
+	move(locationId: string): Promise<boolean> {
+		return this.changeState((itemId) => itemsApi.move(itemId, locationId));
+	}
+
+	/** Gone (from the Gone sheet): ends any loan and archives the item. The toast's Undo takes it back. */
+	markGone(input: GoneInput): Promise<boolean> {
+		return this.changeState((itemId) => itemsApi.gone(itemId, input));
+	}
+
+	/** Not gone after all: back from gone. The toast's Undo makes it gone again. */
+	notGone(): Promise<boolean> {
+		return this.changeState((itemId) => itemsApi.notGone(itemId));
+	}
+
+	/**
+	 * Lend (from the Lend sheet; Edit loan too): true when it was made (toast with Undo), else the
+	 * reason for the sheet to show: the server's words for a refusal (4xx), plain words otherwise.
+	 */
+	async lend(input: LendInput): Promise<true | string> {
+		const outcome = await this.runStateChange((itemId) => itemsApi.lend(itemId, input));
+		if (outcome === 'done') return true;
+		return outcome instanceof ApiError && outcome.status >= 400 && outcome.status < 500
+			? outcome.message
+			: 'Could not lend it. Try again.';
+	}
+
+	/**
+	 * One item state change through the server's item state service, for the actions without a
+	 * sheet to explain a failure: a refusal (409/422) toasts the server's words.
+	 */
+	private async changeState(
+		change: (itemId: string) => Promise<StateChangeResult>
+	): Promise<boolean> {
+		const outcome = await this.runStateChange(change);
+		if (outcome === 'done') return true;
+		if (outcome === 'busy') return false;
+		const refused =
+			outcome instanceof ApiError && (outcome.status === 409 || outcome.status === 422);
+		showToast(refused ? outcome.message : 'Could not save. Try again.', 'error');
+		return false;
+	}
+
+	/**
+	 * Make the change: reload the item, then the toast names the change with Undo
+	 * (`changeItemState`). 'done' when made; 'busy' when nothing ran (no item, or another change
+	 * is running); else what it failed with.
+	 */
+	private async runStateChange(
+		change: (itemId: string) => Promise<StateChangeResult>
+	): Promise<'done' | 'busy' | Error> {
+		const item = this._item;
+		if (!item || this._stateChanging) return 'busy';
+		this._stateChanging = true;
+		try {
+			const { toastId } = await changeItemState(item.id, change, () => this.reloadIf(item.id));
+			this.undoToasts.push({ itemId: item.id, toastId });
+		} catch (error) {
+			log.error('Item state change failed', error);
+			return error instanceof Error ? error : new Error(String(error));
+		} finally {
+			this._stateChanging = false;
+		}
+		await this.reloadIf(item.id);
+		return 'done';
+	}
+
+	/**
+	 * The Undo toasts of state changes made here. Opening another item takes those of earlier
+	 * items away: their Undo would act on an item no longer on screen. Leaving the page keeps them.
+	 */
+	private undoToasts: { itemId: string; toastId: number }[] = [];
+
+	private dismissUndoToastsNotFor(itemId: string): void {
+		for (const toast of this.undoToasts) {
+			if (toast.itemId !== itemId) dismissToast(toast.toastId);
+		}
+		this.undoToasts = this.undoToasts.filter((toast) => toast.itemId === itemId);
+	}
+
+	/** Reload after a write to `itemId`, if the page still shows that item; a failure only logs. */
+	private async reloadIf(itemId: string): Promise<void> {
+		if (this._item?.id !== itemId) return;
+		await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
 	}
 
 	// =========================================================================
@@ -343,16 +613,46 @@ export class ItemDetailWorkflow {
 	// ATTACHMENTS
 	// =========================================================================
 
-	async uploadAttachment(file: File): Promise<boolean> {
-		if (!this._item) return false;
+	private _photosUploading = $state(false);
+	private _photoError = $state<string | null>(null);
+
+	/** Photos from the strip's + tile, a drop or a paste are being uploaded. */
+	get photosUploading(): boolean {
+		return this._photosUploading;
+	}
+
+	/** Why the last photo could not be added; shown on the photo strip. */
+	get photoError(): string | null {
+		return this._photoError;
+	}
+
+	/**
+	 * Add photos to the item, one after another, through the server's upload (which compresses
+	 * large photos to the configured image quality). The item reloads after each, so the strip
+	 * shows it at once. Files that are not images are left out; the first failure stops and its
+	 * reason goes to `photoError`. True when every image was added.
+	 */
+	async addPhotos(files: Iterable<File>): Promise<boolean> {
+		if (!this._item || this._photosUploading) return false;
+		const { images } = imageFiles(files);
+		if (images.length === 0) {
+			this._photoError = 'Only photos can be added.';
+			return false;
+		}
+		this._photosUploading = true;
+		this._photoError = null;
 		try {
-			await itemsApi.uploadAttachment(this._item.id, file);
-			await this.refresh();
+			for (const image of images) {
+				await itemsApi.uploadAttachment(this._item.id, image);
+				await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+			}
 			return true;
 		} catch (error) {
-			log.error('Failed to upload attachment', error);
-			showToast('Failed to upload photo', 'error');
+			log.error('Failed to upload a photo', error);
+			this._photoError = uploadErrorMessage(error);
 			return false;
+		} finally {
+			this._photosUploading = false;
 		}
 	}
 
@@ -369,10 +669,18 @@ export class ItemDetailWorkflow {
 		}
 	}
 
+	/**
+	 * Delete a photo. Homebox leaves an item without a primary photo when the primary one goes,
+	 * so the next photo (upload order) becomes primary and the card keeps a photo.
+	 */
 	async deleteAttachment(attachmentId: string): Promise<boolean> {
 		if (!this._item) return false;
+		const { id, attachments } = this._item;
+		const wasPrimary = attachments.some((a) => a.id === attachmentId && a.primary);
+		const next = attachments.find((a) => a.id !== attachmentId && a.type === 'photo');
 		try {
-			await itemsApi.deleteAttachment(this._item.id, attachmentId);
+			await itemsApi.deleteAttachment(id, attachmentId);
+			if (wasPrimary && next) await itemsApi.setPrimaryAttachment(id, next.id, true);
 			await this.refresh();
 			return true;
 		} catch (error) {
@@ -389,11 +697,17 @@ export class ItemDetailWorkflow {
 	/** Clear all state — call when leaving the detail page. */
 	reset(): void {
 		this._loadToken++; // Invalidate any in-flight load
+		this.clearFill();
+		this._loadedId = null;
 		this._item = null;
 		this._customFieldDefs = [];
-		this._mode = 'view';
+		this._openRow = null;
+		this._rowError = null;
+		this._rowSaving = false;
+		this._photoError = null;
 		this._isLoading = false;
 		this._isSaving = false;
+		this._stateChanging = false;
 		this._error = null;
 	}
 }

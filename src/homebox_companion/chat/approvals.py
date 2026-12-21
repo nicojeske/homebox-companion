@@ -8,6 +8,7 @@ coordination from pure session state management.
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
@@ -46,6 +47,7 @@ class ApprovalService:
         approval_id: str,
         token: str,
         modified_params: dict[str, Any] | None = None,
+        today: date | None = None,
     ) -> tuple[ToolResult, PendingApproval]:
         """Execute an approved action and update session history atomically.
 
@@ -60,6 +62,7 @@ class ApprovalService:
             approval_id: ID of the approval to execute.
             token: Homebox authentication token.
             modified_params: Optional parameters to override the original.
+            today: The user's local date (item state tools); default the server's.
 
         Returns:
             Tuple of (ToolResult, PendingApproval) - the result and the executed approval.
@@ -80,7 +83,7 @@ class ApprovalService:
 
         # 3. Execute the tool
         logger.info(f"Executing approved action: {approval.tool_name} with params {final_params}")
-        result = await self._executor.execute(approval.tool_name, final_params, token)
+        result = await self._executor.execute(approval.tool_name, final_params, token, today=today)
 
         # Log execution result for debugging
         logger.debug(f"Approved action result: {approval.tool_name} success={result.success}, error={result.error}")

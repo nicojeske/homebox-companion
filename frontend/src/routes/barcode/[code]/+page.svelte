@@ -154,7 +154,7 @@
 
 	function matchSub(match: BarcodeMatch): string {
 		const path = match.path.map((segment) => segment.name).join(' › ');
-		return match.archived ? (path ? `${path} · Archived` : 'Archived') : path;
+		return match.archived ? (path ? `${path} · Gone` : 'Gone') : path;
 	}
 </script>
 

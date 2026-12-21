@@ -8,9 +8,12 @@ import type { ScannedCode } from '$lib/utils/scanCode';
 /** Unknown text is quoted up to this many characters. */
 const QUOTE_MAX = 32;
 
-/** "Moving: scans go to this task". */
-export function taskStripText(label: string): string {
-	return `${label}: scans go to this task`;
+/** What a task's scans go into: the task, or the one field it is (spec #40's asset ID edit). */
+export type TaskTarget = 'task' | 'field';
+
+/** "Moving: scans go to this task", "Editing: scans go to this field". */
+export function taskStripText(label: string, target: TaskTarget = 'task'): string {
+	return `${label}: scans go to this ${target}`;
 }
 
 /** What a code is, as the start of a sentence; unknown text is quoted as it was scanned. */

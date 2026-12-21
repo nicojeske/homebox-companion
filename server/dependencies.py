@@ -7,6 +7,7 @@ import json
 import threading
 import time
 from dataclasses import dataclass
+from datetime import date
 from functools import lru_cache
 from typing import TYPE_CHECKING, Annotated
 
@@ -26,6 +27,7 @@ from homebox_companion.core.field_preferences import FieldPreferences, load_fiel
 from homebox_companion.core.persistent_settings import DATA_DIR
 from server.services.asset_id_reader import AssetIdReader
 from server.services.barcode_lookup import BARCODE_LOOKUP_CACHE_FILE, BarcodeLookup
+from server.services.borrowers import BORROWERS_FILE, Borrowers
 from server.services.printer_settings import CeilingCheck, PrinterSettingsService, get_ceiling_check
 
 
@@ -184,6 +186,7 @@ class ToolExecutorHolder:
             The shared ToolExecutor instance.
         """
         from homebox_companion.mcp.executor import ToolExecutor
+        from server.services.item_state_tools import ItemStateTools
 
         current_client_id = id(client)
 
@@ -191,7 +194,7 @@ class ToolExecutorHolder:
         if self._executor is None or self._client_id != current_client_id:
             if self._executor is not None:
                 logger.debug("Client changed, recreating ToolExecutor")
-            self._executor = ToolExecutor(client)
+            self._executor = ToolExecutor(client, item_states=ItemStateTools(get_borrowers))
             self._client_id = current_client_id
             logger.debug("Created shared ToolExecutor instance")
 
@@ -308,6 +311,15 @@ def get_barcode_lookup() -> BarcodeLookup:
     return BarcodeLookup(DATA_DIR / BARCODE_LOOKUP_CACHE_FILE)
 
 
+@lru_cache(maxsize=1)
+def get_borrowers() -> Borrowers:
+    """The process-wide Borrower list, kept in the data directory.
+
+    Can be overridden in tests using app.dependency_overrides[get_borrowers].
+    """
+    return Borrowers(DATA_DIR / BORROWERS_FILE)
+
+
 async def get_token(
     authorization: Annotated[str | None, Header()] = None,
 ) -> str:
@@ -408,6 +420,19 @@ def require_auth(token: Annotated[str, Depends(get_token)]) -> None:
     """
     # get_token extracts the bearer token; Homebox validates on actual API calls
     _ = token
+
+
+def get_local_date(x_local_date: Annotated[str | None, Header()] = None) -> date:
+    """Today on the user's device: the ``X-Local-Date: YYYY-MM-DD`` header every frontend request
+    carries (``frontend/src/lib/api/client.ts``). Missing or malformed: the server's date.
+
+    Item state (spec #40) uses it: a loan is overdue when Due back is before this day, and a Lend
+    without a date starts on it.
+    """
+    try:
+        return date.fromisoformat(x_local_date.strip()) if x_local_date else date.today()
+    except ValueError:
+        return date.today()
 
 
 def require_llm_configured() -> str:

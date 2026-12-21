@@ -1,0 +1,193 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ScanTask } from '$lib/scan/router.svelte';
+
+const mocks = vi.hoisted(() => ({
+	tasks: [] as unknown[],
+	unregister: vi.fn(),
+	get: vi.fn(),
+	holdersOf: vi.fn(),
+	toast: vi.fn(),
+	openCamera: vi.fn(),
+	touch: true,
+}));
+
+// The real router, so registering a task inside the sheet's effect is exercised for real
+// (the router's task list is reactive: a loop here would throw effect_update_depth_exceeded).
+vi.mock('$lib/scan/scanRouter.svelte', async () => {
+	const { ScanRouter } = await import('$lib/scan/router.svelte');
+	const router = new ScanRouter({
+		resolve: async (raw) => ({ kind: 'unknown', raw }),
+		lookup: async () => ({ kind: 'none' }) as never,
+		open: async () => {},
+		feedback: () => {},
+		toast: () => {},
+	});
+	return {
+		scanRouter: {
+			registerTask: (task: unknown) => {
+				mocks.tasks.push(task);
+				const off = router.registerTask(task as never);
+				return () => {
+					mocks.unregister();
+					off();
+				};
+			},
+		},
+	};
+});
+vi.mock('$lib/api/entities', () => ({
+	entities: { get: mocks.get, holdersOf: mocks.holdersOf },
+}));
+vi.mock('$lib/scan/camera/cameraScan.svelte', () => ({ cameraScan: { open: mocks.openCamera } }));
+vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
+vi.mock('$lib/services/locationNavigator.svelte', () => ({
+	locationNavigator: { loadTree: vi.fn() },
+}));
+vi.mock('$lib/stores/device.svelte', () => ({
+	device: {
+		get isTouch() {
+			return mocks.touch;
+		},
+		get isMouse() {
+			return !mocks.touch;
+		},
+		isWide: false,
+	},
+}));
+
+import { locationStore } from '$lib/stores/locations.svelte';
+import LocationPickerSheet from './LocationPickerSheet.svelte';
+
+const onpick = vi.fn();
+
+function node(id: string, name: string, children: unknown[] = []) {
+	return { id, name, description: '', itemCount: 0, children };
+}
+
+function mount(props: Record<string, unknown> = {}) {
+	return render(LocationPickerSheet, {
+		open: true,
+		itemName: 'Drill',
+		currentId: 'w',
+		onpick,
+		...props,
+	});
+}
+
+const lastTask = () => mocks.tasks.at(-1) as ScanTask;
+
+describe('LocationPickerSheet', () => {
+	beforeEach(() => {
+		mocks.tasks.length = 0;
+		mocks.touch = true;
+		mocks.unregister.mockReset();
+		mocks.get.mockReset();
+		mocks.holdersOf.mockReset();
+		mocks.toast.mockReset();
+		mocks.openCamera.mockReset();
+		onpick.mockReset().mockResolvedValue(true);
+		locationStore.setFlatList([
+			node('g', 'Garage', [node('w', 'Workbench'), node('s', 'Shelf')]),
+			node('c', 'Cellar'),
+		] as never);
+	});
+
+	it('lists the tree, marks where the item is, and picks a row', async () => {
+		mount();
+
+		expect(screen.getByRole('button', { name: /Workbench/ }).hasAttribute('disabled')).toBe(true);
+		await fireEvent.click(screen.getByRole('button', { name: 'Shelf' }));
+
+		expect(onpick).toHaveBeenCalledWith('s');
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+	});
+
+	it('narrows the list as you type, showing the path', async () => {
+		mount();
+		expect(mocks.tasks.length).toBe(1); // registered once, not re-registered in a loop
+
+		await fireEvent.input(screen.getByLabelText('Move to'), { target: { value: 'shel' } });
+
+		expect(screen.queryByRole('button', { name: /Cellar/ })).toBeNull();
+		expect(screen.getByRole('button', { name: /Shelf/ }).textContent).toContain('Garage');
+	});
+
+	it('stays open when the move failed', async () => {
+		onpick.mockResolvedValue(false);
+		mount();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Cellar' }));
+
+		expect(screen.getByRole('dialog')).toBeTruthy();
+	});
+
+	it('holds the scans as a Moving task for location codes while open, and lets go on close', async () => {
+		mount();
+
+		const task = lastTask();
+		expect(task.label).toBe('Moving');
+		expect(task.handles).toEqual(['location', 'entity', 'asset']);
+		expect(screen.getByText('Or scan a location tag.')).toBeTruthy();
+
+		expect(await task.onCode({ kind: 'location', locationId: 'c' }, 'x')).toBe(true);
+		expect(onpick).toHaveBeenCalledWith('c');
+		await waitFor(() => expect(mocks.unregister).toHaveBeenCalled());
+	});
+
+	it('a scanned label naming an item is turned down (the warning with Open), not a move', async () => {
+		mount();
+		mocks.get.mockResolvedValue({ id: 'i', name: 'Saw', isLocation: false });
+
+		const outcome = await lastTask().onCode({ kind: 'entity', entityId: 'i', raw: 'x' }, 'x');
+
+		expect(outcome).toEqual({ notForTask: 'Saw is an item, not a location' });
+		expect(onpick).not.toHaveBeenCalled();
+	});
+
+	it("a location's own asset ID tag moves the item there", async () => {
+		mount();
+		mocks.holdersOf.mockResolvedValue({
+			assetId: '000-003',
+			holders: [{ id: 'c', name: 'Cellar', isLocation: true }],
+		});
+
+		expect(await lastTask().onCode({ kind: 'asset', assetId: '000-003' }, '000-003')).toBe(true);
+		expect(onpick).toHaveBeenCalledWith('c');
+	});
+
+	it('scanning the location the item is in does nothing but say so', async () => {
+		mount();
+
+		expect(await lastTask().onCode({ kind: 'location', locationId: 'w' }, 'x')).toBe(false);
+		expect(onpick).not.toHaveBeenCalled();
+	});
+
+	it('lets a lent or gone item be moved to where it is (that ends the loan or brings it back)', async () => {
+		mount({ herePickable: true });
+
+		await fireEvent.click(screen.getByRole('button', { name: /Workbench/ }));
+		expect(onpick).toHaveBeenCalledWith('w');
+		expect(await lastTask().onCode({ kind: 'location', locationId: 'w' }, 'x')).toBe(true);
+	});
+
+	it('on touch, its camera button opens the camera with the Moving task holding the scans', async () => {
+		mount();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Scan a location tag' }));
+
+		expect(mocks.openCamera).toHaveBeenCalledOnce();
+		expect(lastTask().label).toBe('Moving');
+	});
+
+	it('takes no scans and shows no scan hint when closed or on a mouse device', () => {
+		mount({ open: false });
+		expect(mocks.tasks).toHaveLength(0);
+
+		mocks.touch = false;
+		mount();
+		expect(mocks.tasks).toHaveLength(0);
+		expect(screen.queryByText('Or scan a location tag.')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Scan a location tag' })).toBeNull();
+	});
+});

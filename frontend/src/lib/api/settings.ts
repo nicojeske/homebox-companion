@@ -123,6 +123,8 @@ export interface ConfigResponse {
 	capture_max_file_size_mb: number;
 	/** True when HBC_HOMEBOX_API_KEY is configured server-side; login page should be skipped */
 	skip_login: boolean;
+	/** True when an LLM API key is set (profile or env), so the AI features can run */
+	llm_configured: boolean;
 }
 
 export const getConfig = () => request<ConfigResponse>('/config');

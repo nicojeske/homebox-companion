@@ -8,8 +8,10 @@ import { apiLogger as log } from '../utils/logger';
 import type {
 	BatchCreateRequest,
 	BatchCreateResponse,
+	GoneReason,
 	ItemDetail,
 	ItemListResponse,
+	ItemState,
 	ItemSummary,
 	RecentItem,
 	RecentItemsResponse,
@@ -71,6 +73,45 @@ export interface AssetIdWrite {
 /** The answer to moving an Asset ID off its holder: who held it, and what the item carried. */
 export interface AssetIdMove extends AssetIdWrite {
 	holder: HolderRef;
+}
+
+/**
+ * What one item state change wrote, or what was there before it (`server/schemas/item_state.py`):
+ * custom fields by name (`null` = not there) and Homebox entity keys.
+ */
+export interface StateWrite {
+	fields: Record<string, string | null>;
+	entity: Record<string, unknown>;
+}
+
+/** A state change's snapshot: send it back unchanged to `undoState`. */
+export interface StateUndo {
+	before: StateWrite;
+	after: StateWrite;
+}
+
+/** Every item state endpoint's answer: the toast's words, the snapshot for its Undo, the new state. */
+export interface StateChangeResult {
+	message: string;
+	undo: StateUndo;
+	state: ItemState;
+}
+
+/** Lend: `lentSince` omitted is kept for the same borrower, else today; `dueBack` optional. */
+export interface LendInput {
+	borrower: string;
+	lentSince?: string | null;
+	dueBack?: string | null;
+}
+
+/** Gone: `date` omitted is today; Sold takes buyer and price, Given away a recipient. */
+export interface GoneInput {
+	reason: GoneReason;
+	date?: string;
+	buyer?: string;
+	price?: number;
+	recipient?: string;
+	note?: string;
 }
 
 export interface ItemUpdateData {
@@ -203,6 +244,42 @@ export const items = {
 				holderId: move.holder.id,
 			}),
 			signal,
+		}),
+
+	/** Lend the item, or replace its loan (item state service, spec #40). */
+	lend: (itemId: string, input: LendInput) =>
+		request<StateChangeResult>(`/items/${itemId}/state/lend`, {
+			method: 'POST',
+			body: JSON.stringify(input),
+		}),
+
+	/** The loan is over: clears the three lent fields (409 when the item is not lent out). */
+	returned: (itemId: string) =>
+		request<StateChangeResult>(`/items/${itemId}/state/returned`, { method: 'POST' }),
+
+	/** Gone: ends any loan, archives the item, records why (409 when it is already gone). */
+	gone: (itemId: string, input: GoneInput) =>
+		request<StateChangeResult>(`/items/${itemId}/state/gone`, {
+			method: 'POST',
+			body: JSON.stringify(input),
+		}),
+
+	/** Not gone after all: un-archives, clears the gone and sold fields (409 when not gone). */
+	notGone: (itemId: string) =>
+		request<StateChangeResult>(`/items/${itemId}/state/not-gone`, { method: 'POST' }),
+
+	/** Move to a location: a lent item's loan ends, a gone item comes back (409 when already there). */
+	move: (itemId: string, locationId: string) =>
+		request<StateChangeResult>(`/items/${itemId}/state/move`, {
+			method: 'POST',
+			body: JSON.stringify({ locationId }),
+		}),
+
+	/** Undo a state change with its snapshot (409 when the item has changed since). */
+	undoState: (itemId: string, undo: StateUndo) =>
+		request<StateChangeResult>(`/items/${itemId}/state/undo`, {
+			method: 'POST',
+			body: JSON.stringify(undo),
 		}),
 
 	uploadAttachment: (itemId: string, file: File, options: UploadOptions = {}) => {

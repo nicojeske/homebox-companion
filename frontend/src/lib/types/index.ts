@@ -8,6 +8,7 @@
  */
 
 import type { HolderRef } from '$lib/api/entities';
+import type { GoneReason } from '$lib/utils/goneForm';
 
 // =============================================================================
 // DOMAIN MODELS
@@ -432,6 +433,41 @@ export interface ItemDetail {
 	path: ItemPathSegment[];
 	createdAt: string | null;
 	updatedAt: string | null;
+	/** Lent out (and later Gone), read for the device's date (spec #40). */
+	state: ItemState;
+}
+
+/** A loan (`server/schemas/item_state.py` LoanState); dates are `YYYY-MM-DD`. */
+export interface LoanState {
+	lentTo: string;
+	lentSince: string | null;
+	dueBack: string | null;
+	/** Due back is before today; the due day itself is not overdue. */
+	overdue: boolean;
+	dueToday: boolean;
+	daysOverdue: number;
+}
+
+/** Why an item is Gone (the `Gone reason` custom field); the list is `GONE_REASONS`. */
+export type { GoneReason };
+
+/**
+ * Gone (`server/schemas/item_state.py` GoneState): the item is archived in Homebox. `reason`
+ * null = reason not recorded (archived in Homebox's UI). For Sold, `buyer` / `price` are
+ * Homebox's sold fields.
+ */
+export interface GoneState {
+	reason: GoneReason | null;
+	date: string | null;
+	buyer?: string | null;
+	price?: number | null;
+}
+
+/** Where an item stands: at home, lent out (`loan`) or gone (`gone`; archived wins over a loan). */
+export interface ItemState {
+	status: 'home' | 'lent' | 'gone';
+	loan: LoanState | null;
+	gone?: GoneState | null;
 }
 
 /** Response from merge operation */

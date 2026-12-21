@@ -202,4 +202,20 @@ describe('AssetIdInput as a scan task', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Scan asset tag' }));
 		expect(mocks.openCamera).toHaveBeenCalledWith();
 	});
+
+	it('tells the owner about an accepted scan (to save at once), not about a refused one', async () => {
+		const onScanned = vi.fn();
+		render(AssetIdInput, { value: null, onChange: vi.fn(), excludeItemId: 'item-1', onScanned });
+		await lastTask().onCode({ kind: 'asset', assetId: '001-050' }, 'a1050');
+		expect(onScanned).toHaveBeenCalledWith('001-050');
+		onScanned.mockClear();
+		mocks.checkAssetId.mockResolvedValue(held(false));
+		await lastTask().onCode({ kind: 'asset', assetId: '001-044' }, 'a1044');
+		expect(onScanned).not.toHaveBeenCalled();
+	});
+
+	it('scanOnOpen opens the camera on mount (touch)', () => {
+		render(AssetIdInput, { value: null, onChange: vi.fn(), scanOnOpen: true });
+		expect(mocks.openCamera).toHaveBeenCalledTimes(1);
+	});
 });

@@ -20,6 +20,7 @@
 	import { parseScannedCode, type ScannedCode } from '$lib/utils/scanCode';
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import type { ScanTask } from '$lib/scan/router.svelte';
+	import type { TaskTarget } from '$lib/scan/task';
 	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { device } from '$lib/stores/device.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
@@ -46,12 +47,20 @@
 		onRefusalChange?: (refused: boolean) => void;
 		/** What the task strip names while this field holds the scans (default "Adding"). */
 		scanTaskLabel?: string;
+		/** The task strip's "this task" (default) or "this field" (the item page's edit). */
+		scanTaskTarget?: TaskTarget;
 		/** Saved items: the Asset ID Homebox now holds for this item, after a move or its Undo. */
 		onMoved?: (assetId: string | null) => void;
 		/** Items not created yet: the holder the number will move from on create (null = none). */
 		moveFrom?: HolderRef | null;
 		/** Given for items not created yet: Move tag here records the move instead of writing. */
 		onMoveFromChange?: (holder: HolderRef | null) => void;
+		/** A scan set a number nothing refuses: the owner may save it at once. */
+		onScanned?: (assetId: string) => void;
+		/** Touch: open the camera as soon as the field mounts ("or scan a spare"). */
+		scanOnOpen?: boolean;
+		/** Focus the input when the field mounts (an inline edit just opened), unless the camera opens. */
+		focusOnOpen?: boolean;
 	}
 
 	let {
@@ -63,10 +72,16 @@
 		excludeItemId,
 		onRefusalChange,
 		scanTaskLabel = 'Adding',
+		scanTaskTarget = 'task',
 		onMoved,
 		moveFrom = null,
 		onMoveFromChange,
+		onScanned,
+		scanOnOpen = false,
+		focusOnOpen = false,
 	}: Props = $props();
+
+	let input = $state<HTMLInputElement | null>(null);
 
 	/** A change of number forgets a recorded move (it was for the old number). */
 	function setValue(next: string | null): void {
@@ -82,13 +97,18 @@
 		unregisterScanTask?.();
 		const task: ScanTask = {
 			label: scanTaskLabel,
+			target: scanTaskTarget,
 			handles: ['asset'],
 			onCode: (code) => handleCode(code),
 		};
 		unregisterScanTask = scanRouter.registerTask(task);
 	}
 
-	onMount(holdScans);
+	onMount(() => {
+		holdScans();
+		if (scanOnOpen && device.isTouch) cameraScan.open();
+		else if (focusOnOpen) input?.focus();
+	});
 
 	// The Undo toast outlives the field (the edit form may close first): once gone, Undo only
 	// tells the page, without reading this field's props.
@@ -172,7 +192,9 @@
 	async function handleCode(code: ScannedCode): Promise<boolean> {
 		if (code.kind !== 'asset') return false;
 		setValue(code.assetId);
-		return (await refusalCheck.checkNow(code.assetId, excludeItemId)) === null;
+		const accepted = (await refusalCheck.checkNow(code.assetId, excludeItemId)) === null;
+		if (accepted) onScanned?.(code.assetId);
+		return accepted;
 	}
 
 	function handleInputChange(e: Event) {
@@ -228,6 +250,7 @@
 	<div class="flex items-center gap-sm">
 		<div class="relative flex-1">
 			<input
+				bind:this={input}
 				type="text"
 				id="asset-id-input"
 				value={value ?? ''}

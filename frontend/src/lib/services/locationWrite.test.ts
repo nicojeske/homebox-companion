@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ loadTree: vi.fn(), revalidate: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+	loadTree: vi.fn(),
+	revalidate: vi.fn(),
+	refreshCleanup: vi.fn(),
+}));
+vi.mock('$lib/cleanup/counts.svelte', () => ({
+	cleanupCounts: { refresh: mocks.refreshCleanup },
+}));
 vi.mock('$lib/services/locationNavigator.svelte', () => ({
 	locationNavigator: { loadTree: mocks.loadTree },
 }));
@@ -13,6 +20,7 @@ import { refreshAfterLocationWrite } from './locationWrite';
 beforeEach(() => {
 	mocks.loadTree.mockReset().mockResolvedValue(undefined);
 	mocks.revalidate.mockReset();
+	mocks.refreshCleanup.mockReset();
 });
 
 describe('refreshAfterLocationWrite', () => {
@@ -20,6 +28,7 @@ describe('refreshAfterLocationWrite', () => {
 		await refreshAfterLocationWrite();
 		expect(mocks.loadTree).toHaveBeenCalledOnce();
 		expect(mocks.revalidate).toHaveBeenCalledOnce();
+		expect(mocks.refreshCleanup).toHaveBeenCalledOnce();
 	});
 
 	it('still refreshes Search when the tree could not be read', async () => {

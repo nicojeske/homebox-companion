@@ -8,6 +8,7 @@ import {
 	ArchiveX,
 	MapPin,
 	HandHelping,
+	ListChecks,
 	House,
 	Layers,
 	MessageSquare,
@@ -48,6 +49,7 @@ export type NavId =
 	| 'scanShelf'
 	| 'lent'
 	| 'gone'
+	| 'cleanup'
 	| 'locations'
 	| 'printTags'
 	| 'chat'
@@ -207,6 +209,14 @@ export const NAV_DESTINATIONS: Readonly<Record<NavId, NavDestination>> = {
 		activeRoutes: [NAV_PATH_GONE],
 		sidebarGroup: 'check',
 	},
+	cleanup: {
+		id: 'cleanup',
+		label: 'Cleanup',
+		href: '/cleanup',
+		icon: ListChecks,
+		activeRoutes: ['/cleanup'],
+		sidebarGroup: 'check',
+	},
 	locations: {
 		id: 'locations',
 		label: 'Locations',
@@ -261,13 +271,12 @@ export type TabSlotConfig =
 
 /**
  * The five columns of the phone tab bar, left to right (DESIGN.md, Bottom tabs).
- * - Cleanup replaces the empty fourth column with `{ kind: 'tab', id: 'cleanup' }`.
  */
 export const PHONE_TAB_SLOTS: readonly TabSlotConfig[] = [
 	{ kind: 'tab', id: 'home' },
 	{ kind: 'tab', id: 'search' },
 	{ kind: 'disc', touch: 'scan', mouse: 'add' },
-	{ kind: 'empty' },
+	{ kind: 'tab', id: 'cleanup' },
 	{ kind: 'more' },
 ];
 
@@ -368,6 +377,7 @@ const SIDEBAR_ORDER: readonly NavId[] = [
 	'scan',
 	'lent',
 	'gone',
+	'cleanup',
 	'search',
 	'locations',
 	'chat',

@@ -4,6 +4,7 @@
  * this brings the screens in step: the Lent out / Gone counts (nav, the More tab's dot, Home's
  * card), an open Search, and the tag and location lists.
  */
+import { cleanupCounts } from '$lib/cleanup/counts.svelte';
 import { searchCounts } from '$lib/search/counts.svelte';
 import { searchState } from '$lib/search/searchState.svelte';
 import { locationNavigator } from '$lib/services/locationNavigator.svelte';
@@ -24,6 +25,8 @@ export interface ChatToolCaches {
 	counts(): Promise<unknown>;
 	/** Rerun the search on screen (does nothing while Search is closed). */
 	search(): void;
+	/** The Cleanup total: any write to an item, tag or location can change it. */
+	cleanup?(): Promise<unknown>;
 }
 
 const appCaches: ChatToolCaches = {
@@ -31,6 +34,7 @@ const appCaches: ChatToolCaches = {
 	locations: () => locationNavigator.loadTree(),
 	counts: () => searchCounts.refresh(),
 	search: () => searchState.revalidate(),
+	cleanup: () => cleanupCounts.refresh(),
 };
 
 /** Re-read whatever `toolName` changed. A failed reload is logged, never thrown. */
@@ -47,7 +51,10 @@ export async function refreshAfterChatTool(
 		ITEM_TOOLS.has(toolName) ||
 		TAG_TOOLS.has(toolName) ||
 		LOCATION_TOOLS.has(toolName);
-	if (searchShows) caches.search();
+	if (searchShows) {
+		caches.search();
+		if (caches.cleanup) reloads.push(caches.cleanup());
+	}
 	const results = await Promise.allSettled(reloads);
 	for (const result of results) {
 		if (result.status === 'rejected') {

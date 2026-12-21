@@ -312,6 +312,9 @@ export const routeGuards = {
 	/** Guard for the Locations screen - requires authentication only (mouse devices too). */
 	locations: (): boolean => applyRouteGuard({ auth: true }),
 
+	/** Guard for Cleanup (home, lists and fix, mouse devices too) - requires authentication only. */
+	cleanup: (): boolean => applyRouteGuard({ auth: true }),
+
 	/** Guard for Home - requires authentication only */
 	home: (): boolean => applyRouteGuard({ auth: true }),
 } as const;

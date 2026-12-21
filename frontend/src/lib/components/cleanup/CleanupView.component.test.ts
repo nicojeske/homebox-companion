@@ -1,0 +1,266 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CleanupOverview, Dismissal, ProblemRow } from '$lib/api/cleanup';
+
+const { goto, device } = vi.hoisted(() => ({
+	goto: vi.fn(),
+	device: { isWide: false, isTouch: true, isMouse: false, kind: 'touch' },
+}));
+vi.mock('$app/navigation', () => ({ goto }));
+vi.mock('$lib/stores/device.svelte', () => ({ device }));
+vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
+	default: (await import('./ItemViewStub.svelte')).default,
+}));
+
+import { CleanupPage, type CleanupDeps } from '$lib/workflows/cleanup.svelte';
+import CleanupView from './CleanupView.svelte';
+
+const row = (
+	itemId: string,
+	kind: ProblemRow['kind'],
+	room: ProblemRow['room'] = { id: 'k', name: 'Kitchen' },
+	extra: Partial<ProblemRow> = {}
+): ProblemRow => ({
+	kind,
+	itemId,
+	name: `Thing ${itemId}`,
+	imageId: null,
+	assetId: '',
+	path: [room?.name ?? 'Loose', 'Shelf A'],
+	room,
+	reason: null,
+	reasonKind: null,
+	sharedWith: 0,
+	...extra,
+});
+
+const ROWS = [
+	row('a', 'not_tagged'),
+	row('b', 'not_tagged', { id: 'g', name: 'Garage' }),
+	row('c', 'not_tagged', null),
+	row('d', 'no_photo'),
+	row(
+		'e',
+		'vague_name',
+		{ id: 'k', name: 'Kitchen' },
+		{ reason: 'generic word', reasonKind: 'generic_word' }
+	),
+];
+
+function makePage(initial: ProblemRow[] = ROWS) {
+	let rows = [...initial];
+	let stored: Dismissal[] = [];
+	const counts = { adjust: vi.fn(), refresh: vi.fn(async () => undefined) };
+	const overview = (scope: string | null): CleanupOverview => {
+		const inScope = scope ? rows.filter((r) => r.room?.id === scope) : rows;
+		const c: Record<string, number> = { not_tagged: 0, no_photo: 0, vague_name: 0, catch_all: 0 };
+		inScope.forEach((r) => c[r.kind]++);
+		return {
+			counts: c,
+			total: inScope.length,
+			rooms: {},
+			dismissed: stored.length,
+			building: false,
+		};
+	};
+	const deps: CleanupDeps = {
+		overview: vi.fn(async (scope) => overview(scope)),
+		rows: vi.fn(async (problem, scope) =>
+			rows.filter((r) => r.kind === problem && (!scope || r.room?.id === scope))
+		),
+		dismissals: {
+			list: vi.fn(async () => stored),
+			add: vi.fn(async (list: Dismissal[]) => {
+				stored.push(...list);
+				rows = rows.filter((r) => !list.some((d) => d.subject[0] === r.itemId));
+			}),
+			remove: vi.fn(async (list: Dismissal[]) => {
+				stored = stored.filter((s) => !list.some((d) => d.subject[0] === s.subject[0]));
+				rows = initial.filter((r) => !stored.some((s) => s.subject[0] === r.itemId));
+			}),
+		},
+		holderName: vi.fn(async (id: string) => `Thing ${id}`),
+		scopePath: vi.fn(async () => ['Kitchen', 'Shelf A']),
+		counts,
+		undoToast: vi.fn(),
+	};
+	return { page: new CleanupPage(deps), deps, counts };
+}
+
+function matchMediaAt(width: number) {
+	window.matchMedia = ((query: string) => ({
+		matches: query.includes('1280') ? width >= 1280 : width >= 1024,
+		addEventListener: () => undefined,
+		removeEventListener: () => undefined,
+	})) as unknown as typeof window.matchMedia;
+}
+
+beforeEach(() => {
+	goto.mockReset();
+	device.isWide = false;
+	matchMediaAt(400);
+});
+
+async function show(
+	props: { kind?: 'notTagged' | 'noPhoto' | 'vague'; subject?: string; scope?: string | null } = {}
+) {
+	const made = makePage();
+	await made.page.open({ scope: props.scope ?? null, kind: props.kind });
+	render(CleanupView, { page: made.page, kind: props.kind, subject: props.subject });
+	return made;
+}
+
+describe('Cleanup home', () => {
+	it('says how many things to look at and lists the eight kinds with counts or a check', async () => {
+		await show();
+		expect(screen.getByText(/5 things to look at\./)).toBeInTheDocument();
+		expect(screen.getByText(/Nothing here blocks anything\./)).toBeInTheDocument();
+
+		const walk = screen.getByRole('list', { name: 'Walk a room' });
+		expect(within(walk).getByRole('link', { name: /Not tagged/ })).toHaveTextContent('3');
+		expect(within(walk).getByRole('link', { name: /No photo/ })).toHaveTextContent('1');
+		expect(within(walk).getByRole('link', { name: /In a catch-all/ })).toHaveTextContent(
+			'Nothing to fix'
+		);
+
+		const desk = screen.getByRole('list', { name: 'At the desk' });
+		expect(within(desk).getAllByRole('link')).toHaveLength(5);
+		expect(within(desk).getByRole('link', { name: /Vague names/ })).toHaveTextContent('1');
+		expect(within(desk).getByRole('link', { name: /Likely duplicates/ })).toHaveTextContent(
+			'Nothing to fix'
+		);
+	});
+
+	it('links each kind to its list, keeping the scope', async () => {
+		await show({ scope: 'k' });
+		expect(screen.getByRole('link', { name: /No photo/ })).toHaveAttribute(
+			'href',
+			'/cleanup/noPhoto?in=k'
+		);
+	});
+
+	it('shows the scope chip, and × drops it', async () => {
+		await show({ scope: 'k' });
+		expect(screen.getByText('In Kitchen › Shelf A')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: /Show everything/ })).toHaveAttribute(
+			'href',
+			'/cleanup'
+		);
+	});
+
+	it('shows no Show dismissed line while nothing is dismissed', async () => {
+		await show();
+		expect(screen.queryByRole('button', { name: /dismissed/ })).toBeNull();
+	});
+});
+
+describe("a kind's list", () => {
+	it('groups a walk kind by Room with counts, and an item with no Room last', async () => {
+		await show({ kind: 'notTagged' });
+		const headers = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent?.trim());
+		expect(headers).toEqual(['Garage 1', 'Kitchen 1', 'No room 1']);
+		const kitchen = screen.getByRole('list', { name: 'Kitchen' });
+		expect(within(kitchen).getByRole('link', { name: /Thing a/ })).toHaveAttribute(
+			'href',
+			'/cleanup/notTagged/a'
+		);
+		expect(kitchen).toHaveTextContent('Kitchen › Shelf A');
+	});
+
+	it('shows Vague names as a plain list whose rows say why', async () => {
+		await show({ kind: 'vague' });
+		expect(screen.queryAllByRole('heading', { level: 3 })).toEqual([]);
+		expect(screen.getByTestId('row-reason')).toHaveTextContent('generic word');
+	});
+
+	it('goes back to Home on the phone', async () => {
+		await show({ kind: 'noPhoto' });
+		expect(screen.getByRole('link', { name: /Cleanup/ })).toHaveAttribute('href', '/cleanup');
+	});
+});
+
+describe('dismissing', () => {
+	it('drops the row and lowers the counts at once; on the phone the fix returns to the list', async () => {
+		const { counts, deps } = await show({ kind: 'notTagged', subject: 'a' });
+		await fireEvent.click(screen.getByRole('button', { name: "Won't tag this" }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/cleanup/notTagged'));
+		expect(deps.dismissals.add).toHaveBeenCalledWith([{ kind: 'not_tagged', subject: ['a'] }]);
+		expect(counts.adjust).toHaveBeenCalledWith(-1);
+	});
+
+	it("dismisses from the row's own button without leaving the list", async () => {
+		const { deps } = await show({ kind: 'noPhoto' });
+		await fireEvent.click(screen.getByRole('button', { name: 'No photo on purpose: Thing d' }));
+		await waitFor(() => expect(deps.dismissals.add).toHaveBeenCalled());
+		expect(goto).not.toHaveBeenCalled();
+		await waitFor(() => expect(screen.queryByText('Thing d')).toBeNull());
+	});
+
+	it('on the desk opens the next row', async () => {
+		device.isWide = true;
+		matchMediaAt(1400);
+		await show({ kind: 'notTagged', subject: 'b' });
+		await fireEvent.click(screen.getByRole('button', { name: "Won't tag this" }));
+		// Garage's b is first in the display order, so Kitchen's a follows it.
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/cleanup/notTagged/a'));
+	});
+
+	it('lists dismissals by kind under Show n dismissed, and Restore brings one back', async () => {
+		const { page } = await show({ kind: 'noPhoto' });
+		await fireEvent.click(screen.getByRole('button', { name: 'No photo on purpose: Thing d' }));
+		await waitFor(() => expect(page.dismissedCount).toBe(1));
+
+		// Home shows the section.
+		const home = render(CleanupView, { page, kind: undefined });
+		await fireEvent.click(await home.findByRole('button', { name: 'Show 1 dismissed' }));
+		const section = await home.findByRole('region', { name: 'Dismissed: No photo' });
+		await fireEvent.click(within(section).getByRole('button', { name: /Restore/ }));
+		await waitFor(() => expect(page.countOf('noPhoto')).toBe(1));
+		expect(home.queryByRole('region', { name: 'Dismissed: No photo' })).toBeNull();
+	});
+});
+
+describe('layout', () => {
+	it('below 1024px shows only the screen the route is on', async () => {
+		await show({ kind: 'noPhoto', subject: 'd' });
+		expect(screen.getByTestId('item-view')).toHaveTextContent('d');
+		expect(screen.queryByRole('list', { name: 'Kitchen' })).toBeNull();
+		expect(screen.getByRole('link', { name: /No photo/ })).toHaveAttribute(
+			'href',
+			'/cleanup/noPhoto'
+		);
+	});
+
+	it('from 1280px shows the kinds, the list and the fix side by side, and × closes the fix', async () => {
+		device.isWide = true;
+		matchMediaAt(1400);
+		await show({ kind: 'noPhoto', subject: 'd' });
+		expect(document.querySelector('[data-pane-mode="three"]')).not.toBeNull();
+		expect(screen.getByRole('navigation', { name: 'Kinds' })).toBeInTheDocument();
+		expect(screen.getByRole('list', { name: 'Kitchen' })).toBeInTheDocument();
+		expect(screen.getByTestId('item-view')).toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+		expect(goto).toHaveBeenCalledWith('/cleanup/noPhoto');
+	});
+
+	it('from 1024 to 1280px collapses the kinds into a select above the list', async () => {
+		device.isWide = true;
+		matchMediaAt(1100);
+		await show({ kind: 'noPhoto' });
+		expect(document.querySelector('[data-pane-mode="two"]')).not.toBeNull();
+		expect(screen.queryByRole('navigation', { name: 'Kinds' })).toBeNull();
+		const select = screen.getByRole('combobox', { name: 'Kind' });
+		expect(select).toHaveValue('noPhoto');
+		await fireEvent.change(select, { target: { value: 'vague' } });
+		expect(goto).toHaveBeenCalledWith('/cleanup/vague');
+	});
+
+	it('Esc closes the fix on the desk', async () => {
+		device.isWide = true;
+		matchMediaAt(1400);
+		await show({ kind: 'noPhoto', subject: 'd' });
+		await fireEvent.keyDown(document.body, { key: 'Escape' });
+		expect(goto).toHaveBeenCalledWith('/cleanup/noPhoto');
+	});
+});

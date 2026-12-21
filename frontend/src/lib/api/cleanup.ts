@@ -1,0 +1,89 @@
+/**
+ * Cleanup API (spec #45, `server/api/cleanup.py`): the group's data-quality problems from the
+ * search index, and the Dismissals that silence them. `scope` is a location id (`?in=`): nested.
+ */
+import { request } from './client';
+import type { ItemProblem } from './items';
+
+export interface RoomCount {
+	/** A Room's location id, or `none` for items whose location reaches no Room. */
+	id: string;
+	name: string;
+	count: number;
+}
+
+/** `GET /cleanup`: counts per server kind (each item problem counts 1), per Room, and dismissed. */
+export interface CleanupOverview {
+	counts: Record<string, number>;
+	total: number;
+	rooms: Record<string, RoomCount[]>;
+	/** Dismissals in effect; never scoped. */
+	dismissed: number;
+	building: boolean;
+}
+
+/** One item with one open problem (`GET /cleanup/items`). */
+export interface ProblemRow {
+	kind: ItemProblem;
+	itemId: string;
+	name: string;
+	imageId: string | null;
+	assetId: string;
+	/** The item's place as names, Rooms first. */
+	path: string[];
+	room: { id: string; name: string } | null;
+	/** Vague name: why ("generic word", "shared with 3 items"). */
+	reason: string | null;
+	reasonKind: string | null;
+	sharedWith: number;
+}
+
+/** A Dismissal; `kind` is the server's (`not_tagged`, `no_photo`, `vague_name`, `catch_all`, ...). */
+export interface Dismissal {
+	kind: string;
+	subject: string[];
+	note?: string;
+}
+
+const NO_ROOM = 'none';
+export { NO_ROOM };
+
+function query(params: Record<string, string | null | undefined>): string {
+	const search = new URLSearchParams();
+	for (const [key, value] of Object.entries(params)) if (value) search.set(key, value);
+	const qs = search.toString();
+	return qs ? `?${qs}` : '';
+}
+
+export const cleanup = {
+	overview: (scope?: string | null, signal?: AbortSignal) =>
+		request<CleanupOverview>(`/cleanup${query({ in: scope })}`, { signal }),
+
+	/** The open rows of one item kind, optionally of one Room. */
+	items: (
+		kind: ItemProblem,
+		opts: { room?: string; scope?: string | null } = {},
+		signal?: AbortSignal
+	) =>
+		request<{ rows: ProblemRow[] }>(
+			`/cleanup/items${query({ kind, room: opts.room, in: opts.scope })}`,
+			{ signal }
+		),
+
+	dismissals: {
+		list: (signal?: AbortSignal) =>
+			request<{ dismissals: Dismissal[] }>('/cleanup/dismissals', { signal }),
+		/** Dismiss every listed problem in one call. */
+		add: (dismissals: Dismissal[]) =>
+			request<{ count: number }>('/cleanup/dismissals', {
+				method: 'POST',
+				body: JSON.stringify({ dismissals }),
+			}),
+		/** Restore every listed one in one call (the Undo of a dismiss). */
+		remove: (dismissals: Dismissal[]) =>
+			request<{ count: number }>('/cleanup/dismissals', {
+				method: 'DELETE',
+				body: JSON.stringify({ dismissals }),
+			}),
+	},
+};

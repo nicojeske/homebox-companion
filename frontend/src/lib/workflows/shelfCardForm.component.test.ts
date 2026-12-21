@@ -210,3 +210,13 @@ describe('CardFormSession: leaving', () => {
 		stop();
 	});
 });
+
+describe('CardFormSession: Print tag', () => {
+	it('is there while the card has no number and gone once a number is set', async () => {
+		const { session } = setup();
+		await session.open();
+		expect(session.printTag.visible).toBe(true);
+		session.form.set('assetTag', '001-281', 'printed');
+		expect(session.printTag.visible).toBe(false);
+	});
+});

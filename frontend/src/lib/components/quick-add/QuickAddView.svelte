@@ -6,7 +6,6 @@
 	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import Button from '$lib/components/Button.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import type { DuplicateCandidate } from '$lib/api/items';
 	import ConfirmationCard from './ConfirmationCard.svelte';

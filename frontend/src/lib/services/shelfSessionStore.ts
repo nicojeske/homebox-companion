@@ -10,6 +10,7 @@
  * interface, so tests inject an in-memory one or run this one on fake-indexeddb.
  */
 import { openDB, type IDBPDatabase } from 'idb';
+import type { FormSnapshot } from '$lib/workflows/quickAddForm.svelte';
 import { createLogger } from '$lib/utils/logger';
 
 const log = createLogger({ prefix: 'ShelfSession' });
@@ -31,11 +32,32 @@ export interface ShelfTileRecord {
 	moveFrom?: { id: string; name: string; isLocation: boolean } | null;
 	/** Find items has read the tile (#170): it can no longer switch kind. */
 	analysed: boolean;
+	/**
+	 * What the last read came to when it gave no cards: 'failed' (the call failed; `analysed`
+	 * stays false so Find items and Retry read it again) or 'empty' (read, nothing found).
+	 */
+	outcome?: 'failed' | 'empty';
 }
 
-/** A card on Review. Later tickets add the form snapshot and the rest. */
+/**
+ * A card on Review (spec #46, decisions): the item's form as Quick-add's plain-data
+ * `FormSnapshot` (fields with their source chips and pills, location, Tags and "+ Tag" offers,
+ * lookup, Asset tag number in `fields.assetTag`, Product barcode in `fields.barcode`, Move tag
+ * here in `moveFrom`) plus the photo ids. Later tickets extend it (crop #174, duplicate answers
+ * #177/#178, upload state #171); the card form maps it to a form object when it opens.
+ */
 export interface ShelfCardRecord {
 	id: string;
+	/** The tile the card was read from. */
+	tileId: string;
+	form: FormSnapshot;
+	/**
+	 * Photo ids in the blob store, the first is primary. They belong to the TILE (a several-things
+	 * tile's cards all point at its one photo): a card never deletes them, removing the tile does.
+	 */
+	photoIds: string[];
+	/** The AI's custom field values (display name to text), carried to Submit all (#171). */
+	customFields?: Record<string, string>;
 }
 
 export interface ShelfLeftOutRecord {

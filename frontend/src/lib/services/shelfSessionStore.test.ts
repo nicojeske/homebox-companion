@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { newTile } from '$lib/shelf/tiles';
+import { buildCards } from '$lib/shelf/cards.svelte';
+import { newTile, setTileResult } from '$lib/shelf/tiles';
 import { IdbShelfStore, newSessionRecord } from './shelfSessionStore';
 
 const tile = (id: string, photoIds: string[]) => ({ ...newTile(id, photoIds[0] ?? 'x'), photoIds });
@@ -23,6 +24,27 @@ describe('IdbShelfStore', () => {
 		rec.tiles.push(tile('t1', ['p1']));
 		expect(await store.save(rec)).toBe(true);
 		expect(await store.load()).toEqual(rec);
+	});
+
+	it('round-trips cards and a failed tile (Review restores after a reload)', async () => {
+		const rec = newSessionRecord('loc-1', 'review', 5);
+		const t1 = tile('t1', ['p1', 'p2']);
+		rec.tiles.push(t1, tile('t2', ['p3']));
+		const cards = buildCards([{ name: 'Hinge', suggested_tags: ['Brass'] } as never], {
+			tile: t1,
+			location: { id: 'loc-1', path: 'Garage' },
+			lookup: null,
+			knownTags: [],
+			defaultTag: null,
+		});
+		setTileResult(rec, 't1', { cards });
+		setTileResult(rec, 't2', { failed: true });
+		await store.save(rec);
+		const back = await store.load();
+		expect(back).toEqual(rec);
+		expect(back?.cards[0].form.fields.name.value).toBe('Hinge');
+		expect(back?.cards[0].form.tagOffers).toEqual(['Brass']);
+		expect(back?.tiles[1].outcome).toBe('failed');
 	});
 
 	it('keeps photos in their own store, apart from the record', async () => {

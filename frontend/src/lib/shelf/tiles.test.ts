@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { newSessionRecord } from '$lib/services/shelfSessionStore';
+import { newSessionRecord, type ShelfCardRecord } from '$lib/services/shelfSessionStore';
 import {
 	addPhotoToTile,
 	addTile,
 	checkFile,
+	pendingTiles,
 	photoCount,
 	removePhoto,
+	removeTile,
 	roomFor,
 	setTileKind,
+	setTileResult,
 } from './tiles';
 
 const rec = () => newSessionRecord('loc', 'capture', 0);
@@ -104,5 +107,52 @@ describe('markTile', () => {
 		setTileKind(r, b.id, 'several');
 		expect(markTile(r, b.id)).toBe(false);
 		expect(r.marks.tile).toBe(a.id);
+	});
+});
+
+describe('tile results', () => {
+	const card = (id: string, tileId: string): ShelfCardRecord => ({
+		id,
+		tileId,
+		photoIds: ['p'],
+		form: {} as ShelfCardRecord['form'],
+	});
+
+	it('lists cards in tile order, and a retried tile slots back into its place', () => {
+		const r = rec();
+		const a = addTile(r, 'p1');
+		const b = addTile(r, 'p2');
+		const c = addTile(r, 'p3');
+		setTileResult(r, c.id, { cards: [card('c1', c.id)] });
+		setTileResult(r, a.id, { cards: [card('a1', a.id), card('a2', a.id)] });
+		expect(r.cards.map((x) => x.id)).toEqual(['a1', 'a2', 'c1']);
+		setTileResult(r, b.id, { cards: [card('b1', b.id)] });
+		expect(r.cards.map((x) => x.id)).toEqual(['a1', 'a2', 'b1', 'c1']);
+		expect(pendingTiles(r)).toEqual([]);
+	});
+
+	it('a failure keeps the tile pending; a read with no cards is analysed and empty', () => {
+		const r = rec();
+		const a = addTile(r, 'p1');
+		const b = addTile(r, 'p2');
+		setTileResult(r, a.id, { failed: true });
+		setTileResult(r, b.id, { cards: [] });
+		expect(r.tiles[0]).toMatchObject({ analysed: false, outcome: 'failed' });
+		expect(r.tiles[1]).toMatchObject({ analysed: true, outcome: 'empty' });
+		expect(pendingTiles(r).map((t) => t.id)).toEqual([a.id]);
+		setTileResult(r, a.id, { cards: [card('a1', a.id)] });
+		expect(r.tiles[0]).toMatchObject({ analysed: true });
+		expect(r.tiles[0].outcome).toBeUndefined();
+	});
+
+	it('removing a tile takes its cards and returns its photos', () => {
+		const r = rec();
+		const a = addTile(r, 'p1');
+		addPhotoToTile(r, a.id, 'p2');
+		setTileResult(r, a.id, { cards: [card('a1', a.id)] });
+		expect(removeTile(r, a.id)).toEqual(['p1', 'p2']);
+		expect(r.tiles).toEqual([]);
+		expect(r.cards).toEqual([]);
+		expect(r.marks.tile).toBeNull();
 	});
 });

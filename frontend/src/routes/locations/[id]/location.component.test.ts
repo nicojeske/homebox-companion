@@ -21,7 +21,7 @@ vi.mock('$app/state', () => ({
 		},
 	},
 }));
-vi.mock('$lib/api/locations', () => ({ locations: { page: mocks.page } }));
+vi.mock('$lib/api/locations', () => ({ locations: { page: mocks.page, update: vi.fn() } }));
 vi.mock('$lib/api/items', () => ({
 	items: { getThumbnail: vi.fn(() => new Promise(() => {})) },
 }));
@@ -356,5 +356,13 @@ describe('Location page', () => {
 			// @ts-expect-error restore jsdom's lack of matchMedia
 			delete window.matchMedia;
 		});
+	});
+
+	it('opens the settings sheet from the gear', async () => {
+		render(LocationPage);
+		await screen.findByRole('heading', { name: 'Shelf B' });
+		expect(screen.queryByLabelText('Name')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Location settings' }));
+		expect(screen.getByLabelText('Name')).toHaveValue('Shelf B');
 	});
 });

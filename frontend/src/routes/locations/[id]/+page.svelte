@@ -6,7 +6,7 @@
 	 */
 	import { onMount, untrack } from 'svelte';
 	import type { Snapshot } from '@sveltejs/kit';
-	import { MapPin, X } from 'lucide-svelte';
+	import { MapPin, Settings, X } from 'lucide-svelte';
 	import { page } from '$app/state';
 	import Chip from '$lib/components/Chip.svelte';
 	import EmptyDrawer from '$lib/components/EmptyDrawer.svelte';
@@ -15,6 +15,7 @@
 	import IndexingNote from '$lib/components/IndexingNote.svelte';
 	import ItemGrid from '$lib/components/location-page/ItemGrid.svelte';
 	import LocationHero from '$lib/components/location-page/LocationHero.svelte';
+	import LocationSettingsSheet from '$lib/components/location-page/LocationSettingsSheet.svelte';
 	import LocationMissing from '$lib/components/location-page/LocationMissing.svelte';
 	import SubLocationTiles from '$lib/components/location-page/SubLocationTiles.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -22,6 +23,7 @@
 	import { LocationPageState } from '$lib/locations/locationPage.svelte';
 	import { loadIncludeSub, saveIncludeSub } from '$lib/locations/pagePrefs';
 	import { resolveNavHref } from '$lib/navigation/config';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { routeGuards } from '$lib/utils/routeGuard';
 
@@ -36,6 +38,7 @@
 		includeSub = on;
 		saveIncludeSub(on);
 	}
+	let settingsOpen = $state(false);
 
 	onMount(() => {
 		void getInitPromise().then(() => {
@@ -100,6 +103,22 @@
 				counts={data.counts}
 				onshowitems={() => setIncludeSub(true)}
 				onshowgone={showGoneToo}
+			>
+				{#snippet gear()}
+					<button
+						type="button"
+						class="relative shrink-0 rounded-tag p-xs text-ink-faded hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+						aria-label="Location settings"
+						onclick={() => (settingsOpen = true)}
+					>
+						<Settings size={18} aria-hidden="true" />
+					</button>
+				{/snippet}
+			</LocationHero>
+			<LocationSettingsSheet
+				bind:open={settingsOpen}
+				location={data.location}
+				onchanged={() => loader.reload()}
 			/>
 			<SubLocationTiles tiles={data.subLocations} />
 			<ItemGrid items={data.items} {emptyText} {onopen} openId={openIdNow}>

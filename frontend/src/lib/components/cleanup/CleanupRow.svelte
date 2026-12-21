@@ -6,7 +6,7 @@
 	 */
 	import { EyeOff } from 'lucide-svelte';
 	import type { ProblemRow } from '$lib/api/cleanup';
-	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
+	import DrawerEntry, { type EntryCheck } from '$lib/components/DrawerEntry.svelte';
 	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { kindOfProblem } from '$lib/cleanup/kinds';
@@ -17,9 +17,20 @@
 		selected?: boolean;
 		ondismiss: () => void;
 		busy?: boolean;
+		/** The selection check (spec #45): round on the phone's select mode, a box on the desk. */
+		check?: EntryCheck;
+		onlongpress?: () => void;
 	}
 
-	let { row, href, selected = false, ondismiss, busy = false }: Props = $props();
+	let {
+		row,
+		href,
+		selected = false,
+		ondismiss,
+		busy = false,
+		check,
+		onlongpress,
+	}: Props = $props();
 
 	const kind = $derived(kindOfProblem(row.kind));
 </script>
@@ -51,8 +62,11 @@
 	subFromLeft
 	callNumber={row.assetId || null}
 	photo={thumbnailUrl(row.itemId, row.imageId)}
-	{href}
+	href={check?.kind === 'round' ? undefined : href}
+	onclick={check?.kind === 'round' ? () => check.ontoggle(false) : undefined}
+	{check}
+	{onlongpress}
 	{selected}
 	detail={row.reason ? why : undefined}
-	action={dismissButton}
+	action={check?.kind === 'round' ? undefined : dismissButton}
 />

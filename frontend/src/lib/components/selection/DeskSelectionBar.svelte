@@ -18,9 +18,11 @@
 		count: number;
 		onaction?: BulkActionHandler;
 		onclear: () => void;
+		/** Cleanup lists: "Dismiss · Won't tag this", a Line button after the others. */
+		dismissLabel?: string;
 	}
 
-	let { count, onaction, onclear }: Props = $props();
+	let { count, onaction, onclear, dismissLabel }: Props = $props();
 
 	/** How many action buttons share the count's row in the list column. */
 	const FIRST_ROW = 4;
@@ -43,6 +45,15 @@
 			{actionLabel(id, 'desk')}
 		</button>
 	{/each}
+	{#if dismissLabel}
+		<button
+			type="button"
+			class="{BUTTON} order-1 border border-brass-ink text-brass-ink"
+			onclick={() => onaction?.('dismiss')}
+		>
+			{dismissLabel}
+		</button>
+	{/if}
 	<span class="flex-1"></span>
 	<button type="button" class="{BUTTON} text-late-red" onclick={() => onaction?.('delete')}>
 		Delete

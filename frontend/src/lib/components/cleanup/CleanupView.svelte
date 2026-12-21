@@ -7,10 +7,16 @@
 	 * list. A later kind plugs in by adding its list to `list` and its fix to `fix`.
 	 */
 	import { goto } from '$app/navigation';
+	import { untrack } from 'svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import { cleanupHref } from '$lib/cleanup/kinds';
+	import { CleanupSelection } from '$lib/cleanup/cleanupSelection.svelte';
 	import { cleanupScreen } from '$lib/cleanup/layout';
 	import { CLEANUP_KINDS, type CleanupKindId } from '$lib/cleanup/kinds';
+	import BulkActionSheets from '$lib/components/selection/BulkActionSheets.svelte';
+	import DeskSelectionBar from '$lib/components/selection/DeskSelectionBar.svelte';
+	import { useSelectionScreen } from '$lib/selection/selectionScreen.svelte';
+	import { itemWriteSignal } from '$lib/services/itemWriteSignal.svelte';
 	import { isTypingTarget } from '$lib/navigation/shortcuts';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { device } from '$lib/stores/device.svelte';
@@ -33,6 +39,27 @@
 	}
 
 	let { page, kind, subject }: Props = $props();
+
+	// ---- Selection (spec #45): the open list's ticks, the bars and the bulk actions ----
+	// svelte-ignore state_referenced_locally -- the page is one object for the screen's life
+	const selecting = new CleanupSelection(page);
+	useSelectionScreen(selecting.selection, selecting.bulk.handle, () => selecting.dismissLabel);
+
+	// A list of another kind (or scope) starts with nothing ticked.
+	$effect(() => {
+		void kind;
+		void page.scope;
+		untrack(() => selecting.selection.leave());
+	});
+
+	// Every item write (a run, a print, an Undo) reads the numbers and the list again.
+	let seenWrites = itemWriteSignal.version;
+	$effect(() => {
+		const version = itemWriteSignal.version;
+		if (version === seenWrites) return;
+		seenWrites = version;
+		untrack(() => void page.reload());
+	});
 
 	const screen = $derived(cleanupScreen({ kind, subject }));
 	const homeHref = $derived(cleanupHref(undefined, undefined, page.scope));
@@ -131,7 +158,17 @@
 			</select>
 		</label>
 	{/if}
-	<KindList {page} openId={subject ?? null} ondismiss={(id) => void dismiss(id)} />
+	{#if device.isWide && selecting.selection.count > 0}
+		<div class="mb-sm">
+			<DeskSelectionBar
+				count={selecting.selection.count}
+				onaction={selecting.bulk.handle}
+				onclear={() => selecting.selection.clear()}
+				dismissLabel={selecting.dismissLabel}
+			/>
+		</div>
+	{/if}
+	<KindList {page} openId={subject ?? null} ondismiss={(id) => void dismiss(id)} {selecting} />
 {/snippet}
 
 {#snippet fix()}
@@ -163,3 +200,5 @@
 {/snippet}
 
 <CleanupPanes {screen} {kinds} {home} {list} {fix} />
+
+<BulkActionSheets bulk={selecting.bulk} selection={selecting.selection} />

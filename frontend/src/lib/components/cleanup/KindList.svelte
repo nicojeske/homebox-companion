@@ -10,8 +10,12 @@
 	import DrawerSkeleton from '$lib/components/DrawerSkeleton.svelte';
 	import EmptyDrawer from '$lib/components/EmptyDrawer.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
+	import type { EntryCheck } from '$lib/components/DrawerEntry.svelte';
+	import SelectionHeaderButton from '$lib/components/selection/SelectionHeaderButton.svelte';
+	import type { CleanupSelection } from '$lib/cleanup/cleanupSelection.svelte';
 	import { cleanupHref } from '$lib/cleanup/kinds';
 	import { resolveNavHref } from '$lib/navigation/config';
+	import { device } from '$lib/stores/device.svelte';
 	import type { CleanupPage } from '$lib/workflows/cleanup.svelte';
 	import CleanupRow from './CleanupRow.svelte';
 	import GroupRow from './GroupRow.svelte';
@@ -21,29 +25,74 @@
 		/** The open row (fix pane). */
 		openId?: string | null;
 		ondismiss: (id: string) => void;
+		/** Select, checkboxes and Select all (spec #45); without it the list is not selectable. */
+		selecting?: CleanupSelection;
 	}
 
-	let { page, openId = null, ondismiss }: Props = $props();
+	let { page, openId = null, ondismiss, selecting }: Props = $props();
 
 	const kind = $derived(page.kind);
 	const href = (itemId: string) =>
 		resolveNavHref(cleanupHref(page.kindId ?? undefined, itemId, page.scope));
+
+	type Row = (typeof page.rows)[number];
+
+	/** From 1024px a checkbox column; below it select mode with round checks (long press enters). */
+	const desk = $derived(device.isWide);
+	const selection = $derived(selecting?.selection);
+
+	function checkFor(row: Row): EntryCheck | undefined {
+		if (!selecting || !selection) return undefined;
+		if (desk) {
+			return {
+				kind: 'box',
+				ticked: selection.has(row.itemId),
+				ontoggle: (shift) =>
+					shift ? selecting.range(page.orderedRows, row) : selecting.toggle(row),
+			};
+		}
+		if (selection.active) {
+			return {
+				kind: 'round',
+				ticked: selection.has(row.itemId),
+				ontoggle: () => selecting.toggle(row),
+			};
+		}
+		return undefined;
+	}
 </script>
 
-{#snippet rowOf(row: (typeof page.rows)[number])}
+{#snippet rowOf(row: Row)}
 	<CleanupRow
 		{row}
 		href={href(row.itemId)}
 		selected={openId === row.itemId}
 		ondismiss={() => ondismiss(row.itemId)}
+		check={checkFor(row)}
+		onlongpress={selecting && !desk && !selection?.active ? () => selecting.toggle(row) : undefined}
 	/>
+{/snippet}
+
+{#snippet selectAll(rows: Row[])}
+	{#if selecting && (desk || selection?.active)}
+		<SelectionHeaderButton
+			label={selecting.groupTicked(rows) ? 'Clear all' : 'Select all'}
+			onclick={() =>
+				selecting.groupTicked(rows) ? selecting.clearGroup(rows) : selecting.selectGroup(rows)}
+		/>
+	{/if}
 {/snippet}
 
 {#if kind}
 	<div class="flex flex-col gap-sm">
-		<div>
-			<h2 class="font-interface text-section-tab font-bold text-ink">{kind.label}</h2>
-			<p class="text-label text-ink-faded">{kind.blurb}</p>
+		<div class="flex items-start justify-between gap-sm">
+			<div>
+				<h2 class="font-interface text-section-tab font-bold text-ink">{kind.label}</h2>
+				<p class="text-label text-ink-faded">{kind.blurb}</p>
+			</div>
+			{#if selecting && !desk && !selection?.active && page.rows.length > 0}
+				<SelectionHeaderButton label="Select" onclick={() => selection?.enter()} />
+			{/if}
 		</div>
 
 		{#if !kind.built}
@@ -76,7 +125,9 @@
 			</DrawerList>
 		{:else if kind.group === 'walk'}
 			{#each page.groups as group, i (group.id)}
-				<SectionTab label={group.name} count={group.count} level={3} flush={i === 0} />
+				<SectionTab label={group.name} count={group.count} level={3} flush={i === 0}>
+					{#snippet actions()}{@render selectAll(group.rows)}{/snippet}
+				</SectionTab>
 				<DrawerList ariaLabel={group.name}>
 					{#each group.rows as row (row.itemId)}
 						{@render rowOf(row)}
@@ -84,6 +135,7 @@
 				</DrawerList>
 			{/each}
 		{:else}
+			<div class="flex justify-end">{@render selectAll(page.rows)}</div>
 			<DrawerList ariaLabel={kind.label}>
 				{#each page.rows as row (row.itemId)}
 					{@render rowOf(row)}

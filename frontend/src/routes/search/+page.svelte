@@ -13,7 +13,8 @@
 	 *
 	 * Selection (spec #44, #139): the screen owns one `Selection`, cleared when it is left. The
 	 * phone's bar replaces the tabs (through `selectionBar`), the desk's sits above the results;
-	 * both report presses to `onBulkAction`, where the bulk runner plugs in (#140).
+	 * both report presses to `onBulkAction`, which hands the action to the bulk runner (#140; the
+	 * confirm and result sheets are mounted in the layout).
 	 */
 	import { onMount, untrack } from 'svelte';
 	import { pushState } from '$app/navigation';
@@ -34,6 +35,10 @@
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { device } from '$lib/stores/device.svelte';
 	import { searchKey } from '$lib/search/params';
+	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
+	import { moveSpec, type BulkActionSpec, type BulkTarget } from '$lib/services/bulkActions';
+	import { bulkRunner } from '$lib/services/bulkRunner.svelte';
+	import { locationStore } from '$lib/stores/locations.svelte';
 	import type { BulkActionHandler } from '$lib/selection/actions';
 	import { selectionBar } from '$lib/selection/phoneBar.svelte';
 	import { Selection } from '$lib/selection/selection.svelte';
@@ -53,8 +58,31 @@
 
 	const selection = new Selection<SearchHit>();
 
-	/** What a bar button does. Nothing yet: the bulk runner (#140) sets this. */
-	const onBulkAction: BulkActionHandler = () => {};
+	let movePicking = $state(false);
+
+	/** A hit as the bulk runner's target: what the confirm sheet can say before anything is written. */
+	function targetOf(hit: SearchHit): BulkTarget {
+		return {
+			id: hit.id,
+			name: hit.name,
+			photoId: hit.thumbnailId,
+			state: hit.state,
+			parentId: hit.path.at(-1)?.id ?? null,
+		};
+	}
+
+	/** Propose the action to the runner; the failed and not done items stay selected. */
+	function propose(spec: BulkActionSpec): void {
+		bulkRunner.propose(spec, selection.items.map(targetOf), (unresolved) => {
+			selection.retain(unresolved);
+		});
+	}
+
+	/** What a bar button does. Later tickets add their actions here. */
+	const onBulkAction: BulkActionHandler = (id) => {
+		if (bulkRunner.running) return;
+		if (id === 'move') movePicking = true;
+	};
 
 	function hitOf(id: string): SearchHit | undefined {
 		return (
@@ -168,3 +196,15 @@
 		/>
 	{/snippet}
 </ListDetail>
+
+<LocationPickerSheet
+	bind:open={movePicking}
+	itemName="{selection.count} {selection.count === 1 ? 'item' : 'items'}"
+	onpick={async (locationId) => {
+		const name =
+			locationStore.flatList.find((f) => f.location.id === locationId)?.location.name ??
+			'the location';
+		propose(moveSpec({ id: locationId, name }));
+		return true;
+	}}
+/>

@@ -4,6 +4,7 @@
 	import '../app.css';
 	import '$lib/theme/fonts.css';
 	import Toast from '$lib/components/Toast.svelte';
+	import BulkRunSheets from '$lib/components/selection/BulkRunSheets.svelte';
 	import SessionExpiredModal from '$lib/components/SessionExpiredModal.svelte';
 	import PhoneHeader from '$lib/components/shell/PhoneHeader.svelte';
 	import PhoneSelectionBar from '$lib/components/selection/PhoneSelectionBar.svelte';
@@ -416,6 +417,11 @@
 	<!-- The full-screen camera scan (Scan button), over the shell; toasts and the flash stay above -->
 	{#if isAuthenticated && cameraScan.mode}
 		<ScanCamera mode={cameraScan.mode} />
+	{/if}
+
+	<!-- The bulk runner's confirm and result sheets (spec #44) -->
+	{#if isAuthenticated}
+		<BulkRunSheets />
 	{/if}
 
 	<!-- Toast notifications -->

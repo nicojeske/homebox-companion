@@ -1,0 +1,266 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ undoState: vi.fn(), showToast: vi.fn() }));
+vi.mock('$lib/api/items', () => ({ items: { undoState: mocks.undoState } }));
+vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.showToast }));
+
+import type { StateUndo } from '$lib/api/items';
+import { moveSpec, type BulkTarget } from './bulkActions';
+import { BulkRunner } from './bulkRunner.svelte';
+import type { WriteOutcome } from './destinationWriter';
+import { UndoStore } from './undoStore.svelte';
+
+const spec = moveSpec({ id: 'garage', name: 'Garage' });
+const target = (id: string): BulkTarget => ({ id, name: `Item ${id}`, photoId: null });
+const snap = (id: string): StateUndo => ({
+	before: { fields: {}, entity: { parentId: `before-${id}` } },
+	after: { fields: {}, entity: { parentId: 'garage' } },
+});
+const done = (id: string): WriteOutcome => ({
+	kind: 'done',
+	label: 'moved',
+	snapshot: snap(id),
+	state: { status: 'home', loan: null },
+	name: `Item ${id}`,
+	photoId: null,
+});
+const noop: WriteOutcome = { kind: 'noop', label: 'already here', name: 'x', photoId: null };
+const failed = (reason: string): WriteOutcome => ({ kind: 'failed', reason });
+
+let store: UndoStore;
+let outcomes: Record<string, WriteOutcome | (() => Promise<WriteOutcome>)>;
+const refresh = vi.fn();
+
+const make = (concurrency = 4) =>
+	new BulkRunner({
+		store,
+		refresh,
+		concurrency,
+		perform: () => async (id) => {
+			const o = outcomes[id] ?? done(id);
+			return typeof o === 'function' ? o() : o;
+		},
+	});
+
+beforeEach(async () => {
+	globalThis.indexedDB = new IDBFactory();
+	store = new UndoStore();
+	await store.load();
+	outcomes = {};
+	refresh.mockReset();
+	mocks.undoState.mockReset();
+	mocks.undoState.mockResolvedValue({});
+	mocks.showToast.mockReset();
+});
+
+describe('a run', () => {
+	it('writes every item, counts done / skipped / failed, files done ones in the batch and refreshes once', async () => {
+		outcomes = { b: noop, c: failed('Network down') };
+		const runner = make();
+		runner.propose(spec, ['a', 'b', 'c', 'd'].map(target));
+		await runner.confirm();
+
+		expect(runner.counts).toEqual({ done: 2, skipped: 1, failed: 1, notDone: 0 });
+		expect(runner.problems).toEqual([
+			{ id: 'c', name: 'Item c', kind: 'failed', reason: 'Network down' },
+		]);
+		expect(store.bulkBatch?.action).toBe('Move to Garage');
+		expect(store.bulkBatch?.entries.map((e) => e.itemId).sort()).toEqual(['a', 'd']);
+		expect(runner.open).toBe(true);
+		expect(runner.running).toBe(false);
+		expect(refresh).toHaveBeenCalledTimes(1);
+	});
+
+	it('nothing is written until confirmed', async () => {
+		const perform = vi.fn(() => async () => done('a'));
+		const runner = new BulkRunner({ store, refresh, perform });
+		runner.propose(spec, [target('a')]);
+		expect(perform).not.toHaveBeenCalled();
+		expect(runner.pending?.targets).toHaveLength(1);
+		runner.cancelPending();
+		expect(runner.pending).toBeNull();
+		expect(runner.run).toBeNull();
+	});
+
+	it('tells the screen which items stay selected: failed and not done, done and skipped leave', async () => {
+		outcomes = { b: noop, c: failed('x') };
+		const runner = make();
+		const settled = vi.fn();
+		runner.propose(spec, ['a', 'b', 'c'].map(target), settled);
+		await runner.confirm();
+		expect(settled).toHaveBeenCalledWith(['c']);
+	});
+
+	it('shows progress as finished of total while running', async () => {
+		let release!: () => void;
+		outcomes = { a: () => new Promise((r) => (release = () => r(done('a')))) };
+		const runner = make(1);
+		runner.propose(spec, ['a', 'b'].map(target));
+		const finished = runner.confirm();
+		await vi.waitFor(() => expect(runner.running).toBe(true));
+		expect(runner.progress).toEqual({ finished: 0, total: 2 });
+		release();
+		await finished;
+		expect(runner.progress).toEqual({ finished: 2, total: 2 });
+	});
+
+	it('a thrown write counts as failed with its message', async () => {
+		outcomes = {
+			a: async () => {
+				throw new Error('boom');
+			},
+		};
+		const runner = make();
+		runner.propose(spec, [target('a')]);
+		await runner.confirm();
+		expect(runner.problems[0]).toMatchObject({ kind: 'failed', reason: 'boom' });
+	});
+});
+
+describe('stop', () => {
+	it('lets running writes finish and lists the rest as not done', async () => {
+		let release!: () => void;
+		outcomes = { a: () => new Promise((r) => (release = () => r(done('a')))) };
+		const runner = make(1);
+		const settled = vi.fn();
+		runner.propose(spec, ['a', 'b', 'c'].map(target), settled);
+		const finished = runner.confirm();
+		await vi.waitFor(() => expect(runner.running).toBe(true));
+		const stopped = runner.stop();
+		release();
+		await Promise.all([finished, stopped]);
+
+		expect(runner.counts).toEqual({ done: 1, skipped: 0, failed: 0, notDone: 2 });
+		expect(runner.problems.map((p) => [p.id, p.kind])).toEqual([
+			['b', 'notDone'],
+			['c', 'notDone'],
+		]);
+		expect(settled).toHaveBeenCalledWith(['b', 'c']);
+	});
+});
+
+describe('retry failed', () => {
+	it('runs the same action on just the failed and not done items and keeps one batch', async () => {
+		outcomes = { b: failed('Network down') };
+		const runner = make();
+		runner.propose(spec, ['a', 'b'].map(target));
+		await runner.confirm();
+		expect(runner.canRetry).toBe(true);
+
+		outcomes = {};
+		const settled = vi.fn();
+		runner.onsettled = settled;
+		await runner.retry();
+
+		expect(runner.counts).toEqual({ done: 2, skipped: 0, failed: 0, notDone: 0 });
+		expect(store.bulkBatch?.entries.map((e) => e.itemId).sort()).toEqual(['a', 'b']);
+		expect(settled).toHaveBeenCalledWith([]);
+		expect(runner.canRetry).toBe(false);
+	});
+});
+
+describe('undo', () => {
+	it('writes every done item back, with progress, and a second run replaces the batch', async () => {
+		outcomes = { c: noop };
+		const runner = make();
+		runner.propose(spec, ['a', 'b', 'c'].map(target));
+		await runner.confirm();
+		expect(runner.canUndo).toBe(true);
+
+		await runner.undo();
+
+		expect(mocks.undoState).toHaveBeenCalledTimes(2);
+		expect(mocks.undoState.mock.calls.map((c) => c[0]).sort()).toEqual(['a', 'b']);
+		expect(runner.counts).toEqual({ undone: 2, failed: 0 });
+		expect(runner.progress).toEqual({ finished: 2, total: 2 });
+		expect(runner.canUndo).toBe(false);
+		expect(refresh).toHaveBeenCalledTimes(2);
+	});
+
+	it('lists items that could not be put back and Retry failed tries just those', async () => {
+		const runner = make();
+		runner.propose(spec, ['a', 'b'].map(target));
+		await runner.confirm();
+		mocks.undoState.mockImplementation(async (id: string) => {
+			if (id === 'b') throw new Error('Network down');
+			return {};
+		});
+		await runner.undo();
+		expect(runner.counts).toEqual({ undone: 1, failed: 1 });
+		expect(runner.problems).toEqual([
+			expect.objectContaining({ name: 'Item b', kind: 'failed', reason: 'Network down' }),
+		]);
+
+		mocks.undoState.mockReset();
+		mocks.undoState.mockResolvedValue({});
+		await runner.retry();
+		expect(mocks.undoState).toHaveBeenCalledTimes(1);
+		expect(runner.counts).toEqual({ undone: 2, failed: 0 });
+	});
+});
+
+describe('closing and coming back', () => {
+	it('closing toasts "12 moved to Garage" with Undo that reopens the sheet and undoes', async () => {
+		const runner = make();
+		runner.propose(spec, ['a', 'b'].map(target));
+		await runner.confirm();
+		await runner.close();
+
+		expect(runner.open).toBe(false);
+		const [message, , , options] = mocks.showToast.mock.calls[0];
+		expect(message).toBe('2 moved to Garage');
+		options.action.run();
+		await vi.waitFor(() => expect(mocks.undoState).toHaveBeenCalledTimes(2));
+		expect(runner.open).toBe(true);
+	});
+
+	it('no toast when nothing was written', async () => {
+		outcomes = { a: noop };
+		const runner = make();
+		runner.propose(spec, [target('a')]);
+		await runner.confirm();
+		await runner.close();
+		expect(mocks.showToast).not.toHaveBeenCalled();
+	});
+
+	it('the result sheet comes back after a reload with its Undo working, until closed', async () => {
+		outcomes = { b: failed('Network down') };
+		const first = make();
+		first.propose(spec, ['a', 'b'].map(target));
+		await first.confirm();
+
+		store = new UndoStore();
+		const reloaded = make();
+		await reloaded.restore();
+		expect(reloaded.open).toBe(true);
+		expect(reloaded.counts).toEqual({ done: 1, skipped: 0, failed: 1, notDone: 0 });
+		expect(reloaded.canRetry).toBe(true);
+		await reloaded.undo();
+		expect(mocks.undoState).toHaveBeenCalledTimes(1);
+
+		await reloaded.close();
+		store = new UndoStore();
+		const again = make();
+		await again.restore();
+		expect(again.open).toBe(false);
+	});
+
+	it('a run cut off by a reload comes back with the unfinished items as not done', async () => {
+		let release!: () => void;
+		outcomes = { a: () => new Promise((r) => (release = () => r(done('a')))) };
+		const first = make(1);
+		first.propose(spec, ['a', 'b', 'c'].map(target));
+		void first.confirm();
+		await vi.waitFor(() => expect(first.running).toBe(true));
+
+		store = new UndoStore();
+		const reloaded = make();
+		await reloaded.restore();
+		release();
+		expect(reloaded.running).toBe(false);
+		expect(reloaded.counts).toMatchObject({ notDone: 3 });
+		expect(reloaded.problems[0].reason).toMatch(/interrupted/i);
+	});
+});

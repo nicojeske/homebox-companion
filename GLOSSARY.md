@@ -176,6 +176,6 @@ _Avoid_: Room mode, tour, sweep
 Taking or using a photo of an existing item so the AI proposes a better name and fields for it, each accepted one at a time.
 _Avoid_: Enrichment, AI fix, auto-fill
 
-**Fill empty fields from photos**:
-Asking the AI to read an item's existing photos and offer values only for its empty fields (and **Tags**), never overwriting one; the narrower step a **Photo fix** builds on once it has its photo.
+**Suggest from photos**:
+The item page's link (formerly Fill empty fields from photos): the AI reads the item's existing photos and offers values for its empty fields (and **Tags**) as dashed pills, plus, as a **Photo fix**, a replacement for **Name**, **Manufacturer**, **Model** and **Description** when it differs from the current value (ignoring case and spaces), shown struck-through with **Use**. Never writes; each Use saves one field.
 _Avoid_: Auto-fill, AI fill, enrichment

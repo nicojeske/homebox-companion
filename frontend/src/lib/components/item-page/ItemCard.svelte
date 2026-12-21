@@ -3,6 +3,7 @@
 	import { ChevronRight } from 'lucide-svelte';
 	import IndexCard from '$lib/components/IndexCard.svelte';
 	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
+	import ReplacePill from './ReplacePill.svelte';
 	import { isAutoCallNumber } from '$lib/components/callNumber';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { resolveNavHref } from '$lib/navigation/config';
@@ -141,6 +142,18 @@
 							<EditPencil class="ml-xs inline align-baseline" />
 						</button>
 					</h1>
+					{#if itemDetailWorkflow.fillReplacements.name !== undefined}
+						<div class="mt-xs">
+							<ReplacePill
+								label="Name"
+								oldValue={item.name}
+								value={itemDetailWorkflow.fillReplacements.name}
+								busy={itemDetailWorkflow.rowSaving}
+								onuse={() => void itemDetailWorkflow.useReplacement('name')}
+								ondismiss={() => itemDetailWorkflow.dismissReplacement('name')}
+							/>
+						</div>
+					{/if}
 				{/if}
 				<nav
 					aria-label="Location"

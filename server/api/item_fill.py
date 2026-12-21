@@ -6,7 +6,7 @@ preferences and prompt customisations apply). Returns suggestions only; it never
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 
@@ -26,7 +26,9 @@ async def fill_item_from_photos(
     ctx: Annotated[VisionContext, Depends(get_vision_context)],
     _api_key: Annotated[str, Depends(require_llm_configured)],
     client: Annotated[HomeboxClient, Depends(get_client)],
+    mode: Literal["empty", "replace"] = "empty",
 ) -> PhotoFillResponse:
-    """Suggest values for the item's empty fields from its photos. Nothing is saved."""
+    """Suggest values for the item's empty fields from its photos; ``mode=replace`` (Photo fix, spec #45)
+    also returns replacements for filled Name, Manufacturer, Model and Description. Nothing is saved."""
     item = await get_entity_or_404(client, ctx.token, item_id)
-    return await fill_from_photos(client, ctx.token, item, ctx)
+    return await fill_from_photos(client, ctx.token, item, ctx, replace=mode == "replace")

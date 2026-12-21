@@ -181,3 +181,71 @@ def test_unconfigured_llm_is_refused() -> None:
     response = TestClient(app).post("/items/item-1/fill-from-photos")
     assert response.status_code == 500
     assert "API key" in response.json()["detail"]
+
+
+# --- Photo fix: ?mode=replace (spec #45) ---
+
+FILLED_ITEM: dict[str, Any] = {
+    **BARE_ITEM,
+    "name": "Cordless drill",
+    "description": "Old text",
+    "manufacturer": "Makita",
+    "modelNumber": "GSR 12",
+    "tags": [{"id": "x"}],
+}
+
+
+def test_replace_mode_returns_replacements_where_the_ai_differs_and_never_writes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    http, client, _ = _make(FILLED_ITEM, monkeypatch)
+
+    body = http.post("/items/item-1/fill-from-photos?mode=replace").json()
+
+    assert body["replacements"] == {
+        "name": "Drill",
+        "manufacturer": "Bosch",
+        "modelNumber": None,  # "GSR 12" is the same as the item's
+        "description": "Blue drill",
+    }
+    # Empty-field values still come back, in the same call.
+    assert body["suggestions"]["serialNumber"] == "SN1"
+    assert body["suggestions"]["manufacturer"] is None  # filled, so not an empty-field value
+    assert client.writes == 0
+
+
+def test_replace_mode_ignores_case_and_spaces(monkeypatch: pytest.MonkeyPatch) -> None:
+    item = {
+        **FILLED_ITEM,
+        "name": " drill ",
+        "manufacturer": "BOSCH",
+        "modelNumber": "gsr12",
+        "description": "blue  Drill",
+    }
+    http, _, _ = _make(item, monkeypatch)
+
+    replacements = http.post("/items/item-1/fill-from-photos?mode=replace").json()["replacements"]
+
+    assert replacements == {"name": None, "manufacturer": None, "modelNumber": None, "description": None}
+
+
+def test_replace_mode_runs_even_when_no_field_is_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    full = {**FILLED_ITEM, "serialNumber": "s", "purchasePrice": 1, "purchaseFrom": "f", "notes": "n"}
+    http, _, calls = _make(full, monkeypatch)
+
+    body = http.post("/items/item-1/fill-from-photos?mode=replace").json()
+
+    assert len(calls) == 1
+    assert body["replacements"]["name"] == "Drill"
+
+
+def test_default_mode_has_no_replacements(monkeypatch: pytest.MonkeyPatch) -> None:
+    http, _, _ = _make(FILLED_ITEM, monkeypatch)
+    body = http.post("/items/item-1/fill-from-photos").json()
+    assert set(body["replacements"].values()) == {None}
+
+
+def test_replace_mode_without_photos_skips_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    http, _, calls = _make({**FILLED_ITEM, "attachments": []}, monkeypatch)
+    body = http.post("/items/item-1/fill-from-photos?mode=replace").json()
+    assert body["photoCount"] == 0 and calls == []

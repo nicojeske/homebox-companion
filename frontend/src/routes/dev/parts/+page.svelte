@@ -62,7 +62,7 @@
 		<Chip>Move</Chip>
 		<Chip>Lend…</Chip>
 		<Chip selected={tagOn} onclick={() => (tagOn = !tagOn)}>Power tools</Chip>
-		<Chip variant="ai" icon={Images}>Fill empty fields from photos</Chip>
+		<Chip variant="ai" icon={Images}>Suggest from photos</Chip>
 	</div>
 	<div class="mt-sm flex flex-wrap gap-sm">
 		<button type="button" class="label-chip">label-chip</button>

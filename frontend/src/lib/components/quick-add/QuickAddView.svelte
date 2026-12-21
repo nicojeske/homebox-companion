@@ -4,6 +4,7 @@
 	import { clipboardImages } from '$lib/utils/photoUpload';
 	import { MORE_FIELDS } from '$lib/workflows/quickAddForm.svelte';
 	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
+	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
@@ -15,6 +16,7 @@
 	import QuickField from './QuickField.svelte';
 	import SaveBar from './SaveBar.svelte';
 	import TagsField from './TagsField.svelte';
+	import ThisIsItSheet from './ThisIsItSheet.svelte';
 
 	/**
 	 * Quick-add (spec #42): one scrolling form for one item. Phone: one column. From 1024px,
@@ -53,13 +55,40 @@
 	// The duplicate sheet's Just open: confirm, then open the existing item and drop the draft.
 	let opening = $state<DuplicateCandidate | null>(null);
 
+	function openAndDiscard(target: DuplicateCandidate): void {
+		add.discardDraft();
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+		void goto(resolveNavHref(`/items/${target.id}`));
+	}
+
 	function justOpen(): void {
 		const target = opening;
 		if (!target) return;
 		opening = null;
-		add.discardDraft();
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
-		void goto(resolveNavHref(`/items/${target.id}`));
+		openAndDiscard(target);
+	}
+
+	// This is it: the checklist of what the draft gives the existing item. With nothing to tick it
+	// just opens the item, asking first only when the draft holds more than presets.
+	async function thisIsIt(candidate: DuplicateCandidate): Promise<void> {
+		const outcome = await add.thisIsIt.begin(candidate);
+		if (outcome !== 'nothing') return;
+		if (add.thisIsIt.draftHoldsMore) opening = candidate;
+		else openAndDiscard(candidate);
+	}
+
+	async function updateAndOpen(): Promise<void> {
+		const target = add.thisIsIt.target;
+		if (target && (await add.thisIsIt.apply())) {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+			void goto(resolveNavHref(`/items/${target.id}`));
+		}
+	}
+
+	function justOpenFromChecklist(): void {
+		const target = add.thisIsIt.target;
+		add.thisIsIt.close();
+		opening = target;
 	}
 
 	// A preset way in while a draft exists: Add to current draft (toast with Undo) or Start new.
@@ -157,11 +186,25 @@
 {/if}
 
 <DuplicateSheet
-	open={add.duplicates.length > 0}
+	open={add.duplicates.length > 0 && !add.thisIsIt.open}
 	candidates={add.duplicates}
 	onanother={() => void add.saveAnother()}
 	onjustopen={(candidate) => (opening = candidate)}
 	onclose={() => add.dismissDuplicates()}
+>
+	{#snippet action(candidate)}
+		<Button
+			variant="primary"
+			size="sm"
+			loading={add.thisIsIt.loading}
+			onclick={() => void thisIsIt(candidate)}>This is it</Button
+		>
+	{/snippet}
+</DuplicateSheet>
+<ThisIsItSheet
+	flow={add.thisIsIt}
+	onupdate={() => void updateAndOpen()}
+	onjustopen={justOpenFromChecklist}
 />
 <ConfirmDialog
 	open={opening !== null}

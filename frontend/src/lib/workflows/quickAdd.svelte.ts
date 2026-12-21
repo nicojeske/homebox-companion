@@ -21,6 +21,7 @@ const DRAFT_DEBOUNCE_MS = 600;
 
 /** The save bar's "Draft saved on this device" is real: what the stored draft is doing. */
 export type DraftStatus = 'none' | 'saving' | 'saved' | 'failed';
+import { ThisIsIt } from './quickAddThisIsIt.svelte';
 
 /** The confirmation card's content. */
 export interface SavedItem {
@@ -36,6 +37,8 @@ export class QuickAdd {
 	readonly form = new QuickAddForm();
 	/** The photos on the form; they upload after the item is created. */
 	readonly photos = new QuickAddPhotos();
+	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
+	readonly thisIsIt = new ThisIsIt(this.form, this.photos, () => this.discardDraft());
 	private _phase = $state<'form' | 'saved'>('form');
 	private _saving = $state(false);
 	private _error = $state<string | null>(null);

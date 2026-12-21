@@ -150,6 +150,25 @@ export interface QuickAddRequest {
 	moveTagFrom?: string;
 }
 
+/**
+ * The body of `POST /api/items/{id}/state/from-draft` (This is it): `values` and `barcode` fill
+ * empty fields only, `assetId` goes on an item that is not Tagged, `locationId` moves it.
+ */
+export interface FromDraftBody {
+	values?: {
+		description?: string;
+		manufacturer?: string;
+		modelNumber?: string;
+		serialNumber?: string;
+		purchasePrice?: number;
+		purchaseFrom?: string;
+		notes?: string;
+	};
+	assetId?: string;
+	barcode?: string;
+	locationId?: string;
+}
+
 /** One of an item's open hints (`server/services/item_problems.py`), in the server's order. */
 export type ItemProblem = 'no_photo' | 'not_tagged' | 'vague_name';
 
@@ -297,6 +316,14 @@ export const items = {
 		request<StateChangeResult>(`/items/${itemId}/state/move`, {
 			method: 'POST',
 			body: JSON.stringify({ locationId }),
+		}),
+
+	/** This is it: a draft's values, tag and location on an existing item (nothing overwritten). */
+	fromDraft: (itemId: string, body: FromDraftBody, signal?: AbortSignal) =>
+		request<StateChangeResult>(`/items/${itemId}/state/from-draft`, {
+			method: 'POST',
+			body: JSON.stringify(body),
+			signal,
 		}),
 
 	/** Undo a state change with its snapshot (409 when the item has changed since). */

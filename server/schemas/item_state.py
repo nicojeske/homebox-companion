@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from server.services.asset_ids import normalize_asset_id
 
 
 class LoanState(BaseModel):
@@ -106,3 +108,35 @@ class MoveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     location_id: str = Field(alias="locationId")
+
+
+class DraftValues(BaseModel):
+    """The text values of a Quick-add draft that may fill an existing item's empty fields."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: str | None = None
+    manufacturer: str | None = None
+    model_number: str | None = Field(default=None, alias="modelNumber")
+    serial_number: str | None = Field(default=None, alias="serialNumber")
+    purchase_price: float | None = Field(default=None, alias="purchasePrice", ge=0)
+    purchase_from: str | None = Field(default=None, alias="purchaseFrom")
+    notes: str | None = None
+
+
+class FromDraftRequest(BaseModel):
+    """``POST /items/{id}/state/from-draft``: what This is it applies. Nothing is overwritten:
+    ``values`` and ``barcode`` fill empty fields, ``assetId`` goes on an item that is not Tagged,
+    ``locationId`` moves it (a lent item is returned, a gone item comes back)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    values: DraftValues = Field(default_factory=DraftValues)
+    asset_id: str | None = Field(default=None, alias="assetId")
+    barcode: str | None = None
+    location_id: str | None = Field(default=None, alias="locationId")
+
+    @field_validator("asset_id", mode="before")
+    @classmethod
+    def _normalize_asset_id(cls, value: str | None) -> str | None:
+        return normalize_asset_id(value)

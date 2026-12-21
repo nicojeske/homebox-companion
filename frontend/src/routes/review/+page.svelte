@@ -31,6 +31,8 @@
 	import InfoTooltip from '$lib/components/InfoTooltip.svelte';
 	import { workflowLogger as log } from '$lib/utils/logger';
 	import { longpress } from '$lib/actions/longpress';
+	// The camera scan covers the page: the review shortcuts pause while it is open.
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import {
 		SquarePen,
 		ImageIcon,
@@ -76,8 +78,6 @@
 	let isProcessing = $state(false);
 	let allImages = $state<File[]>([]);
 	let showConfirmAllDialog = $state(false);
-	// Whether AssetIdInput's built-in QR scanner overlay is open (see onScannerToggle below)
-	let assetIdScannerOpen = $state(false);
 	// Homebox instance URL, for the duplicate-match "View in Homebox" deep link
 	let homeboxUrl = $state('');
 
@@ -251,7 +251,7 @@
 			showImagesPanel ||
 			showAiCorrection ||
 			showConfirmAllDialog ||
-			assetIdScannerOpen
+			cameraScan.mode !== null
 		) {
 			return;
 		}
@@ -606,11 +606,7 @@
 				/>
 
 				<!-- Asset ID field -->
-				<AssetIdInput
-					value={editedItem.asset_id ?? null}
-					onChange={handleAssetIdChange}
-					onScannerToggle={(open) => (assetIdScannerOpen = open)}
-				/>
+				<AssetIdInput value={editedItem.asset_id ?? null} onChange={handleAssetIdChange} />
 
 				<!-- Tags -->
 				<div>

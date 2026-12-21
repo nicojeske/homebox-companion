@@ -24,7 +24,9 @@ The BCST-47 in SPP mode exposes a GATT service that the Web Bluetooth API (Chrom
 - **Payload parsing**: Strip first byte (control char) and last byte (checksum), decode rest as UTF-8.
 
 Requirements: HTTPS, Chrome/Chromium on Android, user grants BLE permission once per device.
-Camera QR scanning via `QrScanner.svelte` serves as a fallback.
+The page is a scan task (`scanRouter.registerTask`, label "Moving"): BLE and camera codes reach it
+through the app-wide scan router. "Scan with camera" (or the Scan button) opens the camera scan in
+continuous mode.
 
 ## QR Code Formats
 

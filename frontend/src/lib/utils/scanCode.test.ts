@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseScannedCode } from './scanCode';
+import { isExactCode, parseScannedCode } from './scanCode';
 
 describe('parseScannedCode', () => {
 	describe('legacy URL tags', () => {
@@ -141,5 +141,117 @@ describe('parseScannedCode', () => {
 				raw: 'https://example.com/some/other/path',
 			});
 		});
+	});
+});
+
+describe('asset ID forms', () => {
+	it.each([
+		['a1281', '001-281'],
+		['a1-281', '001-281'],
+		['a001281', '001-281'],
+		['001-281', '001-281'],
+		['https://hb.example.com/a/001-281', '001-281'],
+		['https://hb.example.com/a/1281', '001-281'],
+	])('%s -> %s', (input, assetId) => {
+		expect(parseScannedCode(input)).toEqual({ kind: 'asset', assetId });
+	});
+});
+
+describe('entity URL', () => {
+	const uuid = '123e4567-e89b-12d3-a456-426614174000';
+
+	it('parses /item/{uuid}', () => {
+		const url = `https://hb.example.com/item/${uuid}`;
+		expect(parseScannedCode(url)).toEqual({ kind: 'entity', entityId: uuid, raw: url });
+	});
+
+	it('terminates at a query string', () => {
+		expect(parseScannedCode(`https://hb.example.com/item/${uuid}?x=1`)).toMatchObject({
+			kind: 'entity',
+			entityId: uuid,
+		});
+	});
+
+	it('rejects a non-UUID id', () => {
+		expect(parseScannedCode('https://hb.example.com/item/abc').kind).toBe('unknown');
+	});
+});
+
+describe('product barcodes', () => {
+	it('EAN-13 with a valid check digit keeps its digits', () => {
+		expect(parseScannedCode('4006381333931')).toEqual({
+			kind: 'barcode',
+			gtin: '4006381333931',
+			format: 'ean13',
+			raw: '4006381333931',
+		});
+	});
+
+	it('UPC-A is zero-prefixed to GTIN-13', () => {
+		expect(parseScannedCode('036000291452')).toEqual({
+			kind: 'barcode',
+			gtin: '0036000291452',
+			format: 'upca',
+			raw: '036000291452',
+		});
+	});
+
+	it('EAN-8 stays 8 digits', () => {
+		expect(parseScannedCode('96385074')).toEqual({
+			kind: 'barcode',
+			gtin: '96385074',
+			format: 'ean8',
+			raw: '96385074',
+		});
+	});
+
+	it.each([
+		// by the last body digit: 3, 4, 5-9, 0-2, and number system 1
+		['01234531', '0012300000451'],
+		['01234543', '0012340000053'],
+		['01234558', '0012345000058'],
+		['11234593', '0112345000093'],
+		['01234505', '0012000003455'],
+		['01234589', '0012345000089'],
+		['11234579', '0112345000079'],
+	])('UPC-E %s expands to GTIN-13 %s', (upce, gtin) => {
+		expect(parseScannedCode(upce)).toEqual({ kind: 'barcode', gtin, format: 'upce', raw: upce });
+	});
+
+	it('expands the well-known UPC-E 04252614 to UPC-A 042100005264', () => {
+		expect(parseScannedCode('04252614')).toEqual({
+			kind: 'barcode',
+			gtin: '0042100005264',
+			format: 'upce',
+			raw: '04252614',
+		});
+	});
+
+	it('rejects UPC-E with number system 2', () => {
+		expect(parseScannedCode('24252615').kind).toBe('unknown');
+	});
+
+	it.each(['4006381333932', '036000291453', '96385075', '1110', '123456', '12345678901234'])(
+		'a bare number failing the check (%s) is unknown text',
+		(n) => {
+			expect(parseScannedCode(n)).toEqual({ kind: 'unknown', raw: n });
+		}
+	);
+
+	it('trims whitespace around a barcode', () => {
+		expect(parseScannedCode(' 4006381333931 ').kind).toBe('barcode');
+	});
+});
+
+describe('isExactCode', () => {
+	it.each(['a1281', '001-281', '4006381333931', 'https://hb.example.com/a/001-281'])(
+		'%s is a code',
+		(q) => {
+			expect(isExactCode(q)).toBe(true);
+		}
+	);
+
+	it.each(['drill', '1110', '', 'abc-def'])('%j is not a code', (q) => {
+		expect(isExactCode(q)).toBe(false);
 	});
 });

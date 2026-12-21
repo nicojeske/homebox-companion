@@ -43,7 +43,8 @@ export async function resolveScannedCode(rawText: string): Promise<ScannedCode> 
  * Navigate to the destination a scanned code identifies:
  * - `asset` -> that item's detail page (`/items/[id]`)
  * - `location` -> `/browse` filtered to that location
- * - `unknown` -> `/browse` with the raw text as a free-text search
+ * - `unknown`, `entity` and `barcode` -> `/browse` with the raw text as a
+ *   free-text search (entity and barcode routing arrives with the scan rule)
  *
  * A 404 (unknown asset/location ID) shows a warning toast and does not
  * navigate, leaving the caller on the scan page to try again.
@@ -82,7 +83,7 @@ export async function navigateToScannedCode(code: ScannedCode): Promise<void> {
 		return;
 	}
 
-	// unknown - fall back to a free-text search of the raw scanned string
+	// unknown, entity, barcode - fall back to a free-text search of the raw scanned string
 	browseWorkflow.reset();
 	browseWorkflow.setQuery(code.raw);
 	await browseWorkflow.search();

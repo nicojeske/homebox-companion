@@ -88,6 +88,31 @@ export default [
 		},
 	},
 
+	// After an item write the screens refresh counts and Search through one helper
+	// (CLAUDE.md, "Where Things Live"). The pages listed here only read on load.
+	{
+		files: ['src/**/*.svelte', 'src/**/*.ts'],
+		ignores: [
+			'**/*.test.ts',
+			'src/lib/services/itemStateChange.ts',
+			'src/lib/services/chatToolRefresh.ts',
+			'src/routes/+layout.svelte',
+			'src/routes/+page.svelte',
+			'src/routes/search/+page.svelte',
+		],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				{
+					selector:
+						"CallExpression[callee.object.name='searchCounts'][callee.property.name='refresh'], CallExpression[callee.object.name='searchState'][callee.property.name='revalidate']",
+					message:
+						'After an item write, call refreshAfterItemWrite() (or changeItemState) from $lib/services/itemStateChange instead.',
+				},
+			],
+		},
+	},
+
 	// Tailwind-specific settings
 	{
 		settings: {

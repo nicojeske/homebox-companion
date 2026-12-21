@@ -46,7 +46,7 @@ def _executor(home: FakeHomebox | None = None, embedder: FakeEmbedder | None = N
     index = SearchIndex("g", embedder=lambda: embedder)
 
     async def build() -> None:  # refresh starts a task: it needs a running loop
-        await index.refresh(home, "t")  # ty: ignore[invalid-argument-type]
+        await index.refresh(home, "t")
 
     asyncio.run(build())
 

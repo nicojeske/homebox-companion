@@ -278,6 +278,7 @@ def _inventory(size: int) -> FakeHomebox:
 
 
 @pytest.mark.asyncio
+@pytest.mark.perf
 async def test_typing_over_2000_items_answers_well_within_a_200_ms_debounce() -> None:
     """Measured on a laptop (Python 3.14): each keystroke 1 to 5 ms; the first search after the
     index changed rebuilds the derived word lists, about 350 ms after a full build (every text new)

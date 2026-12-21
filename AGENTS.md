@@ -15,31 +15,22 @@ Instructions for AI/LLM agents working on this codebase.
 ## Development Commands
 
 ```bash
+# The check: the full suite CI runs (ruff, ty, vulture, pytest; svelte-check, lint, format, vitest, build).
+# Run it before calling work done; it installs missing or stale dependencies first.
+scripts/check.sh             # both halves; `scripts/check.sh python` or `frontend` for one
+
 # Python (use uv, not pip)
-uv sync                  # Install dependencies
-uv add <package>         # Add dependency
-uv run <command>         # Run in virtual env
-
-# Linting & Type Checking
-uv run ruff check .
-uv run ruff format .     # CI fails on unformatted Python
-uv run ty check
-uv run vulture --min-confidence 70 --sort-by-size
-
-# Testing
-uv run pytest                 # Unit tests
-uv run pytest -m integration  # Integration tests
-uv run pytest -m live         # Live tests (requires Docker)
+uv add <package>             # Add dependency
+uv run ruff format .         # Auto-format
+uv run pytest -m integration # Integration tests
+uv run pytest -m live        # Live tests (requires Docker)
+uv run pytest -m perf        # Timing tests, kept out of the default run
 
 # Frontend (in frontend/ directory)
-npm install
 npm run dev
-npm run check            # TypeScript/Svelte validation
-npm run lint             # ESLint (Svelte + Tailwind)
-npm run lint:fix         # ESLint with auto-fix
-npm run format:check     # Prettier format check
-npm run format           # Prettier auto-format
-npm test                 # Vitest: unit tests are *.test.ts (node); component tests are *.component.test.ts beside the component (jsdom, @testing-library/svelte)
+npm run lint:fix             # ESLint with auto-fix
+npm run format               # Prettier auto-format
+npm test                     # Vitest: unit tests are *.test.ts (node); component tests are *.component.test.ts beside the component (jsdom, @testing-library/svelte)
 ```
 
 ---
@@ -127,7 +118,7 @@ Design tokens live in `frontend/src/lib/theme/tokens.js` and reach Tailwind thro
 
 ## Pre-Commit Checklist
 
-`.githooks/pre-commit` checks staged files (ruff, prettier, eslint); enable it once per clone with `git config core.hooksPath .githooks`. Before calling work done, run `scripts/check.sh` (the suite CI runs: ruff, ty, vulture, pytest; svelte-check, lint, format, vitest, build) and `cd frontend && npm audit`. `npm run lint` fails on a new arbitrary size such as `gap-[6px]`: use a token.
+`.githooks/pre-commit` checks staged files (ruff, prettier, eslint); enable it once per clone with `git config core.hooksPath .githooks`. Before calling work done, run `scripts/check.sh` and `cd frontend && npm audit`. `npm run lint` fails on any new warning (`--max-warnings` sits at today's count), such as an arbitrary size like `gap-[6px]`: use a token. When you remove warnings, lower the cap to the new count.
 
 ---
 

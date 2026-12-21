@@ -86,11 +86,12 @@ ignore = [
 # Default: run unit + integration tests (fast, reliable)
 # Exclude live tests (require real APIs and credentials)
 # Run live tests explicitly with: uv run pytest -m "live" or uv run pytest -m ""
-addopts = "-v -m 'not live' --strict-markers"
+addopts = "-v -m 'not live and not perf' --strict-markers"
 markers = [
     "unit: fast tests with no I/O or external dependencies",
     "integration: tests with mocked external services or temp files",
     "live: tests requiring real external services (OpenAI, Docker)",
+    "perf: wall-clock timing bounds; flaky on a loaded machine, run with -m perf",
 ]
 filterwarnings = [
     # aiohttp: enable_cleanup_closed is a no-op in Python 3.12.8+

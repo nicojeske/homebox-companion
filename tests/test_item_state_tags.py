@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from server.services.item_state import AddTag, RemoveTag, Undo
+from server.services.item_state import AddTag, MergeTags, RemoveTag, Undo
 from tests.test_item_state import _Homebox, _item, _run, _texts
 from tests.test_item_state_routes import DEVICE_TODAY, _make
 
@@ -81,3 +81,46 @@ def test_routes_add_and_remove_a_tag() -> None:
     assert added.json()["undo"]["after"]["entity"] == {"tagIds": ["tag-1", "tag-2"]}
     assert removed.json()["undo"]["after"]["entity"] == {"tagIds": ["tag-2"]}
     assert client.post("/items/item-1/state/add-tag", json={}).status_code == 422
+
+
+def test_merge_tags_swaps_the_merged_ones_for_the_survivor_and_keeps_the_others() -> None:
+    stub = _Tagged({**_item(), "tags": [{"id": "tag-1"}, {"id": "tag-2"}, {"id": "tag-3"}]})
+
+    result = _run(stub, MergeTags("tag-9", ("tag-1", "tag-3")))
+
+    assert _tag_ids(stub) == ["tag-2", "tag-9"]
+    assert result.message == "Tags merged"
+    assert result.undo.before.entity == {"tagIds": ["tag-1", "tag-2", "tag-3"]}
+
+
+def test_merge_tags_does_not_duplicate_a_survivor_the_item_carries_already() -> None:
+    stub = _Tagged({**_item(), "tags": [{"id": "tag-1"}, {"id": "tag-9"}]})
+
+    _run(stub, MergeTags("tag-9", ("tag-1",)))
+
+    assert _tag_ids(stub) == ["tag-9"]
+
+
+def test_merge_tags_is_409_when_the_item_carries_none_of_the_merged_ones() -> None:
+    stub = _Tagged(_item())
+
+    with pytest.raises(HTTPException) as refused:
+        _run(stub, MergeTags("tag-9", ("tag-7",)))
+
+    assert refused.value.status_code == 409
+    assert stub.update_calls == []
+
+
+def test_route_merges_tags() -> None:
+    client, stub = _make({**_item(), "tags": [{"id": "tag-1"}, {"id": "tag-2"}]})
+    stub.__class__ = _Tagged
+
+    merged = client.post(
+        "/items/item-1/state/merge-tags",
+        json={"survivorId": "tag-2", "mergedIds": ["tag-1"]},
+        headers=DEVICE_TODAY,
+    )
+
+    assert merged.status_code == 200, merged.text
+    assert merged.json()["undo"]["after"]["entity"] == {"tagIds": ["tag-2"]}
+    assert client.post("/items/item-1/state/merge-tags", json={"survivorId": "x"}).status_code == 422

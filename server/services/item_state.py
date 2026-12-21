@@ -183,7 +183,20 @@ class RemoveTag:
     tag_id: str
 
 
-type StateChange = Lend | Returned | Gone | NotGone | Move | MoveGone | FromDraft | AddTag | RemoveTag | Undo
+@dataclass(frozen=True)
+class MergeTags:
+    """Tag merge (Cleanup, spec #45): the merged Tags come off the item and the survivor goes on once.
+
+    The item's other Tags stay and the order is kept. 409 when it carries none of the merged Tags.
+    """
+
+    survivor_id: str
+    merged_ids: tuple[str, ...]
+
+
+type StateChange = (
+    Lend | Returned | Gone | NotGone | Move | MoveGone | FromDraft | AddTag | RemoveTag | MergeTags | Undo
+)
 
 GONE_REASONS: tuple[str, ...] = get_args(GoneReason.__value__)
 _LINE_REASONS = ("Given away", "Thrown away", "Lost")
@@ -435,6 +448,15 @@ def _remove_tag(item: dict[str, Any], change: RemoveTag) -> tuple[StateWrite, st
     return StateWrite(entity={"tagIds": [i for i in ids if i != change.tag_id]}), "Tag removed"
 
 
+def _merge_tags(item: dict[str, Any], change: MergeTags) -> tuple[StateWrite, str]:
+    ids = _tag_ids(item)
+    merged = set(change.merged_ids) - {change.survivor_id}
+    if not merged.intersection(ids):
+        raise HTTPException(status_code=409, detail=f"{_name(item)} has none of those tags")
+    kept = [i for i in ids if i not in merged and i != change.survivor_id]
+    return StateWrite(entity={"tagIds": [*kept, change.survivor_id]}), "Tags merged"
+
+
 def _undo(item: dict[str, Any], snapshot: StateUndo, *, force: bool = False) -> tuple[StateWrite, str]:
     for write in (snapshot.before, snapshot.after):
         if not (write.fields.keys() <= UNDOABLE_FIELDS and write.entity.keys() <= UNDOABLE_ENTITY_KEYS):
@@ -467,6 +489,8 @@ def _plan(item: dict[str, Any], change: StateChange, today: date) -> tuple[State
             write, message = _add_tag(item, change)
         case RemoveTag():
             write, message = _remove_tag(item, change)
+        case MergeTags():
+            write, message = _merge_tags(item, change)
         case Undo():
             return _undo(item, change.snapshot, force=change.force)
     return _drop_stale_gone(item, write), message

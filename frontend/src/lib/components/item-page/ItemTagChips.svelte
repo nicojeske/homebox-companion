@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Pencil, Plus, Tag as TagIcon, X } from 'lucide-svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { Plus, Tag as TagIcon, X } from 'lucide-svelte';
+	import { DASHED_CHIP, FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { TagPicker } from '$lib/components/tag-picker';
-	import { device } from '$lib/stores/device.svelte';
 	import { itemDetailWorkflow, TAGS_ROW } from '$lib/workflows/item-detail.svelte';
 	import type { ItemTagRef } from '$lib/types';
+	import EditPencil from './EditPencil.svelte';
 
 	/**
 	 * The item's Tags, first in the Details (spec #40). Read state: the chips (one button; tap
@@ -71,22 +71,13 @@
 				{:else}
 					<span class="text-label text-ink-pencil">No tags</span>
 				{/if}
-				<Pencil
-					size={14}
-					class="shrink-0 text-ink-pencil transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 {device.isMouse
-						? 'opacity-0'
-						: 'opacity-60'}"
-				/>
+				<EditPencil />
 			</button>
 			{#if suggestions.length > 0}
 				<ul class="flex flex-wrap gap-xs" aria-label="Suggested tags">
 					{#each suggestions as name (name)}
 						<li class="inline-flex items-center gap-xs">
-							<button
-								type="button"
-								class="inline-flex min-h-9 items-center gap-xs rounded-control border border-dashed border-ink-pencil px-md text-label font-semibold text-ink-faded hover:text-ink {FOCUS_RING}"
-								onclick={() => openPicker(name)}
-							>
+							<button type="button" class={DASHED_CHIP} onclick={() => openPicker(name)}>
 								<Plus size={14} />
 								{name}
 							</button>

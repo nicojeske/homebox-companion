@@ -27,8 +27,12 @@ describe('changeItemState', () => {
 		const change = vi.fn().mockResolvedValue(RESULT);
 		const changed = vi.fn();
 		mocks.undoState.mockResolvedValue({ ...RESULT, message: 'Undone' });
+		mocks.showToast.mockReturnValue(7);
 
-		expect(await changeItemState('item-1', change, changed)).toBe(RESULT);
+		expect(await changeItemState('item-1', change, changed)).toEqual({
+			result: RESULT,
+			toastId: 7,
+		});
 
 		expect(change).toHaveBeenCalledWith('item-1');
 		const [message, type, , options] = mocks.showToast.mock.calls[0];

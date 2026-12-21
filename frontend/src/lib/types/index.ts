@@ -8,6 +8,7 @@
  */
 
 import type { HolderRef } from '$lib/api/entities';
+import type { GoneReason } from '$lib/utils/goneForm';
 
 // =============================================================================
 // DOMAIN MODELS
@@ -447,8 +448,8 @@ export interface LoanState {
 	daysOverdue: number;
 }
 
-/** Why an item is Gone (the `Gone reason` custom field). */
-export type GoneReason = 'Sold' | 'Given away' | 'Thrown away' | 'Lost';
+/** Why an item is Gone (the `Gone reason` custom field); the list is `GONE_REASONS`. */
+export type { GoneReason };
 
 /**
  * Gone (`server/schemas/item_state.py` GoneState): the item is archived in Homebox. `reason`

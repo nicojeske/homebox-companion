@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/items', () => ({
-	items: { get: vi.fn(), update: vi.fn(), returned: vi.fn(), undoState: vi.fn() },
+	items: { get: vi.fn(), update: vi.fn(), returned: vi.fn(), lend: vi.fn(), undoState: vi.fn() },
 }));
 vi.mock('$lib/api/settings', () => ({ customFields: { list: vi.fn() } }));
 vi.mock('$lib/api/printer', () => ({
@@ -341,6 +341,22 @@ describe('Returned', () => {
 		expect(itemsApi.undoState).toHaveBeenCalledWith('i1', RESULT.undo);
 	});
 
+	it("takes the change's Undo toast away when the page moves on to another item", async () => {
+		const workflow = await loaded();
+		vi.mocked(itemsApi.returned).mockResolvedValue(RESULT as never);
+		vi.mocked(itemsApi.get).mockResolvedValue(home as never);
+		await workflow.returned();
+		const toast = uiStore.toasts.at(-1)!;
+		const shown = () => uiStore.toasts.some((t) => t.id === toast.id && !t.exiting);
+
+		await workflow.load('i1');
+		expect(shown()).toBe(true);
+
+		vi.mocked(itemsApi.get).mockResolvedValue({ ...home, id: 'i2' } as never);
+		await workflow.load('i2');
+		expect(shown()).toBe(false);
+	});
+
 	it("toasts the server's words when the change is refused, and stays as it was", async () => {
 		const workflow = await loaded();
 		vi.mocked(itemsApi.returned).mockRejectedValue(new ApiError(409, 'Drill is not lent out'));
@@ -350,5 +366,47 @@ describe('Returned', () => {
 		expect(uiStore.toasts.at(-1)?.message).toBe('Drill is not lent out');
 		expect(workflow.item?.state.status).toBe('lent');
 		expect(workflow.stateChanging).toBe(false);
+	});
+});
+
+describe('Lend', () => {
+	const home = { ...item(null), state: { status: 'home', loan: null } };
+	const INPUT = { borrower: 'Jonas', lentSince: '2026-12-21', dueBack: null };
+
+	async function loaded() {
+		vi.mocked(itemsApi.get).mockResolvedValue(home as never);
+		const workflow = new ItemDetailWorkflow();
+		await workflow.load('i1');
+		return workflow;
+	}
+
+	it('lends through the state service and toasts the change with Undo', async () => {
+		const workflow = await loaded();
+		vi.mocked(itemsApi.lend).mockResolvedValue({
+			message: 'Lent to Jonas',
+			undo: { before: { fields: {}, entity: {} }, after: { fields: {}, entity: {} } },
+			state: home.state,
+		} as never);
+
+		expect(await workflow.lend(INPUT)).toBe(true);
+
+		expect(itemsApi.lend).toHaveBeenCalledWith('i1', INPUT);
+		expect(uiStore.toasts.at(-1)?.message).toBe('Lent to Jonas');
+	});
+
+	it("hands the server's refusal back for the sheet to show, without a toast", async () => {
+		const workflow = await loaded();
+		const toasts = uiStore.toasts.length;
+		vi.mocked(itemsApi.lend).mockRejectedValue(new ApiError(422, 'Who is it lent to?'));
+
+		expect(await workflow.lend(INPUT)).toBe('Who is it lent to?');
+		expect(uiStore.toasts.length).toBe(toasts);
+	});
+
+	it('names any other failure in plain words', async () => {
+		const workflow = await loaded();
+		vi.mocked(itemsApi.lend).mockRejectedValue(new ApiError(502, 'Bad gateway'));
+
+		expect(await workflow.lend(INPUT)).toBe('Could not lend it. Try again.');
 	});
 });

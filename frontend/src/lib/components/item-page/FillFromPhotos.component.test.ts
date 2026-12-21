@@ -19,6 +19,7 @@ vi.mock('$lib/api/settings', () => ({
 vi.mock('$lib/api/itemFill', () => ({ itemFill: { fromPhotos: mocks.fill } }));
 
 import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
+import FillFromPhotosLink from './FillFromPhotosLink.svelte';
 import ItemDetails from './ItemDetails.svelte';
 
 const ITEM = {
@@ -73,8 +74,10 @@ const NONE = {
 	tags: [],
 };
 
+/** The link (under the card on the page) and the Details its pills land on. */
 async function renderDetails() {
 	await itemDetailWorkflow.load('i1');
+	render(FillFromPhotosLink, { item: itemDetailWorkflow.item! });
 	return render(ItemDetails, { item: itemDetailWorkflow.item! });
 }
 

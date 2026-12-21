@@ -14,7 +14,8 @@
 	 * Standalone: it knows the item only by `name` and its current `loan`, and hands the request
 	 * to `onlend`, which makes the change (the item page calls the state service through its
 	 * workflow; bulk actions call it per item). Prefilled and titled "Edit loan" when `loan` is set.
-	 * `onlend` resolves true when the loan was made: the sheet closes then and stays open otherwise.
+	 * `onlend` resolves true when the loan was made: the sheet closes then. Otherwise it stays open
+	 * and says why: the reason `onlend` resolved with (the server's words), else in plain words.
 	 */
 	interface Props {
 		open: boolean;
@@ -22,8 +23,8 @@
 		itemName: string;
 		/** The loan being edited; `null` for a new one. */
 		loan?: { lentTo: string; lentSince?: string | null; dueBack?: string | null } | null;
-		/** Make the loan; resolves true when it succeeded. */
-		onlend: (input: LendInput) => Promise<boolean>;
+		/** Make the loan; resolves true when it succeeded, else false or the reason to show. */
+		onlend: (input: LendInput) => Promise<boolean | string>;
 		/** The change is being written (button loading). */
 		busy?: boolean;
 		/** The item is gone: lending brings it back, and the sheet says so. */
@@ -45,7 +46,8 @@
 	let sinceTouched = $state(false);
 	let dueBack = $state('');
 	let suggestions = $state<string[]>([]);
-	let failed = $state(false);
+	/** Why the last Lend was not made; null while there is nothing to say. */
+	let failed = $state<string | null>(null);
 	let wasOpen = false;
 
 	const original = $derived(
@@ -61,7 +63,7 @@
 			lentSince = loan?.lentSince || today;
 			sinceTouched = false;
 			dueBack = loan?.dueBack ?? '';
-			failed = false;
+			failed = null;
 			suggestions = [];
 		}
 		wasOpen = open;
@@ -102,9 +104,10 @@
 
 	async function submit(): Promise<void> {
 		if (!input || busy) return;
-		failed = false;
-		if (await onlend(input)) open = false;
-		else failed = true;
+		failed = null;
+		const outcome = await onlend(input);
+		if (outcome === true) open = false;
+		else failed = outcome || 'Could not lend it. Try again.';
 	}
 </script>
 
@@ -175,7 +178,7 @@
 		{/if}
 
 		{#if failed}
-			<p class="text-label text-late-red" role="alert">Could not lend it. Try again.</p>
+			<p class="text-label text-late-red" role="alert">{failed}</p>
 		{/if}
 
 		<Button full type="submit" disabled={!input} loading={busy}>Lend</Button>

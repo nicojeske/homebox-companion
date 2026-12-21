@@ -52,7 +52,7 @@
 									dismissToast(toast.id);
 									run();
 								}}
-								class="min-h-touch shrink-0 rounded-tag text-label font-extrabold underline underline-offset-[3px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oak"
+								class="min-h-touch min-w-touch shrink-0 rounded-tag text-label font-extrabold underline underline-offset-[3px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oak"
 							>
 								{toast.action.label}
 							</button>

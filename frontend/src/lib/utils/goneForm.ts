@@ -4,9 +4,15 @@
  * another reason is not sent.
  */
 import type { GoneInput } from '$lib/api/items';
-import type { GoneReason } from '$lib/types';
 
-export const GONE_REASONS: readonly GoneReason[] = ['Sold', 'Given away', 'Thrown away', 'Lost'];
+/**
+ * The Gone reasons, in the sheet's order: the client's one list (the server's is `GoneReason` in
+ * `server/schemas/item_state.py`).
+ */
+export const GONE_REASONS = ['Sold', 'Given away', 'Thrown away', 'Lost'] as const;
+
+/** Why an item is Gone (the `Gone reason` custom field). */
+export type GoneReason = (typeof GONE_REASONS)[number];
 
 export interface GoneFormValues {
 	reason: GoneReason | null;

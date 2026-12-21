@@ -23,7 +23,8 @@ const ITEM: ItemDetail = {
 		{ name: 'Barcode', type: 'text', textValue: '4006381333931' },
 		{ name: 'Lent to', type: 'text', textValue: 'Jonas' },
 		{ name: 'Due back', type: 'text', textValue: '2026-12-01' },
-		{ name: 'Weight', type: 'number', textValue: '' },
+		{ name: 'Weight', type: 'number', textValue: '3' },
+		{ name: 'Fragile', type: 'boolean', textValue: 'No' },
 	],
 	attachments: [],
 	thumbnailId: null,
@@ -54,14 +55,20 @@ describe('detailRows', () => {
 			['Insured', false],
 			['Barcode', true],
 			['Warranty', true],
+			['Weight', true],
+			['Fragile', true],
 		]);
 	});
 
-	it('never shows the state fields or non-text fields as rows', () => {
+	it('never shows the state fields as rows', () => {
 		const labels = detailRows(ITEM).map((r) => r.label);
 		expect(labels).not.toContain('Lent to');
 		expect(labels).not.toContain('Due back');
-		expect(labels).not.toContain('Weight');
+	});
+
+	it('shows number and boolean custom fields as text, edited as a number and Yes / No', () => {
+		expect([row('field:Weight').value, row('field:Weight').kind]).toEqual(['3', 'number']);
+		expect([row('field:Fragile').value, row('field:Fragile').kind]).toEqual(['No', 'yesNo']);
 	});
 
 	it('offers known custom fields the item lacks as empty rows, but no state field', () => {
@@ -70,6 +77,8 @@ describe('detailRows', () => {
 		expect(custom.map((r) => [r.label, r.filled])).toEqual([
 			['Barcode', true],
 			['Warranty', true],
+			['Weight', true],
+			['Fragile', true],
 			['Condition', false],
 		]);
 	});
@@ -150,6 +159,32 @@ describe('rowChange', () => {
 			kind: 'write',
 			update: { fields: { Warranty: '3 years' } },
 		});
+	});
+
+	it('writes a number field as its text, refusing what is not a whole number (Homebox keeps integers)', () => {
+		expect(rowChange(row('field:Weight'), '12')).toEqual({
+			kind: 'write',
+			update: { fields: { Weight: '12' } },
+		});
+		expect(rowChange(row('field:Weight'), '3.0')).toEqual({ kind: 'unchanged' });
+		for (const text of ['heavy', '2,5']) {
+			expect(rowChange(row('field:Weight'), text)).toEqual({
+				kind: 'invalid',
+				error: 'Enter a whole number, like 12.',
+			});
+		}
+		expect(rowChange(row('field:Weight'), '')).toEqual({
+			kind: 'write',
+			update: { fields: { Weight: null } },
+		});
+	});
+
+	it('writes a Yes / No field as Yes or No', () => {
+		expect(rowChange(row('field:Fragile'), 'Yes')).toEqual({
+			kind: 'write',
+			update: { fields: { Fragile: 'Yes' } },
+		});
+		expect(rowChange(row('field:Fragile'), 'No')).toEqual({ kind: 'unchanged' });
 	});
 
 	it('writes the asset ID, clearing it with null', () => {

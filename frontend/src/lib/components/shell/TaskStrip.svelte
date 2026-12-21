@@ -19,7 +19,7 @@
 	class="z-30 flex items-center gap-sm bg-brass-fill px-lg py-sm font-interface text-label font-extrabold text-on-brass {className}"
 >
 	<ScanLine size={16} aria-hidden="true" class="shrink-0" />
-	<span class="min-w-0 flex-1 truncate">{taskStripText(task.label)}</span>
+	<span class="min-w-0 flex-1 truncate">{taskStripText(task.label, task.target)}</span>
 	{#if task.done}
 		<button
 			type="button"

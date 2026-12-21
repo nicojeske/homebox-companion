@@ -14,7 +14,8 @@
  *   while one is registered every code goes to the last registered task, in order, and the
  *   rule does not apply. A code of another kind leaves the task on screen with a warning
  *   toast naming it and **Open**, which applies the rule to that code. A handled code is
- *   confirmed with `feedback(true)`, or `feedback(false)` when the task returns `false`.
+ *   confirmed with `feedback(true)`, or `feedback(false)` when the task returns `false`. A
+ *   task may turn a handled code down (`{ notForTask }`): it then gets the same warning.
  *   `activeTask` (reactive) is what the task strip shows.
  *
  * The class knows nothing of Homebox or SvelteKit: its collaborators come in as
@@ -24,7 +25,7 @@
 
 import { parseScannedCode, type ScannedCode } from '$lib/utils/scanCode';
 import { decideScan, scanSucceeded, type ScanDecision, type ScanLookup } from './rule';
-import { foreignCodeMessage } from './task';
+import { foreignCodeMessage, type TaskTarget } from './task';
 
 /** A toast's button: Open on the foreign-code warning. */
 export interface ToastAction {
@@ -60,13 +61,18 @@ export type CodeKind = ScannedCode['kind'];
 /**
  * What a task makes of a code: `false` when it failed or did nothing (triple buzz, red flash),
  * anything else when it was used (short buzz, green flash). A throw is an error toast and a fail.
+ * `{ notForTask }`: the code is of a kind the task handles but not one it can use (an item's
+ * label in a task for locations); it gets the foreign-code warning with **Open**, worded by the
+ * task or, when null, as for any other foreign code.
  */
-export type TaskOutcome = boolean | void;
+export type TaskOutcome = boolean | void | { notForTask: string | null };
 
 /** A screen that takes the scans over while it is on screen. */
 export interface ScanTask {
 	/** What the task strip names: "Moving" reads "Moving: scans go to this task". */
 	label: string;
+	/** The strip's "this task" (default) or "this field" for a task that is one field. */
+	target?: TaskTarget;
 	/** The code kinds the task uses; any other kind gets the warning toast with Open. */
 	handles: readonly CodeKind[];
 	/** Receives every handled code, resolved, with the raw scanned text. The next code waits for it. */
@@ -226,14 +232,20 @@ export class ScanRouter {
 
 	private async giveToTask(task: ScanTask, code: ScannedCode, raw: string): Promise<void> {
 		if (!task.handles.includes(code.kind)) {
-			this.deps.toast(foreignCodeMessage(code, raw, task.label), 'warning', {
-				label: 'Open',
-				run: () => this.openPastTask(raw),
-			});
-			this.deps.feedback(false);
+			this.warnForeign(foreignCodeMessage(code, raw, task.label), raw);
 			return;
 		}
 		const outcome = await task.onCode(code, raw);
+		if (typeof outcome === 'object') {
+			this.warnForeign(outcome.notForTask ?? foreignCodeMessage(code, raw, task.label), raw);
+			return;
+		}
 		this.deps.feedback(outcome !== false);
+	}
+
+	/** A code the task does not use: the warning with Open (the rule, past the task) and a fail. */
+	private warnForeign(message: string, raw: string): void {
+		this.deps.toast(message, 'warning', { label: 'Open', run: () => this.openPastTask(raw) });
+		this.deps.feedback(false);
 	}
 }

@@ -10,27 +10,40 @@
 	import { device } from '$lib/stores/device.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
+	import { spacing } from '$lib/theme/tokens.js';
 	import { pickerRows } from '$lib/utils/locationPicker';
 
 	/**
 	 * The location picker (spec #40, Move): the location tree with type-ahead, in a sheet. Picking
 	 * a row calls `onpick`; true closes the sheet. On touch devices, while it is open it holds the
-	 * scans as a task ("Moving"): a location tag or label picks that location, any other code gets
-	 * the router's warning with Open. Standalone: the item page's Move chip, and later bulk Move.
+	 * scans as a task ("Moving"): a location tag, label or asset ID tag picks that location, any
+	 * other code gets the router's warning with Open. Standalone: the item page's Move chip, and later bulk Move.
 	 */
 	interface Props {
 		open: boolean;
 		/** The item's name (or a summary such as "3 items"), shown under the title. */
 		itemName: string;
-		/** The location the item is in: shown as "here" and not pickable. */
+		/** The location the item is in: shown as "here", and not pickable unless `herePickable`. */
 		currentId?: string | null;
+		/**
+		 * "here" can be picked too: a lent or gone item moved to where it is ends the loan or comes
+		 * back (the server's Move does that).
+		 */
+		herePickable?: boolean;
 		/** Move to this location; resolves true when it was done. */
 		onpick: (locationId: string) => Promise<boolean>;
 		/** A move is running. */
 		busy?: boolean;
 	}
 
-	let { open = $bindable(), itemName, currentId = null, onpick, busy = false }: Props = $props();
+	let {
+		open = $bindable(),
+		itemName,
+		currentId = null,
+		herePickable = false,
+		onpick,
+		busy = false,
+	}: Props = $props();
 
 	let query = $state('');
 	const rows = $derived(pickerRows(locationStore.flatList, query, currentId));
@@ -55,16 +68,13 @@
 		return untrack(() =>
 			scanRouter.registerTask({
 				label: 'Moving',
-				handles: ['location', 'entity'],
+				handles: ['location', 'entity', 'asset'],
 				done: () => (open = false),
 				onCode: async (code) => {
-					const found = await locationFromCode(code, entities.get);
-					if ('warning' in found) {
-						showToast(found.warning, 'warning');
-						return false;
-					}
+					const found = await locationFromCode(code, entities);
+					if ('notForTask' in found) return found;
 					if (busy) return false;
-					if (found.locationId === currentId) {
+					if (found.locationId === currentId && !herePickable) {
 						showToast(`${itemName} is already there`, 'warning');
 						return false;
 					}
@@ -108,8 +118,8 @@
 							class="flex min-h-touch w-full items-center gap-sm px-md py-sm text-left hover:bg-oak-raised disabled:opacity-60 {FOCUS_RING}"
 							style:padding-left={query.trim()
 								? undefined
-								: `calc(var(--spacing-md) + ${row.depth} * 1rem)`}
-							disabled={row.here || busy}
+								: `calc(${spacing.md} + ${row.depth} * ${spacing.lg})`}
+							disabled={(row.here && !herePickable) || busy}
 							onclick={() => void pick(row.id)}
 						>
 							<span class="min-w-0 flex-1">

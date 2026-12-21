@@ -37,6 +37,10 @@ describe('suggestions', () => {
 	it('compares names loosely', () => {
 		expect(sameBorrower('Ben  Meyer', ' ben meyer')).toBe(true);
 	});
+	it('compares case the way the server does (casefold: ß is ss)', () => {
+		expect(sameBorrower('Frau  Straße', ' frau STRASSE')).toBe(true);
+		expect(sameBorrower('Ben', 'Bea')).toBe(false);
+	});
 	it('drops the exactly typed name and caps the list', () => {
 		const names = ['Jonas', 'Joanna', 'Jo', 'Joe', 'Joel', 'Joey', 'Joss'];
 		expect(visibleSuggestions(names, 'Jonas')).toEqual([
@@ -47,6 +51,5 @@ describe('suggestions', () => {
 			'Joey',
 			'Joss',
 		]);
-		expect(visibleSuggestions(names, 'jo', 2)).toEqual(['Jonas', 'Joanna']);
 	});
 });

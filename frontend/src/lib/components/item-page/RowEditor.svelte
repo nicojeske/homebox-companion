@@ -6,7 +6,7 @@
 
 	/**
 	 * The input of an open inline row (spec #40, Item page > Details): the row's value in an input
-	 * (a text area for multi-line rows, Yes / No for Insured), Save (✓) and Cancel, and the save
+	 * (a text area for multi-line rows, Yes / No for Insured and boolean fields), Save (✓) and Cancel, and the save
 	 * error under it. Enter saves (Ctrl+Enter or Cmd+Enter in a text area), Esc cancels. Used by
 	 * the Details rows and the card's name; the save itself is the page workflow's `saveRow`.
 	 */
@@ -25,7 +25,7 @@
 
 	/** The input starts from the row's value once; later reloads of the item keep the typing. */
 	function initialValue(): string {
-		if (row.kind === 'insured') return row.value === 'Yes' ? 'Yes' : 'No';
+		if (row.kind === 'insured' || row.kind === 'yesNo') return row.value === 'Yes' ? 'Yes' : 'No';
 		return row.value;
 	}
 
@@ -73,7 +73,7 @@
 				aria-describedby={error ? errorId : undefined}
 				disabled={saving}
 			></textarea>
-		{:else if row.kind === 'insured'}
+		{:else if row.kind === 'insured' || row.kind === 'yesNo'}
 			<select
 				bind:this={field}
 				bind:value
@@ -91,7 +91,7 @@
 				bind:value
 				{onkeydown}
 				type="text"
-				inputmode={row.kind === 'quantity' || row.kind === 'barcode'
+				inputmode={row.kind === 'quantity' || row.kind === 'barcode' || row.kind === 'number'
 					? 'numeric'
 					: row.kind === 'price'
 						? 'decimal'

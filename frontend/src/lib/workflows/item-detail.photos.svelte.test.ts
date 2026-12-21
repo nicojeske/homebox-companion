@@ -1,8 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), uploadAttachment: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+	get: vi.fn(),
+	uploadAttachment: vi.fn(),
+	deleteAttachment: vi.fn(),
+	setPrimaryAttachment: vi.fn(),
+}));
 vi.mock('$lib/api/items', () => ({
-	items: { get: mocks.get, uploadAttachment: mocks.uploadAttachment },
+	items: {
+		get: mocks.get,
+		uploadAttachment: mocks.uploadAttachment,
+		deleteAttachment: mocks.deleteAttachment,
+		setPrimaryAttachment: mocks.setPrimaryAttachment,
+	},
 }));
 vi.mock('$lib/api/settings', () => ({ customFields: { list: vi.fn().mockResolvedValue([]) } }));
 
@@ -80,5 +90,36 @@ describe('adding photos on the item page', () => {
 
 		await workflow.addPhotos([jpeg('a.jpg')]);
 		expect(workflow.photoError).toBeNull();
+	});
+});
+
+describe('deleting a photo on the item page', () => {
+	let workflow: ItemDetailWorkflow;
+	const manual = { ...photo('doc'), type: 'attachment', mimeType: 'application/pdf' };
+
+	beforeEach(async () => {
+		mocks.get
+			.mockReset()
+			.mockResolvedValue(item([photo('p1', true), manual, photo('p2'), photo('p3')]));
+		mocks.deleteAttachment.mockReset().mockResolvedValue(undefined);
+		mocks.setPrimaryAttachment.mockReset().mockResolvedValue({});
+		workflow = new ItemDetailWorkflow();
+		await workflow.load('i1');
+	});
+
+	it('makes the next photo primary when the primary one is deleted', async () => {
+		mocks.get.mockResolvedValue(item([manual, photo('p2', true), photo('p3')]));
+
+		expect(await workflow.deleteAttachment('p1')).toBe(true);
+
+		expect(mocks.deleteAttachment).toHaveBeenCalledWith('i1', 'p1');
+		expect(mocks.setPrimaryAttachment).toHaveBeenCalledWith('i1', 'p2', true);
+		expect(workflow.item?.attachments.find((a) => a.primary)?.id).toBe('p2');
+	});
+
+	it('leaves the primary alone when another photo is deleted', async () => {
+		expect(await workflow.deleteAttachment('p2')).toBe(true);
+
+		expect(mocks.setPrimaryAttachment).not.toHaveBeenCalled();
 	});
 });

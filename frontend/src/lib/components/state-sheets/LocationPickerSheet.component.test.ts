@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
 	tasks: [] as unknown[],
 	unregister: vi.fn(),
 	get: vi.fn(),
+	holdersOf: vi.fn(),
 	toast: vi.fn(),
 	touch: true,
 }));
@@ -34,7 +35,9 @@ vi.mock('$lib/scan/scanRouter.svelte', async () => {
 		},
 	};
 });
-vi.mock('$lib/api/entities', () => ({ entities: { get: mocks.get } }));
+vi.mock('$lib/api/entities', () => ({
+	entities: { get: mocks.get, holdersOf: mocks.holdersOf },
+}));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
 vi.mock('$lib/services/locationNavigator.svelte', () => ({
 	locationNavigator: { loadTree: vi.fn() },
@@ -78,6 +81,7 @@ describe('LocationPickerSheet', () => {
 		mocks.touch = true;
 		mocks.unregister.mockReset();
 		mocks.get.mockReset();
+		mocks.holdersOf.mockReset();
 		mocks.toast.mockReset();
 		onpick.mockReset().mockResolvedValue(true);
 		locationStore.setFlatList([
@@ -120,7 +124,7 @@ describe('LocationPickerSheet', () => {
 
 		const task = lastTask();
 		expect(task.label).toBe('Moving');
-		expect(task.handles).toEqual(['location', 'entity']);
+		expect(task.handles).toEqual(['location', 'entity', 'asset']);
 		expect(screen.getByText('Or scan a location tag.')).toBeTruthy();
 
 		expect(await task.onCode({ kind: 'location', locationId: 'c' }, 'x')).toBe(true);
@@ -128,15 +132,25 @@ describe('LocationPickerSheet', () => {
 		await waitFor(() => expect(mocks.unregister).toHaveBeenCalled());
 	});
 
-	it('a scanned label naming an item is a warning, not a move', async () => {
+	it('a scanned label naming an item is turned down (the warning with Open), not a move', async () => {
 		mount();
 		mocks.get.mockResolvedValue({ id: 'i', name: 'Saw', isLocation: false });
 
 		const outcome = await lastTask().onCode({ kind: 'entity', entityId: 'i', raw: 'x' }, 'x');
 
-		expect(outcome).toBe(false);
+		expect(outcome).toEqual({ notForTask: 'Saw is an item, not a location' });
 		expect(onpick).not.toHaveBeenCalled();
-		expect(mocks.toast).toHaveBeenCalledWith('Saw is an item, not a location', 'warning');
+	});
+
+	it("a location's own asset ID tag moves the item there", async () => {
+		mount();
+		mocks.holdersOf.mockResolvedValue({
+			assetId: '000-003',
+			holders: [{ id: 'c', name: 'Cellar', isLocation: true }],
+		});
+
+		expect(await lastTask().onCode({ kind: 'asset', assetId: '000-003' }, '000-003')).toBe(true);
+		expect(onpick).toHaveBeenCalledWith('c');
 	});
 
 	it('scanning the location the item is in does nothing but say so', async () => {
@@ -144,6 +158,14 @@ describe('LocationPickerSheet', () => {
 
 		expect(await lastTask().onCode({ kind: 'location', locationId: 'w' }, 'x')).toBe(false);
 		expect(onpick).not.toHaveBeenCalled();
+	});
+
+	it('lets a lent or gone item be moved to where it is (that ends the loan or brings it back)', async () => {
+		mount({ herePickable: true });
+
+		await fireEvent.click(screen.getByRole('button', { name: /Workbench/ }));
+		expect(onpick).toHaveBeenCalledWith('w');
+		expect(await lastTask().onCode({ kind: 'location', locationId: 'w' }, 'x')).toBe(true);
 	});
 
 	it('takes no scans and shows no scan hint when closed or on a mouse device', () => {

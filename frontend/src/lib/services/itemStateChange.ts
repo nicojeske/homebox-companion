@@ -8,19 +8,22 @@
 import { items, type StateChangeResult } from '$lib/api/items';
 import { undoableToast } from './undoableToast';
 
-/** Make the change; throws (the server's message) when it is refused, and then toasts nothing. */
+/**
+ * Make the change; throws (the server's message) when it is refused, and then toasts nothing.
+ * Returns the result and the Undo toast's id (to take the toast away once it no longer fits).
+ */
 export async function changeItemState(
 	itemId: string,
 	change: (itemId: string) => Promise<StateChangeResult>,
 	onChanged: () => unknown
-): Promise<StateChangeResult> {
+): Promise<{ result: StateChangeResult; toastId: number }> {
 	const result = await change(itemId);
-	undoableToast(result.message, {
+	const toastId = undoableToast(result.message, {
 		run: async () => {
 			await items.undoState(itemId, result.undo);
 			onChanged();
 		},
 		undone: `Undone: ${result.message}`,
 	});
-	return result;
+	return { result, toastId };
 }

@@ -8,7 +8,12 @@
  * the item. With no ETag/versioning in Homebox, two pages editing the same item can still
  * overwrite each other's field, but only that field.
  */
-import { items as itemsApi, type GoneInput, type StateChangeResult } from '$lib/api/items';
+import {
+	items as itemsApi,
+	type GoneInput,
+	type LendInput,
+	type StateChangeResult,
+} from '$lib/api/items';
 import { ApiError } from '$lib/api/client';
 import { itemFill } from '$lib/api/itemFill';
 import {
@@ -16,7 +21,7 @@ import {
 	getConfig,
 	type CustomFieldDefinition,
 } from '$lib/api/settings';
-import { showToast } from '$lib/stores/ui.svelte';
+import { dismissToast, showToast } from '$lib/stores/ui.svelte';
 import { changeItemState } from '$lib/services/itemStateChange';
 import { createLogger } from '$lib/utils/logger';
 import { itemRow, rowChange } from '$lib/utils/itemRows';
@@ -180,6 +185,7 @@ export class ItemDetailWorkflow {
 
 	async load(itemId: string): Promise<void> {
 		const token = ++this._loadToken;
+		this.dismissUndoToastsNotFor(itemId);
 		// Plain field, not `_item`: the page calls load from an $effect, which must not track state.
 		if (this._loadedId !== itemId) this.clearFill();
 		this._loadedId = itemId;
@@ -436,26 +442,68 @@ export class ItemDetailWorkflow {
 	}
 
 	/**
-	 * Make one item state change through the server's item state service: reload the item, then
-	 * the toast names the change with Undo (`changeItemState`). Lend, Gone, Not gone after all and
-	 * Move call this with their API call. A refusal (409/422) toasts the server's words.
+	 * Lend (from the Lend sheet; Edit loan too): true when it was made (toast with Undo), else the
+	 * reason for the sheet to show: the server's words for a refusal (4xx), plain words otherwise.
 	 */
-	async changeState(change: (itemId: string) => Promise<StateChangeResult>): Promise<boolean> {
+	async lend(input: LendInput): Promise<true | string> {
+		const outcome = await this.runStateChange((itemId) => itemsApi.lend(itemId, input));
+		if (outcome === 'done') return true;
+		return outcome instanceof ApiError && outcome.status >= 400 && outcome.status < 500
+			? outcome.message
+			: 'Could not lend it. Try again.';
+	}
+
+	/**
+	 * One item state change through the server's item state service, for the actions without a
+	 * sheet to explain a failure: a refusal (409/422) toasts the server's words.
+	 */
+	private async changeState(
+		change: (itemId: string) => Promise<StateChangeResult>
+	): Promise<boolean> {
+		const outcome = await this.runStateChange(change);
+		if (outcome === 'done') return true;
+		if (outcome === 'busy') return false;
+		const refused =
+			outcome instanceof ApiError && (outcome.status === 409 || outcome.status === 422);
+		showToast(refused ? outcome.message : 'Could not save. Try again.', 'error');
+		return false;
+	}
+
+	/**
+	 * Make the change: reload the item, then the toast names the change with Undo
+	 * (`changeItemState`). 'done' when made; 'busy' when nothing ran (no item, or another change
+	 * is running); else what it failed with.
+	 */
+	private async runStateChange(
+		change: (itemId: string) => Promise<StateChangeResult>
+	): Promise<'done' | 'busy' | Error> {
 		const item = this._item;
-		if (!item || this._stateChanging) return false;
+		if (!item || this._stateChanging) return 'busy';
 		this._stateChanging = true;
 		try {
-			await changeItemState(item.id, change, () => this.reloadIf(item.id));
+			const { toastId } = await changeItemState(item.id, change, () => this.reloadIf(item.id));
+			this.undoToasts.push({ itemId: item.id, toastId });
 		} catch (error) {
 			log.error('Item state change failed', error);
-			const refused = error instanceof ApiError && (error.status === 409 || error.status === 422);
-			showToast(refused ? error.message : 'Could not save. Try again.', 'error');
-			return false;
+			return error instanceof Error ? error : new Error(String(error));
 		} finally {
 			this._stateChanging = false;
 		}
 		await this.reloadIf(item.id);
-		return true;
+		return 'done';
+	}
+
+	/**
+	 * The Undo toasts of state changes made here. Opening another item takes those of earlier
+	 * items away: their Undo would act on an item no longer on screen. Leaving the page keeps them.
+	 */
+	private undoToasts: { itemId: string; toastId: number }[] = [];
+
+	private dismissUndoToastsNotFor(itemId: string): void {
+		for (const toast of this.undoToasts) {
+			if (toast.itemId !== itemId) dismissToast(toast.toastId);
+		}
+		this.undoToasts = this.undoToasts.filter((toast) => toast.itemId === itemId);
 	}
 
 	/** Reload after a write to `itemId`, if the page still shows that item; a failure only logs. */
@@ -621,10 +669,18 @@ export class ItemDetailWorkflow {
 		}
 	}
 
+	/**
+	 * Delete a photo. Homebox leaves an item without a primary photo when the primary one goes,
+	 * so the next photo (upload order) becomes primary and the card keeps a photo.
+	 */
 	async deleteAttachment(attachmentId: string): Promise<boolean> {
 		if (!this._item) return false;
+		const { id, attachments } = this._item;
+		const wasPrimary = attachments.some((a) => a.id === attachmentId && a.primary);
+		const next = attachments.find((a) => a.id !== attachmentId && a.type === 'photo');
 		try {
-			await itemsApi.deleteAttachment(this._item.id, attachmentId);
+			await itemsApi.deleteAttachment(id, attachmentId);
+			if (wasPrimary && next) await itemsApi.setPrimaryAttachment(id, next.id, true);
 			await this.refresh();
 			return true;
 		} catch (error) {

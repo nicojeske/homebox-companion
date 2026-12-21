@@ -129,7 +129,9 @@ export function pickerRows(
 		.sort((x, y) => x.name.localeCompare(y.name))
 		.forEach(add);
 	if (resolution.kind === 'create') {
-		rows.push({ kind: 'create', name: resolution.name, nearDuplicates: resolution.nearDuplicates });
+		// The flag only names a Tag the list offers: one already chosen is no alternative.
+		const nearDuplicates = resolution.nearDuplicates.filter((tag) => !selectedIds.has(tag.id));
+		rows.push({ kind: 'create', name: resolution.name, nearDuplicates });
 	}
 	return rows;
 }

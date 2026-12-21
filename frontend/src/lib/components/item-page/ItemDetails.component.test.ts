@@ -7,6 +7,9 @@ vi.mock('$lib/api/tags', () => ({
 	tags: { list: vi.fn().mockResolvedValue([]), create: vi.fn() },
 }));
 vi.mock('$lib/api/settings', () => ({ customFields: { list: mocks.list } }));
+vi.mock('$lib/stores/collection.svelte', () => ({
+	collectionStore: { selectedGroup: { currency: 'EUR' } },
+}));
 
 import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 import ItemDetails from './ItemDetails.svelte';
@@ -46,6 +49,16 @@ describe('ItemDetails', () => {
 		mocks.get.mockReset().mockResolvedValue(ITEM);
 		mocks.update.mockReset().mockResolvedValue({});
 		mocks.list.mockReset().mockResolvedValue([]);
+	});
+
+	it("shows the price in the collection's currency, and edits the bare number", async () => {
+		mocks.get.mockResolvedValue({ ...ITEM, purchasePrice: 149.9 });
+		await renderDetails();
+
+		const price = screen.getByRole('button', { name: /^Edit Price: / });
+		expect(price).toHaveTextContent('€149.90');
+		await fireEvent.click(price);
+		expect(screen.getByRole('textbox', { name: 'Price' })).toHaveValue('149.90');
 	});
 
 	it('shows the tags, the filled fields as rows and the empty ones as "+" chips', async () => {

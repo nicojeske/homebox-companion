@@ -67,6 +67,15 @@ describe('LendSheet', () => {
 		expect(screen.getByRole('dialog')).toBeTruthy();
 	});
 
+	it("shows the reason it was not made, in the caller's words", async () => {
+		onlend.mockResolvedValue('Who is it lent to?');
+		mount();
+		await fireEvent.input(screen.getByLabelText('Lent to'), { target: { value: 'Ben' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Lend' }));
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Who is it lent to?');
+	});
+
 	it('says that lending a gone item brings it back', () => {
 		mount({ gone: true });
 

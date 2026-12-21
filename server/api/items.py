@@ -18,6 +18,7 @@ from server.services.asset_id_refusal import check_asset_id
 from server.services.asset_ids import normalize_asset_id
 from server.services.companion_fields import BARCODE_FIELD
 from server.services.entity_writes import get_entity_or_404, item_update_payload
+from server.services.item_fields import field_text
 from server.services.item_state import read_item_state
 from server.services.product_barcodes import normalized_or_422
 
@@ -98,7 +99,7 @@ def _build_item_detail(full_item: dict[str, Any], raw_path: list[dict[str, Any]]
 
     tags = [ItemTagRef(id=tag["id"], name=tag.get("name", "")) for tag in full_item.get("tags", []) if tag.get("id")]
     fields = [
-        ItemFieldValue(name=f.get("name", ""), type=f.get("type", "text"), textValue=f.get("textValue"))
+        ItemFieldValue(name=f.get("name", ""), type=f.get("type", "text"), textValue=field_text(f))
         for f in full_item.get("fields", [])
     ]
     attachments = [

@@ -1,12 +1,14 @@
 <script lang="ts">
-	import { Pencil, Plus } from 'lucide-svelte';
+	import { Plus } from 'lucide-svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { DASHED_CHIP, FOCUS_RING } from '$lib/components/partStyles';
+	import { collectionStore } from '$lib/stores/collection.svelte';
 	import { device } from '$lib/stores/device.svelte';
+	import { formatPrice } from '$lib/utils/itemState';
 	import { detailRows, type ItemRow } from '$lib/utils/itemRows';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import type { ItemDetail } from '$lib/types';
-	import FillFromPhotosLink from './FillFromPhotosLink.svelte';
+	import EditPencil from './EditPencil.svelte';
 	import FillPill from './FillPill.svelte';
 	import ItemTagChips from './ItemTagChips.svelte';
 	import RowEditor from './RowEditor.svelte';
@@ -29,6 +31,16 @@
 	const shown = $derived(rows.filter((row) => row.filled || row.key === openKey));
 	const folded = $derived(rows.filter((row) => !row.filled && row.key !== openKey));
 
+	/** A row's value as the line reads: the price in the collection's currency, like the status card. */
+	function shownValue(row: ItemRow): string {
+		if (row.kind !== 'price') return row.value;
+		return formatPrice(
+			Number(row.value),
+			collectionStore.selectedGroup?.currency ?? null,
+			undefined
+		);
+	}
+
 	/** Multi-line fields, and the open row (room for its input and error), span both columns. */
 	function wide(row: ItemRow): boolean {
 		return row.kind === 'multiline' || row.key === openKey;
@@ -47,10 +59,6 @@
 	<div
 		class="grid grid-cols-1 rounded-card border border-card-edge bg-card-stock px-lg pb-sm lg:grid-cols-2 lg:gap-x-section"
 	>
-		<div class="lg:col-span-2">
-			<FillFromPhotosLink {item} />
-		</div>
-
 		<div class="lg:col-span-2">
 			<ItemTagChips
 				tags={item.tags}
@@ -81,19 +89,14 @@
 						type="button"
 						class="group flex min-h-touch w-full min-w-0 items-center justify-between gap-sm rounded-tag py-sm text-left {FOCUS_RING}"
 						onclick={() => itemDetailWorkflow.openRow(row.key)}
-						aria-label="Edit {row.label}: {row.value}"
+						aria-label="Edit {row.label}: {shownValue(row)}"
 					>
 						<span
 							class="min-w-0 break-words font-record text-typed-entry text-ink {wide(row)
 								? 'whitespace-pre-wrap'
-								: ''}">{row.value}</span
+								: ''}">{shownValue(row)}</span
 						>
-						<Pencil
-							size={14}
-							class="shrink-0 text-ink-pencil transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 {device.isMouse
-								? 'opacity-0'
-								: 'opacity-60'}"
-						/>
+						<EditPencil />
 					</button>
 				{/if}
 			</div>
@@ -105,7 +108,7 @@
 					<li class="flex max-w-full flex-wrap items-center gap-xs">
 						<button
 							type="button"
-							class="relative inline-flex min-h-9 items-center gap-xs rounded-control border border-dashed border-ink-pencil px-md text-label font-semibold text-ink-faded transition-colors hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+							class={DASHED_CHIP}
 							onclick={() => itemDetailWorkflow.openRow(row.key)}
 							aria-label="Add {row.label}"
 						>

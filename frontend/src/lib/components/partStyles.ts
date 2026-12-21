@@ -15,5 +15,15 @@ export const FOCUS_RING =
 export const TOUCH_HIT_AREA =
 	"after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:min-w-full after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";
 
+/**
+ * The dashed chip's look (DESIGN.md, AI chip; spec #40): an empty field's "+ Field", a suggested
+ * "+ Tag", Fill empty fields from photos, and the AI value pill around its own buttons. 36px drawn.
+ */
+export const DASHED_CHIP_LOOK =
+	'inline-flex min-h-9 items-center gap-xs rounded-control border border-dashed border-ink-pencil text-label text-ink-faded';
+
+/** A dashed chip that is itself a button: the look, a 44px hit area, focus ring, hover ink. */
+export const DASHED_CHIP = `${DASHED_CHIP_LOOK} relative px-md font-semibold transition-colors enabled:hover:text-ink disabled:opacity-60 ${FOCUS_RING} ${TOUCH_HIT_AREA}`;
+
 /** A lucide icon component, as the parts' `icon` props take it (`icon={Truck}`). */
 export type PartIcon = typeof import('lucide-svelte').Package;

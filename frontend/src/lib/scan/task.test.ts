@@ -42,4 +42,8 @@ describe('taskStripText', () => {
 	it('says scans go to the task', () => {
 		expect(taskStripText('Moving')).toBe('Moving: scans go to this task');
 	});
+
+	it('says scans go to the field for a task that is one field', () => {
+		expect(taskStripText('Editing', 'field')).toBe('Editing: scans go to this field');
+	});
 });

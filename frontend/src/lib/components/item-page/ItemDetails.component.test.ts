@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), update: vi.fn(), list: vi.fn() }));
 vi.mock('$lib/api/items', () => ({ items: { get: mocks.get, update: mocks.update } }));
+vi.mock('$lib/api/tags', () => ({
+	tags: { list: vi.fn().mockResolvedValue([]), create: vi.fn() },
+}));
 vi.mock('$lib/api/settings', () => ({ customFields: { list: mocks.list } }));
 
 import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
@@ -114,5 +117,27 @@ describe('ItemDetails', () => {
 		expect(await screen.findByRole('alert')).toHaveTextContent(/not a product barcode/i);
 		expect(input).toHaveAttribute('aria-invalid', 'true');
 		expect(mocks.update).not.toHaveBeenCalled();
+	});
+
+	it('opens the tag picker as the one open row and saves tagIds with the check', async () => {
+		await renderDetails();
+		await fireEvent.click(screen.getByRole('button', { name: 'Add Model' }));
+		await fireEvent.click(screen.getByRole('button', { name: /^Edit Tags/ }));
+
+		expect(screen.queryByRole('textbox', { name: 'Model' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove Power tools' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save tags' }));
+
+		await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('i1', { tagIds: [] }));
+	});
+
+	it('discards the tag picker with Esc', async () => {
+		await renderDetails();
+		await fireEvent.click(screen.getByRole('button', { name: /^Edit Tags/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove Power tools' }));
+		await fireEvent.keyDown(screen.getByRole('combobox', { name: 'Add a tag' }), { key: 'Escape' });
+
+		expect(mocks.update).not.toHaveBeenCalled();
+		expect(screen.getByRole('button', { name: /^Edit Tags/ })).toBeInTheDocument();
 	});
 });

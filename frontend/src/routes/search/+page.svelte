@@ -17,7 +17,6 @@
 	 * confirm and result sheets are mounted in the layout).
 	 */
 	import { onMount, untrack } from 'svelte';
-	import { pushState } from '$app/navigation';
 	import type { Snapshot } from '@sveltejs/kit';
 	import { page } from '$app/state';
 	import DeskSelectionBar from '$lib/components/selection/DeskSelectionBar.svelte';
@@ -38,7 +37,7 @@
 	import BulkActionSheets from '$lib/components/selection/BulkActionSheets.svelte';
 	import type { BulkTarget } from '$lib/services/bulkActions';
 	import { BulkActions } from '$lib/selection/bulkActions.svelte';
-	import { selectionBar } from '$lib/selection/phoneBar.svelte';
+	import { useSelectionScreen } from '$lib/selection/selectionScreen.svelte';
 	import { Selection } from '$lib/selection/selection.svelte';
 	import type { SearchHit } from '$lib/types';
 	import { searchState } from '$lib/search/searchState.svelte';
@@ -83,35 +82,7 @@
 		);
 	}
 
-	// The phone's bar takes the tabs' place while select mode is on.
-	$effect(() =>
-		selectionBar.use(() =>
-			!device.isWide && selection.active
-				? { count: selection.count, onaction: onBulkAction, onleave: () => selection.leave() }
-				: null
-		)
-	);
-
-	// Back leaves select mode: it owns a same-page history entry (like the camera scan).
-	let ownsEntry = false;
-	$effect(() => {
-		const on = !device.isWide && selection.active;
-		untrack(() => {
-			if (on && !ownsEntry) {
-				pushState('', { ...page.state, selecting: true });
-				ownsEntry = true;
-			} else if (!on && ownsEntry) {
-				ownsEntry = false;
-				history.back();
-			}
-		});
-	});
-	$effect(() => {
-		if (!page.state.selecting && ownsEntry) {
-			ownsEntry = false;
-			selection.leave();
-		}
-	});
+	useSelectionScreen(selection, onBulkAction);
 
 	onMount(() => {
 		let gone = false;
@@ -121,7 +92,6 @@
 		return () => {
 			gone = true;
 			searchState.close();
-			selection.leave();
 		};
 	});
 

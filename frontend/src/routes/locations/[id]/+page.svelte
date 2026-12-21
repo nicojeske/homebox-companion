@@ -5,7 +5,7 @@
 	 * `LocationPageState`, the parts live in `lib/components/location-page/`.
 	 */
 	import { onMount, untrack } from 'svelte';
-	import { goto, pushState } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import type { Snapshot } from '@sveltejs/kit';
 	import { MapPin, Settings, X } from 'lucide-svelte';
 	import { page } from '$app/state';
@@ -32,7 +32,7 @@
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import type { LocationPageItem } from '$lib/api/locations';
 	import { BulkActions } from '$lib/selection/bulkActions.svelte';
-	import { selectionBar } from '$lib/selection/phoneBar.svelte';
+	import { useSelectionScreen } from '$lib/selection/selectionScreen.svelte';
 	import { Selection } from '$lib/selection/selection.svelte';
 	import type { BulkTarget } from '$lib/services/bulkActions';
 	import { device } from '$lib/stores/device.svelte';
@@ -64,7 +64,6 @@
 		});
 		return () => {
 			loader.stop();
-			selection.leave();
 		};
 	});
 
@@ -90,35 +89,7 @@
 		order: () => loader.data?.items.map((i) => i.id) ?? [],
 	});
 
-	// The phone's bar takes the tabs' place while select mode is on.
-	$effect(() =>
-		selectionBar.use(() =>
-			!device.isWide && selection.active
-				? { count: selection.count, onaction: bulk.handle, onleave: () => selection.leave() }
-				: null
-		)
-	);
-
-	// Back leaves select mode on the phone: it owns a same-page history entry (like Search).
-	let ownsEntry = false;
-	$effect(() => {
-		const on = !device.isWide && selection.active;
-		untrack(() => {
-			if (on && !ownsEntry) {
-				pushState('', { ...page.state, selecting: true });
-				ownsEntry = true;
-			} else if (!on && ownsEntry) {
-				ownsEntry = false;
-				history.back();
-			}
-		});
-	});
-	$effect(() => {
-		if (!page.state.selecting && ownsEntry) {
-			ownsEntry = false;
-			selection.leave();
-		}
-	});
+	useSelectionScreen(selection, bulk.handle);
 
 	$effect(() => {
 		const id = locationId;

@@ -20,7 +20,7 @@ vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
 vi.mock('$app/state', async () => {
 	const { params } = await import('./routeParams.svelte');
-	return { page: { params, state: {} } };
+	return { page: { params, state: {}, url: new URL('http://app.test/locations/x') } };
 });
 vi.mock('$lib/api/locations', () => ({
 	locations: { page: mocks.page, create: mocks.create, update: vi.fn() },

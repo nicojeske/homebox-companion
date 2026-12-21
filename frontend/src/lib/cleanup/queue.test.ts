@@ -27,6 +27,7 @@ const group = (id: string, room = GARAGE): ProblemGroup => ({
 	kind: 'duplicate',
 	id,
 	reasons: ['name'],
+	places: [],
 	members: [
 		{ itemId: id, name: 'Kabel', imageId: null, assetId: '', path: [room.name], room },
 		{ itemId: `${id}2`, name: 'Kabel', imageId: null, assetId: '', path: [room.name], room },

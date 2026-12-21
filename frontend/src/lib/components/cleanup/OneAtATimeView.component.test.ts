@@ -35,6 +35,7 @@ const group: ProblemGroup = {
 	kind: 'duplicate',
 	id: 'g1',
 	reasons: ['name'],
+	places: [],
 	members: ['g1', 'g2'].map((itemId) => ({
 		itemId,
 		name: 'Kabel',
@@ -117,7 +118,7 @@ describe('One at a time card', () => {
 		expect(screen.getByText(/All done/)).toBeInTheDocument();
 		expect(screen.getByText('3 skipped')).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: 'Show everything' }));
-		expect(goto).toHaveBeenCalledWith('/cleanup');
+		expect(goto).toHaveBeenCalledWith('/cleanup', { replaceState: false });
 	});
 
 	it('narrowing by a kind chip restarts through the URL', async () => {

@@ -62,7 +62,7 @@ describe('planForCard (checklist to Update mapping)', () => {
 		const lines = planForCard(
 			c,
 			shelf,
-			item({ assetId: '001-001', parent: { id: 'shelf', name: 'x' } })
+			item({ assetId: '001-001', parent: { id: 'shelf', name: 'x' } as never })
 		);
 		expect(lines.map((l) => l.key)).toEqual(['photos']);
 		expect(willText(lines)).toBe('+1 photo');
@@ -77,7 +77,7 @@ describe('planForCard (checklist to Update mapping)', () => {
 		const same = planForCard(
 			c,
 			shelf,
-			item({ state: { status: 'gone' } as never, parent: { id: 'shelf', name: 'x' } })
+			item({ state: { status: 'gone' } as never, parent: { id: 'shelf', name: 'x' } as never })
 		);
 		expect(same.at(-1)?.label).toBe('Bring it back');
 		expect(willText(same)).toBe('brought back, +1 photo');

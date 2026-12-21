@@ -86,7 +86,7 @@ export interface SubmitDeps {
 	writerFor?: (card: ShelfCardRecord) => CardWriter;
 	pathOf: (locationId: string) => string | null;
 	/** The ticked This is it lines on an existing item (the item state service). */
-	updateItem: (
+	updateItem?: (
 		itemId: string,
 		lines: readonly ThisIsItLine[],
 		signal?: AbortSignal
@@ -123,7 +123,7 @@ function updateWriter(deps: SubmitDeps, entry: HaveEntry): CardWriter {
 		photos: plan.find((l) => l.key === 'photos')?.checked ?? false,
 		async write(_card, ctx) {
 			try {
-				await deps.updateItem(entry.reason.itemId, plan, ctx.signal);
+				await (deps.updateItem ?? writeLines)(entry.reason.itemId, plan, ctx.signal);
 			} catch (error) {
 				// 409: the item has all of it already (another card gave it first): nothing to write.
 				if (!(error instanceof ApiError && error.status === 409)) throw error;
@@ -164,7 +164,6 @@ export class ShelfSubmit {
 			refresh: refreshAfterItemWrite,
 			rememberLocation: (id) => saveLastLocation(id),
 			pathOf: () => null,
-			updateItem: writeLines,
 			...deps,
 		};
 	}

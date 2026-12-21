@@ -162,7 +162,7 @@ class Session:
         if args.printer:
             init += f"localStorage.setItem('__printerStub', {json.dumps(args.printer)});"
             init += (HERE / "printer-stub.js").read_text()
-        ble = args.ble or ("paired" if args.scan else None)
+        ble = args.ble or ("paired" if getattr(args, "scan", None) else None)
         if ble == "paired":
             # Remembered by the app and handed back by the browser: the app reconnects on load.
             scanner = json.dumps({"id": "stub-bcst-47", "name": "BCST-47"})

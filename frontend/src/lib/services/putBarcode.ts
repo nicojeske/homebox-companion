@@ -5,10 +5,8 @@
  * the UI store, so the caller can navigate right after `putBarcode` resolves.
  */
 import { itemBarcode } from '$lib/api/itemBarcode';
+import { BARCODE_FIELD } from '$lib/utils/companionFields';
 import { undoableToast } from './undoableToast';
-
-/** The name of the custom field an item's product barcode is kept in (the server writes it too). */
-export const BARCODE_FIELD = 'Barcode';
 
 /** Write `code` on the item; throws (the server's message) when it is refused. */
 export async function putBarcode(

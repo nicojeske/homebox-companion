@@ -325,3 +325,38 @@ def test_asset_id_check_endpoint_reports_each_refusal_and_ok() -> None:
     assert held["holder"] == {"id": "other", "name": "Saw", "isLocation": False}
     own = client.get("/items/asset-id-check", params={"assetId": "a1110", "excludeId": "other"}).json()
     assert own == {"ok": True}
+
+
+def test_update_barcode_field_is_normalised_to_gtin13() -> None:
+    """A Barcode written through the update path is stored the way scans match it (spec #40)."""
+    client, stub = _make_client(FULL_ITEM)
+
+    response = client.put("/items/item-1", json={"fields": {"Barcode": " 036000291452 "}})
+
+    assert response.status_code == 200
+    fields_by_name = {f["name"]: f for f in stub.update_calls[0]["fields"]}
+    assert fields_by_name["Barcode"]["textValue"] == "0036000291452"
+    assert fields_by_name["Condition"]["id"] == "f1"
+
+
+def test_update_refuses_a_barcode_that_is_not_one() -> None:
+    client, stub = _make_client(FULL_ITEM)
+
+    response = client.put("/items/item-1", json={"fields": {"Barcode": "12345"}})
+
+    assert response.status_code == 422
+    assert "not a product barcode" in response.json()["detail"]
+    assert stub.update_calls == []
+
+
+def test_update_barcode_null_removes_it() -> None:
+    item = {
+        **FULL_ITEM,
+        "fields": [*FULL_ITEM["fields"], {"id": "f9", "type": "text", "name": "Barcode", "textValue": "4006381333931"}],
+    }
+    client, stub = _make_client(item)
+
+    response = client.put("/items/item-1", json={"fields": {"Barcode": None}})
+
+    assert response.status_code == 200
+    assert "Barcode" not in {f["name"] for f in stub.update_calls[0]["fields"]}

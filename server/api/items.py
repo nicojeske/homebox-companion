@@ -15,6 +15,7 @@ from server.services.asset_id_reader import AssetIdReader
 from server.services.asset_id_refusal import check_asset_id
 from server.services.asset_ids import normalize_asset_id
 from server.services.entity_writes import get_entity_or_404, item_update_payload, parent_ref
+from server.services.product_barcodes import BARCODE_FIELD, normalized_or_422
 
 from ..dependencies import get_asset_id_reader, get_client, get_token, get_valid_tag_ids, validate_file_size
 from ..schemas.items import (
@@ -641,6 +642,9 @@ async def update_item(
     logger.debug(f"Update data: {request.model_dump(by_alias=True, exclude_unset=True)}")
 
     full_item = await get_entity_or_404(client, token, item_id)
+    if request.fields and request.fields.get(BARCODE_FIELD):
+        # The Barcode is stored the way scans match it (GTIN-13 or EAN-8); anything else is refused.
+        request.fields[BARCODE_FIELD] = normalized_or_422(request.fields[BARCODE_FIELD])
     if request.asset_id:
         refusal = await check_asset_id(asset_ids, token, request.asset_id, exclude_id=item_id)
         if refusal:

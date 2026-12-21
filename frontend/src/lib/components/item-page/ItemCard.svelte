@@ -1,0 +1,118 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { ChevronRight, Pencil } from 'lucide-svelte';
+	import IndexCard from '$lib/components/IndexCard.svelte';
+	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
+	import { isAutoCallNumber } from '$lib/components/callNumber';
+	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { browseWorkflow } from '$lib/workflows/browse.svelte';
+	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
+	import { itemRow } from '$lib/utils/itemRows';
+	import type { ItemDetail } from '$lib/types';
+	import RowEditor from './RowEditor.svelte';
+
+	/**
+	 * The item card at the top of the item page (spec #40, Item card; DESIGN.md, Full card): the
+	 * call number in the head line, the typed name (tap to edit it inline), the full location path
+	 * with each segment opening Browse filtered to that place, and the primary photo as the square
+	 * crop. `stamp` is the status stamp slot, anchored bottom right (`<Stamp ... anchored />`).
+	 */
+	interface Props {
+		item: ItemDetail;
+		/** The primary photo's URL; null shows the stand-in tile. */
+		photoUrl: string | null;
+		/** The photo was tapped: open the gallery. */
+		onphoto: () => void;
+		stamp?: Snippet;
+	}
+
+	let { item, photoUrl, onphoto, stamp }: Props = $props();
+
+	const nameRow = $derived(itemRow(item, 'name'));
+	const editingName = $derived(itemDetailWorkflow.openRowKey === 'name');
+
+	/** The path to the item; an item without a path falls back to its parent. */
+	const path = $derived(item.path.length > 0 ? item.path : item.parent ? [item.parent] : []);
+
+	// Stand-in until the location page exists (spec #40, Pieces that come later): Browse
+	// filtered to the place, as a scanned location tag opens it.
+	async function openPlace(event: MouseEvent, place: { id: string; name: string }): Promise<void> {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+		event.preventDefault();
+		await browseWorkflow.showLocation({ id: place.id, name: place.name });
+		await goto(resolve('/browse'));
+	}
+</script>
+
+{#snippet head()}
+	{#if item.assetId}
+		<span
+			class="font-record text-call-number-lg {isAutoCallNumber(item.assetId)
+				? 'font-normal text-ink-pencil'
+				: 'text-ink'}">{item.assetId}</span
+		>
+	{:else}
+		<span></span>
+	{/if}
+{/snippet}
+
+<IndexCard {head} rod>
+	<div class="mt-sm flex items-start justify-between gap-md">
+		<div class="min-w-0 flex-1">
+			{#if editingName && nameRow}
+				<RowEditor
+					row={nameRow}
+					error={itemDetailWorkflow.rowError}
+					saving={itemDetailWorkflow.rowSaving}
+					inputClass="text-card-name"
+					onsave={(value) => void itemDetailWorkflow.saveRow('name', value)}
+					oncancel={() => itemDetailWorkflow.closeRow()}
+				/>
+			{:else}
+				<h1 class="font-record text-card-name text-ink">
+					<button
+						type="button"
+						class="group rounded-tag text-left {FOCUS_RING}"
+						onclick={() => itemDetailWorkflow.openRow('name')}
+						aria-label="Edit name: {item.name}"
+					>
+						{item.name}
+						<Pencil
+							size={14}
+							class="ml-xs inline align-baseline text-ink-pencil opacity-60 group-hover:opacity-100"
+						/>
+					</button>
+				</h1>
+			{/if}
+			<nav
+				aria-label="Location"
+				class="mt-xs flex flex-wrap items-center gap-hairline text-label text-ink-faded"
+			>
+				{#each path as place, index (place.id)}
+					{#if index > 0}<ChevronRight size={13} class="text-ink-pencil" aria-hidden="true" />{/if}
+					<a
+						href={resolve('/browse')}
+						class="relative rounded-tag py-xs underline-offset-2 hover:text-ink hover:underline {FOCUS_RING}"
+						onclick={(event) => openPlace(event, place)}>{place.name}</a
+					>
+				{:else}
+					<span>No location</span>
+				{/each}
+			</nav>
+		</div>
+		<ItemPhoto
+			src={photoUrl}
+			alt={item.name}
+			size="card"
+			onclick={onphoto}
+			label={item.attachments.length > 0 ? 'Open photo gallery' : 'Go to photos'}
+		/>
+	</div>
+	{#if stamp}
+		<!-- keeps the anchored stamp clear of the name and path above it -->
+		<div class="h-isolate" aria-hidden="true"></div>
+		{@render stamp()}
+	{/if}
+</IndexCard>

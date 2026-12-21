@@ -25,6 +25,13 @@ class _StubHomeboxClient:
         self.items = items
         self.paths = paths
         self.list_calls: list[dict[str, Any]] = []
+        self.full: dict[str, dict[str, Any]] = {}
+
+    async def get_item(self, token: str, item_id: str) -> dict[str, Any]:
+        """The full item: a summary plus its custom fields (lists carry none)."""
+        if item_id not in self.full:
+            raise RuntimeError("Homebox hiccup")
+        return self.full[item_id]
 
     async def list_items(self, token: str, **kwargs: Any) -> dict[str, Any]:
         self.list_calls.append(kwargs)
@@ -68,6 +75,7 @@ def _app(stub: _StubHomeboxClient, lookup: BarcodeLookup | None = None) -> TestC
 
 def test_items_lists_every_item_carrying_the_barcode_archived_included() -> None:
     stub = _StubHomeboxClient([PEN, OLD_PEN], PATHS)
+    stub.full = {"item-pen": PEN, "item-old-pen": OLD_PEN}
 
     response = _app(stub).get(f"/barcode/{STABILO}/items")
 
@@ -80,20 +88,58 @@ def test_items_lists_every_item_carrying_the_barcode_archived_included() -> None
                 "id": "item-pen",
                 "name": "Fineliner set",
                 "assetId": "000-044",
+                "quantity": 1,
                 "thumbnailId": "att-pen",
                 "archived": False,
                 "path": [{"id": "loc-office", "name": "Office"}, {"id": "loc-drawer", "name": "Desk drawer"}],
+                "state": {"status": "home", "loan": None, "gone": None},
             },
             {
                 "id": "item-old-pen",
                 "name": "Old fineliners",
                 "assetId": None,
+                "quantity": 1,
                 "thumbnailId": None,
                 "archived": True,
                 "path": [],
+                "state": {
+                    "status": "gone",
+                    "loan": None,
+                    "gone": {"reason": None, "date": None, "buyer": None, "price": None},
+                },
             },
         ],
     }
+
+
+def test_items_carry_their_state_for_the_mini_stamps() -> None:
+    """A loan lives in custom fields, which only the full item has; overdue is by the device's date."""
+    stub = _StubHomeboxClient([PEN], PATHS)
+    stub.full = {
+        "item-pen": {
+            **PEN,
+            "fields": [
+                {"name": "Lent to", "textValue": "Jonas", "type": "text"},
+                {"name": "Due back", "textValue": "2026-12-01", "type": "text"},
+            ],
+        }
+    }
+
+    response = _app(stub).get(f"/barcode/{STABILO}/items", headers={"X-Local-Date": "2026-12-21"})
+
+    state = response.json()["items"][0]["state"]
+    assert state["status"] == "lent"
+    assert state["loan"]["lentTo"] == "Jonas"
+    assert state["loan"]["overdue"] is True
+    assert state["loan"]["daysOverdue"] == 20
+
+
+def test_an_item_whose_details_fail_reads_its_state_from_the_summary() -> None:
+    stub = _StubHomeboxClient([PEN, OLD_PEN], PATHS)
+
+    response = _app(stub).get(f"/barcode/{STABILO}/items")
+
+    assert [item["state"]["status"] for item in response.json()["items"]] == ["home", "gone"]
 
 
 def test_items_matches_on_the_normalised_code() -> None:

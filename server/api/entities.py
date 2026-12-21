@@ -8,14 +8,16 @@ Homebox 0.26 calls items and locations alike entities. A scan names one by asset
   Homebox's ``/assets/{id}``, which finds items, locations and archived items alike.
 - ``GET /entities/{entity_id}``: one entity, or 404.
 
-Both project an entity the same way: name, item or location, archived, photo and
-location path. The photo and path need a fetch per holder; a failure there leaves
-them empty rather than failing the lookup.
+Both project an entity the same way: name, item or location, archived, photo,
+location path and, for an item, its state (lent, gone; overdue by the device's
+date). The photo and path need a fetch per holder; a failure there leaves them
+empty rather than failing the lookup (the state then comes from the summary).
 """
 
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -28,26 +30,30 @@ from server.schemas.items import ItemPathSegment
 from server.services.asset_ids import normalize_asset_id
 from server.services.entity_paths import fetch_ancestors
 from server.services.entity_writes import is_location
+from server.services.item_state import read_item_state
 
-from ..dependencies import get_client, get_token
+from ..dependencies import get_client, get_local_date, get_token
 
 router = APIRouter()
 
 
-def _project(entity: dict[str, Any], path: list[ItemPathSegment]) -> EntityHolder:
-    """Project a raw Homebox entity and its location path."""
+def _project(entity: dict[str, Any], path: list[ItemPathSegment], today: date) -> EntityHolder:
+    """Project a raw Homebox entity and its location path; an item's state is read on ``today``."""
+    location = is_location(entity)
     return EntityHolder(
         id=entity["id"],
         name=entity.get("name", ""),
-        isLocation=is_location(entity),
+        isLocation=location,
         archived=bool(entity.get("archived")),
         assetId=entity.get("assetId") or None,
+        quantity=entity.get("quantity") or 1,
         thumbnailId=entity.get("imageId"),
         path=path,
+        state=None if location else read_item_state(entity, today),
     )
 
 
-async def _holder(client: HomeboxClient, token: str, summary: dict[str, Any]) -> EntityHolder:
+async def _holder(client: HomeboxClient, token: str, summary: dict[str, Any], today: date) -> EntityHolder:
     """A holder from its /assets hit, completed with the full entity (photo) and its path."""
     full, path = await asyncio.gather(
         client.get_item(token, summary["id"]),
@@ -59,7 +65,7 @@ async def _holder(client: HomeboxClient, token: str, summary: dict[str, Any]) ->
         full = {}
     if isinstance(path, BaseException):
         raise path
-    return _project({**summary, **full}, path)
+    return _project({**summary, **full}, path, today)
 
 
 @router.get("/entities/by-asset-id/{asset_id}")
@@ -67,6 +73,7 @@ async def get_asset_id_holders(
     asset_id: str,
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
+    today: Annotated[date, Depends(get_local_date)],
 ) -> AssetHoldersResponse:
     """Every item and location holding an asset ID, archived items included.
 
@@ -81,7 +88,7 @@ async def get_asset_id_holders(
         raise HTTPException(status_code=422, detail=f"Not an asset ID: {asset_id}")
 
     hits = await client.find_by_asset_id(token, normalized)
-    holders = await asyncio.gather(*(_holder(client, token, hit) for hit in hits))
+    holders = await asyncio.gather(*(_holder(client, token, hit, today) for hit in hits))
     return AssetHoldersResponse(assetId=normalized, holders=list(holders))
 
 
@@ -90,6 +97,7 @@ async def get_entity(
     entity_id: str,
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
+    today: Annotated[date, Depends(get_local_date)],
 ) -> EntityHolder:
     """One item or location by its ID, or 404 when Homebox has no such entity."""
     full, path = await asyncio.gather(
@@ -103,4 +111,4 @@ async def get_entity(
         raise full
     if isinstance(path, BaseException):
         raise path
-    return _project(full, path)
+    return _project(full, path, today)

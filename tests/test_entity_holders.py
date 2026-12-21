@@ -109,8 +109,14 @@ def test_holders_lists_every_item_and_location_with_photo_and_path() -> None:
                 "isLocation": False,
                 "archived": True,
                 "assetId": "001-281",
+                "quantity": 1,
                 "thumbnailId": "att-drill",
                 "path": [{"id": "loc-garage", "name": "Garage"}, {"id": "loc-shelf", "name": "Top shelf"}],
+                "state": {
+                    "status": "gone",
+                    "loan": None,
+                    "gone": {"reason": None, "date": None, "buyer": None, "price": None},
+                },
             },
             {
                 "id": "loc-shelf",
@@ -118,11 +124,32 @@ def test_holders_lists_every_item_and_location_with_photo_and_path() -> None:
                 "isLocation": True,
                 "archived": False,
                 "assetId": "001-281",
+                "quantity": 1,
                 "thumbnailId": None,
                 "path": [{"id": "loc-garage", "name": "Garage"}],
+                "state": None,
             },
         ],
     }
+
+
+def test_an_item_holder_carries_its_loan_for_the_mini_stamp() -> None:
+    lent = {
+        **DRILL,
+        "archived": False,
+        "fields": [
+            {"name": "Lent to", "textValue": "Mia", "type": "text"},
+            {"name": "Due back", "textValue": "2026-12-21", "type": "text"},
+        ],
+    }
+    stub = _StubHomeboxClient(hits=[_summary(lent)], entities={"item-drill": lent}, paths={"item-drill": DRILL_PATH})
+
+    response = _make_client(stub).get("/entities/by-asset-id/001-281", headers={"X-Local-Date": "2026-12-21"})
+
+    state = response.json()["holders"][0]["state"]
+    assert state["status"] == "lent"
+    assert state["loan"]["lentTo"] == "Mia"
+    assert state["loan"]["dueToday"] is True
 
 
 def test_holders_of_an_asset_id_on_nothing_is_empty() -> None:
@@ -156,8 +183,14 @@ def test_holder_whose_details_fail_keeps_its_summary() -> None:
             "isLocation": False,
             "archived": True,
             "assetId": "001-281",
+            "quantity": 1,
             "thumbnailId": None,
             "path": [],
+            "state": {
+                "status": "gone",
+                "loan": None,
+                "gone": {"reason": None, "date": None, "buyer": None, "price": None},
+            },
         }
     ]
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemState, LoanState } from '$lib/types';
-import { matchLineFor, miniStampFor, pathLine } from './itemRow';
+import { matchLineFor, miniStampFor, pathLine, rowItemOf } from './itemRow';
 
 const loan = (over: Partial<LoanState> = {}): LoanState => ({
 	lentTo: 'Jonas',
@@ -63,5 +63,37 @@ describe('path line', () => {
 			])
 		).toBe('Basement › Shelf A › Box 3');
 		expect(pathLine([])).toBe('');
+	});
+});
+
+describe('rowItemOf: a barcode match or an asset ID holder as a row', () => {
+	const entry = {
+		id: 'i1',
+		name: 'Fineliner set',
+		assetId: '000-044',
+		thumbnailId: null,
+		archived: false,
+		path: [{ id: 'l1', name: 'Office' }],
+	};
+
+	it('keeps the state the server read, so a lent item gets its stamp', () => {
+		const loan = {
+			lentTo: 'Jonas',
+			lentSince: null,
+			dueBack: '2026-12-01',
+			overdue: true,
+			dueToday: false,
+			daysOverdue: 20,
+		};
+		const row = rowItemOf({ ...entry, quantity: 3, state: { status: 'lent', loan } });
+		expect(miniStampFor(row.state)).toEqual({ status: 'overdue', label: 'Overdue' });
+		expect(row.quantity).toBe(3);
+	});
+
+	it('without a state, reads Gone from archived and counts one', () => {
+		const row = rowItemOf({ ...entry, archived: true });
+		expect(miniStampFor(row.state)).toEqual({ status: 'withdrawn', label: 'Gone' });
+		expect(row.quantity).toBe(1);
+		expect(miniStampFor(rowItemOf(entry).state)).toBeNull();
 	});
 });

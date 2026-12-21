@@ -36,6 +36,7 @@ Run with: uv run pytest -m live tests/test_barcode_live.py
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 import httpx
@@ -130,7 +131,7 @@ async def test_barcode_filter_matches_exactly_with_archived_items_on_request(pro
 
 @pytest.mark.asyncio
 async def test_match_route_returns_every_item_carrying_the_barcode_archived_included(probe: _Probe) -> None:
-    response = await items_with_barcode(CODE, probe.token, probe.client)
+    response = await items_with_barcode(CODE, probe.token, probe.client, date.today())
 
     assert sorted((item.name, item.archived) for item in response.items) == [
         ("Barcode probe archived", True),
@@ -167,7 +168,7 @@ async def test_put_and_undo_through_the_routes_keep_field_ids_and_make_the_item_
     after = await client.get_item(token, item_id)
     assert write.previousCode == CODE[:-1]
     assert {field["name"]: field["id"] for field in after["fields"]} == ids_before
-    found = await items_with_barcode(new_code, token, client)
+    found = await items_with_barcode(new_code, token, client, date.today())
     assert [match.id for match in found.items] == [item_id]
 
     request = RestoreBarcodeRequest.model_validate({"code": new_code, "previousCode": write.previousCode})

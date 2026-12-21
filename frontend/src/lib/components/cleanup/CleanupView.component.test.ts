@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CleanupOverview, Dismissal, ProblemGroup, ProblemRow } from '$lib/api/cleanup';
 
@@ -95,7 +95,7 @@ function makePage(initial: ProblemRow[] = ROWS, initialGroups: ProblemGroup[] = 
 		return {
 			counts: c,
 			total: inScope.length + groups.length,
-			rooms: {},
+			rooms: { not_tagged: [{ id: 'k', name: 'Kitchen', count: 1 }] },
 			dismissed: stored.length,
 			building: false,
 		};
@@ -449,5 +449,23 @@ describe('Messy tags', () => {
 		await fireEvent.input(input, { target: { value: 'Cables 2' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(deps.tags.rename).toHaveBeenCalledWith('t1', 'Cables 2'));
+	});
+});
+
+describe('Walk chips', () => {
+	it('offers a Walk chip per Room on touch devices, and none on a mouse device', async () => {
+		device.isTouch = true;
+		await show();
+		const chips = screen.getByTestId('walk-chips');
+		expect(
+			within(chips)
+				.getAllByRole('link')
+				.map((a) => a.getAttribute('href'))
+		).toEqual(expect.arrayContaining([expect.stringContaining('/cleanup/walk/')]));
+		cleanup();
+		device.isTouch = false;
+		await show();
+		expect(screen.queryByTestId('walk-chips')).toBeNull();
+		device.isTouch = true;
 	});
 });

@@ -25,12 +25,28 @@ from server.services.item_fields import merge_custom_fields
 
 __all__ = [
     "BARCODE_FIELD",
+    "DUE_BACK_FIELD",
+    "GONE_DATE_FIELD",
+    "GONE_REASON_FIELD",
+    "LENT_SINCE_FIELD",
+    "LENT_TO_FIELD",
+    "STATE_FIELDS",
     "merge_barcode_field",
     "normalize_product_barcode",
 ]
 
 BARCODE_FIELD = "Barcode"
 """The item's text custom field holding its product barcode (GTIN-13, or EAN-8)."""
+
+# The companion's item state (spec #40, States in Homebox): text custom fields on the Homebox
+# item, dates as ``YYYY-MM-DD``. Mirrored in ``frontend/src/lib/utils/companionFields.ts``.
+LENT_TO_FIELD = "Lent to"
+LENT_SINCE_FIELD = "Lent since"
+DUE_BACK_FIELD = "Due back"
+GONE_REASON_FIELD = "Gone reason"
+GONE_DATE_FIELD = "Gone date"
+STATE_FIELDS = (LENT_TO_FIELD, LENT_SINCE_FIELD, DUE_BACK_FIELD, GONE_REASON_FIELD, GONE_DATE_FIELD)
+"""Every state field. The item page shows them on the status card, never as Details rows."""
 
 
 def _check_digit_ok(digits: str) -> bool:

@@ -69,7 +69,6 @@ async def test_every_write_tells_the_listener_what_changed_with_the_response() -
     await client.update_tag("t", "tag-1", "Tools")
     await client.delete_tag("t", "tag-1")
     await client.create_location("t", "Garage")
-    await client.update_location("t", "loc-1", "Garage")
     await client.delete_location("t", "loc-1")
 
     assert heard.writes == [
@@ -82,7 +81,6 @@ async def test_every_write_tells_the_listener_what_changed_with_the_response() -
         ("t", HomeboxWrite("tag", "tag-1", TAG)),
         ("t", HomeboxWrite("tag", "tag-1", TAG)),
         ("t", HomeboxWrite("tag", "tag-1")),
-        ("t", HomeboxWrite("location", "loc-1", LOCATION)),
         ("t", HomeboxWrite("location", "loc-1", LOCATION)),
         ("t", HomeboxWrite("location", "loc-1")),
     ]

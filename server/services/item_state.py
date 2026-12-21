@@ -12,8 +12,9 @@ Gone (spec #40, States in Homebox): Homebox's ``archived`` is the truth. ``Gone`
 ``Gone reason`` / ``Gone date``, for Sold also Homebox's sold fields, for the other reasons one
 Notes line (``Gone: given away to Lisa · box of cables``); ``NotGone`` takes all of that back
 (the Notes line only while it still reads as one ``Gone`` writes for the recorded reason). Lend
-on a gone item brings it back first. ``Gone reason`` / ``Gone date`` on an item that isn't
-archived are ignored and dropped by its next change (``_plan``).
+on a gone item brings it back first; ``MoveGone`` (the location service's delete) moves one and
+keeps it gone. ``Gone reason`` / ``Gone date`` on an item that isn't archived are ignored and
+dropped by its next change (``_plan``).
 
 ``FromDraft`` (Quick-add's This is it, spec #42) is the one change that writes more than state: a
 draft's empty-field fills, Asset ID and ``Barcode`` plus an optional ``Move``, in one write, with
@@ -136,6 +137,16 @@ class Move:
 
 
 @dataclass(frozen=True)
+class MoveGone:
+    """Move a gone item to another location and keep it gone (the location service's delete
+    moves what is left in a place this way). 409 for an item that is not gone. ``location_name``
+    is filled in by ``change_item_state`` like ``Move``'s."""
+
+    location_id: str
+    location_name: str = ""
+
+
+@dataclass(frozen=True)
 class FromDraft:
     """Quick-add's "This is it" (spec #42): a draft's values on an existing item, in one write.
 
@@ -153,7 +164,7 @@ class FromDraft:
     location_name: str = ""
 
 
-type StateChange = Lend | Returned | Gone | NotGone | Move | FromDraft | Undo
+type StateChange = Lend | Returned | Gone | NotGone | Move | MoveGone | FromDraft | Undo
 
 GONE_REASONS: tuple[str, ...] = get_args(GoneReason.__value__)
 _LINE_REASONS = ("Given away", "Thrown away", "Lost")
@@ -355,6 +366,12 @@ def _move(item: dict[str, Any], change: Move) -> tuple[StateWrite, str]:
     return StateWrite(entity=entity), f"Moved to {change.location_name}"
 
 
+def _move_gone(item: dict[str, Any], change: MoveGone) -> tuple[StateWrite, str]:
+    if not item.get("archived"):
+        raise HTTPException(status_code=409, detail=f"{_name(item)} is not gone")
+    return StateWrite(entity={"parentId": change.location_id}), f"Moved to {change.location_name}"
+
+
 def _is_blank(value: Any) -> bool:
     return value is None or value == 0 or (isinstance(value, str) and not value.strip())
 
@@ -404,6 +421,8 @@ def _plan(item: dict[str, Any], change: StateChange, today: date) -> tuple[State
             write, message = _not_gone(item)
         case Move():
             write, message = _move(item, change)
+        case MoveGone():
+            write, message = _move_gone(item, change)
         case FromDraft():
             write, message = _from_draft(item, change)
         case Undo():
@@ -447,7 +466,9 @@ def _values_of(item: dict[str, Any], write: StateWrite) -> tuple[dict[str, Any],
     return _values_of_write(_current(item, write))
 
 
-async def _with_destination[C: Move | FromDraft](client: HomeboxClient, token: str, change: C, location_id: str) -> C:
+async def _with_destination[C: Move | MoveGone | FromDraft](
+    client: HomeboxClient, token: str, change: C, location_id: str
+) -> C:
     """``change`` with the destination's name, read from Homebox (404 when it is missing, 422 for an item)."""
     destination = await get_entity_or_404(client, token, location_id, "Location")
     if not is_location(destination):
@@ -461,7 +482,7 @@ async def change_item_state(
     """Make one state change on the item: one GET-merge-PUT. 404 for a missing item, 409 when the
     change does not apply (Returned at home, an Undo after the item changed), 422 for bad input."""
     item = await get_entity_or_404(client, token, item_id)
-    if isinstance(change, Move | FromDraft) and change.location_id:
+    if isinstance(change, Move | MoveGone | FromDraft) and change.location_id:
         change = await _with_destination(client, token, change, change.location_id)
     write, message = _plan(item, change, today)
     before = _current(item, write)

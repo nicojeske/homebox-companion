@@ -50,11 +50,12 @@ async def get_entity_or_404(client: HomeboxClient, token: str, entity_id: str, w
         raise
 
 
-async def put_entity(client: HomeboxClient, token: str, entity: dict[str, Any], **changes: Any) -> None:
-    """GET-merge-PUT: write ``entity`` (as GET returned it) back with ``changes`` applied."""
+async def put_entity(client: HomeboxClient, token: str, entity: dict[str, Any], **changes: Any) -> dict[str, Any]:
+    """GET-merge-PUT: write ``entity`` (as GET returned it) back with ``changes`` applied; the
+    entity as Homebox answers the write."""
     payload = entity_update_payload(entity)
     payload.update(changes)
-    await client.update_item(token, entity["id"], payload)
+    return await client.update_item(token, entity["id"], payload)
 
 
 async def put_asset_id(client: HomeboxClient, token: str, entity: dict[str, Any], number: int) -> None:

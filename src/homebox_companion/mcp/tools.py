@@ -1056,24 +1056,20 @@ class UpdateLocationTool:
         token: str,
         params: Params,
     ) -> ToolResult:
-        # First get the current location to preserve fields
-        current = await client.get_location(token, params.location_id)
-
-        # Determine parent_id based on clear_parent flag and provided value
+        # A full-replace PUT of the location as it is, with only the given changes (a rename keeps
+        # its Asset ID, notes and custom fields). The move guard and the location service come to
+        # the chat tools in spec #43 (ticket #121).
+        current = await client.get_item(token, params.location_id)
+        payload = entity_update_payload(current)
+        if params.name is not None:
+            payload["name"] = params.name
+        if params.description is not None:
+            payload["description"] = params.description
         if params.clear_parent:
-            resolved_parent_id = None
+            payload["parentId"] = None
         elif params.parent_id is not None:
-            resolved_parent_id = params.parent_id
-        else:
-            resolved_parent_id = current.get("parent", {}).get("id")
-
-        result = await client.update_location(
-            token,
-            location_id=params.location_id,
-            name=params.name if params.name is not None else current.get("name", ""),
-            description=(params.description if params.description is not None else current.get("description", "")),
-            parent_id=resolved_parent_id,
-        )
+            payload["parentId"] = params.parent_id
+        result = await client.update_item(token, params.location_id, payload)
         logger.info(f"update_location updated location: {result.get('name', 'unknown')}")
         return ToolResult(success=True, data=result)
 

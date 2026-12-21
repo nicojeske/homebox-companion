@@ -1,21 +1,22 @@
 <script lang="ts">
 	/**
-	 * AssetIdInput - Input field with QR scanner for asset IDs
+	 * AssetIdInput - Input field for asset IDs that takes scans over as a task
 	 *
 	 * Features:
 	 * - Text input for manual entry
-	 * - QR scan button to scan pre-printed QR codes
-	 * - Parses the legacy QR URL format (https://homebox.duelion.com/a/{asset_id})
-	 *   and the compact tag format (a{digits}, e.g. a123123)
-	 * - Falls back to treating the scanned text as the raw asset ID (manual
-	 *   entry, bare 1D barcodes, etc.)
+	 * - While mounted, a scan task ("Adding" by default) with the scan router: a BLE or camera
+	 *   scan of an asset tag (the legacy URL `/a/{asset_id}`, the compact `a{digits}`, the
+	 *   printed `001-281`) fills the field. Text that is no known code is put in as typed; any
+	 *   other code (a location tag, a product barcode) gets the router's warning with Open.
+	 * - A scan button (touch devices) opening the camera for one read into this field
 	 */
 	import { onMount, onDestroy } from 'svelte';
 	import { QrCode } from 'lucide-svelte';
-	import QrScanner from '$lib/components/QrScanner.svelte';
-	import { resolveScannedCode } from '$lib/services/scanResolver';
-	import { parseScannedCode } from '$lib/utils/scanCode';
+	import { parseScannedCode, type ScannedCode } from '$lib/utils/scanCode';
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
+	import type { ScanTask } from '$lib/scan/router.svelte';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
+	import { device } from '$lib/stores/device.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
@@ -35,13 +36,8 @@
 		excludeItemId?: string;
 		/** Notified when the typed Asset ID is (true) or stops being (false) refused. */
 		onRefusalChange?: (refused: boolean) => void;
-		/**
-		 * Notified whenever the built-in QR scanner overlay opens/closes.
-		 * Lets a parent page (e.g. one with its own keyboard shortcuts) know
-		 * an unrelated full-screen overlay is covering the page, since the
-		 * scanner's open state otherwise lives entirely inside this component.
-		 */
-		onScannerToggle?: (open: boolean) => void;
+		/** What the task strip names while this field holds the scans (default "Adding"). */
+		scanTaskLabel?: string;
 	}
 
 	let {
@@ -52,28 +48,34 @@
 		onChange,
 		excludeItemId,
 		onRefusalChange,
-		onScannerToggle,
+		scanTaskLabel = 'Adding',
 	}: Props = $props();
 
-	let showScanner = $state(false);
 	let unregisterScanTask: (() => void) | null = null;
 
 	// While mounted, this field takes the scans over from the scan router (as a task), so a
-	// BLE scan fills it instead of opening what was scanned. Task modes replace this later.
-	onMount(() => {
-		unregisterScanTask = scanRouter.registerTask({
-			label: 'Adding',
-			onCode: (_code, raw) => handleScan(raw),
-		});
-	});
+	// scan fills it instead of opening what was scanned.
+	function holdScans(): void {
+		unregisterScanTask?.();
+		const task: ScanTask = {
+			label: scanTaskLabel,
+			handles: ['asset', 'unknown'],
+			onCode: (code) => handleCode(code),
+		};
+		unregisterScanTask = scanRouter.registerTask(task);
+	}
+
+	onMount(holdScans);
 
 	onDestroy(() => {
 		unregisterScanTask?.();
 	});
 
-	$effect(() => {
-		onScannerToggle?.(showScanner);
-	});
+	/** One camera read into this field: it holds the scans first (a screen may have several). */
+	function openCamera(): void {
+		holdScans();
+		cameraScan.open('single');
+	}
 
 	// Inline refusals (ADR 0002): the automatic zone at once, a held number once typing pauses.
 	const refusalCheck = new AssetIdRefusalCheck();
@@ -93,23 +95,13 @@
 		await goto(resolve('/browse'));
 	}
 
-	async function handleScan(scannedText: string) {
-		const parsed = await resolveScannedCode(scannedText);
-
-		if (parsed.kind === 'location') {
-			// A location tag was scanned into an item field - reject rather than
-			// silently storing the location's URL/tag as an asset ID.
-			showToast("That's a location tag, not an item tag.", 'warning');
-			showScanner = false;
-			return;
-		}
-
-		// Bare 1D barcodes and manually-entered text won't match a known
-		// pattern ('unknown') - fall back to treating the resolved text as
-		// the raw asset ID.
-		const assetId = parsed.kind === 'asset' ? parsed.assetId : parsed.raw;
-		onChange(assetId || null);
-		showScanner = false;
+	/** A scanned asset tag fills the field (the router hands over asset IDs and unknown text). */
+	function handleCode(code: ScannedCode): boolean {
+		// Text that is no known code (a bare 1D code, say) is put in as the raw asset ID.
+		if (code.kind === 'asset') onChange(code.assetId);
+		else if (code.kind === 'unknown') onChange(code.raw || null);
+		else return false;
+		return true;
 	}
 
 	function handleInputChange(e: Event) {
@@ -152,10 +144,6 @@
 		e.preventDefault();
 		normalize((e.target as HTMLInputElement).value);
 	}
-
-	function handleScannerClose() {
-		showScanner = false;
-	}
 </script>
 
 <div>
@@ -183,16 +171,18 @@
 			/>
 		</div>
 
-		<button
-			type="button"
-			onclick={() => (showScanner = true)}
-			{disabled}
-			class="btn-icon-touch shrink-0 rounded-control border border-card-edge bg-oak-raised text-ink-faded transition-colors hover:border-ink-pencil hover:bg-oak-raised hover:text-ink disabled:opacity-50"
-			aria-label="Scan QR code"
-			title="Scan QR code"
-		>
-			<QrCode size={18} />
-		</button>
+		{#if device.isTouch}
+			<button
+				type="button"
+				onclick={openCamera}
+				{disabled}
+				class="btn-icon-touch shrink-0 rounded-control border border-card-edge bg-oak-raised text-ink-faded transition-colors hover:border-ink-pencil hover:bg-oak-raised hover:text-ink disabled:opacity-50"
+				aria-label="Scan asset tag"
+				title="Scan asset tag"
+			>
+				<QrCode size={18} />
+			</button>
+		{/if}
 	</div>
 
 	{#if refusal}
@@ -221,7 +211,3 @@
 		</p>
 	{/if}
 </div>
-
-{#if showScanner}
-	<QrScanner onScan={handleScan} onClose={handleScannerClose} title="Scan Asset ID QR Code" />
-{/if}

@@ -4,7 +4,10 @@
  *
  * - `single` (outside a task): reads one code, closes, and the scan router applies the rule.
  * - `continuous` (inside a task): keeps reading, every new code goes to the router, and it
- *   closes only with ✕ (or Escape / Back).
+ *   closes with ✕ (or Escape / Back), or when the task ends (Open on a warning leaves it).
+ *
+ * Without a mode, `open` picks by the scan router: continuous while a task holds the scans
+ * (the Scan button inside a task), single otherwise.
  *
  * Touch devices only, like all scanning (spec #37).
  */
@@ -17,9 +20,14 @@ class CameraScan {
 	/** The open camera's mode; `null` while closed. */
 	mode = $state<CameraMode | null>(null);
 
-	open(mode: CameraMode = 'single'): void {
+	open(mode?: CameraMode): void {
 		if (!device.isTouch) return;
-		this.mode = mode;
+		this.mode = mode ?? (scanRouter.activeTask ? 'continuous' : 'single');
+	}
+
+	/** The task holding the scans ended: a continuous camera, which was reading for it, closes. */
+	taskEnded(): void {
+		if (this.mode === 'continuous') this.close();
 	}
 
 	close(): void {

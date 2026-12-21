@@ -1,7 +1,8 @@
 /**
  * The app's scan router: `ScanRouter` wired to Homebox, the browser and the BLE
  * scanner. The root layout calls `listenToBleScanner()`, which makes the router the
- * scanner's only subscriber; the camera and typed codes call `scanRouter.submit`.
+ * scanner's only subscriber; the camera calls `scanRouter.submit`. Screens holding a task
+ * register with `scanRouter.registerTask`; the root layout draws the task strip and frame.
  */
 
 import { goto } from '$app/navigation';
@@ -16,6 +17,9 @@ import { scanFeedback } from './feedback.svelte';
 import { lookupScan } from './lookup';
 import { ScanRouter } from './router.svelte';
 import type { ScanDecision } from './rule';
+
+/** A toast with a button (Open on the foreign-code warning) stays long enough to reach it. */
+const ACTION_TOAST_MS = 8000;
 
 /** Carry a scan decision out. The stand-ins (spec #39) are Browse filtered or searched. */
 export async function openDecision(decision: ScanDecision): Promise<void> {
@@ -49,7 +53,10 @@ export const scanRouter = new ScanRouter({
 	lookup: lookupScan,
 	open: openDecision,
 	feedback: (ok) => scanFeedback.signal(ok),
-	toast: (message, type) => void showToast(message, type),
+	toast: (message, type, action) =>
+		void (action
+			? showToast(message, type, ACTION_TOAST_MS, { action })
+			: showToast(message, type)),
 });
 
 /** Route every BLE scan through the router. Returns the unsubscribe. */

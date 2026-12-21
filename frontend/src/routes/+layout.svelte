@@ -13,9 +13,10 @@
 	import CollectionSelector from '$lib/components/CollectionSelector.svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import FrameFlash from '$lib/components/shell/FrameFlash.svelte';
+	import TaskStrip from '$lib/components/shell/TaskStrip.svelte';
 	import ScanCamera from '$lib/components/camera/ScanCamera.svelte';
 	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
-	import { listenToBleScanner } from '$lib/scan/scanRouter.svelte';
+	import { listenToBleScanner, scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { collectionStore } from '$lib/stores/collection.svelte';
 	import { uiStore, showToast } from '$lib/stores/ui.svelte';
@@ -68,6 +69,19 @@
 	// The scan router (spec #39) is the BLE scanner's only subscriber, on every screen while
 	// signed in: settings and chat included.
 	$effect(() => (isAuthenticated ? listenToBleScanner() : undefined));
+
+	// Task modes (spec #39): the strip and frame while a task holds the scans. Scanning is
+	// touch-only, so a mouse device never shows them.
+	let task = $derived(isAuthenticated && device.isTouch ? scanRouter.activeTask : undefined);
+
+	// A continuous camera reads for the task: it closes when the task ends (Open on a
+	// warning, Done, or leaving the screen).
+	let hadTask = false;
+	$effect(() => {
+		const hasTask = scanRouter.activeTask !== undefined;
+		if (hadTask && !hasTask) cameraScan.taskEnded();
+		hadTask = hasTask;
+	});
 
 	let installBannerBusy = $state(false);
 
@@ -244,10 +258,14 @@
 	<!-- The wide shell is a sidebar column beside the top bar and content -->
 	<div class="flex min-w-0 flex-1 flex-col {wideShell ? 'ml-sidebar' : ''}">
 		{#if wideShell}
-			<TopBar {title} />
+			<div class="sticky top-0 z-30">
+				<TopBar {title} />
+				{#if task}<TaskStrip {task} />{/if}
+			</div>
 		{:else}
 			<!-- Spacer for fixed header -->
 			<div class="pt-safe h-14 shrink-0"></div>
+			{#if phoneShell && task}<TaskStrip {task} class="top-below-header sticky" />{/if}
 		{/if}
 
 		<!-- Phone collection selector (below header, above content) -->

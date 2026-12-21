@@ -427,6 +427,7 @@
 							onChange={handleAssetIdChange}
 							excludeItemId={item.id}
 							onRefusalChange={(refused) => (assetIdRefused = refused)}
+							scanTaskLabel="Editing"
 						/>
 
 						<LocationSelector bind:value={draft.locationId} idPrefix="item-detail" />

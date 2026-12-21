@@ -376,6 +376,11 @@
 		-webkit-transform: translateZ(0);
 	}
 
+	/* Sticks just under the fixed phone header (h-14 plus the safe area): the task strip */
+	.top-below-header {
+		top: calc(3.5rem + env(safe-area-inset-top, 0px));
+	}
+
 	/* Bottom padding for the main column so the last content scrolls clear of the tab bar */
 	.pb-tab-bar {
 		padding-bottom: calc(var(--tab-bar-clear) + env(safe-area-inset-bottom, 0px) + 1.5rem);

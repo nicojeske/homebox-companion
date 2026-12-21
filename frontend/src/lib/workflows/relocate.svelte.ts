@@ -128,15 +128,15 @@ class RelocateWorkflow {
 
 	/**
 	 * Look up the item by asset ID, update its location, and append a log entry.
-	 * Shows a success or error toast.
+	 * Shows a success or error toast. Returns whether it moved.
 	 */
-	async processItemScan(assetId: string): Promise<void> {
+	async processItemScan(assetId: string): Promise<boolean> {
 		if (!this.targetLocation) {
 			showToast('Scan a location QR code first to set the destination.', 'warning');
-			return;
+			return false;
 		}
 
-		if (this.processing) return;
+		if (this.processing) return false;
 
 		this.processing = true;
 		this.error = null;
@@ -150,7 +150,7 @@ class RelocateWorkflow {
 			// 2. Guard: skip if already at the target location
 			if (item.locationId === this.targetLocation.id) {
 				showToast(`"${item.name}" is already in ${this.targetLocation.name}.`, 'info');
-				return;
+				return false;
 			}
 
 			// 3. Update location
@@ -174,11 +174,13 @@ class RelocateWorkflow {
 
 			showToast(`Moved "${item.name}" to ${this.targetLocation.name}.`, 'success');
 			log.info(`Moved ${item.name} (${item.id}) → ${this.targetLocation.name}`);
+			return true;
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
 			log.error('Failed to process item scan:', err);
 			this.error = msg;
 			showToast(`Failed to move item: ${msg}`, 'error');
+			return false;
 		} finally {
 			this.processing = false;
 		}

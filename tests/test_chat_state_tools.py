@@ -233,6 +233,16 @@ def test_update_item_keeps_the_loan_archived_and_the_sold_fields(make: Any) -> N
         assert sent[key] == source[key]
 
 
+def test_update_item_cannot_archive_or_unarchive() -> None:
+    stub = _Homebox(_item())
+    executor = _executor(stub)
+
+    schemas = {s["function"]["name"]: s["function"] for s in executor.get_tool_schemas()}
+    assert "archived" not in schemas["update_item"]["parameters"]["properties"]
+    assert not _run(executor, "update_item", {"item_id": "item-1", "archived": True}).success
+    assert stub.update_calls == []
+
+
 # ---- approval text and system prompt --------------------------------------------------------
 
 

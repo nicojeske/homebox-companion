@@ -951,9 +951,6 @@ class UpdateItemTool:
         )
         notes: str | None = Field(default=None, description="Optional new notes text")
         insured: bool | None = Field(default=None, description="Optional insurance status")
-        archived: bool | None = Field(
-            default=None, description="Raw archive flag; to mark an item gone or bring it back use mark_gone/undo_gone"
-        )
         manufacturer: str | None = Field(default=None, description="Optional new manufacturer")
         model_number: str | None = Field(default=None, alias="modelNumber", description="Optional new model number")
         serial_number: str | None = Field(default=None, alias="serialNumber", description="Optional new serial number")
@@ -991,7 +988,6 @@ class UpdateItemTool:
             "description": (params.description if params.description is not None else current.get("description", "")),
             "quantity": params.quantity if params.quantity is not None else current.get("quantity", 1),
             "insured": params.insured if params.insured is not None else current.get("insured", False),
-            "archived": params.archived if params.archived is not None else current.get("archived", False),
             "assetId": current.get("assetId", ""),
             "notes": params.notes if params.notes is not None else current.get("notes", ""),
             "manufacturer": params.manufacturer if params.manufacturer is not None else current.get("manufacturer", ""),

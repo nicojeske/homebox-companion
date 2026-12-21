@@ -80,7 +80,7 @@ def test_returned_then_undo_puts_the_loan_back() -> None:
 def test_undo_refuses_names_no_state_change_writes() -> None:
     client, stub = _make(_item())
 
-    sneaky = {"before": {"fields": {"Barcode": None}}, "after": {"fields": {"Barcode": "4006381333931"}}}
+    sneaky = {"before": {"entity": {"name": "A"}}, "after": {"entity": {"name": "B"}}}
     response = client.post("/items/item-1/state/undo", json=sneaky)
 
     assert response.status_code == 422

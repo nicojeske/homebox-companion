@@ -6,6 +6,8 @@
 - ``POST /items/{id}/state/gone``: the item left the household (sold, given away, thrown away, lost).
 - ``POST /items/{id}/state/not-gone``: Not gone after all.
 - ``POST /items/{id}/state/move``: move to a location; ends a loan, brings a gone item back.
+- ``POST /items/{id}/state/from-draft``: Quick-add's This is it: a draft's values, Asset ID and
+  location on an existing item, nothing overwritten (spec #42).
 - ``POST /items/{id}/state/undo``: write back the ``undo`` snapshot any of these answered with.
 
 Each answers ``StateChangeResponse``: the toast's words, the snapshot for its Undo and the new
@@ -17,12 +19,22 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from homebox_companion import HomeboxClient
-from server.schemas.item_state import GoneRequest, LendRequest, MoveRequest, StateChangeResponse, StateUndo
+from server.schemas.item_state import (
+    FromDraftRequest,
+    GoneRequest,
+    LendRequest,
+    MoveRequest,
+    StateChangeResponse,
+    StateUndo,
+)
+from server.services.asset_id_reader import AssetIdReader
+from server.services.asset_id_refusal import check_asset_id
 from server.services.borrowers import Borrowers
 from server.services.item_state import (
+    FromDraft,
     Gone,
     Lend,
     Move,
@@ -33,8 +45,9 @@ from server.services.item_state import (
     change_item_state,
     lend_with_borrowers,
 )
+from server.services.product_barcodes import normalized_or_422
 
-from ..dependencies import get_borrowers, get_client, get_local_date, get_token
+from ..dependencies import get_asset_id_reader, get_borrowers, get_client, get_local_date, get_token
 
 router = APIRouter()
 
@@ -92,6 +105,28 @@ async def not_gone(item_id: str, ctx: Context) -> StateChangeResponse:
 async def move_item(item_id: str, request: MoveRequest, ctx: Context) -> StateChangeResponse:
     """Move: sets the location; a lent item's loan ends, a gone item comes back (409 when already there)."""
     return await ctx.change(item_id, Move(request.location_id))
+
+
+@router.post("/items/{item_id}/state/from-draft")
+async def update_from_draft(
+    item_id: str,
+    request: FromDraftRequest,
+    ctx: Context,
+    asset_ids: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
+) -> StateChangeResponse:
+    """This is it: fill empty fields, put on the Asset ID, move (409 when there is nothing to write).
+
+    A held or automatic-zone Asset ID is refused (422) like on every Asset ID write, but one the
+    item is Tagged with already is simply left out.
+    """
+    if request.asset_id and (
+        refusal := await check_asset_id(asset_ids, ctx.token, request.asset_id, exclude_id=item_id)
+    ):
+        raise HTTPException(status_code=422, detail=refusal.message)
+    values = request.values.model_dump(by_alias=True, exclude_none=True)
+    barcode = normalized_or_422(request.barcode) if request.barcode else None
+    change = FromDraft(values=values, asset_id=request.asset_id, barcode=barcode, location_id=request.location_id)
+    return await ctx.change(item_id, change)
 
 
 @router.post("/items/{item_id}/state/undo")

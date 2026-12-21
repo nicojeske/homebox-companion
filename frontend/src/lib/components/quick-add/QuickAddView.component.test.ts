@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
 	problems: vi.fn(),
 	likelyDuplicates: vi.fn(),
 	upload: vi.fn(),
+	get: vi.fn(),
+	fromDraft: vi.fn(),
 	goto: vi.fn(),
 	pathOf: vi.fn(),
 	touch: false,
@@ -17,8 +19,11 @@ vi.mock('$lib/api/items', () => ({
 		problems: mocks.problems,
 		likelyDuplicates: mocks.likelyDuplicates,
 		uploadAttachment: mocks.upload,
+		get: mocks.get,
+		fromDraft: mocks.fromDraft,
 	},
 }));
+vi.mock('$lib/search/counts.svelte', () => ({ searchCounts: { refresh: vi.fn() } }));
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
 vi.mock('$lib/stores/device.svelte', () => ({
@@ -296,6 +301,92 @@ describe('QuickAddView: the duplicate sheet', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 		expect(mocks.goto).not.toHaveBeenCalled();
 		expect(add.form.field('name').value).toBe('Bosch drill');
+	});
+});
+
+describe('QuickAddView: This is it', () => {
+	const existing = {
+		id: 'old',
+		name: 'Bosch Drill',
+		assetId: '1000-005',
+		manufacturer: null,
+		modelNumber: null,
+		serialNumber: null,
+		purchasePrice: null,
+		purchaseFrom: null,
+		description: null,
+		notes: null,
+		parent: { id: 'g', name: 'Garage' },
+		fields: [],
+		attachments: [],
+		state: { status: 'home', loan: null },
+	};
+	const drill = {
+		id: 'old',
+		name: 'Bosch Drill',
+		assetId: null,
+		thumbnailId: null,
+		path: [{ id: 'g', name: 'Garage' }],
+		state: { status: 'home', loan: null },
+		reasons: ['name'],
+	};
+
+	async function openChecklist(serial = 'S-1') {
+		mocks.likelyDuplicates.mockResolvedValue({ candidates: [drill] });
+		mocks.get.mockResolvedValue(existing);
+		setup();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Bosch drill' } });
+		add.form.set('serial', serial, null);
+		await fireEvent.click(saveButton());
+		await screen.findByText('You may already have this');
+		await fireEvent.click(screen.getByRole('button', { name: 'This is it' }));
+	}
+
+	it('shows the ticked checklist and Update and open writes it, opens the item and clears the draft', async () => {
+		mocks.fromDraft.mockResolvedValue({ message: 'Updated from your draft', undo: {}, state: {} });
+		await openChecklist();
+		expect(await screen.findByLabelText('Fill Serial')).toBeChecked();
+		expect(screen.getByLabelText('Move it to Garage › Shelf A')).toBeChecked();
+
+		await fireEvent.click(screen.getByLabelText('Move it to Garage › Shelf A'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Update and open' }));
+
+		await vi.waitFor(() => expect(mocks.goto).toHaveBeenCalledWith('/items/old'));
+		expect(mocks.fromDraft).toHaveBeenCalledWith(
+			'old',
+			{ values: { serialNumber: 'S-1' } },
+			undefined
+		);
+		expect(add.form.field('name').value).toBe('');
+	});
+
+	it('Just open in the checklist confirms the discard', async () => {
+		await openChecklist();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Just open' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
+		expect(mocks.goto).toHaveBeenCalledWith('/items/old');
+		expect(mocks.fromDraft).not.toHaveBeenCalled();
+	});
+
+	it('a refused write shows its message and keeps the draft', async () => {
+		mocks.fromDraft.mockRejectedValue(new Error('Asset ID is held'));
+		await openChecklist();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Update and open' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Asset ID is held');
+		expect(mocks.goto).not.toHaveBeenCalled();
+		expect(add.form.field('name').value).toBe('Bosch drill');
+	});
+
+	it('with nothing to tick it asks to discard, then just opens the item', async () => {
+		mocks.likelyDuplicates.mockResolvedValue({ candidates: [drill] });
+		mocks.get.mockResolvedValue({ ...existing, parent: { id: 'a', name: 'Shelf A' } });
+		setup();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Bosch drill' } });
+		await fireEvent.click(saveButton());
+		await screen.findByText('You may already have this');
+		await fireEvent.click(screen.getByRole('button', { name: 'This is it' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
+		expect(mocks.goto).toHaveBeenCalledWith('/items/old');
 	});
 });
 

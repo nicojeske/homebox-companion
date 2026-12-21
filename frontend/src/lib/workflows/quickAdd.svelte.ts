@@ -12,6 +12,7 @@ import { errorMessage } from '$lib/utils/errorMessage';
 import { defaultLocation, loadLastLocation, saveLastLocation } from '$lib/utils/quickAddLocation';
 import { QuickAddForm } from './quickAddForm.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
+import { ThisIsIt } from './quickAddThisIsIt.svelte';
 
 /** The confirmation card's content. */
 export interface SavedItem {
@@ -27,6 +28,8 @@ export class QuickAdd {
 	readonly form = new QuickAddForm();
 	/** The photos on the form; they upload after the item is created. */
 	readonly photos = new QuickAddPhotos();
+	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
+	readonly thisIsIt = new ThisIsIt(this.form, this.photos, () => this.discardDraft());
 	private _phase = $state<'form' | 'saved'>('form');
 	private _saving = $state(false);
 	private _error = $state<string | null>(null);

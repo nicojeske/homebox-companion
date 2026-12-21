@@ -9,6 +9,7 @@ import { authStore } from '../stores/auth.svelte';
 import { abortSignalAny } from '../utils/abortSignal';
 import { ApiError, request } from './client';
 import { chatLogger as log } from '../utils/logger';
+import { localDate } from '../utils/itemState';
 
 const BASE_URL = '/api';
 
@@ -50,6 +51,7 @@ export interface ApprovalDisplayInfo {
 	asset_id?: string;
 	location?: string;
 	action_type?: 'delete' | 'create' | 'update';
+	summary?: string; // The effect in words, for lend / return / gone ("Lend Drill to Jonas, due back 1 Dec")
 }
 
 export interface ChatApprovalEvent {
@@ -168,6 +170,8 @@ export function sendMessage(message: string, options: SendMessageOptions = {}): 
 		try {
 			const headers: Record<string, string> = {
 				'Content-Type': 'application/json',
+				// The device's day: what "until Friday" and "overdue" mean to the assistant
+				'X-Local-Date': localDate(),
 			};
 			if (authStore.token) {
 				headers['Authorization'] = `Bearer ${authStore.token}`;

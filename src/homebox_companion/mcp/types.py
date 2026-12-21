@@ -9,6 +9,8 @@ This module contains the shared types used across MCP tool implementations:
 
 from __future__ import annotations
 
+from contextvars import ContextVar
+from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
@@ -23,7 +25,15 @@ __all__ = [
     "ToolResult",
     "Tool",
     "DisplayInfo",
+    "current_today",
 ]
+
+_local_today: ContextVar[date | None] = ContextVar("local_today", default=None)
+
+
+def current_today() -> date:
+    """Today on the user's device while a tool runs (set by ``ToolExecutor.execute``), else the server's date."""
+    return _local_today.get() or date.today()
 
 
 class ToolPermission(StrEnum):
@@ -89,6 +99,7 @@ class DisplayInfo(BaseModel):
     item_name: str | None = None  # Kept for backward compatibility with item operations
     asset_id: str | None = None
     location: str | None = None
+    summary: str | None = None  # The effect in words, for tools whose card is a sentence (lend, gone)
 
 
 class ToolResult(BaseModel):

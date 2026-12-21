@@ -25,7 +25,7 @@ import json
 import time
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from loguru import logger
@@ -231,6 +231,15 @@ Location hierarchy (for "where is X" answers):
 - If the user asks for a full location tree or hierarchy, use get_location_tree
   and display the complete nested structure.
 
+Lent and gone items
+- "I lent X to Jonas (until Friday)" -> lend_item (resolve the day from today's date below). Jonas brought it
+  back -> return_item. Item state (lent to / since / due back / overdue, gone reason / date) is in get_item;
+  lists only show gone, so call get_item to see who has an item.
+- An item that LEFT the household ("I threw the old kettle away", sold, given away, lost) -> mark_gone with
+  the reason, NOT delete_item. Found again or marked by mistake -> undo_gone.
+- delete_item is only for mistakes and duplicates; it stays behind approval like every write.
+- update_item is not for the loan or gone state.
+
 Approval handling (writes)
 - Do not ask for textual confirmation to perform writes.
 - If you are proposing any change, include the write tool calls in the same message so the UI can show approval badges.
@@ -286,13 +295,16 @@ class LLMClient:
     """
 
     @staticmethod
-    def get_system_prompt() -> str:
+    def get_system_prompt(today: date | None = None) -> str:
         """Get the system prompt for the chat assistant.
+
+        Args:
+            today: The user's local date; the prompt says what it is, so "until Friday" resolves.
 
         Returns:
             The system prompt string.
         """
-        return SYSTEM_PROMPT
+        return f"{SYSTEM_PROMPT}\nToday's date is {(today or date.today()).isoformat()}.\n"
 
     @staticmethod
     def get_resolved_model() -> str:

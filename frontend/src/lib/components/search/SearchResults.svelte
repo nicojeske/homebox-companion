@@ -19,6 +19,7 @@
 	import IndexingNote from '$lib/components/IndexingNote.svelte';
 	import Loader from '$lib/components/Loader.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
+	import SelectionHeaderButton from '$lib/components/selection/SelectionHeaderButton.svelte';
 	import ItemRow from '$lib/components/items/ItemRow.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { resolveNavHref } from '$lib/navigation/config';
@@ -204,14 +205,11 @@
 </script>
 
 {#snippet selectAllButton()}
-	<button
-		type="button"
+	<SelectionHeaderButton
+		label={selectingAll ? 'Selecting…' : allTicked ? 'Clear all' : 'Select all'}
 		onclick={() => void toggleSelectAll()}
 		disabled={selectingAll}
-		class="min-h-touch rounded-control px-sm font-interface text-section-tab text-brass-ink disabled:opacity-50 {FOCUS_RING}"
-	>
-		{selectingAll ? 'Selecting…' : allTicked ? 'Clear all' : 'Select all'}
-	</button>
+	/>
 {/snippet}
 
 {#snippet headerActions()}

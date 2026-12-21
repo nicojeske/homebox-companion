@@ -16,12 +16,23 @@ export interface LongPressOptions {
 	duration?: number;
 	/** If true, the long press action is disabled and will not fire */
 	disabled?: boolean;
+	/**
+	 * Eat the click that ends a long press, so the press is not also a tap. If no click follows
+	 * (the finger slid off), the next real tap still goes through after 600 ms.
+	 */
+	swallowClick?: boolean;
 }
+
+const SWALLOW_WINDOW_MS = 600;
 
 export function longpress(node: HTMLElement, options: LongPressOptions) {
 	let duration = options.duration ?? 500;
 	let onLongPress = options.onLongPress;
 	let disabled = options.disabled ?? false;
+	let swallowClick = options.swallowClick ?? false;
+	/** A long press just fired: the click that ends it is not a tap. */
+	let held = false;
+	let heldTimer: ReturnType<typeof setTimeout> | null = null;
 	let timeoutId: ReturnType<typeof setTimeout> | null = null;
 	let startX: number = 0;
 	let startY: number = 0;
@@ -65,6 +76,11 @@ export function longpress(node: HTMLElement, options: LongPressOptions) {
 			if (navigator.vibrate) {
 				navigator.vibrate(50);
 			}
+			if (swallowClick) {
+				held = true;
+				if (heldTimer) clearTimeout(heldTimer);
+				heldTimer = setTimeout(() => (held = false), SWALLOW_WINDOW_MS);
+			}
 			onLongPress();
 			// Clear the timeout to indicate long press was triggered
 			timeoutId = null;
@@ -99,6 +115,13 @@ export function longpress(node: HTMLElement, options: LongPressOptions) {
 		}
 	}
 
+	function swallowHeldClick(event: Event) {
+		if (!held) return;
+		held = false;
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
 	function handleContextMenu(event: Event) {
 		// Prevent context menu from showing during long press
 		if (timeoutId) {
@@ -118,6 +141,9 @@ export function longpress(node: HTMLElement, options: LongPressOptions) {
 	node.addEventListener('mouseleave', handleEnd);
 	node.addEventListener('mousemove', handleMove);
 
+	// Capture, so it runs before the element's own click handlers
+	node.addEventListener('click', swallowHeldClick, true);
+
 	// Prevent context menu
 	node.addEventListener('contextmenu', handleContextMenu);
 
@@ -126,6 +152,7 @@ export function longpress(node: HTMLElement, options: LongPressOptions) {
 			duration = newOptions.duration ?? 500;
 			onLongPress = newOptions.onLongPress;
 			disabled = newOptions.disabled ?? false;
+			swallowClick = newOptions.swallowClick ?? false;
 		},
 		destroy() {
 			handleEnd();
@@ -145,6 +172,8 @@ export function longpress(node: HTMLElement, options: LongPressOptions) {
 			node.removeEventListener('mouseup', handleEnd);
 			node.removeEventListener('mouseleave', handleEnd);
 			node.removeEventListener('mousemove', handleMove);
+			node.removeEventListener('click', swallowHeldClick, true);
+			if (heldTimer) clearTimeout(heldTimer);
 			node.removeEventListener('contextmenu', handleContextMenu);
 		},
 	};

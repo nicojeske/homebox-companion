@@ -40,20 +40,6 @@
 		onselect,
 	}: Props = $props();
 
-	/** A long press just fired: the click that ends it is not a tap or a navigation. */
-	let held = false;
-	function swallowHeldClick(e: Event): void {
-		if (!held) return;
-		held = false;
-		e.preventDefault();
-		e.stopPropagation();
-	}
-	function pressedAndHeld(): void {
-		held = true;
-		setTimeout(() => (held = false), 600);
-		onselect?.();
-	}
-
 	const CELL = `relative flex min-w-0 flex-col gap-xs rounded-tag p-xs text-left hover:bg-brass-wash ${FOCUS_RING}`;
 
 	function onclick(e: MouseEvent): void {
@@ -111,8 +97,7 @@
 	<a
 		href={resolveNavHref(`/items/${item.id}`)}
 		{onclick}
-		onclickcapture={swallowHeldClick}
-		use:longpress={{ onLongPress: pressedAndHeld, disabled: !onselect }}
+		use:longpress={{ onLongPress: () => onselect?.(), disabled: !onselect, swallowClick: true }}
 		aria-current={open ? 'true' : undefined}
 		class="{CELL} {open ? 'bg-brass-wash' : ''}"
 	>

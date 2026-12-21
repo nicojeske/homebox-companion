@@ -62,3 +62,11 @@ Probe: `tests/test_search_index_probe_live.py` (full-build cost).
 - **The client's shared limiter gives ~10 requests/s, not 30.** `rate_limiter.per_sec(30, burst=10)` in throttled-py refills its token bucket once per whole second and caps it at the burst, so at most 10 tokens come per second (measured 9.6 to 10.2 req/s). `per_sec(30, burst=30)` does give 30/s. Only writes and `get_attachment` go through it; reads (`get_item`, lists) are not limited.
 - Homebox itself is fast: on a local container `GET /entities/{id}` takes ~1 ms and all summaries of ~100 items come in ~3 ms (~300 items: ~10 ms, ~260 KB).
 - **Full build** (one summary request, then one `GET /entities/{id}` per item): 1,000 items take ~100 s at the limiter as configured, ~33 s at a real 30/s, ~1 s unlimited on a local container. 500 items: ~50 s / ~17 s; 2,000: ~200 s / ~67 s; 5,000: ~520 s / ~170 s.
+
+## Parallel state writes
+
+Probe: `tests/test_bulk_state_probe_live.py` (spec #44, bulk actions).
+
+- **Four item state changes at a time are safe.** 40 mixed changes (Move, Lend, Returned, Gone, Not gone after all) and then their 40 Undos, four in flight, through the `/items/{id}/state/*` routes: all 200, no `SQLITE_BUSY`, no limiter rejection, and every item's other custom fields keep their ids and values.
+- **The write limiter sets the pace**: one limited PUT per change, so a batch runs at ~10 changes/s whatever the concurrency (1, 4 and 8 in flight: 40 changes in ~3.4 / ~3.3 / ~4.2 s). More in flight only lengthens each call's wait in the limiter.
+- Homebox has headroom: with the limiter removed, 4, 16 and 40 concurrent changes all succeeded at ~40 to ~110 changes/s on a local container.

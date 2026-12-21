@@ -46,6 +46,7 @@ import { checkRouteAccess, routeGuards } from './routeGuard';
 
 const gated: Array<[string, () => boolean, string]> = [
 	['/move', routeGuards.move, 'idle'],
+	['/shelf', routeGuards.shelf, 'idle'],
 	['/location', routeGuards.location, 'idle'],
 	['/capture', routeGuards.capture, 'capturing'],
 	['/review', routeGuards.review, 'reviewing'],

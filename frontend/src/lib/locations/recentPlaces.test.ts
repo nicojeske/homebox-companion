@@ -24,6 +24,7 @@ const entry = (id: string, path: string[], itemCount = 0): LocationOverviewEntry
 	itemCount,
 	lentCount: 0,
 	directCount: 0,
+	catchAll: false,
 	photos: [],
 });
 

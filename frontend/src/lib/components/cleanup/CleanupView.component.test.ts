@@ -9,6 +9,9 @@ const { goto, device } = vi.hoisted(() => ({
 vi.mock('$app/navigation', () => ({ goto, pushState: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('http://localhost/cleanup') } }));
 vi.mock('$lib/stores/device.svelte', () => ({ device }));
+vi.mock('./compare/CompareView.svelte', async () => ({
+	default: (await import('./compare/CompareViewStub.svelte')).default,
+}));
 vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
 	default: (await import('./ItemViewStub.svelte')).default,
 }));
@@ -63,12 +66,14 @@ const GROUPS: ProblemGroup[] = [
 		id: 'g1',
 		members: ['g1', 'g2', 'g3'].map((i) => member(i)),
 		reasons: ['name'],
+		places: [],
 	},
 	{
 		kind: 'duplicate',
 		id: 'h1',
 		members: [member('h1', 'Drill'), member('h2', 'Drill')],
 		reasons: ['barcode'],
+		places: [],
 	},
 ];
 

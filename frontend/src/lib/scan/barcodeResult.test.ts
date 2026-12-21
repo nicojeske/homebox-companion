@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { BarcodeLookup } from '$lib/api/barcode';
-import { canLookUpAgain, lookupLine, matchCountLine, similarNamesQuery } from './barcodeResult';
+import {
+	canLookUpAgain,
+	lookupLine,
+	lookupLineParts,
+	matchCountLine,
+	similarNamesQuery,
+} from './barcodeResult';
 
 function lookup(overrides: Partial<BarcodeLookup>): BarcodeLookup {
 	return {
@@ -33,6 +39,24 @@ describe('lookupLine', () => {
 		expect(lookupLine(lookup({ status: 'limit_reached', product: null }))).toBe(
 			'Lookup limit reached for today'
 		);
+	});
+});
+
+describe('lookupLineParts', () => {
+	it('sets the title and brand of a hit in italics', () => {
+		expect(lookupLineParts(lookup({}))).toEqual([
+			{ text: 'Not on any item. Lookup found ' },
+			{ text: 'Gel Pen 0.7', em: true },
+			{ text: ' (' },
+			{ text: 'Pilot', em: true },
+			{ text: ')' },
+		]);
+	});
+
+	it('is the plain line otherwise', () => {
+		expect(lookupLineParts(lookup({ status: 'miss', product: null }))).toEqual([
+			{ text: 'Not on any item. Lookup found nothing' },
+		]);
 	});
 });
 

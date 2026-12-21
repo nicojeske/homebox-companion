@@ -23,7 +23,8 @@
 		formatAssetId(assetIdNumber(decodeURIComponent(page.params.assetId ?? '')))
 	);
 
-	$effect(() => setHeaderTitle(`Put ${assetId} on...`));
+	// The header names the action (the button that led here); the number is in the section tab.
+	$effect(() => setHeaderTitle('Tag an existing item'));
 
 	let ready = $state(false);
 

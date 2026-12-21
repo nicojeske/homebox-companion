@@ -30,7 +30,8 @@
 
 	const code = $derived(decodeURIComponent(page.params.code ?? ''));
 
-	$effect(() => setHeaderTitle(`Put ${code} on...`));
+	// The header names the action (the button that led here); the code is in the section tab.
+	$effect(() => setHeaderTitle('Put on an existing item'));
 
 	let ready = $state(false);
 	/** The looked-up product (from the server's cache: the barcode page just asked). */
@@ -92,7 +93,7 @@
 		]);
 		const seen = new Set(similar.map((item) => item.id));
 		return [
-			...similar.map(fromSearch),
+			...similar.map((item) => fromSearch(item)),
 			...recent.filter((item) => !seen.has(item.id)).map(fromRecent),
 		];
 	}

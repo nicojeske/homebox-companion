@@ -12,6 +12,8 @@
 	import { onMount } from 'svelte';
 	import { Search } from 'lucide-svelte';
 	import { items as itemsApi } from '$lib/api/items';
+	import { locationStore } from '$lib/stores/locations.svelte';
+	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
@@ -68,11 +70,7 @@
 		const mine = (controller = new AbortController());
 		failed = null;
 		try {
-			const found = text
-				? (await itemsApi.search({ q: text, pageSize: 25, signal: mine.signal })).items.map(
-						fromSearch
-					)
-				: await startItems(mine.signal);
+			const found = text ? await searchRows(text, mine.signal) : await startItems(mine.signal);
 			if (mine.signal.aborted) return;
 			results = found;
 			for (const item of found) {
@@ -93,6 +91,23 @@
 			failed = errorMessage(err, 'Something went wrong');
 			results = [];
 		}
+	}
+
+	/** Homebox's search, each row with its full location path (from the location tree). */
+	async function searchRows(text: string, signal: AbortSignal): Promise<PickerItem[]> {
+		const [result] = await Promise.all([
+			itemsApi.search({ q: text, pageSize: 25, signal }),
+			locationStore.flatList.length > 0
+				? Promise.resolve()
+				: locationNavigator.loadTree().catch(() => {
+						// rows fall back to the direct location
+					}),
+		]);
+		return result.items.map((r) => fromSearch(r, locationPath));
+	}
+
+	function locationPath(locationId: string): string | undefined {
+		return locationStore.flatList.find((f) => f.location.id === locationId)?.path;
 	}
 
 	let timer: ReturnType<typeof setTimeout> | undefined;

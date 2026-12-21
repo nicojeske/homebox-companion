@@ -89,7 +89,7 @@ class LocationStore {
 		if (!lastPathItem || lastPathItem.id !== this._selected.id) {
 			pathNames.push(this._selected.name);
 		}
-		return pathNames.join(' / ');
+		return pathNames.join(' › ');
 	}
 
 	// =========================================================================

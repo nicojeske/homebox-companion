@@ -53,13 +53,21 @@ export function replaceQuestion(newAssetId: string): PickerConfirmFor {
 			: null;
 }
 
-export function fromSearch(r: ItemSearchResult): PickerItem {
+/**
+ * A search result as a row. A search result names only its direct location; `pathOf` (the
+ * location tree's full paths, when loaded) gives the whole path, as the recent list shows.
+ */
+export function fromSearch(
+	r: ItemSearchResult,
+	pathOf: (locationId: string) => string | undefined = () => undefined
+): PickerItem {
+	const location = r.location;
 	return {
 		id: r.id,
 		name: r.name,
 		assetId: r.assetId ?? null,
 		thumbnailId: r.thumbnailId ?? null,
-		sub: r.location?.name ?? '',
+		sub: (location && (pathOf(location.id) ?? location.name)) || '',
 	};
 }
 

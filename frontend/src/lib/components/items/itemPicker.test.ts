@@ -87,6 +87,22 @@ describe('projections', () => {
 	});
 });
 
+describe('fromSearch with the location paths known', () => {
+	it('shows the full location path, like the recent list', () => {
+		const row = fromSearch(
+			{
+				id: 'x',
+				name: 'Cups',
+				quantity: 1,
+				location: { id: 'drawer', name: 'Drawer 2' },
+				tags: [],
+			},
+			(id) => (id === 'drawer' ? 'Kitchen › Drawer 2' : undefined)
+		);
+		expect(row.sub).toBe('Kitchen › Drawer 2');
+	});
+});
+
 describe('titleMatchFirst', () => {
 	const named = (id: string, name: string): PickerItem => ({ ...item(id, null), name });
 	const list = [

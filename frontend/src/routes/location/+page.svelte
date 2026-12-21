@@ -167,7 +167,7 @@
 	function selectCurrentLocation() {
 		// Use the stored current location from navigateInto instead of traversing stale tree
 		if (locationNavigator.currentLocation) {
-			const pathStr = locationStore.path.map((p) => p.name).join(' / ');
+			const pathStr = locationStore.path.map((p) => p.name).join(' › ');
 			locationNavigator.selectLocation(locationNavigator.currentLocation, pathStr);
 		}
 	}

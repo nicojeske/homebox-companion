@@ -6,7 +6,6 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import Button from '$lib/components/Button.svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
-	import BackLink from '$lib/components/BackLink.svelte';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
@@ -17,12 +16,13 @@
 	import type { ItemSearchResult } from '$lib/types';
 	import {
 		canLookUpAgain,
-		lookupLine,
+		lookupLineParts,
 		matchCountLine,
 		similarNamesQuery,
 	} from '$lib/scan/barcodeResult';
 	import { findSimilarItems } from '$lib/scan/similarNames';
 	import { applyRouteGuard } from '$lib/utils/routeGuard';
+	import { setHeaderTitle } from '$lib/stores/shell.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { createLogger } from '$lib/utils/logger';
 
@@ -31,6 +31,9 @@
 	const SIMILAR_LIMIT = 8;
 
 	const code = $derived(page.params.code ?? '');
+
+	// Like the asset ID page, a scan destination with no Back link: the header names it.
+	$effect(() => setHeaderTitle('Product barcode'));
 
 	let authorised = $state(false);
 	let matches = $state<BarcodeMatch[] | null>(null);
@@ -140,16 +143,18 @@
 	}
 
 	function matchSub(match: BarcodeMatch): string {
-		const path = match.path.map((segment) => segment.name).join(' / ');
+		const path = match.path.map((segment) => segment.name).join(' › ');
 		return match.archived ? (path ? `${path} · Archived` : 'Archived') : path;
 	}
 </script>
 
+<svelte:head>
+	<title>{code} - Homebox Companion</title>
+</svelte:head>
+
 <AppContainer>
 	<div class="flex flex-col gap-lg pb-section pt-sm">
 		<div>
-			<BackLink href="/" label="Home" />
-			<p class="font-interface text-section-tab text-ink-faded">Product barcode</p>
 			<h1 class="break-all font-record text-headline text-ink" data-testid="barcode-code">
 				{code}
 			</h1>
@@ -181,7 +186,8 @@
 					<Skeleton width="80%" height="1rem" />
 				{:else if lookup}
 					<p class="font-interface text-slip text-ink" data-testid="lookup-line">
-						{lookupLine(lookup)}
+						{#each lookupLineParts(lookup) as part, i (i)}{#if part.em}<em>{part.text}</em
+								>{:else}{part.text}{/if}{/each}
 					</p>
 					{#if canLookUpAgain(lookup)}
 						<button

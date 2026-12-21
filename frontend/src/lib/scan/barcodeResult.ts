@@ -43,6 +43,24 @@ export function similarNamesQuery(
 	return title ? { title, brand: lookup.product?.brand ?? null } : null;
 }
 
+/** A piece of the lookup line; `em` pieces (the product's title and brand) are set in italics. */
+export interface LinePart {
+	text: string;
+	em?: boolean;
+}
+
+/** `lookupLine` in pieces, so the page sets the title and brand in italics (as the spec shows). */
+export function lookupLineParts(lookup: BarcodeLookup): LinePart[] {
+	const product = lookup.status === 'hit' ? lookup.product : null;
+	if (!product) return [{ text: lookupLine(lookup) }];
+	const parts: LinePart[] = [
+		{ text: 'Not on any item. Lookup found ' },
+		{ text: product.title, em: true },
+	];
+	if (product.brand) parts.push({ text: ' (' }, { text: product.brand, em: true }, { text: ')' });
+	return parts;
+}
+
 /** "Look up again" is offered on a result served from the cache. */
 export function canLookUpAgain(lookup: BarcodeLookup): boolean {
 	return lookup.cached && (lookup.status === 'hit' || lookup.status === 'miss');

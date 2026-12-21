@@ -1,0 +1,40 @@
+/**
+ * What a selection bar's button does, shared by every screen that owns a `Selection` (Search, the
+ * location page): one controller per screen, one `BulkActionSheets` beside it. A new bulk action
+ * adds its open flag and its case in `handle` here, and its sheet in `BulkActionSheets.svelte`;
+ * the screens stay as they are.
+ */
+import { moveSpec, type BulkActionSpec, type BulkTarget } from '$lib/services/bulkActions';
+import { bulkRunner } from '$lib/services/bulkRunner.svelte';
+import type { BulkActionHandler } from './actions';
+import type { Selection } from './selection.svelte';
+
+export class BulkActions<T extends { id: string }> {
+	movePicking = $state(false);
+
+	constructor(
+		private readonly selection: Selection<T>,
+		/** One ticked row as the runner's target: what the confirm sheet can say before any write. */
+		private readonly targetOf: (item: T) => BulkTarget,
+		/** The run is over (reload the screen's list); failed and not done items stay selected. */
+		private readonly onsettled: () => void = () => {}
+	) {}
+
+	/** Propose the action to the runner; the failed and not done items stay selected. */
+	propose = (spec: BulkActionSpec): void => {
+		bulkRunner.propose(spec, this.selection.items.map(this.targetOf), (unresolved) => {
+			this.selection.retain(unresolved);
+			this.onsettled();
+		});
+	};
+
+	proposeMove(location: { id: string; name: string }): void {
+		this.propose(moveSpec(location));
+	}
+
+	/** The bars' `onaction`. */
+	handle: BulkActionHandler = (id) => {
+		if (bulkRunner.running) return;
+		if (id === 'move') this.movePicking = true;
+	};
+}

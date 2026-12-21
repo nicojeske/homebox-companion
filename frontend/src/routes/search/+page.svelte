@@ -35,11 +35,9 @@
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { device } from '$lib/stores/device.svelte';
 	import { searchKey } from '$lib/search/params';
-	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
-	import { moveSpec, type BulkActionSpec, type BulkTarget } from '$lib/services/bulkActions';
-	import { bulkRunner } from '$lib/services/bulkRunner.svelte';
-	import { locationStore } from '$lib/stores/locations.svelte';
-	import type { BulkActionHandler } from '$lib/selection/actions';
+	import BulkActionSheets from '$lib/components/selection/BulkActionSheets.svelte';
+	import type { BulkTarget } from '$lib/services/bulkActions';
+	import { BulkActions } from '$lib/selection/bulkActions.svelte';
 	import { selectionBar } from '$lib/selection/phoneBar.svelte';
 	import { Selection } from '$lib/selection/selection.svelte';
 	import type { SearchHit } from '$lib/types';
@@ -58,8 +56,6 @@
 
 	const selection = new Selection<SearchHit>();
 
-	let movePicking = $state(false);
-
 	/** A hit as the bulk runner's target: what the confirm sheet can say before anything is written. */
 	function targetOf(hit: SearchHit): BulkTarget {
 		return {
@@ -71,18 +67,8 @@
 		};
 	}
 
-	/** Propose the action to the runner; the failed and not done items stay selected. */
-	function propose(spec: BulkActionSpec): void {
-		bulkRunner.propose(spec, selection.items.map(targetOf), (unresolved) => {
-			selection.retain(unresolved);
-		});
-	}
-
-	/** What a bar button does. Later tickets add their actions here. */
-	const onBulkAction: BulkActionHandler = (id) => {
-		if (bulkRunner.running) return;
-		if (id === 'move') movePicking = true;
-	};
+	const bulk = new BulkActions(selection, targetOf);
+	const onBulkAction = bulk.handle;
 
 	function hitOf(id: string): SearchHit | undefined {
 		return (
@@ -197,14 +183,4 @@
 	{/snippet}
 </ListDetail>
 
-<LocationPickerSheet
-	bind:open={movePicking}
-	itemName="{selection.count} {selection.count === 1 ? 'item' : 'items'}"
-	onpick={async (locationId) => {
-		const name =
-			locationStore.flatList.find((f) => f.location.id === locationId)?.location.name ??
-			'the location';
-		propose(moveSpec({ id: locationId, name }));
-		return true;
-	}}
-/>
+<BulkActionSheets {bulk} {selection} />

@@ -13,17 +13,19 @@
 		label: string;
 		value: string;
 		busy?: boolean;
+		/** Whose answer it is: "AI" by default, "Lookup" for a barcode lookup's (Quick-add). */
+		source?: string;
 		onuse: () => void;
 		ondismiss: () => void;
 	}
 
-	let { label, value, busy = false, onuse, ondismiss }: Props = $props();
+	let { label, value, busy = false, source = 'AI', onuse, ondismiss }: Props = $props();
 </script>
 
 <span class="{DASHED_CHIP_LOOK} max-w-full pl-sm">
 	<span
 		class="shrink-0 rounded-tag border border-card-edge bg-oak-raised px-xs py-hairline text-caption font-semibold text-ink"
-		>AI</span
+		>{source}</span
 	>
 	<span class="min-w-0 truncate font-record text-typed-entry text-ink" title={value}>{value}</span>
 	<button
@@ -31,7 +33,7 @@
 		class="relative shrink-0 rounded-tag px-xs font-semibold text-brass-ink disabled:opacity-60 {FOCUS_RING} {TOUCH_HIT_AREA}"
 		onclick={onuse}
 		disabled={busy}
-		aria-label="Use AI value for {label}: {value}"
+		aria-label="Use {source} value for {label}: {value}"
 	>
 		· use
 	</button>
@@ -39,7 +41,7 @@
 		type="button"
 		class="relative shrink-0 rounded-tag p-xs text-ink-pencil hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
 		onclick={ondismiss}
-		aria-label="Dismiss AI value for {label}"
+		aria-label="Dismiss {source} value for {label}"
 	>
 		<X size={14} />
 	</button>

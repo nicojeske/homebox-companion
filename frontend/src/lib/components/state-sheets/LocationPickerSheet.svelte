@@ -10,13 +10,14 @@
 	import { device } from '$lib/stores/device.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
+	import { spacing } from '$lib/theme/tokens.js';
 	import { pickerRows } from '$lib/utils/locationPicker';
 
 	/**
 	 * The location picker (spec #40, Move): the location tree with type-ahead, in a sheet. Picking
 	 * a row calls `onpick`; true closes the sheet. On touch devices, while it is open it holds the
-	 * scans as a task ("Moving"): a location tag or label picks that location, any other code gets
-	 * the router's warning with Open. Standalone: the item page's Move chip, and later bulk Move.
+	 * scans as a task ("Moving"): a location tag, label or asset ID tag picks that location, any
+	 * other code gets the router's warning with Open. Standalone: the item page's Move chip, and later bulk Move.
 	 */
 	interface Props {
 		open: boolean;
@@ -55,14 +56,11 @@
 		return untrack(() =>
 			scanRouter.registerTask({
 				label: 'Moving',
-				handles: ['location', 'entity'],
+				handles: ['location', 'entity', 'asset'],
 				done: () => (open = false),
 				onCode: async (code) => {
-					const found = await locationFromCode(code, entities.get);
-					if ('warning' in found) {
-						showToast(found.warning, 'warning');
-						return false;
-					}
+					const found = await locationFromCode(code, entities);
+					if ('notForTask' in found) return found;
 					if (busy) return false;
 					if (found.locationId === currentId) {
 						showToast(`${itemName} is already there`, 'warning');
@@ -108,7 +106,7 @@
 							class="flex min-h-touch w-full items-center gap-sm px-md py-sm text-left hover:bg-oak-raised disabled:opacity-60 {FOCUS_RING}"
 							style:padding-left={query.trim()
 								? undefined
-								: `calc(var(--spacing-md) + ${row.depth} * 1rem)`}
+								: `calc(${spacing.md} + ${row.depth} * ${spacing.lg})`}
 							disabled={row.here || busy}
 							onclick={() => void pick(row.id)}
 						>

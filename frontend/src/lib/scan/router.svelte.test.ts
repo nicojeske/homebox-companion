@@ -274,6 +274,29 @@ describe('ScanRouter with a task registered', () => {
 		expect(router.activeTask?.label).toBe('Moving');
 	});
 
+	it("a handled code the task turns down gets the warning with Open, in the task's words", async () => {
+		const { router, toasts, actions, feedback, opened } = makeRouter();
+		router.registerTask(
+			movingTask(() => ({ notForTask: 'Saw is an item: not used while moving' }))
+		);
+
+		await router.submit('a1281');
+
+		expect(toasts).toEqual([['Saw is an item: not used while moving', 'warning']]);
+		expect(feedback).toEqual([false]);
+		await actions[0].run();
+		expect(opened).toEqual([{ open: 'item', itemId: 'item-001-281' }]);
+	});
+
+	it('a turned-down code without words gets the usual warning', async () => {
+		const { router, toasts } = makeRouter();
+		router.registerTask(movingTask(() => ({ notForTask: null })));
+
+		await router.submit('a1281');
+
+		expect(toasts).toEqual([["That's an asset tag (001-281): not used while moving", 'warning']]);
+	});
+
 	it("the warning's Open applies the rule to that code, past the task", async () => {
 		const { router, actions, opened } = makeRouter();
 		const onCode = vi.fn();

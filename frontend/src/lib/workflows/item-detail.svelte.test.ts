@@ -114,6 +114,16 @@ describe('Print tag on an untagged item', () => {
 		expect(toast?.action?.label).toBe('Reprint last');
 	});
 
+	it('tells the screens the item was written (Cleanup counts, the list)', async () => {
+		const workflow = await setup();
+		const bump = vi.spyOn(itemWriteSignal, 'bump');
+
+		await workflow.printTag();
+
+		expect(bump).toHaveBeenCalled();
+		bump.mockRestore();
+	});
+
 	it('writes nothing when the print fails and the failure names the numbers', async () => {
 		const workflow = await setup({ writeErrorAtJob: 0 });
 

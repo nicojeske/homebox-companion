@@ -560,7 +560,7 @@ export class ItemDetailWorkflow {
 	// =========================================================================
 
 	/**
-	 * The item page's one-tap tag button: Print tag when the item is untagged, Reprint tag when
+	 * One-tap tag button: Print tag (the Not tagged fix's Print 001-xxx) when untagged, Reprint tag when
 	 * it is tagged. Call it straight from the click (the printer picker needs the user's gesture).
 	 */
 	async printTag(): Promise<boolean> {
@@ -596,6 +596,8 @@ export class ItemDetailWorkflow {
 				if (this._item?.id === item.id) {
 					await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
 				}
+				// Tagged now: it leaves Not tagged in Cleanup's counts and lists.
+				refreshAfterItemWrite();
 				this.toastPrinted(`Printed ${assetId} for this item ${SPARE}${formatAssetId(spare)}`);
 				return true;
 			}

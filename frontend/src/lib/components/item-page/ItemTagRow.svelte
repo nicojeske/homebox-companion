@@ -98,7 +98,7 @@
 				{/if}
 				<EditPencil />
 			</button>
-			{#if printerSettings.printingAvailable}
+			{#if printerSettings.printingAvailable && itemDetailWorkflow.isTagged}
 				<Button
 					variant="text"
 					size="sm"
@@ -107,7 +107,7 @@
 					loading={itemDetailWorkflow.isPrinting}
 				>
 					<Printer size={16} />
-					{itemDetailWorkflow.isTagged ? 'Reprint tag' : 'Print tag'}
+					Reprint tag
 				</Button>
 			{:else}
 				<span></span>
@@ -121,7 +121,7 @@
 				</Button>
 			</div>
 		{/if}
-		{#if printerSettings.printingAvailable && printerSettings.printDisabledReason}
+		{#if printerSettings.printingAvailable && itemDetailWorkflow.isTagged && printerSettings.printDisabledReason}
 			<p class="pb-sm text-caption text-ink-faded">{printerSettings.printDisabledReason}</p>
 		{/if}
 	{/if}

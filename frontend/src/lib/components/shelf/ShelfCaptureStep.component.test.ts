@@ -27,7 +27,8 @@ vi.mock('$lib/stores/locations.svelte', () => ({
 vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => ({
 	default: (await import('./tests/PickerStub.svelte')).default,
 }));
-vi.mock('$lib/utils/logger', () => ({
+vi.mock('$lib/utils/logger', async (orig) => ({
+	...(await orig<typeof import('$lib/utils/logger')>()),
 	createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 

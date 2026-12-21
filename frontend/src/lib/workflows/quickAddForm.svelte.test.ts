@@ -342,6 +342,74 @@ describe('QuickAddForm: a barcode lookup', () => {
 	});
 });
 
+describe('QuickAddForm: AI Tags (#116)', () => {
+	const known = [
+		{ id: 't1', name: 'Pens' },
+		{ id: 't2', name: 'Office' },
+	];
+
+	it('with empty Tags, a name that matches an existing Tag fills as an AI chip', () => {
+		const form = new QuickAddForm();
+		form.offerAiTags(['pens'], known);
+		expect(form.tags).toEqual([{ id: 't1', name: 'Pens' }]);
+		expect(form.isAiTag('t1')).toBe(true);
+		expect(form.tagOffers).toEqual([]);
+	});
+
+	it('a name with no match is only a "+ Tag" offer, nothing is added', () => {
+		const form = new QuickAddForm();
+		form.offerAiTags(['Fineliner'], known);
+		expect(form.tags).toEqual([]);
+		expect(form.tagOffers).toEqual(['Fineliner']);
+	});
+
+	it('once Tags holds anything, every AI Tag is an offer, matching or not', () => {
+		const form = new QuickAddForm();
+		form.setTags([{ id: 't2', name: 'Office' }]);
+		form.offerAiTags(['Pens', 'Fineliner'], known);
+		expect(form.tags).toEqual([{ id: 't2', name: 'Office' }]);
+		expect(form.tagOffers).toEqual(['Pens', 'Fineliner']);
+	});
+
+	it('mixed answer on empty Tags: matches fill, the rest are offers; repeats are not doubled', () => {
+		const form = new QuickAddForm();
+		form.offerAiTags(['Pens', 'Fineliner', 'fine-liner', 'Office'], known);
+		expect(form.tags.map((t) => t.id)).toEqual(['t1', 't2']);
+		expect(form.tagOffers).toEqual(['Fineliner']);
+	});
+
+	it('drops an offer, and an offer already in Tags is not offered', () => {
+		const form = new QuickAddForm();
+		form.offerAiTags(['Fineliner'], known);
+		form.dismissTagOffer('Fineliner');
+		expect(form.tagOffers).toEqual([]);
+		form.setTags([{ id: 't1', name: 'Pens' }]);
+		form.offerAiTags(['Pens'], known);
+		expect(form.tagOffers).toEqual([]);
+	});
+
+	it('setTags drops the AI mark of a Tag taken out and offers that are now Tags', () => {
+		const form = new QuickAddForm();
+		form.offerAiTags(['Pens', 'Fineliner'], known);
+		form.setTags([{ id: 'n1', name: 'fineliner' }]);
+		expect(form.isAiTag('t1')).toBe(false);
+		expect(form.tagOffers).toEqual([]);
+	});
+
+	it('the draft carries AI marks and offers; reset clears them', () => {
+		const a = new QuickAddForm();
+		a.offerAiTags(['Pens', 'Fineliner'], known);
+		const b = new QuickAddForm();
+		b.restore(a.snapshot());
+		expect(b.isAiTag('t1')).toBe(true);
+		expect(b.tagOffers).toEqual(['Fineliner']);
+		expect(b.isEmpty).toBe(false);
+		b.reset();
+		expect(b.tagOffers).toEqual([]);
+		expect(b.isAiTag('t1')).toBe(false);
+	});
+});
+
 describe('QuickAddForm: moving an Asset tag (#118)', () => {
 	const holder = { id: 'i1', name: 'Drill', isLocation: false };
 

@@ -16,6 +16,8 @@ import { scanRouter } from '$lib/scan/scanRouter.svelte';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 import { showToast } from '$lib/stores/ui.svelte';
 import { untrack } from 'svelte';
+import { tagStore } from '$lib/stores/tags.svelte';
+import type { DetectedItem } from '$lib/types';
 import { printerSettings } from './printerSettings.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddAi } from './quickAddAi.svelte';
@@ -62,7 +64,9 @@ export class QuickAdd {
 	/** The photos on the form; they upload after the item is created. */
 	readonly photos = new QuickAddPhotos();
 	/** The photo AI: looks at the photos whenever one is added or removed (#115). */
-	readonly ai = new QuickAddAi(this.form, this.photos);
+	readonly ai = new QuickAddAi(this.form, this.photos, {
+		onAnswer: (item) => void this.offerAiTags(item),
+	});
 	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
 	readonly thisIsIt = new ThisIsIt(this.form, this.photos, () => this.discardDraft());
 	/** The Asset tag field's rules: spare, held (Move tag here), refused (#118). */
@@ -235,6 +239,18 @@ export class QuickAdd {
 		this._draftStatus = 'none';
 		this._draftRestored = false;
 		await this.draftStore.clear();
+	}
+
+	/** The AI's Tags (#116): existing ones by id, new ones by name; the form decides chip or offer. */
+	private async offerAiTags(
+		item: DetectedItem & { suggested_tags?: string[] | null }
+	): Promise<void> {
+		const known = await tagStore.fetchTags().catch(() => tagStore.tags);
+		const names = [
+			...(item.tag_ids ?? []).flatMap((id) => known.find((t) => t.id === id)?.name ?? []),
+			...(item.suggested_tags ?? []),
+		];
+		this.form.offerAiTags(names, known);
 	}
 
 	/**

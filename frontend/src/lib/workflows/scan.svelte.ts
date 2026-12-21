@@ -465,7 +465,9 @@ class ScanWorkflow {
 	/** Update image options (separateItems, extraInstructions, assetId) */
 	updateImageOptions(
 		index: number,
-		options: Partial<Pick<CapturedImage, 'separateItems' | 'extraInstructions' | 'assetId'>>
+		options: Partial<
+			Pick<CapturedImage, 'separateItems' | 'extraInstructions' | 'assetId' | 'assetIdMoveFrom'>
+		>
 	): void {
 		this.captureService.updateImageOptions(index, options);
 	}

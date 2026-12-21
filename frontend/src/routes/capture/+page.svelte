@@ -19,6 +19,7 @@
 	import AnalysisProgressBar from '$lib/components/AnalysisProgressBar.svelte';
 	import StatusIcon from '$lib/components/StatusIcon.svelte';
 	import { AssetIdInput } from '$lib/components/form';
+	import type { HolderRef } from '$lib/api/entities';
 	import InfoTooltip from '$lib/components/InfoTooltip.svelte';
 	import PhotoCropper from '$lib/components/PhotoCropper.svelte';
 	import {
@@ -392,8 +393,8 @@
 
 	function updateImageOption(
 		index: number,
-		field: 'separateItems' | 'extraInstructions' | 'assetId',
-		value: boolean | string | null
+		field: 'separateItems' | 'extraInstructions' | 'assetId' | 'assetIdMoveFrom',
+		value: boolean | string | HolderRef | null
 	) {
 		workflow.updateImageOptions(index, { [field]: value });
 	}
@@ -759,6 +760,9 @@
 										value={image.assetId ?? null}
 										disabled={isAnalyzing}
 										onChange={(value) => updateImageOption(index, 'assetId', value)}
+										moveFrom={image.assetIdMoveFrom ?? null}
+										onMoveFromChange={(holder) =>
+											updateImageOption(index, 'assetIdMoveFrom', holder)}
 										showLabel={false}
 									/>
 								</div>

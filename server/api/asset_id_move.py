@@ -4,8 +4,8 @@
   null; the entity is then not Tagged and gets an automatic ID at Homebox's next restart),
   then set the number on the target item. The holder is an item or a location (Homebox
   calls both entities). Both writes are a GET-merge-PUT; if the second fails the first is put
-  back. Without ``itemId`` only the holder is cleared: the caller's item does not exist yet
-  (Capture and Review) and takes the number when it is created.
+  back. Capture and Review, whose item does not exist yet, call it right after creating the
+  item, so nothing is cleared for an item that is never made.
 - ``POST /asset-ids/move/restore``: Undo, one operation that puts both asset IDs back.
 """
 
@@ -53,8 +53,8 @@ class MoveAssetIdRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     asset_id: str = Field(alias="assetId")
-    item_id: str | None = Field(default=None, alias="itemId")
-    """The item that takes the number; None when it does not exist yet."""
+    item_id: str = Field(alias="itemId")
+    """The item that takes the number."""
 
     @field_validator("asset_id", mode="before")
     @classmethod
@@ -73,7 +73,7 @@ class RestoreMoveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     asset_id: str = Field(alias="assetId")
-    item_id: str | None = Field(default=None, alias="itemId")
+    item_id: str = Field(alias="itemId")
     previous_asset_id: int = Field(default=0, alias="previousAssetId", ge=0)
     holder_id: str = Field(alias="holderId")
 
@@ -123,24 +123,20 @@ async def move_asset_id(
 ) -> MoveAssetIdResponse:
     """Clear the holder of an Asset ID and put the number on an item."""
     number = asset_id_number(request.asset_id)
-    target: dict[str, Any] | None = None
-    if request.item_id:
-        target = await _get_item_or_404(client, token, request.item_id)
+    target = await _get_item_or_404(client, token, request.item_id)
     holder = await asset_ids.holder(token, number, exclude_id=request.item_id)
     if holder is None:
         raise HTTPException(status_code=409, detail=f"Nobody holds {request.asset_id} any more")
     old = await _get_entity_or_404(client, token, holder.id, "The current holder")
 
-    logger.info(f"Moving Asset ID {request.asset_id} from {holder.id} to {request.item_id or 'a new item'}")
+    logger.info(f"Moving Asset ID {request.asset_id} from {holder.id} to {request.item_id}")
     await _write_entity(client, token, old, NO_ASSET_ID)
-    previous = 0
-    if target is not None and request.item_id:
-        previous = _digits_number(target.get("assetId"))
-        try:
-            await _write_entity(client, token, target, number)
-        except Exception:
-            await _undo_quietly(client, token, old, number)
-            raise
+    previous = _digits_number(target.get("assetId"))
+    try:
+        await _write_entity(client, token, target, number)
+    except Exception:
+        await _undo_quietly(client, token, old, number)
+        raise
     return MoveAssetIdResponse(
         assetId=request.asset_id,
         previousAssetId=previous,
@@ -161,25 +157,20 @@ async def restore_asset_id_move(
     if _digits_number(old.get("assetId")) != NO_ASSET_ID:
         raise HTTPException(status_code=409, detail="The old holder has an Asset ID again; nothing was undone")
 
-    target: dict[str, Any] | None = None
-    if request.item_id:
-        target = await _get_item_or_404(client, token, request.item_id)
-        if _digits_number(target.get("assetId")) != number:
-            raise HTTPException(status_code=409, detail="The item's Asset ID has changed since; nothing was undone")
-        previous = request.previous_asset_id
-        if 0 < previous < AUTOMATIC_ZONE_START:
-            refusal = await check_asset_id(asset_ids, token, previous, exclude_id=request.item_id)
-            if refusal:
-                raise HTTPException(status_code=409, detail=refusal.message)
-        await _write_entity(client, token, target, previous)
-    elif (taker := await asset_ids.holder(token, number)) is not None:
-        raise HTTPException(status_code=409, detail=f"Asset ID {request.asset_id} is on '{taker.name}' now")
+    target = await _get_item_or_404(client, token, request.item_id)
+    if _digits_number(target.get("assetId")) != number:
+        raise HTTPException(status_code=409, detail="The item's Asset ID has changed since; nothing was undone")
+    previous = request.previous_asset_id
+    if 0 < previous < AUTOMATIC_ZONE_START:
+        refusal = await check_asset_id(asset_ids, token, previous, exclude_id=request.item_id)
+        if refusal:
+            raise HTTPException(status_code=409, detail=refusal.message)
+    await _write_entity(client, token, target, previous)
 
     logger.info(f"Restoring Asset ID {request.asset_id} on {request.holder_id}")
     try:
         await _write_entity(client, token, old, number)
     except Exception:
-        if target is not None:
-            await _undo_quietly(client, token, target, number)
+        await _undo_quietly(client, token, target, number)
         raise
     return {"message": "Asset ID move undone"}

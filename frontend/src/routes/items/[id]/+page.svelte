@@ -427,6 +427,7 @@
 							onChange={handleAssetIdChange}
 							excludeItemId={item.id}
 							onRefusalChange={(refused) => (assetIdRefused = refused)}
+							onMoved={() => void itemDetailWorkflow.assetIdMoved()}
 							scanTaskLabel="Editing"
 						/>
 

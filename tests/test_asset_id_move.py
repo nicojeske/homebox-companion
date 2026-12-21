@@ -92,15 +92,15 @@ def test_move_from_a_location_uses_the_location_write() -> None:
     assert stub.writes == [("loc-1", "000-000"), ("item-1", "000-044")]
 
 
-def test_move_without_an_item_only_clears_the_holder() -> None:
+def test_move_needs_the_item_that_takes_the_number() -> None:
+    """Capture and Review defer the move until their item exists: nothing clears a holder alone."""
     stub = _Stub(OLD_ITEM)
     client = _make(stub, {44: _holder(OLD_ITEM)})
 
     response = client.post("/asset-ids/move", json={"assetId": "000-044"})
 
-    assert response.status_code == 200
-    assert response.json()["previousAssetId"] == 0
-    assert stub.writes == [("old-1", "000-000")]
+    assert response.status_code == 422
+    assert stub.writes == []
 
 
 def test_move_puts_the_holder_back_when_the_second_write_fails() -> None:
@@ -150,14 +150,6 @@ def test_restore_a_location_holder() -> None:
     assert stub.writes == [("item-1", "000-000"), ("loc-1", "000-044")]
 
 
-def test_restore_without_an_item_only_gives_the_holder_its_number_back() -> None:
-    stub = _Stub({**OLD_ITEM, "assetId": ""})
-    client = _make(stub, {})
-    response = client.post("/asset-ids/move/restore", json={"assetId": "000-044", "holderId": "old-1"})
-    assert response.status_code == 200
-    assert stub.writes == [("old-1", "000-044")]
-
-
 def test_restore_refused_when_things_changed_since() -> None:
     changed_item = _Stub({**OLD_ITEM, "assetId": ""}, {**NEW_ITEM, "assetId": "000-400"})
     body = {"assetId": "000-044", "itemId": "item-1", "previousAssetId": 0, "holderId": "old-1"}
@@ -167,7 +159,6 @@ def test_restore_refused_when_things_changed_since() -> None:
     assert _make(holder_retagged, {}).post("/asset-ids/move/restore", json=body).status_code == 409
     assert changed_item.writes == [] and holder_retagged.writes == []
 
-    taken = _Stub({**OLD_ITEM, "assetId": ""})
-    other = AssetIdHolder(id="x", name="Hammer", is_location=False)
-    resp = _make(taken, {44: other}).post("/asset-ids/move/restore", json={"assetId": "000-044", "holderId": "old-1"})
-    assert resp.status_code == 409
+    no_item = _Stub({**OLD_ITEM, "assetId": ""})
+    resp = _make(no_item, {}).post("/asset-ids/move/restore", json={"assetId": "000-044", "holderId": "old-1"})
+    assert resp.status_code == 422

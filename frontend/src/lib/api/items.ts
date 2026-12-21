@@ -2,6 +2,7 @@
  * Items API endpoints
  */
 
+import type { HolderRef } from './entities';
 import { request, requestFormData, requestBlobUrl, type BlobUrlResult } from './client';
 import { apiLogger as log } from '../utils/logger';
 import type {
@@ -55,7 +56,7 @@ export type AssetIdCheck =
 			ok: false;
 			code: 'automatic_zone' | 'held';
 			message: string;
-			holder: { id: string; name: string; isLocation: boolean } | null;
+			holder: HolderRef | null;
 	  };
 
 /** The answer to writing an Asset ID: what was written, and what the item carried before. */
@@ -67,7 +68,7 @@ export interface AssetIdWrite {
 
 /** The answer to moving an Asset ID off its holder: who held it, and what the item carried. */
 export interface AssetIdMove extends AssetIdWrite {
-	holder: { id: string; name: string; isLocation: boolean };
+	holder: HolderRef;
 }
 
 export interface ItemUpdateData {
@@ -178,10 +179,9 @@ export const items = {
 
 	/**
 	 * Move tag here: clear the holder of `assetId` (an item or a location) and put the number on
-	 * `itemId`, one server operation. Without `itemId` (the item does not exist yet) it only
-	 * clears the holder.
+	 * `itemId`, one server operation.
 	 */
-	moveAssetId: (assetId: string, itemId?: string, signal?: AbortSignal) =>
+	moveAssetId: (assetId: string, itemId: string, signal?: AbortSignal) =>
 		request<AssetIdMove>('/asset-ids/move', {
 			method: 'POST',
 			body: JSON.stringify({ assetId, itemId }),
@@ -189,7 +189,7 @@ export const items = {
 		}),
 
 	/** Undo `moveAssetId`: one server operation that puts both Asset IDs back. */
-	restoreAssetIdMove: (move: AssetIdMove, itemId?: string, signal?: AbortSignal) =>
+	restoreAssetIdMove: (move: AssetIdMove, itemId: string, signal?: AbortSignal) =>
 		request<{ message: string }>('/asset-ids/move/restore', {
 			method: 'POST',
 			body: JSON.stringify({

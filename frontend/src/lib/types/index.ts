@@ -7,6 +7,8 @@
  * - Workflow types (scan workflow state)
  */
 
+import type { HolderRef } from '$lib/api/entities';
+
 // =============================================================================
 // DOMAIN MODELS
 // =============================================================================
@@ -101,6 +103,11 @@ export interface CapturedImage {
 	additionalDataUrls?: string[];
 	/** Custom asset ID from pre-printed QR codes */
 	assetId?: string | null;
+	/**
+	 * Move tag here, deferred (spec #39): the item or location that holds `assetId` now and
+	 * gives it up when the item is created. Nothing is written before that.
+	 */
+	assetIdMoveFrom?: HolderRef | null;
 }
 
 /** Thumbnail editor transform state */
@@ -152,6 +159,11 @@ export interface ReviewItem extends ItemCore, ItemExtended {
 	 * to highlight AI-chosen tags distinctly from manually added ones.
 	 */
 	ai_tag_ids?: string[] | null;
+	/**
+	 * Move tag here, deferred (spec #39): the holder `asset_id` is taken from when the item is
+	 * created (the item is created without it, then the number moves onto it).
+	 */
+	asset_id_move_from?: HolderRef | null;
 }
 
 /** Item confirmed by user, ready for submission */

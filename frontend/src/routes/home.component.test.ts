@@ -5,10 +5,15 @@ const mocks = vi.hoisted(() => ({
 	device: { kind: 'mouse' as 'mouse' | 'touch', isMouse: true, isTouch: false, isWide: false },
 	recent: vi.fn(),
 	draftSummary: vi.fn(),
+	cleanupOverview: vi.fn(),
 }));
 
 vi.mock('$lib/stores/device.svelte', () => ({ device: mocks.device }));
 vi.mock('$lib/api/search', () => ({ search: { query: mocks.recent } }));
+vi.mock('$lib/api/cleanup', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/api/cleanup')>()),
+	cleanup: { overview: mocks.cleanupOverview },
+}));
 vi.mock('$lib/api/items', () => ({ items: { getThumbnail: vi.fn() } }));
 vi.mock('$lib/services/quickAddDraftStore', () => ({
 	idbDraftStore: { summary: mocks.draftSummary },
@@ -21,6 +26,19 @@ vi.mock('$lib/utils/routeGuard', async (importOriginal) => ({
 
 import Home from './+page.svelte';
 
+const openOverview = (total: number) => ({
+	counts: total ? { not_tagged: total - 2, no_photo: 2, vague_name: 0 } : {},
+	total,
+	rooms: total
+		? {
+				not_tagged: [{ id: 'k', name: 'Kitchen', count: total - 2 }],
+				no_photo: [{ id: 'g', name: 'Garage', count: 2 }],
+			}
+		: {},
+	dismissed: 0,
+	building: false,
+});
+
 function setDevice(kind: 'mouse' | 'touch') {
 	mocks.device.kind = kind;
 	mocks.device.isTouch = kind === 'touch';
@@ -29,6 +47,7 @@ function setDevice(kind: 'mouse' | 'touch') {
 
 describe('Home shortcut row', () => {
 	beforeEach(() => {
+		mocks.cleanupOverview.mockReset().mockResolvedValue(openOverview(0));
 		mocks.draftSummary.mockReset().mockResolvedValue(null);
 		mocks.recent.mockReset().mockResolvedValue({
 			hits: [],
@@ -98,5 +117,44 @@ describe('Home Resume draft card', () => {
 		await waitFor(() => expect(screen.getByText('Nothing added yet.')).toBeInTheDocument());
 		expect(screen.queryByText('Resume draft')).not.toBeInTheDocument();
 		expect(screen.queryByText('Needs attention')).not.toBeInTheDocument();
+	});
+});
+
+describe('Home Cleanup card', () => {
+	beforeEach(() => {
+		mocks.draftSummary.mockReset().mockResolvedValue(null);
+		mocks.recent.mockReset().mockResolvedValue({
+			hits: [],
+			total: 0,
+			offset: 0,
+			limit: 8,
+			status: { building: false, refreshing: false, indexed: 0, total: 0, updated_at: null },
+			did_you_mean: null,
+		});
+		mocks.cleanupOverview.mockReset().mockResolvedValue(openOverview(12));
+	});
+
+	it('shows the total and the biggest kinds, and opens Cleanup', async () => {
+		setDevice('mouse');
+		render(Home);
+		const open = await screen.findByRole('link', { name: /12\s*things to look at/ });
+		expect(open).toHaveAttribute('href', '/cleanup');
+		expect(screen.getByText('Not tagged 10 · No photo 2')).toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: /^Walk / })).not.toBeInTheDocument();
+	});
+
+	it('shows a Walk chip for the Room with the most walk problems on touch', async () => {
+		setDevice('touch');
+		render(Home);
+		const walk = await screen.findByRole('link', { name: 'Walk Kitchen' });
+		expect(walk).toHaveAttribute('href', '/cleanup/walk/k');
+	});
+
+	it('has no card when nothing is open', async () => {
+		setDevice('mouse');
+		mocks.cleanupOverview.mockResolvedValue(openOverview(0));
+		render(Home);
+		await waitFor(() => expect(screen.getByText('Nothing added yet.')).toBeInTheDocument());
+		expect(screen.queryByText(/to look at/)).not.toBeInTheDocument();
 	});
 });

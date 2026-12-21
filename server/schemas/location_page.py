@@ -26,6 +26,8 @@ class LocationPageCounts(BaseModel):
     items: int
     lent: int
     gone: int
+    toFix: int = 0
+    """Open item problems of everything inside (each problem counts 1; dismissed ones not)."""
 
 
 class LocationPageTile(BaseModel):
@@ -34,6 +36,8 @@ class LocationPageTile(BaseModel):
     id: str
     name: str
     nestedCount: int
+    toFix: int = 0
+    """Open item problems of everything in it and below it."""
     catchAll: bool = False
     photos: list[LocationPhoto] = Field(default_factory=list)
 
@@ -51,6 +55,8 @@ class LocationPageItem(BaseModel):
     """For the bulk actions (Add tag, Remove tag): what the item carries."""
     locationId: str | None = None
     """The location the item is in itself (a bulk Move's skip estimate)."""
+    problems: int = 0
+    """The item's open problems (the grid cell's badge)."""
 
 
 class LocationPageResponse(BaseModel):

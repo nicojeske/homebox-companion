@@ -4,6 +4,7 @@
 	import CatchAllMark from '$lib/components/locations/CatchAllMark.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { resolveNavHref } from '$lib/navigation/config';
+	import ProblemBadge from '$lib/components/cleanup/ProblemBadge.svelte';
 	import type { LocationPage } from '$lib/api/locations';
 
 	interface Props {
@@ -36,10 +37,13 @@
 			<span class="min-w-0 truncate font-record text-typed-entry text-ink">{tile.name}</span>
 			{#if tile.catchAll}<CatchAllMark />{/if}
 		</span>
-		{#if tile.nestedCount > 0}
-			<span class="shrink-0 text-label text-ink-faded">{tile.nestedCount}</span>
-		{:else}
-			<span class="shrink-0 text-caption text-ink-pencil">empty</span>
-		{/if}
+		<span class="flex shrink-0 items-center gap-xs">
+			<ProblemBadge count={tile.toFix} />
+			{#if tile.nestedCount > 0}
+				<span class="text-label text-ink-faded">{tile.nestedCount}</span>
+			{:else}
+				<span class="text-caption text-ink-pencil">empty</span>
+			{/if}
+		</span>
 	</span>
 </a>

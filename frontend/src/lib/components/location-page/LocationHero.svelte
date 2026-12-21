@@ -7,6 +7,7 @@
 	import type { Snippet } from 'svelte';
 	import IndexCard from '$lib/components/IndexCard.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { cleanupHref } from '$lib/cleanup/kinds';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import type { LocationPage } from '$lib/api/locations';
 	import { countParts } from '$lib/locations/page';
@@ -51,10 +52,14 @@
 	<p class="text-body text-ink">
 		{#each parts as part, i (part.kind)}
 			{#if i > 0}<span aria-hidden="true"> · </span>{/if}
-			{#if part.kind === 'lent'}
+			{#if part.kind === 'lent' || part.kind === 'toFix'}
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
 				<a
-					href={resolveNavHref(`/search?loc=${location.id}&state=lent`)}
+					href={resolveNavHref(
+						part.kind === 'toFix'
+							? cleanupHref(undefined, undefined, location.id)
+							: `/search?loc=${location.id}&state=lent`
+					)}
 					class="underline decoration-dotted underline-offset-4 {COUNT_LINK}">{part.text}</a
 				>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->

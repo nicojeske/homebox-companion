@@ -50,6 +50,14 @@ export interface LogRow {
 	canRetry: boolean;
 }
 
+/** An item scanned while there is no Destination: nothing is written, nothing is stored. */
+export interface WaitingRow {
+	key: string;
+	itemId: string;
+	name: string;
+	photoId: string | null;
+}
+
 interface SessionRow {
 	key: string;
 	itemId: string;
@@ -80,6 +88,8 @@ export class MoveTask {
 	#wroteSinceRefresh = false;
 	#from = $state<string | null>(null);
 	#seq = 0;
+	/** Items scanned before any Destination, newest first. Memory only: a reload drops them. */
+	#waiting = $state<WaitingRow[]>([]);
 	/** The ancestors of the Destination's name, when it came from the store. */
 	#path = $state<string[]>([]);
 
@@ -97,6 +107,15 @@ export class MoveTask {
 	get destinationPath(): string {
 		const d = this.destination;
 		return d ? [...(d.path ?? this.#path), d.name].join(' › ') : '';
+	}
+
+	/** "Waiting for a destination", newest first like the rest of the log. */
+	get waitingRows(): WaitingRow[] {
+		return this.#waiting;
+	}
+
+	get waitingCount(): number {
+		return this.#waiting.length;
 	}
 
 	get visitRows(): LogRow[] {
@@ -143,6 +162,7 @@ export class MoveTask {
 	async start(): Promise<void> {
 		await this.#deps.store.load();
 		this.#session = [];
+		this.#waiting = [];
 		this.#earlierIds = this.#deps.store.moveLog.map((e) => e.id);
 	}
 
@@ -160,6 +180,7 @@ export class MoveTask {
 			const { name, path } = await this.#deps.describeLocation(locationId);
 			await this.#deps.store.setDestination({ kind: 'location', id: locationId, name, path });
 			this.#deps.toast(`Destination: ${name}`, 'success');
+			this.#fileWaiting();
 			return true;
 		} catch {
 			this.#deps.toast('Could not read that location', 'error');
@@ -208,9 +229,36 @@ export class MoveTask {
 	#fileItem(item: Extract<MoveCode, { kind: 'item' }>): boolean {
 		const under = this.destination;
 		if (!under) {
-			this.#deps.toast('Scan a location first', 'warning');
-			return false;
+			if (!this.#waiting.some((w) => w.itemId === item.itemId)) {
+				this.#waiting = [
+					{
+						key: `wait-${++this.#seq}`,
+						itemId: item.itemId,
+						name: item.name,
+						photoId: item.photoId,
+					},
+					...this.#waiting,
+				];
+			}
+			return true;
 		}
+		this.#file(item, under);
+		return true;
+	}
+
+	/** The first Destination takes everything waiting, in scan order (oldest first). */
+	#fileWaiting(): void {
+		const under = this.destination;
+		if (!under) return;
+		const waiting = [...this.#waiting].reverse();
+		this.#waiting = [];
+		for (const w of waiting) this.#file(w, under);
+	}
+
+	#file(
+		item: { itemId: string; name: string; photoId: string | null },
+		under: LocationDestination
+	): void {
 		const row: SessionRow = {
 			key: `row-${++this.#seq}`,
 			itemId: item.itemId,
@@ -225,7 +273,6 @@ export class MoveTask {
 		this.#session = [row, ...this.#session];
 		// The router waits for onCode before the next code: file in the background.
 		void this.#write(this.#session[0]);
-		return true;
 	}
 
 	/** Write one row, one at a time per item so a repeat scan sees the first write. */

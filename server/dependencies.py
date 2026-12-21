@@ -160,6 +160,11 @@ class SessionStoreHolder:
 session_store_holder = SessionStoreHolder()
 
 
+async def _search_index_for_tools(client: HomeboxClient, token: str) -> SearchIndex:
+    """The group's search index for the chat tools (``search_items``, ``list_items``)."""
+    return await get_search_indexes().for_token(client, token)
+
+
 class ToolExecutorHolder:
     """Manages the shared ToolExecutor instance.
 
@@ -202,7 +207,11 @@ class ToolExecutorHolder:
         if self._executor is None or self._client_id != current_client_id:
             if self._executor is not None:
                 logger.debug("Client changed, recreating ToolExecutor")
-            self._executor = ToolExecutor(client, item_states=ItemStateTools(get_borrowers))
+            self._executor = ToolExecutor(
+                client,
+                item_states=ItemStateTools(get_borrowers),
+                search_index=_search_index_for_tools,
+            )
             self._client_id = current_client_id
             logger.debug("Created shared ToolExecutor instance")
 
@@ -426,9 +435,10 @@ async def get_token(
 def get_search_indexes() -> SearchIndexes:
     """Every group's search index, with snapshots in the data directory (beside settings.yaml).
 
-    The app makes its ``write_through`` the Homebox client's write listener (``server/app.py``).
+    The app makes its ``write_through`` the Homebox client's write listener (``server/app.py``); the
+    vectors for Maybe you meant come from the shared embedder (``embedder_holder``).
     """
-    return SearchIndexes(DATA_DIR / SNAPSHOT_DIR)
+    return SearchIndexes(DATA_DIR / SNAPSHOT_DIR, embedder=embedder_holder.get)
 
 
 # =============================================================================

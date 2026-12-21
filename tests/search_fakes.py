@@ -18,9 +18,14 @@ Build an index from it::
 from __future__ import annotations
 
 import copy
+import hashlib
+import re
 from collections import Counter
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
+
+import numpy as np
 
 from homebox_companion.core.exceptions import HomeboxAPIError
 
@@ -169,3 +174,51 @@ class FakeHomebox:
             return {"id": location["id"], "name": location["name"], "type": "location", "children": children}
 
         return [node(location) for location in self.locations.values() if location["parent"] is None]
+
+
+class FakeEmbedder:
+    """A fast stand-in for ``Embedder`` (spec #41, Maybe you meant): words that mean the same
+    across languages share an axis (``CONCEPTS``), every other word gets an axis of its own, and a
+    vector is the normalised sum of its words' axes. So "Wasserkocher" scores 1/sqrt(3) ≈ 0.58
+    against "Electric kettle · Kitchen" (above the 0.36 floor) and 0 against a drill.
+
+    ``embedded`` lists every text embedded with ``embed_texts`` (queries not included);
+    ``available=False`` makes it behave like a turned-off embedder."""
+
+    CONCEPTS: ClassVar[dict[str, int]] = {
+        "kettle": 0,
+        "wasserkocher": 0,
+        "drill": 1,
+        "bohrmaschine": 1,
+        "akkuschrauber": 1,
+        "saw": 2,
+        "säge": 2,
+    }
+    dimension = 64
+
+    def __init__(self, *, model_id: str = "fake-model@1", available: bool = True) -> None:
+        self.model_id = model_id
+        self.available = available
+        self.reason = None if available else "Turned off by HBC_SEARCH_SEMANTIC=false."
+        self.embedded: list[str] = []
+
+    def _vector(self, text: str) -> np.ndarray:
+        vector = np.zeros(self.dimension, dtype=np.float32)
+        for word in re.findall(r"\w+", text.casefold()):
+            axis = self.CONCEPTS.get(word)
+            if axis is None:
+                axis = 8 + int(hashlib.sha1(word.encode()).hexdigest(), 16) % (self.dimension - 8)
+            vector[axis] += 1.0
+        norm = np.linalg.norm(vector)
+        return vector / norm if norm else vector
+
+    def embed_texts(self, texts: Sequence[str]) -> np.ndarray:
+        if not self.available:
+            raise RuntimeError(self.reason)
+        self.embedded.extend(texts)
+        return np.stack([self._vector(text) for text in texts]) if texts else np.zeros((0, self.dimension))
+
+    def embed_query(self, text: str) -> np.ndarray:
+        if not self.available:
+            raise RuntimeError(self.reason)
+        return self._vector(text)

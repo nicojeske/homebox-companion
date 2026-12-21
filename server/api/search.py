@@ -88,9 +88,9 @@ async def search_items(
     state: StateFilter = "any",
 ) -> SearchResponse:
     """Search the index: a typed query answers ranked, typo-tolerant hits (with a match line and
-    Did you mean, Places); an empty one lists Recently added, newest first, or with a filter set A-Z
-    (``state=lent``: overdue first; ``state=gone``: newest Gone date first). Filters also narrow a
-    typed query."""
+    Did you mean, Places, and Maybe you meant when it has fewer than 5 hits); an empty one lists
+    Recently added, newest first, or with a filter set A-Z (``state=lent``: overdue first;
+    ``state=gone``: newest Gone date first). Filters also narrow a typed query and Maybe you meant."""
     index.ensure_fresh(client, token)
     result = search(
         index,
@@ -113,6 +113,7 @@ async def search_items(
         status=_status(index.status),
         did_you_mean=result.did_you_mean,
         places=[_place(entry) for entry in result.places],
+        maybe_meant=[_hit(index, hit, today) for hit in result.maybe_meant],
     )
 
 

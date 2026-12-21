@@ -13,21 +13,26 @@ from typing import TYPE_CHECKING
 
 from .index import SearchIndex
 from .snapshot import snapshot_path
+from .vectors import EmbedderSource, no_embedder
 
 if TYPE_CHECKING:
     from ..homebox.client import HomeboxClient, HomeboxWrite
 
 
 class SearchIndexes:
-    """The indexes by group id, each loaded from its snapshot in ``directory`` on first use."""
+    """The indexes by group id, each loaded from its snapshot in ``directory`` on first use;
+    ``embedder`` gives the embedder their vectors (Maybe you meant) come from."""
 
-    def __init__(self, directory: Path) -> None:
+    def __init__(self, directory: Path, *, embedder: EmbedderSource = no_embedder) -> None:
         self.directory = directory
+        self.embedder = embedder
         self._indexes: dict[str, SearchIndex] = {}
 
     def get(self, group_id: str) -> SearchIndex:
         if group_id not in self._indexes:
-            self._indexes[group_id] = SearchIndex.load(group_id, snapshot_path(self.directory, group_id))
+            self._indexes[group_id] = SearchIndex.load(
+                group_id, snapshot_path(self.directory, group_id), embedder=self.embedder
+            )
         return self._indexes[group_id]
 
     async def for_token(self, client: HomeboxClient, token: str) -> SearchIndex:

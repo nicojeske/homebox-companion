@@ -7,6 +7,7 @@
 - ``query``: ``search(index, SearchQuery)``, the one search function.
 - ``matching``: typo-tolerant ranked matching, match lines (snippets) and Did you mean.
 - ``embedder`` / ``embedding_model``: the local embedder behind "Maybe you meant" (ADR 0003).
+- ``vectors``: the item vectors Maybe you meant compares a query with, and each item's embedding text.
 """
 
 from .index import HomeboxReader, IndexStatus, SearchIndex

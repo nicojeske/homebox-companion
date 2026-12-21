@@ -12,6 +12,7 @@ import { errorMessage } from '$lib/utils/errorMessage';
 import { defaultLocation, loadLastLocation, saveLastLocation } from '$lib/utils/quickAddLocation';
 import { idbDraftStore, type DraftStore } from '$lib/services/quickAddDraftStore';
 import { untrack } from 'svelte';
+import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
 import { PRESETS, type AppliedPreset, type PendingPreset } from './quickAddPresets';
@@ -35,6 +36,11 @@ export interface SavedItem {
 
 export class QuickAdd {
 	readonly form = new QuickAddForm();
+	/** Product barcode lookup: the exact match, then UPCitemdb (#114). */
+	readonly barcode = new QuickAddBarcode(this.form, (found) => {
+		this._duplicates = found;
+		this._duplicatesFromBarcode = true;
+	});
 	/** The photos on the form; they upload after the item is created. */
 	readonly photos = new QuickAddPhotos();
 	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
@@ -44,6 +50,7 @@ export class QuickAdd {
 	private _error = $state<string | null>(null);
 	private _saved = $state<SavedItem | null>(null);
 	private _duplicates = $state<DuplicateCandidate[]>([]);
+	private _duplicatesFromBarcode = false;
 	private _photoTotal = $state(0);
 	private _draftStatus = $state<DraftStatus>('none');
 	private _draftRestored = $state(false);
@@ -175,7 +182,10 @@ export class QuickAdd {
 		if (given.length > 0 && !this.form.isEmpty) {
 			this._pending = { param: given[0].preset.param, value: given[0].value };
 		} else {
-			for (const { preset, value } of given) preset.apply(this.form, value, ctx);
+			for (const { preset, value } of given) {
+				preset.apply(this.form, value, ctx);
+				this.afterPreset(preset.param);
+			}
 		}
 		if (this.form.location) return;
 		const found = defaultLocation({
@@ -184,6 +194,13 @@ export class QuickAdd {
 			pathOf: ctx.pathOf,
 		});
 		if (found) this.form.setLocation(found, found.source);
+	}
+
+	/** A preset that brings something to look up starts the lookup. */
+	private afterPreset(param: string): void {
+		if (param !== 'barcode') return;
+		const gtin = this.form.field('barcode').value;
+		if (gtin) void this.barcode.run(gtin);
 	}
 
 	private applyPending(): AppliedPreset | null {
@@ -195,6 +212,7 @@ export class QuickAdd {
 		const message = preset.apply(this.form, pending.value, {
 			pathOf: (id) => locationStore.pathOf(id),
 		});
+		this.afterPreset(pending.param);
 		return { message, undo: () => this.form.restore(before) };
 	}
 
@@ -223,6 +241,7 @@ export class QuickAdd {
 			const found = await this.findDuplicates(signal);
 			if (found.length > 0) {
 				this._duplicates = found;
+				this._duplicatesFromBarcode = false;
 				return;
 			}
 			await this.write(signal);
@@ -244,14 +263,27 @@ export class QuickAdd {
 		}
 	}
 
+	/**
+	 * "It's another one" on the duplicate sheet: after a barcode match the lookup goes on; after
+	 * Save's check the save does.
+	 */
+	async anotherOne(signal?: AbortSignal): Promise<void> {
+		if (!this._duplicatesFromBarcode) return this.saveAnother(signal);
+		this._duplicates = [];
+		this._duplicatesFromBarcode = false;
+		await this.barcode.run(this.form.field('barcode').value, { skipMatch: true });
+	}
+
 	/** Close the duplicate sheet and keep the draft as it is. */
 	dismissDuplicates(): void {
 		this._duplicates = [];
+		this._duplicatesFromBarcode = false;
 	}
 
 	/** Just open or Discard: drop the draft, stored copy included (the view confirms first). */
 	discardDraft(): void {
 		void this.dropDraft();
+		this._duplicatesFromBarcode = false;
 		this._pending = null;
 		this._duplicates = [];
 		this._error = null;

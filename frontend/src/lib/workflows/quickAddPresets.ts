@@ -1,6 +1,6 @@
 /**
  * Quick-add's presets (spec #42, ticket #111): the ways into `/add` that arrive with something
- * already known (`?location=<id>` now; `?tag=` and `?barcode=` in later tickets). Each preset
+ * already known (`?location=<id>`, `?barcode=<gtin>`; `?tag=` in a later ticket). Each preset
  * registers here once and the workflow handles the rest: applying at once on an empty form, or
  * offering "Add to current draft" / "Start new" when a draft exists.
  *
@@ -8,6 +8,7 @@
  * the value can be applied at all (so a stale link offers nothing); `apply` sets the form as a
  * scan would (always sets, with its source chip) and returns the toast's text naming the change.
  */
+import { parseScannedCode } from '$lib/utils/scanCode';
 import type { QuickAddForm } from './quickAddForm.svelte';
 
 /** What a preset may look up on the way in. */
@@ -35,7 +36,19 @@ const locationPreset: QuickAddPreset = {
 	},
 };
 
-export const PRESETS: readonly QuickAddPreset[] = [locationPreset];
+/** `?barcode=<gtin>` (Add as new item): sets Product barcode; the workflow then runs the lookup. */
+const barcodePreset: QuickAddPreset = {
+	param: 'barcode',
+	accepts: (value) => parseScannedCode(value.trim()).kind === 'barcode',
+	apply(form, value) {
+		const code = parseScannedCode(value.trim());
+		const gtin = code.kind === 'barcode' ? code.gtin : value;
+		form.set('barcode', gtin, 'lookup');
+		return `Product barcode: ${gtin}`;
+	},
+};
+
+export const PRESETS: readonly QuickAddPreset[] = [locationPreset, barcodePreset];
 
 /** The preset waiting for the person's choice. */
 export interface PendingPreset {

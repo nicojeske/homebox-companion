@@ -11,6 +11,7 @@
  *
  * Pages stay thin views: they call these methods and read the getters.
  */
+import type { BarcodeLookup } from '$lib/api/barcode';
 import type { QuickAddRequest } from '$lib/api/items';
 import type { TagLike } from '$lib/utils/tagMatch';
 
@@ -90,6 +91,8 @@ export interface FormSnapshot {
 	fields: Record<FieldName, FieldState>;
 	location: FormLocation | null;
 	tags: TagLike[];
+	/** The last product barcode lookup (#114): the Lookup card and the AI's context read it. */
+	lookup: BarcodeLookup | null;
 }
 
 function emptyField(name: FieldName): FieldState {
@@ -104,6 +107,7 @@ export class QuickAddForm {
 	);
 	private _location = $state<FormLocation | null>(null);
 	private _tags = $state<TagLike[]>([]);
+	private _lookup = $state<BarcodeLookup | null>(null);
 
 	field(name: FieldName): FieldState {
 		return this.fields[name];
@@ -115,6 +119,29 @@ export class QuickAddForm {
 
 	get tags(): TagLike[] {
 		return this._tags;
+	}
+
+	/** The product barcode lookup the Lookup card shows; null until one ran. */
+	get lookup(): BarcodeLookup | null {
+		return this._lookup;
+	}
+
+	setLookup(lookup: BarcodeLookup | null): void {
+		this._lookup = lookup ? $state.snapshot(lookup) : null;
+	}
+
+	/**
+	 * A lookup answer arrives: keep it for the card and, on a hit, fill (merge rule) title to
+	 * Name, brand to Manufacturer, model to Model and description to Description. Never Tags.
+	 */
+	applyLookup(lookup: BarcodeLookup): void {
+		this.setLookup(lookup);
+		const product = lookup.status === 'hit' ? lookup.product : null;
+		if (!product) return;
+		this.fill('name', product.title, 'lookup');
+		this.fill('manufacturer', product.brand ?? '', 'lookup');
+		this.fill('model', product.model ?? '', 'lookup');
+		this.fill('description', product.description ?? '', 'lookup');
 	}
 
 	/** The user typing: sets the value and drops the chip. */
@@ -236,6 +263,7 @@ export class QuickAddForm {
 			fields: this.fields,
 			location: this._location,
 			tags: this._tags,
+			lookup: this._lookup,
 		}) as FormSnapshot;
 	}
 
@@ -252,6 +280,7 @@ export class QuickAddForm {
 		}
 		this._location = snapshot.location ? { ...snapshot.location } : null;
 		this._tags = (snapshot.tags ?? []).map(({ id, name }) => ({ id, name }));
+		this._lookup = snapshot.lookup ? { ...snapshot.lookup } : null;
 	}
 
 	/**
@@ -264,13 +293,14 @@ export class QuickAddForm {
 			return f.value === emptyField(n).value && f.pills.length === 0;
 		});
 		const location = this._location === null || this._location.source === 'lastUsed';
-		return untouched && location && this._tags.length === 0;
+		return untouched && location && this._tags.length === 0 && this._lookup === null;
 	}
 
 	/** Back to a blank form; Add another keeps the location as "Last used". */
 	reset(options: { keepLocation?: boolean } = {}): void {
 		for (const name of FIELD_NAMES) this.fields[name] = emptyField(name);
 		this._tags = [];
+		this._lookup = null;
 		if (options.keepLocation && this._location) this._location.source = 'lastUsed';
 		else this._location = null;
 	}

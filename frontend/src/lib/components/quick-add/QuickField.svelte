@@ -21,6 +21,8 @@
 		wide?: boolean;
 		/** Read-only input (a field that only a scan fills). */
 		readonly?: boolean;
+		/** The value is settled: Enter or leaving the field (Product barcode runs its lookup). */
+		oncommit?: () => void;
 	}
 
 	let {
@@ -30,6 +32,7 @@
 		inputmode,
 		wide = false,
 		readonly = false,
+		oncommit,
 	}: Props = $props();
 
 	const field = $derived(form.field(name));
@@ -63,6 +66,13 @@
 					class={inputClass}
 					value={field.value}
 					oninput={(e) => form.type(name, e.currentTarget.value)}
+					onblur={oncommit}
+					onkeydown={(e) => {
+						if (e.key === 'Enter' && oncommit) {
+							e.preventDefault();
+							oncommit();
+						}
+					}}
 				/>
 			{/if}
 			{#if field.source}<SourceChip source={field.source} />{/if}

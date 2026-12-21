@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
 	goto: vi.fn(),
 	toast: vi.fn(),
 	pathOf: vi.fn(),
+	matchItems: vi.fn(),
+	lookup: vi.fn(),
 	touch: false,
 	wide: false,
 }));
@@ -23,6 +25,9 @@ vi.mock('$lib/api/items', () => ({
 		get: mocks.get,
 		fromDraft: mocks.fromDraft,
 	},
+}));
+vi.mock('$lib/api/barcode', () => ({
+	barcode: { items: mocks.matchItems, lookup: mocks.lookup },
 }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
 vi.mock('$lib/search/counts.svelte', () => ({ searchCounts: { refresh: vi.fn() } }));
@@ -51,6 +56,23 @@ vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => (
 import { QuickAdd } from '$lib/workflows/quickAdd.svelte';
 import type { DraftStore, StoredDraft } from '$lib/services/quickAddDraftStore';
 import QuickAddView from './QuickAddView.svelte';
+
+const EAN = '4006381333931';
+const HIT = (over: Record<string, unknown> = {}) => ({
+	code: EAN,
+	status: 'hit',
+	product: {
+		title: 'Stabilo Point 88',
+		brand: 'STABILO',
+		image_url: 'https://img.example/pen.jpg',
+		category: 'Pens',
+		model: '88/57',
+		description: null,
+	},
+	cached: true,
+	looked_up_at: '2026-12-21T10:00:00Z',
+	...over,
+});
 
 let add: QuickAdd;
 let stopWatching: () => void = () => {};
@@ -87,6 +109,8 @@ beforeEach(() => {
 	mocks.pathOf.mockImplementation((id: string) => ({ a: 'Garage › Shelf A', b: 'Attic' })[id]);
 	localStorage.clear();
 	mocks.likelyDuplicates.mockResolvedValue({ candidates: [] });
+	mocks.matchItems.mockResolvedValue({ code: EAN, items: [] });
+	mocks.lookup.mockResolvedValue(HIT());
 });
 
 describe('QuickAddView: the form', () => {
@@ -551,5 +575,117 @@ describe('QuickAddView: the draft', () => {
 		expect(add.form.field('name').value).toBe('');
 		expect(add.form.location?.path).toBe('Garage › Shelf A');
 		expect(state.draft).toBeNull();
+	});
+});
+
+describe('QuickAddView: barcode lookup', () => {
+	const typeBarcode = async (value: string, how: 'blur' | 'enter' = 'blur') => {
+		const field = screen.getByLabelText('Product barcode');
+		await fireEvent.input(field, { target: { value } });
+		if (how === 'enter') await fireEvent.keyDown(field, { key: 'Enter' });
+		else await fireEvent.blur(field);
+	};
+
+	it('a typed valid EAN on leaving the field fills Name and Manufacturer with Lookup chips and shows the card', async () => {
+		setup();
+		await typeBarcode(EAN);
+		const card = await screen.findByTestId('lookup-card');
+		expect(within(card).getByText('Stabilo Point 88')).toBeInTheDocument();
+		expect(within(card).getByText(/STABILO/)).toBeInTheDocument();
+		expect(within(card).getByText('stock image, not attached')).toBeInTheDocument();
+		expect(screen.getByLabelText('Name')).toHaveValue('Stabilo Point 88');
+		expect(screen.getByLabelText('Manufacturer')).toHaveValue('STABILO');
+		expect(screen.getAllByText('Lookup').length).toBeGreaterThanOrEqual(2);
+	});
+
+	it('Enter runs the lookup too', async () => {
+		setup();
+		await typeBarcode(EAN, 'enter');
+		expect(await screen.findByTestId('lookup-card')).toBeInTheDocument();
+	});
+
+	it('an invalid check digit does nothing', async () => {
+		setup();
+		await typeBarcode('4006381333932');
+		expect(mocks.lookup).not.toHaveBeenCalled();
+		expect(screen.queryByTestId('lookup-card')).toBeNull();
+	});
+
+	it('a typed Name stays and the lookup title becomes a Lookup pill that use applies', async () => {
+		setup();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Marker' } });
+		await typeBarcode(EAN);
+		const use = await screen.findByRole('button', {
+			name: 'Use Lookup value for Name: Stabilo Point 88',
+		});
+		expect(screen.getByLabelText('Name')).toHaveValue('Marker');
+		await fireEvent.click(use);
+		expect(screen.getByLabelText('Name')).toHaveValue('Stabilo Point 88');
+	});
+
+	it('says so when the lookup found nothing, hit its limit or had no network, and keeps the barcode', async () => {
+		for (const [status, words] of [
+			['miss', 'Lookup found nothing'],
+			['limit_reached', 'Lookup limit reached for today'],
+		] as const) {
+			mocks.lookup.mockResolvedValue(HIT({ status, product: null }));
+			const { unmount } = setup();
+			await typeBarcode(EAN);
+			expect(await screen.findByText(words)).toBeInTheDocument();
+			expect(screen.getByLabelText('Product barcode')).toHaveValue(EAN);
+			unmount();
+		}
+		mocks.lookup.mockRejectedValue(new Error('offline'));
+		setup();
+		await typeBarcode(EAN);
+		expect(await screen.findByText('Lookup is not available right now')).toBeInTheDocument();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Pen' } });
+		expect(saveButton()).toBeEnabled();
+	});
+
+	it('Look up again asks for a fresh answer', async () => {
+		setup();
+		await typeBarcode(EAN);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Look up again' }));
+		expect(mocks.lookup).toHaveBeenLastCalledWith(EAN, expect.objectContaining({ refresh: true }));
+	});
+
+	it('a barcode that matches an item opens the duplicate sheet at once', async () => {
+		mocks.matchItems.mockResolvedValue({
+			code: EAN,
+			items: [
+				{
+					id: 'i9',
+					name: 'Fineliner box',
+					assetId: null,
+					thumbnailId: null,
+					archived: false,
+					path: [],
+				},
+			],
+		});
+		setup();
+		await typeBarcode(EAN);
+		expect(await screen.findByText('You may already have this')).toBeInTheDocument();
+		expect(screen.getByText('Fineliner box')).toBeInTheDocument();
+		expect(mocks.lookup).not.toHaveBeenCalled();
+	});
+
+	it('the card and the pills survive a reload through the draft', async () => {
+		const { store } = memoryStore();
+		const first = setup(true, store);
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Marker' } });
+		await typeBarcode(EAN);
+		await screen.findByTestId('lookup-card');
+		await add.flushDraft();
+		first.unmount();
+		stopWatching();
+		const again = new QuickAdd(store);
+		await again.restoreDraft();
+		render(QuickAddView, { add: again });
+		expect(screen.getByTestId('lookup-card')).toBeInTheDocument();
+		expect(
+			screen.getByRole('button', { name: 'Use Lookup value for Name: Stabilo Point 88' })
+		).toBeInTheDocument();
 	});
 });

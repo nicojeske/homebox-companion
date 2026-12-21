@@ -214,8 +214,6 @@ def _lend(item: dict[str, Any], change: Lend, today: date) -> tuple[StateWrite, 
     current = _text(item, LENT_TO_FIELD)
     same_borrower = current is not None and borrower_key(current) == borrower_key(borrower)
     since = change.lent_since or (_date(_text(item, LENT_SINCE_FIELD)) if same_borrower else None) or today
-    if change.due_back and change.due_back < since:
-        raise HTTPException(status_code=422, detail="Due back is before Lent since")
     write = StateWrite(
         fields={
             LENT_TO_FIELD: borrower,

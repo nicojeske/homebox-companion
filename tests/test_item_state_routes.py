@@ -34,7 +34,7 @@ def test_lend_uses_the_device_date_and_answers_with_the_snapshot() -> None:
     client, stub = _make(_item())
 
     response = client.post(
-        "/items/item-1/state/lend", json={"borrower": "Jonas", "dueBack": "2026-12-24"}, headers=DEVICE_TODAY
+        "/items/item-1/state/lend", json={"borrower": "Jonas", "dueBack": "2026-12-01"}, headers=DEVICE_TODAY
     )
 
     assert response.status_code == 200
@@ -42,15 +42,15 @@ def test_lend_uses_the_device_date_and_answers_with_the_snapshot() -> None:
     assert body["message"] == "Lent to Jonas"
     assert body["undo"] == {
         "before": {"fields": {"Lent to": None, "Lent since": None, "Due back": None}, "entity": {}},
-        "after": {"fields": {"Lent to": "Jonas", "Lent since": "2026-12-19", "Due back": "2026-12-24"}, "entity": {}},
+        "after": {"fields": {"Lent to": "Jonas", "Lent since": "2026-12-19", "Due back": "2026-12-01"}, "entity": {}},
     }
     assert body["state"]["loan"] == {
         "lentTo": "Jonas",
         "lentSince": "2026-12-19",
-        "dueBack": "2026-12-24",
-        "overdue": False,
+        "dueBack": "2026-12-01",
+        "overdue": True,
         "dueToday": False,
-        "daysOverdue": 0,
+        "daysOverdue": 18,
     }
     assert _texts(stub.item)["Lent since"] == "2026-12-19"
 
@@ -61,22 +61,6 @@ def test_lend_refuses_a_bad_date_and_unknown_keys() -> None:
     assert client.post("/items/item-1/state/lend", json={"borrower": "J", "dueBack": "1 Dec"}).status_code == 422
     assert client.post("/items/item-1/state/lend", json={"borrower": "J", "name": "x"}).status_code == 422
     assert stub.update_calls == []
-
-
-def test_lend_refuses_due_back_before_lent_since() -> None:
-    client, stub = _make(_item())
-
-    response = client.post(
-        "/items/item-1/state/lend", json={"borrower": "J", "lentSince": "2026-12-21", "dueBack": "2026-12-01"}
-    )
-    same_day = client.post(
-        "/items/item-1/state/lend", json={"borrower": "J", "lentSince": "2026-12-21", "dueBack": "2026-12-21"}
-    )
-
-    assert response.status_code == 422
-    assert response.json()["detail"] == "Due back is before Lent since"
-    assert same_day.status_code == 200
-    assert len(stub.update_calls) == 1
 
 
 def test_returned_then_undo_puts_the_loan_back() -> None:

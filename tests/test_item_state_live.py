@@ -68,19 +68,19 @@ async def test_lend_returned_and_undo_keep_other_fields_and_sold(
             assert readback["notes"] == "Bought at the hardware store"
             return result, readback
 
-        lent, item = await change(Lend("Jonas", lent_since=date(2026, 11, 12), due_back=date(2026, 12, 1)))
-        assert _texts(item) == {"Lent to": "Jonas", "Lent since": "2026-11-12", "Due back": "2026-12-01"}
+        lent, item = await change(Lend("Jonas", due_back=date(2026, 12, 1)))
+        assert _texts(item) == {"Lent to": "Jonas", "Lent since": "2026-12-19", "Due back": "2026-12-01"}
         assert lent.state.loan is not None and lent.state.loan.daysOverdue == 18
 
         _, item = await change(Lend("JONAS "))
-        assert _texts(item) == {"Lent to": "JONAS", "Lent since": "2026-11-12"}, "same borrower keeps Lent since"
+        assert _texts(item) == {"Lent to": "JONAS", "Lent since": "2026-12-19"}, "same borrower keeps Lent since"
 
         returned, item = await change(Returned())
         assert _texts(item) == {}
         assert returned.state.status == "home"
 
         _, item = await change(Undo(returned.undo))
-        assert _texts(item) == {"Lent to": "JONAS", "Lent since": "2026-11-12"}
+        assert _texts(item) == {"Lent to": "JONAS", "Lent since": "2026-12-19"}
 
         with pytest.raises(HTTPException, match="changed since"):
             # The first Lend's snapshot no longer matches: the loan was replaced since.

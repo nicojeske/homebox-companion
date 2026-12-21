@@ -29,6 +29,7 @@
 	import DismissedSection from './DismissedSection.svelte';
 	import FixPane from './FixPane.svelte';
 	import GroupFix from './GroupFix.svelte';
+	import LocationGroupFix from './LocationGroupFix.svelte';
 	import KindDrawers from './KindDrawers.svelte';
 	import KindList from './KindList.svelte';
 	import ScopeChip from './ScopeChip.svelte';
@@ -186,7 +187,18 @@
 			<BackLink href={listHref} label={page.kind?.label ?? 'Back'} />
 		{/if}
 		{#if page.kind?.groups}
-			{#if openGroup}
+			{#if openGroup && openGroup.kind === 'location'}
+				<LocationGroupFix
+					group={openGroup}
+					dismissLabel={page.kind.dismissLabel}
+					onclose={device.isWide ? () => go(listHref) : undefined}
+					ondismiss={(group) => void dismiss(group.id)}
+					onchanged={async () => {
+						await page.reload();
+						if (!page.groupRows.some((g) => g.id === subject)) go(listHref);
+					}}
+				/>
+			{:else if openGroup}
 				<GroupFix
 					group={openGroup}
 					dismissLabel={page.kind.dismissLabel}

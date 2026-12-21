@@ -1,0 +1,167 @@
+<script lang="ts">
+	/**
+	 * The fix pane of a Messy locations group (spec #45, #162): the sibling locations of a set, or
+	 * the one empty location. Each place shows where it is and what is in it, links to its page,
+	 * renames inline (Enter or leaving the box saves) and, when nothing is in it, deletes after a
+	 * confirm. Both go through the location service (`PATCH` / `DELETE /api/locations/<id>`); a
+	 * refusal is shown as the server words it. The merge buttons come with the Merge locations
+	 * ticket. The kind's dismissal ("Leave it") is above, as in every group pane.
+	 */
+	import { Trash2, X } from 'lucide-svelte';
+	import { locations } from '$lib/api/locations';
+	import type { GroupPlace, ProblemGroup } from '$lib/api/cleanup';
+	import Button from '$lib/components/Button.svelte';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { groupReasonText } from '$lib/cleanup/groups';
+	import { resolveNavHref } from '$lib/navigation/config';
+	import { refreshAfterLocationWrite } from '$lib/services/locationWrite';
+	import { undoableToast } from '$lib/services/undoableToast';
+	import { showToast } from '$lib/stores/ui.svelte';
+	import { errorMessage } from '$lib/utils/errorMessage';
+
+	interface Props {
+		group: ProblemGroup;
+		dismissLabel: string;
+		/** The desk's ×. */
+		onclose?: () => void;
+		ondismiss: (group: ProblemGroup) => void;
+		/** A write went through: read the list again. */
+		onchanged: () => void | Promise<void>;
+	}
+
+	let { group, dismissLabel, onclose, ondismiss, onchanged }: Props = $props();
+
+	/** Typed names by place id; a place not typed in shows its own. */
+	let typed = $state<Record<string, string>>({});
+	let busyId = $state<string | null>(null);
+	let deleting = $state<GroupPlace | null>(null);
+
+	const isEmpty = (place: GroupPlace) => place.itemCount === 0 && place.goneCount === 0;
+
+	async function reload(): Promise<void> {
+		await Promise.allSettled([refreshAfterLocationWrite(), onchanged()]);
+	}
+
+	async function rename(place: GroupPlace): Promise<void> {
+		const next = (typed[place.id] ?? place.name).trim();
+		if (busyId || next === place.name) {
+			delete typed[place.id];
+			return;
+		}
+		if (!next) {
+			showToast('A location needs a name', 'error');
+			delete typed[place.id];
+			return;
+		}
+		busyId = place.id;
+		try {
+			await locations.update(place.id, { name: next });
+		} catch (err) {
+			showToast(errorMessage(err, 'Could not rename the location'), 'error');
+			return;
+		} finally {
+			busyId = null;
+		}
+		delete typed[place.id];
+		await reload();
+		undoableToast(`Renamed to ${next}`, {
+			run: async () => {
+				await locations.update(place.id, { name: place.name });
+				await reload();
+			},
+			undone: `Undone: renamed back to ${place.name}`,
+		});
+	}
+
+	async function remove(place: GroupPlace): Promise<void> {
+		busyId = place.id;
+		try {
+			await locations.remove(place.id);
+			showToast(`Deleted ${place.name}`, 'success');
+		} catch (err) {
+			showToast(errorMessage(err, 'Could not delete the location'), 'error');
+		} finally {
+			busyId = null;
+			deleting = null;
+		}
+		await reload();
+	}
+
+	function counts(place: GroupPlace): string {
+		if (isEmpty(place)) return 'Empty';
+		const items = `${place.itemCount} ${place.itemCount === 1 ? 'item' : 'items'}`;
+		return place.goneCount > 0 ? `${items}, ${place.goneCount} gone` : items;
+	}
+</script>
+
+<div class="flex flex-col gap-md">
+	<div class="flex items-center justify-between gap-md">
+		<Button variant="line" size="sm" onclick={() => ondismiss(group)}>{dismissLabel}</Button>
+		{#if onclose}
+			<button
+				type="button"
+				onclick={onclose}
+				class="btn-icon-touch text-ink-faded hover:text-ink"
+				aria-label="Close"
+				title="Close (Esc)"
+			>
+				<X size={20} />
+			</button>
+		{/if}
+	</div>
+	<p class="text-label text-ink-faded">{groupReasonText(group)}</p>
+	<ul class="flex flex-col gap-sm" aria-label="Locations in this group">
+		{#each group.places as place (place.id)}
+			<li class="flex flex-col gap-xs rounded-card border border-card-edge bg-card-stock p-md">
+				<label class="flex flex-col gap-xs font-interface text-label text-ink-faded">
+					Name
+					<input
+						class="input"
+						type="text"
+						value={typed[place.id] ?? place.name}
+						oninput={(e) => (typed[place.id] = e.currentTarget.value)}
+						onkeydown={(e) => {
+							if (e.key !== 'Enter') return;
+							e.preventDefault();
+							void rename(place);
+						}}
+						onblur={() => void rename(place)}
+						disabled={busyId === place.id}
+					/>
+				</label>
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
+				<a
+					href={resolveNavHref(`/locations/${encodeURIComponent(place.id)}`)}
+					class="truncate rounded-control text-label text-brass-ink hover:underline {FOCUS_RING}"
+					>{place.path.join(' › ')}</a
+				>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				<div class="flex items-center justify-between gap-md">
+					<span class="text-label text-ink-faded">{counts(place)}</span>
+					{#if isEmpty(place)}
+						<Button
+							variant="danger"
+							size="sm"
+							disabled={busyId === place.id}
+							onclick={() => (deleting = place)}
+						>
+							<Trash2 size={16} />
+							Delete<span class="sr-only"> {place.name}</span>
+						</Button>
+					{/if}
+				</div>
+			</li>
+		{/each}
+	</ul>
+</div>
+
+<ConfirmDialog
+	open={deleting !== null}
+	title="Delete {deleting?.name ?? ''}?"
+	message="It's empty."
+	confirmLabel="Delete location"
+	danger
+	onConfirm={() => deleting && void remove(deleting)}
+	onCancel={() => (deleting = null)}
+/>

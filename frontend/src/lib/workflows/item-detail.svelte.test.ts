@@ -341,6 +341,22 @@ describe('Returned', () => {
 		expect(itemsApi.undoState).toHaveBeenCalledWith('i1', RESULT.undo);
 	});
 
+	it("takes the change's Undo toast away when the page moves on to another item", async () => {
+		const workflow = await loaded();
+		vi.mocked(itemsApi.returned).mockResolvedValue(RESULT as never);
+		vi.mocked(itemsApi.get).mockResolvedValue(home as never);
+		await workflow.returned();
+		const toast = uiStore.toasts.at(-1)!;
+		const shown = () => uiStore.toasts.some((t) => t.id === toast.id && !t.exiting);
+
+		await workflow.load('i1');
+		expect(shown()).toBe(true);
+
+		vi.mocked(itemsApi.get).mockResolvedValue({ ...home, id: 'i2' } as never);
+		await workflow.load('i2');
+		expect(shown()).toBe(false);
+	});
+
 	it("toasts the server's words when the change is refused, and stays as it was", async () => {
 		const workflow = await loaded();
 		vi.mocked(itemsApi.returned).mockRejectedValue(new ApiError(409, 'Drill is not lent out'));

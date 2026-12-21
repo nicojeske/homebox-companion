@@ -21,7 +21,7 @@ import {
 	getConfig,
 	type CustomFieldDefinition,
 } from '$lib/api/settings';
-import { showToast } from '$lib/stores/ui.svelte';
+import { dismissToast, showToast } from '$lib/stores/ui.svelte';
 import { changeItemState } from '$lib/services/itemStateChange';
 import { createLogger } from '$lib/utils/logger';
 import { itemRow, rowChange } from '$lib/utils/itemRows';
@@ -185,6 +185,7 @@ export class ItemDetailWorkflow {
 
 	async load(itemId: string): Promise<void> {
 		const token = ++this._loadToken;
+		this.dismissUndoToastsNotFor(itemId);
 		// Plain field, not `_item`: the page calls load from an $effect, which must not track state.
 		if (this._loadedId !== itemId) this.clearFill();
 		this._loadedId = itemId;
@@ -480,7 +481,8 @@ export class ItemDetailWorkflow {
 		if (!item || this._stateChanging) return 'busy';
 		this._stateChanging = true;
 		try {
-			await changeItemState(item.id, change, () => this.reloadIf(item.id));
+			const { toastId } = await changeItemState(item.id, change, () => this.reloadIf(item.id));
+			this.undoToasts.push({ itemId: item.id, toastId });
 		} catch (error) {
 			log.error('Item state change failed', error);
 			return error instanceof Error ? error : new Error(String(error));
@@ -489,6 +491,19 @@ export class ItemDetailWorkflow {
 		}
 		await this.reloadIf(item.id);
 		return 'done';
+	}
+
+	/**
+	 * The Undo toasts of state changes made here. Opening another item takes those of earlier
+	 * items away: their Undo would act on an item no longer on screen. Leaving the page keeps them.
+	 */
+	private undoToasts: { itemId: string; toastId: number }[] = [];
+
+	private dismissUndoToastsNotFor(itemId: string): void {
+		for (const toast of this.undoToasts) {
+			if (toast.itemId !== itemId) dismissToast(toast.toastId);
+		}
+		this.undoToasts = this.undoToasts.filter((toast) => toast.itemId === itemId);
 	}
 
 	/** Reload after a write to `itemId`, if the page still shows that item; a failure only logs. */

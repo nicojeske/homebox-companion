@@ -12,8 +12,8 @@ export const UNDO_TOAST_MS = 10_000;
 export function undoableToast(
 	message: string,
 	undo: { run: () => Promise<unknown>; undone: string }
-): void {
-	showToast(message, 'success', UNDO_TOAST_MS, {
+): number {
+	return showToast(message, 'success', UNDO_TOAST_MS, {
 		action: {
 			label: 'Undo',
 			run: async () => {

@@ -29,6 +29,11 @@
 		suggestions?: string[];
 		/** A suggested name to apply as soon as the picker opens (see `addByName`). */
 		initialName?: string;
+		/**
+		 * Filter mode (Search's Tags filter): only Tags that exist can be picked, no Create row.
+		 * Everything else, Recent and keys included, is as in the item page.
+		 */
+		filter?: boolean;
 		saving?: boolean;
 		error?: string | null;
 		/** The chosen Tag ids, in order (check, Enter on a closed box with no rows, press outside). */
@@ -41,6 +46,7 @@
 		selected,
 		suggestions = [],
 		initialName,
+		filter = false,
 		saving = false,
 		error = null,
 		onsave,
@@ -70,7 +76,9 @@
 	const chosenIds = $derived(new Set(chosen.map((tag) => tag.id)));
 	// A new chip counts as a Tag while typing, so typing its name again offers no second Create.
 	const known = $derived([...tagStore.tags, ...chosen.filter(isNew)]);
-	const rows = $derived(pickerRows(query, known, chosenIds, recent));
+	const rows = $derived(
+		pickerRows(query, known, chosenIds, recent).filter((row) => !filter || row.kind === 'tag')
+	);
 	/** Recent has Tags, all of them already chips (the empty list then says so). */
 	const recentAllChosen = $derived(
 		recent.some((tag) => tagStore.tags.some((t) => t.id === tag.id))
@@ -235,11 +243,11 @@
 		</div>
 		<Button variant="primary" size="sm" onclick={() => void save()} loading={saving || creating}>
 			<Check size={16} strokeWidth={2.5} />
-			<span class="sr-only">Save tags</span>
+			<span class="sr-only">{filter ? 'Apply tags' : 'Save tags'}</span>
 		</Button>
 	</div>
 
-	{#if rows.length > 0 || (query.trim() === '' && !tagStore.loading)}
+	{#if rows.length > 0 || (query.trim() === '' && !tagStore.loading) || (filter && query.trim() !== '')}
 		<div class="rounded-card border border-card-edge bg-oak-raised">
 			{#if query.trim() === '' && rows.length > 0}
 				<p class="px-md pt-sm text-caption uppercase text-ink-faded">Recent</p>
@@ -274,7 +282,9 @@
 					</li>
 				{/each}
 			</ul>
-			{#if rows.length === 0}
+			{#if rows.length === 0 && filter && query.trim() !== ''}
+				<p class="px-md py-sm text-caption text-ink-pencil">No tag matches “{query.trim()}”.</p>
+			{:else if rows.length === 0}
 				<p class="px-md py-sm text-caption text-ink-pencil">
 					{recentAllChosen
 						? 'Every recent tag is on. Type to search.'

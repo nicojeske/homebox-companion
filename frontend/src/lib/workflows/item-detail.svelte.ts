@@ -14,6 +14,7 @@ import { customFields as customFieldsApi, type CustomFieldDefinition } from '$li
 import { showToast } from '$lib/stores/ui.svelte';
 import { createLogger } from '$lib/utils/logger';
 import { itemRow, rowChange } from '$lib/utils/itemRows';
+import { imageFiles, uploadErrorMessage } from '$lib/utils/photoUpload';
 import { assetIdNumber, formatAssetId, isTagged } from '$lib/utils/assetId';
 import {
 	pairUp,
@@ -365,16 +366,46 @@ export class ItemDetailWorkflow {
 	// ATTACHMENTS
 	// =========================================================================
 
-	async uploadAttachment(file: File): Promise<boolean> {
-		if (!this._item) return false;
+	private _photosUploading = $state(false);
+	private _photoError = $state<string | null>(null);
+
+	/** Photos from the strip's + tile, a drop or a paste are being uploaded. */
+	get photosUploading(): boolean {
+		return this._photosUploading;
+	}
+
+	/** Why the last photo could not be added; shown on the photo strip. */
+	get photoError(): string | null {
+		return this._photoError;
+	}
+
+	/**
+	 * Add photos to the item, one after another, through the server's upload (which compresses
+	 * large photos to the configured image quality). The item reloads after each, so the strip
+	 * shows it at once. Files that are not images are left out; the first failure stops and its
+	 * reason goes to `photoError`. True when every image was added.
+	 */
+	async addPhotos(files: Iterable<File>): Promise<boolean> {
+		if (!this._item || this._photosUploading) return false;
+		const { images } = imageFiles(files);
+		if (images.length === 0) {
+			this._photoError = 'Only photos can be added.';
+			return false;
+		}
+		this._photosUploading = true;
+		this._photoError = null;
 		try {
-			await itemsApi.uploadAttachment(this._item.id, file);
-			await this.refresh();
+			for (const image of images) {
+				await itemsApi.uploadAttachment(this._item.id, image);
+				await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+			}
 			return true;
 		} catch (error) {
-			log.error('Failed to upload attachment', error);
-			showToast('Failed to upload photo', 'error');
+			log.error('Failed to upload a photo', error);
+			this._photoError = uploadErrorMessage(error);
 			return false;
+		} finally {
+			this._photosUploading = false;
 		}
 	}
 
@@ -416,6 +447,7 @@ export class ItemDetailWorkflow {
 		this._openRow = null;
 		this._rowError = null;
 		this._rowSaving = false;
+		this._photoError = null;
 		this._isLoading = false;
 		this._isSaving = false;
 		this._error = null;

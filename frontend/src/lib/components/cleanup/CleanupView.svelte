@@ -29,6 +29,7 @@
 	import DismissedSection from './DismissedSection.svelte';
 	import FixPane from './FixPane.svelte';
 	import GroupFix from './GroupFix.svelte';
+	import CompareView from './compare/CompareView.svelte';
 	import LocationGroupFix from './LocationGroupFix.svelte';
 	import KindDrawers from './KindDrawers.svelte';
 	import KindList from './KindList.svelte';
@@ -204,7 +205,17 @@
 					dismissLabel={page.kind.dismissLabel}
 					onclose={device.isWide ? () => go(listHref) : undefined}
 					ondismiss={(group) => void dismiss(group.id)}
-				/>
+				>
+					{#snippet body(group)}
+						{#if group.kind === 'duplicate'}
+							<CompareView
+								ids={group.members.map((m) => m.itemId)}
+								onchange={() => void page.reload()}
+								onnotduplicates={() => void dismiss(group.id)}
+							/>
+						{/if}
+					{/snippet}
+				</GroupFix>
 			{/if}
 		{:else}<FixPane
 				itemId={subject}

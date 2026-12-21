@@ -36,6 +36,7 @@
 	import type { CleanupPage } from '$lib/workflows/cleanup.svelte';
 	import type { OneAtATime } from '$lib/workflows/oneAtATime.svelte';
 	import GroupFix from './GroupFix.svelte';
+	import CompareView from './compare/CompareView.svelte';
 	import ScopeChip from './ScopeChip.svelte';
 
 	interface Props {
@@ -163,7 +164,17 @@
 					group={entry.group}
 					dismissLabel={kindById(entry.kind)?.dismissLabel ?? 'Dismiss'}
 					ondismiss={() => void dismiss(entry)}
-				/>
+				>
+					{#snippet body(group)}
+						{#if group.kind === 'duplicate'}
+							<CompareView
+								ids={group.members.map((m) => m.itemId)}
+								onchange={() => void page.reload()}
+								onnotduplicates={() => void dismiss(entry)}
+							/>
+						{/if}
+					{/snippet}
+				</GroupFix>
 			{:else if entry.itemId}
 				<ItemView
 					itemId={entry.itemId}

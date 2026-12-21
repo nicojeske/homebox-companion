@@ -35,6 +35,11 @@ export function groupReasonText(group: ProblemGroup): string {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Every pair of `ids` as Dismissals of `kind` (the server sorts a pair). */
+export function pairDismissals(ids: string[], kind: Dismissal['kind'] = 'duplicate'): Dismissal[] {
+	return ids.flatMap((a, i) => ids.slice(i + 1).map((b): Dismissal => ({ kind, subject: [a, b] })));
+}
+
 /**
  * The Dismissals that dismiss the whole group: every pair of its members (the server sorts a pair);
  * an empty location dismisses itself.
@@ -44,5 +49,5 @@ export function groupDismissals(group: ProblemGroup): Dismissal[] {
 	const kind = group.kind === 'location' ? 'messy_location' : group.kind;
 	const ids =
 		group.kind === 'location' ? group.places.map((p) => p.id) : group.members.map((m) => m.itemId);
-	return ids.flatMap((a, i) => ids.slice(i + 1).map((b): Dismissal => ({ kind, subject: [a, b] })));
+	return pairDismissals(ids, kind);
 }

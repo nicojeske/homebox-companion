@@ -170,7 +170,13 @@ describe('RoomWalk', () => {
 			expect(walk.up?.itemId).toBe('saw');
 			expect(walk.inUse).toBeNull();
 			deps.item.mockResolvedValue({ assetId: '000-009', roomId: 'k' });
-			deps.classify.mockResolvedValue({ ...held(), itemId: 'saw2' });
+			deps.classify.mockResolvedValue({
+				kind: 'item',
+				itemId: 'saw2',
+				name: 'Saw 2',
+				roomId: 'k',
+				assetId: '000-005',
+			});
 			await scan(walk);
 			expect(walk.up?.itemId).toBe('saw2');
 		});

@@ -189,7 +189,9 @@ export const cleanup = {
 
 	dismissals: {
 		list: (signal?: AbortSignal) =>
-			request<{ dismissals: Dismissal[] }>('/cleanup/dismissals', { signal }),
+			request<{ dismissals: Dismissal[]; names: Record<string, string> }>('/cleanup/dismissals', {
+				signal,
+			}),
 		/** Dismiss every listed problem in one call. */
 		add: (dismissals: Dismissal[]) =>
 			request<{ count: number }>('/cleanup/dismissals', {

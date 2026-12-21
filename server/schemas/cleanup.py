@@ -184,6 +184,14 @@ class DismissalList(BaseModel):
     dismissals: list[DismissalModel]
 
 
+class DismissalNames(DismissalList):
+    """The answer of GET ``/cleanup/dismissals``: the dismissals and, in ``names``, the name of every
+    item, location and Tag they mention (by id; an id that is gone has none), so the dismissed list
+    needs no request per row."""
+
+    names: dict[str, str] = {}
+
+
 class DismissalCount(BaseModel):
     """The number of dismissals in effect after a change."""
 

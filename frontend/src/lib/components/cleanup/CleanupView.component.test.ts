@@ -108,7 +108,10 @@ function makePage(initial: ProblemRow[] = ROWS, initialGroups: ProblemGroup[] = 
 			rows.filter((r) => r.kind === problem && (!scope || r.room?.id === scope))
 		),
 		dismissals: {
-			list: vi.fn(async () => stored),
+			list: vi.fn(async () => ({
+				dismissals: stored,
+				names: Object.fromEntries(stored.flatMap((d) => d.subject).map((i) => [i, `Thing ${i}`])),
+			})),
 			add: vi.fn(async (list: Dismissal[]) => {
 				stored.push(...list);
 				rows = rows.filter((r) => !list.some((d) => d.subject[0] === r.itemId));
@@ -119,8 +122,6 @@ function makePage(initial: ProblemRow[] = ROWS, initialGroups: ProblemGroup[] = 
 				rows = initial.filter((r) => !stored.some((s) => s.subject[0] === r.itemId));
 			}),
 		},
-		holderName: vi.fn(async (id: string) => `Thing ${id}`),
-		tagName: vi.fn(async (id: string) => `Tag ${id}`),
 		tags: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
 		scopePath: vi.fn(async () => ['Kitchen', 'Shelf A']),
 		counts,
@@ -483,7 +484,7 @@ describe('Cleanup merge', () => {
 			doneText: 'Merged',
 		});
 		expect(goto).not.toHaveBeenCalled();
-		made.deps.groups.mockResolvedValue([]);
+		vi.mocked(made.deps.groups).mockResolvedValue([]);
 		mergeRunner.close();
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/cleanup/duplicates'));
 	});

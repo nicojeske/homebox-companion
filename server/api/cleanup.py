@@ -35,6 +35,7 @@ from ..schemas.cleanup import (
     DismissalCount,
     DismissalList,
     DismissalModel,
+    DismissalNames,
     GroupKind,
     GroupList,
     GroupModel,
@@ -206,9 +207,17 @@ async def restore_shared_asset_id(
 @router.get("/cleanup/dismissals")
 async def list_dismissals(
     index: Annotated[SearchIndex, Depends(_fresh)], cleanup: Annotated[Cleanup, Depends(get_cleanup)]
-) -> DismissalList:
-    """Every dismissal in effect."""
-    return DismissalList(dismissals=[DismissalModel.of(entry) for entry in await cleanup.dismissed(index)])
+) -> DismissalNames:
+    """Every dismissal in effect, with the names of what they are about."""
+    entries = await cleanup.dismissed(index)
+    names: dict[str, str] = {}
+    for entry in entries:
+        for subject in entry.subject:
+            found = index.items.get(subject) or index.locations.get(subject)
+            name = found.name if found else index.tags.get(subject)
+            if name is not None:
+                names[subject] = name
+    return DismissalNames(dismissals=[DismissalModel.of(entry) for entry in entries], names=names)
 
 
 @router.post("/cleanup/dismissals")

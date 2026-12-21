@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * "Show n dismissed" at the bottom of Cleanup home: every Dismissal by kind, each with Restore.
-	 * It reads the list when opened (names of what was dismissed come from the server one by one).
+	 * It reads the list when opened (the names of what was dismissed come with it, in one call).
 	 */
 	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
@@ -71,7 +71,9 @@
 						<ul
 							class="divide-y divide-ruled-line rounded-card border border-card-edge bg-card-stock px-md"
 						>
-							{#each group.entries as entry (entry.dismissal.kind + entry.dismissal.subject.join())}
+							{#each group.entries as entry (entry.dismissals
+								.map((d) => d.kind + d.subject.join())
+								.join('|'))}
 								<li class="flex min-h-touch items-center justify-between gap-md py-xs">
 									<span class="min-w-0 truncate font-record text-typed-entry text-ink"
 										>{entry.name}</span

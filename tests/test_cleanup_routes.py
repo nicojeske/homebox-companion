@@ -104,6 +104,7 @@ async def test_dismiss_list_and_restore_each_take_a_list(tmp_path: Path) -> None
     listed = http.get("/cleanup/dismissals").json()["dismissals"]
     assert [(d["kind"], d["subject"]) for d in listed] == [("no_photo", ["kabel"]), ("vague_name", ["kabel"])]
     assert listed[1]["note"] == "kabel"  # a Vague name dismissal remembers the name
+    assert http.get("/cleanup/dismissals").json()["names"] == {"kabel": "Kabel"}  # names come with the list
 
     assert http.request("DELETE", "/cleanup/dismissals", json={"dismissals": entries}).json() == {"count": 0}
     assert http.get("/cleanup").json()["counts"]["no_photo"] == 2
@@ -115,7 +116,7 @@ async def test_a_malformed_dismissal_is_a_422_and_stores_nothing(tmp_path: Path)
     bad = {"dismissals": [{"kind": "no_photo", "subject": ["kabel"]}, {"kind": "duplicate", "subject": ["a"]}]}
 
     assert http.post("/cleanup/dismissals", json=bad).status_code == 422
-    assert http.get("/cleanup/dismissals").json() == {"dismissals": []}
+    assert http.get("/cleanup/dismissals").json() == {"dismissals": [], "names": {}}
 
 
 @pytest.mark.asyncio

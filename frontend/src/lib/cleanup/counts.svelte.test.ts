@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import type { CleanupOverview } from '$lib/api/cleanup';
 import { CleanupCountsState } from './counts.svelte';
+
+const overview = (total: number): CleanupOverview => ({
+	counts: { no_photo: total },
+	total,
+	rooms: {},
+	dismissed: 0,
+	building: false,
+});
 
 const state = (answers: number[]) => {
 	const asked: number[] = [];
 	const counts = new CleanupCountsState({
-		total: async () => {
+		overview: async () => {
 			asked.push(1);
-			return answers.shift() ?? 0;
+			return overview(answers.shift() ?? 0);
 		},
 	});
 	return { counts, asked };
@@ -43,9 +52,9 @@ describe('CleanupCountsState', () => {
 	it('keeps the last number when a read fails, and forgets on reset', async () => {
 		let fail = false;
 		const counts = new CleanupCountsState({
-			total: async () => {
+			overview: async () => {
 				if (fail) throw new Error('down');
-				return 4;
+				return overview(4);
 			},
 		});
 		await counts.refresh();
@@ -54,5 +63,14 @@ describe('CleanupCountsState', () => {
 		expect(counts.total).toBe(4);
 		counts.reset();
 		expect(counts.total).toBeNull();
+	});
+
+	it('keeps the whole overview for Home, and drops it on reset', async () => {
+		const { counts } = state([7]);
+		expect(counts.overview).toBeNull();
+		await counts.refresh();
+		expect(counts.overview?.counts).toEqual({ no_photo: 7 });
+		counts.reset();
+		expect(counts.overview).toBeNull();
 	});
 });

@@ -53,16 +53,17 @@ const page = (extra = {}) => ({
 		],
 		catchAll: false,
 	},
-	counts: { items: 38, lent: 2, gone: 1 },
+	counts: { items: 38, lent: 2, gone: 1, toFix: 0 },
 	subLocations: [
 		{
 			id: 'top',
 			name: 'Top',
 			nestedCount: 6,
+			toFix: 0,
 			catchAll: false,
 			photos: [{ itemId: 'i1', imageId: 'p1' }],
 		},
-		{ id: 'bin', name: 'Bin', nestedCount: 0, catchAll: false, photos: [] },
+		{ id: 'bin', name: 'Bin', nestedCount: 0, toFix: 0, catchAll: false, photos: [] },
 	],
 	items: [
 		{
@@ -74,6 +75,7 @@ const page = (extra = {}) => ({
 			subLocation: null,
 			tags: [],
 			locationId: 'shelf',
+			problems: 0,
 		},
 		{
 			id: 'i2',
@@ -84,6 +86,7 @@ const page = (extra = {}) => ({
 			subLocation: null,
 			tags: [],
 			locationId: 'shelf',
+			problems: 0,
 		},
 	],
 	status: READY,
@@ -143,13 +146,43 @@ describe('Location page', () => {
 	it('leaves out zero counts and an unset description', async () => {
 		mocks.page.mockResolvedValue(
 			page({
-				counts: { items: 1, lent: 0, gone: 0 },
+				counts: { items: 1, lent: 0, gone: 0, toFix: 0 },
 				location: { id: 'shelf', name: 'Shelf B', description: '', path: [] },
 			})
 		);
 		render(LocationPage);
 		expect(await screen.findByRole('button', { name: '1 item' })).toBeInTheDocument();
 		expect(screen.queryByText(/lent out|gone/)).toBeNull();
+	});
+
+	it('shows the to fix count as a link to Cleanup scoped to the location, only when open', async () => {
+		mocks.page.mockResolvedValue(page({ counts: { items: 38, lent: 2, gone: 1, toFix: 5 } }));
+		render(LocationPage);
+		const link = await screen.findByRole('link', { name: '5 to fix' });
+		expect(link).toHaveAttribute('href', '/cleanup?in=shelf');
+	});
+
+	it('has no to fix count when nothing is open', async () => {
+		render(LocationPage);
+		await screen.findByRole('heading', { name: 'Shelf B' });
+		expect(screen.queryByText(/to fix/)).toBeNull();
+	});
+
+	it('badges the cells and tiles that have problems and no others', async () => {
+		const base = page();
+		mocks.page.mockResolvedValue({
+			...base,
+			subLocations: [{ ...base.subLocations[0], toFix: 3 }, base.subLocations[1]],
+			items: base.items.map((item, i) => ({ ...item, problems: i === 0 ? 2 : 0 })),
+		});
+		render(LocationPage);
+		await screen.findByRole('heading', { name: 'Shelf B' });
+		const badges = document.querySelectorAll('[data-problem-badge]');
+		expect(badges).toHaveLength(2);
+		expect(
+			within(screen.getByRole('link', { name: /^Top/ })).getByText('3 to fix')
+		).toBeInTheDocument();
+		expect(screen.getByText('2 to fix')).toBeInTheDocument();
 	});
 
 	it('shows sub-location tiles that open their page, with count or empty', async () => {

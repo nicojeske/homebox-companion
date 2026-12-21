@@ -202,6 +202,11 @@ class Cleanup:
             rows = [row for row in rows if (row.room_id or NO_ROOM) == room]
         return rows
 
+    async def item_rows(self, index: SearchIndex, scope: str | None = None) -> list[ProblemRow]:
+        """The open rows of every item kind together (an item with 3 problems has 3), inside ``scope``."""
+        snapshot = await self._snapshot(index)
+        return [row for kind in ITEM_PROBLEMS for row in _scoped(snapshot.rows.get(kind, []), scope)]
+
     async def groups(self, index: SearchIndex, kind: str, *, scope: str | None = None) -> list[Group | TagGroup]:
         """The open groups of a desk ``kind`` (``GROUP_KINDS``; unknown kind: none) with a member
         inside ``scope`` (a location id, nested), in list order."""

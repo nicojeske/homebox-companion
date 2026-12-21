@@ -5,14 +5,15 @@
  * last number when a read fails. `adjust()` moves the shown number at once (a dismissal, its Undo)
  * before the next read confirms it.
  */
-import { cleanup } from '$lib/api/cleanup';
+import { cleanup, type CleanupOverview } from '$lib/api/cleanup';
 
 export interface CleanupCountsDeps {
-	total(): Promise<number>;
+	overview(): Promise<CleanupOverview>;
 }
 
 export class CleanupCountsState {
 	private _total = $state<number | null>(null);
+	private _overview = $state<CleanupOverview | null>(null);
 	private running = false;
 	private again = false;
 
@@ -21,6 +22,11 @@ export class CleanupCountsState {
 	/** Open problems in the whole inventory, `null` until the first answer. */
 	get total(): number | null {
 		return this._total;
+	}
+
+	/** The last unscoped overview (counts per kind, per Room), `null` until the first answer. */
+	get overview(): CleanupOverview | null {
+		return this._overview;
 	}
 
 	adjust(delta: number): void {
@@ -37,7 +43,9 @@ export class CleanupCountsState {
 			do {
 				this.again = false;
 				try {
-					this._total = await this.deps.total();
+					const overview = await this.deps.overview();
+					this._overview = overview;
+					this._total = overview.total;
 				} catch {
 					// Keeps the last number; the next change or refresh tries again.
 				}
@@ -49,9 +57,10 @@ export class CleanupCountsState {
 
 	reset(): void {
 		this._total = null;
+		this._overview = null;
 	}
 }
 
 export const cleanupCounts = new CleanupCountsState({
-	total: async () => (await cleanup.overview()).total,
+	overview: () => cleanup.overview(),
 });

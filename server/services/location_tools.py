@@ -6,6 +6,7 @@ its reason in words.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
@@ -30,7 +31,8 @@ class LocationTools:
     async def catch_all_ids(self, client: HomeboxClient, token: str) -> frozenset[str]:
         if self._catch_all is None:
             return frozenset()
-        return await self._catch_all().flagged(await client.current_group_id(token))
+        group, existing = await asyncio.gather(client.current_group_id(token), client.list_locations(token))
+        return await self._catch_all().flagged(group, {loc["id"] for loc in existing})
 
     async def create(
         self, client: HomeboxClient, token: str, *, name: str, description: str, parent_id: str | None

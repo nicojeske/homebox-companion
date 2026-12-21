@@ -36,7 +36,8 @@ class Locations(Protocol):
     async def delete(self, client: HomeboxClient, token: str, location_id: str, today: date) -> None: ...
 
     async def catch_all_ids(self, client: HomeboxClient, token: str) -> frozenset[str]:
-        """The group's locations flagged as Catch-all locations. Read only: chat has no tool to set it."""
+        """The group's locations flagged as Catch-all locations (a flag of a deleted location is dropped
+        on the way). Read only: chat has no tool to set it."""
         ...
 
 

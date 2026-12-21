@@ -13,12 +13,24 @@ import json
 import os
 from collections.abc import Collection
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from loguru import logger
+
+if TYPE_CHECKING:
+    from homebox_companion.search import SearchIndex
 
 CATCH_ALL_FILE = "catch-all.json"
 """The store's file name in the companion's data directory."""
 FILE_VERSION = 1
+
+
+async def flagged_in(store: CatchAllLocations, index: SearchIndex) -> frozenset[str]:
+    """The index's group's flagged ids, a flagged id whose location is gone dropped on the way (not
+    while the index is still building: it may not know every location yet). Every server read of the
+    flags goes through here; the store's group key is ``index.group_id``, the same
+    ``client.current_group_id`` the location service writes under."""
+    return await store.flagged(index.group_id, None if index.status.building else set(index.locations))
 
 
 class CatchAllLocations:

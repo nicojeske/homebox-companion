@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from homebox_companion import HomeboxClient
 from homebox_companion.search import SearchIndex
-from server.services.catch_all import CatchAllLocations
+from server.services.catch_all import CatchAllLocations, flagged_in
 from server.services.item_problems import catch_all_place, item_problems
 
 from ..dependencies import get_catch_all, get_client, get_search_index, get_token
@@ -35,7 +35,7 @@ async def get_item_problems(
     item = index.items.get(item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Item not found")
-    flagged = await store.flagged(index.group_id)
+    flagged = await flagged_in(store, index)
     problems = item_problems(index, item, flagged)
     place = catch_all_place(index, item, flagged) if "catch_all" in problems else None
     return ItemProblemsResponse(

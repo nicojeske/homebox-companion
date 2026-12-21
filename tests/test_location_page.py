@@ -113,6 +113,14 @@ def test_gone_items_show_only_when_asked(http: TestClient) -> None:
     assert [(i["name"], i["state"]["status"]) for i in shown["items"]] == [("Drill", "lent"), ("Saw", "gone")]
 
 
+def test_a_malformed_id_is_404_on_every_location_route(http: TestClient) -> None:
+    bad = "malformed-id"
+    assert http.get(f"/locations/{bad}/page").status_code == 404
+    assert http.get(f"/locations/{bad}").status_code == 404
+    assert http.patch(f"/locations/{bad}", json={"name": "X"}).status_code == 404
+    assert http.delete(f"/locations/{bad}").status_code == 404
+
+
 def test_an_unknown_id_is_404(http: TestClient) -> None:
     with http:
         assert http.get("/locations/nowhere/page").status_code == 404

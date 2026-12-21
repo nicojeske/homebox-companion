@@ -136,12 +136,14 @@
 
 <AppContainer class="pb-section pt-sm">
 	{#if ready}
-		<BackLink
-			href={routeStep && previousStep(routeStep) ? shelfPath(previousStep(routeStep)!) : '/'}
-			label="Back"
-			onclick={() => void back()}
-		/>
-		<ShelfStepBar step={barStep} />
+		{#if routeStep}
+			<BackLink
+				href={previousStep(routeStep) ? shelfPath(previousStep(routeStep)!) : '/'}
+				label="Back"
+				onclick={() => void back()}
+			/>
+			<ShelfStepBar step={barStep} />
+		{/if}
 		{#if choicePreset !== null}
 			<ShelfResumeChoice
 				path={sessionPath || 'this shelf'}

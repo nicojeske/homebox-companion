@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { ChevronRight, MapPin, X } from 'lucide-svelte';
+	import { Check, ChevronRight, MapPin, X } from 'lucide-svelte';
+	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
-	import Button from '$lib/components/Button.svelte';
 	import { reasonLine, type CardLookalike } from '$lib/shelf/duplicates';
 	import type { CardRow } from '$lib/shelf/review';
 	import { splitNumber } from '$lib/shelf/review';
@@ -12,18 +12,46 @@
 	 * One card on Review's list (spec #46): photo, name (or "No name yet"), its Tags or
 	 * description (or its own path with a pin when it is not on the shelf), the tag number large
 	 * on the right (or "no tag"). Opening the card form and leaving the card out are later
-	 * tickets' (#172, #173): the chevron and × show only when a handler is given.
+	 * tickets' (#172, #173): the chevron and × show only when a handler is given. Submit all
+	 * (#171) adds to it: a red border and a name field on a card with no name (`onname`), "Adding…"
+	 * while it is written, "Couldn't add: reason" after a failure, a check once its item exists,
+	 * and "n of m photos didn't upload · Retry" (`onretryphotos`).
 	 */
 	interface Props {
 		row: CardRow;
 		onopen?: () => void;
 		onleaveout?: () => void;
+		/** The name field of a card with no name: typing sets the card's name. */
+		onname?: (name: string) => void;
+		onretryphotos?: () => void;
+		/** Submit all is writing this card now. */
+		adding?: boolean;
+		retryingPhotos?: boolean;
 		/** An earlier card this one looks like (#178): a red border and Same thing / Two of them. */
 		lookalike?: CardLookalike | null;
 		onsame?: () => void;
 		ontwo?: () => void;
 	}
-	let { row, onopen, onleaveout, lookalike = null, onsame, ontwo }: Props = $props();
+	let {
+		row,
+		onopen,
+		onleaveout,
+		onname,
+		onretryphotos,
+		adding = false,
+		retryingPhotos = false,
+		lookalike = null,
+		onsame,
+		ontwo,
+	}: Props = $props();
+
+	const red = $derived(
+		!row.added && (row.blockers.length > 0 || row.error !== null || lookalike !== null)
+	);
+	/** What was typed in the name field: it stays up while typing, though the name clears the blocker. */
+	let typed = $state('');
+	const nameless = $derived(row.blockers.includes('noName'));
+	const showName = $derived(!row.added && !!onname && (nameless || typed !== ''));
 
 	const number = $derived(row.number ? splitNumber(row.number) : null);
 </script>
@@ -63,11 +91,12 @@
 {/snippet}
 
 <li
-	class="rounded-card border bg-card-stock {lookalike ? 'border-late-red' : 'border-card-edge'}"
+	class="rounded-card border bg-card-stock {red ? 'border-late-red' : 'border-card-edge'}"
 	data-lookalike={lookalike ? lookalike.cardId : undefined}
+	aria-busy={adding}
 >
 	<div class="flex items-stretch">
-		{#if onopen}
+		{#if onopen && !row.added}
 			<button
 				type="button"
 				class="flex min-w-0 flex-1 items-center gap-md p-sm text-left {FOCUS_RING} {TOUCH_HIT_AREA}"
@@ -80,7 +109,7 @@
 		{:else}
 			<div class="flex min-w-0 flex-1 items-center gap-md p-sm">{@render content()}</div>
 		{/if}
-		{#if onleaveout}
+		{#if onleaveout && !row.added}
 			<button
 				type="button"
 				class="flex min-h-touch min-w-touch items-center justify-center text-ink-faded {FOCUS_RING}"
@@ -91,6 +120,43 @@
 			</button>
 		{/if}
 	</div>
+	{#if showName}
+		<div class="border-t border-ruled-line px-sm py-xs">
+			<input
+				type="text"
+				class="min-h-touch w-full rounded-control border bg-oak {nameless
+					? 'border-late-red'
+					: 'border-card-edge'} px-sm text-body text-ink placeholder:text-ink-pencil {FOCUS_RING}"
+				aria-label="Name for card {row.position}"
+				placeholder={row.placeholder}
+				bind:value={typed}
+				oninput={() => onname?.(typed)}
+			/>
+		</div>
+	{/if}
+	{#if adding || row.added || row.error || row.photoIssue}
+		<div
+			class="flex flex-wrap items-center gap-x-md gap-y-xs border-t border-ruled-line px-sm py-xs text-caption"
+		>
+			{#if adding}
+				<span class="text-ink-faded" role="status">Adding…</span>
+			{:else if row.error}
+				<span class="text-late-red" role="alert">Couldn't add: {row.error}</span>
+			{:else if row.added}
+				<span class="flex items-center gap-xs text-ink-faded">
+					<Check size={14} aria-hidden="true" />Added
+				</span>
+			{/if}
+			{#if row.photoIssue && !adding}
+				<span class="text-late-red">{row.photoIssue}</span>
+				{#if onretryphotos}
+					<Button variant="text" size="sm" loading={retryingPhotos} onclick={onretryphotos}
+						>Retry</Button
+					>
+				{/if}
+			{/if}
+		</div>
+	{/if}
 	{#if lookalike}
 		<div
 			class="space-y-sm border-t border-late-red p-sm"

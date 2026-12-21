@@ -180,6 +180,47 @@ describe('ShelfReviewStep', () => {
 		await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
 	});
 
+	it('a nameless card has a name field; the bar blocks Submit all until it is named', async () => {
+		s.update((r) => {
+			const a = addTile(r, 'p1');
+			const b = card(a.id, '');
+			b.form.fields.description.value = 'brass hinge';
+			setTileResult(r, a.id, { cards: [card(a.id, 'Saw'), b] });
+		});
+		render(ShelfReviewStep);
+		expect(screen.getByText('1 need a look before Submit all (No name)')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /Submit all/ })).toBeDisabled();
+
+		const field = screen.getByPlaceholderText('brass hinge');
+		await fireEvent.input(field, { target: { value: 'Hinge' } });
+
+		await waitFor(() => expect(s.record!.cards[1].form.fields.name.value).toBe('Hinge'));
+		expect(screen.queryByText(/need a look/)).not.toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Submit all 2' })).toBeEnabled();
+		// The field stays up while it is typed in.
+		expect(screen.getByPlaceholderText('brass hinge')).toBeInTheDocument();
+	});
+
+	it('a failed card says why, and one with photos left offers Retry', () => {
+		s.update((r) => {
+			const a = addTile(r, 'p1');
+			const [x, y] = [card(a.id, 'Saw'), card(a.id, 'Pen')];
+			x.submit = { error: 'No connection' };
+			y.submit = {
+				item: { id: 'i', name: 'Pen', assetId: null },
+				photosLeft: ['p'],
+				photoTotal: 3,
+			};
+			setTileResult(r, a.id, { cards: [x, y] });
+		});
+		render(ShelfReviewStep);
+		expect(screen.getByText("Couldn't add: No connection")).toBeInTheDocument();
+		expect(screen.getByText("1 of 3 photos didn't upload")).toBeInTheDocument();
+		expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+		expect(screen.getByText('1 failed')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Retry failed' })).toBeEnabled();
+	});
+
 	describe('left out', () => {
 		const two = () =>
 			s.update((r) => {

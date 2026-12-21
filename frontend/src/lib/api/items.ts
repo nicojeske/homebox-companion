@@ -157,6 +157,8 @@ export interface QuickAddRequest extends DraftValues {
 	assetId?: string;
 	barcode?: string;
 	moveTagFrom?: string;
+	/** Custom field values by display name (the AI's; Submit all sends them). */
+	customFields?: Record<string, string>;
 }
 
 /**

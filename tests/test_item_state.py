@@ -115,6 +115,16 @@ def test_an_explicit_lent_since_wins() -> None:
     assert _texts(stub.item)["Lent since"] == "2026-12-01"
 
 
+def test_lend_refuses_due_back_before_the_kept_lent_since() -> None:
+    stub = _Homebox(_item(**LENT))
+
+    with pytest.raises(HTTPException) as refused:
+        _run(stub, Lend(borrower="Jonas", due_back=date(2026, 11, 1)))
+
+    assert (refused.value.status_code, refused.value.detail) == (422, "Due back is before Lent since")
+    assert stub.update_calls == []
+
+
 def test_lend_needs_a_borrower() -> None:
     stub = _Homebox(_item())
 

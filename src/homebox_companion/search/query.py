@@ -22,7 +22,7 @@ from loguru import logger
 
 from .embedder import SIMILARITY_FLOOR
 from .index import SearchIndex
-from .matching import SnippetPart, Term, corpus_of, did_you_mean, fold, highlights, match_term, snippet, terms_of
+from .matching import SnippetPart, Term, did_you_mean, fold, highlights, match_term, snippet, terms_of
 from .records import IndexedItem, LocationEntry, parse_time
 
 PAGE_SIZE = 50
@@ -214,9 +214,9 @@ def search(index: SearchIndex, query: SearchQuery) -> SearchResult:
         page = items[query.offset : query.offset + query.limit]
         return SearchResult(hits=[SearchHit(item) for item in page], total=len(items))
 
-    corpus = corpus_of(index)
+    corpus = index.corpus
     matches = [match_term(corpus, term) for term in terms]
-    found = set(matches[0].best).intersection(*(m.best for m in matches[1:]))
+    found = set(matches[0].best).intersection(*(m.best for m in matches[1:]), index.items)
     if allowed is not None:
         found &= allowed
     scores = {item_id: sum(m.best[item_id][0] for m in matches) for item_id in found}

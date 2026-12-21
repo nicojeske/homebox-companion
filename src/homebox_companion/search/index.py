@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from loguru import logger
 
 from ..core.exceptions import HomeboxAPIError
+from .matching import Corpus
 from .records import (
     IndexedItem,
     IndexedLocation,
@@ -55,6 +56,10 @@ FETCH_WORKERS = 4
 RETRY_AFTER_FAILURE = 45.0
 """Seconds after a failed refresh before a request (``ensure_fresh``) starts another; an explicit
 ``refresh`` runs at once."""
+
+CORPUS_EVERY_WHILE_BUILDING = 1.0
+"""Seconds a first build keeps the word index (``corpus``) before a search rebuilds it: items
+arrive one by one, and a rebuild per item would block every search on the event loop."""
 
 SAVE_EVERY = 30.0
 """Seconds between snapshot saves while a refresh runs, so a restart mid-build keeps its progress."""
@@ -129,6 +134,8 @@ class SearchIndex:
         self.revision = 0
         """Counts every change to items, Tags or locations, so what the search function derives
         from them (``matching.Corpus``) knows when to rebuild."""
+        self._corpus: Corpus | None = None
+        self._corpus_built_at = 0.0
         self._task: asyncio.Task[None] | None = None
         self._embedding: asyncio.Task[None] | None = None
         self._pending = 0
@@ -160,6 +167,20 @@ class SearchIndex:
     @property
     def refreshing(self) -> bool:
         return self._task is not None and not self._task.done()
+
+    @property
+    def corpus(self) -> Corpus:
+        """The words of every item for matching, rebuilt when the index changed since it was built
+        (during a first build at most every ``CORPUS_EVERY_WHILE_BUILDING`` seconds)."""
+        corpus = self._corpus
+        if corpus is not None and corpus.revision != self.revision:
+            held = self.status.building and time.monotonic() - self._corpus_built_at < CORPUS_EVERY_WHILE_BUILDING
+            if not held:
+                corpus = None
+        if corpus is None:
+            corpus = Corpus(self, self._corpus.words_cache if self._corpus else None)
+            self._corpus, self._corpus_built_at = corpus, time.monotonic()
+        return corpus
 
     def path(self, item: IndexedItem) -> list[IndexedLocation]:
         """The item's location path, Rooms first, its own location last."""

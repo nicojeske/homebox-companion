@@ -23,8 +23,8 @@ but within its typo budget of a word of an item's name, Tags, manufacturer or mo
 by the closest such word (fewest edits, then the most used).
 
 Everything derived from the index (each field's words, which items hold a word) lives in a
-``Corpus``, rebuilt when the index's ``revision`` moves; a field's words are cached by its text,
-so a rebuild only tokenizes text it hasn't seen.
+``Corpus``, which the index keeps (``SearchIndex.corpus``) and rebuilds when its ``revision``
+moves; a field's words are cached by its text, so a rebuild only tokenizes text it hasn't seen.
 """
 
 from __future__ import annotations
@@ -35,7 +35,6 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING
-from weakref import WeakKeyDictionary
 
 from rapidfuzz import process
 from rapidfuzz.distance import OSA
@@ -211,18 +210,6 @@ class Corpus:
     def surface(self, word: str) -> str:
         """How a suggested word is written in the inventory (lower case, accents kept)."""
         return self._surface.get(word, word)
-
-
-_corpora: WeakKeyDictionary[SearchIndex, Corpus] = WeakKeyDictionary()
-
-
-def corpus_of(index: SearchIndex) -> Corpus:
-    """The index's corpus, rebuilt when the index changed since it was built."""
-    corpus = _corpora.get(index)
-    if corpus is None or corpus.revision != index.revision:
-        corpus = Corpus(index, corpus.words_cache if corpus else None)
-        _corpora[index] = corpus
-    return corpus
 
 
 # -- terms ---------------------------------------------------------------------------------

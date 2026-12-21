@@ -185,6 +185,38 @@ async def test_during_the_first_build_the_status_counts_indexed_of_total_and_sea
 
 
 @pytest.mark.asyncio
+async def test_during_the_first_build_typed_searches_rebuild_the_word_index_at_most_once_a_second(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from homebox_companion.search import matching
+
+    built: list[int] = []
+
+    class _Counted(matching.Corpus):
+        def __init__(self, index, words_cache=None) -> None:
+            built.append(len(index.items))
+            super().__init__(index, words_cache)
+
+    monkeypatch.setattr(search_index, "Corpus", _Counted)
+    homebox = _GatedHomebox()
+    for n in range(6):
+        homebox.add_item(f"item-{n}", f"Item {n}")
+    index = SearchIndex("group-1")
+    index.ensure_fresh(homebox, TOKEN)
+
+    for fetched in range(1, 6):
+        homebox.gate.release()
+        await _until(lambda fetched=fetched: len(index.items) == fetched)
+        assert search(index, SearchQuery(q="item")).total >= 1
+    assert built == [1]
+
+    homebox.gate.release()
+    await index.refresh(homebox, TOKEN)
+    assert search(index, SearchQuery(q="item")).total == 6  # done building: up to date at once
+    assert built == [1, 6]
+
+
+@pytest.mark.asyncio
 async def test_a_failed_refresh_leaves_the_index_stale_for_the_next_request() -> None:
     class _Down(FakeHomebox):
         async def list_items(self, token: str, **kwargs) -> dict:

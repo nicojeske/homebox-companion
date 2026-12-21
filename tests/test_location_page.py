@@ -1,0 +1,110 @@
+"""``GET /api/locations/{id}/page`` (spec #43, ticket #123), against an index built from ``FakeHomebox``."""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from search_fakes import FakeHomebox
+
+from homebox_companion.search.indexes import SearchIndexes
+
+
+@pytest.fixture
+def http(tmp_path: Path) -> TestClient:
+    from server.api import locations as locations_module
+    from server.dependencies import get_client, get_local_date, get_search_indexes, get_token
+
+    h = FakeHomebox()
+    h.add_location("garage", "Garage", description="Cars and cold tools")
+    h.add_location("shelf", "Shelf", parent="garage")
+    h.add_location("hooks", "Hooks", parent="garage")
+    h.add_location("attic", "Attic")
+    h.add_item("rope", "rope", parent="garage", image_id="p-rope", assetId="000-007")
+    h.add_item("axe", "Axe", parent="garage")
+    h.add_item("drill", "Drill", parent="shelf", image_id="p-drill", fields={"Lent to": "Jonas"})
+    h.add_item("saw", "Saw", parent="shelf", archived=True)
+    h.add_item("bag", "Bag", parent="garage")
+    h.add_item("cord", "Cord", parent="bag")  # in a container item: directly in the garage
+
+    app = FastAPI()
+    app.include_router(locations_module.router)
+    app.dependency_overrides[get_client] = lambda: h
+    app.dependency_overrides[get_token] = lambda: "fake-token"
+    app.dependency_overrides[get_search_indexes] = lambda: SearchIndexes(tmp_path)
+    app.dependency_overrides[get_local_date] = lambda: date(2026, 12, 21)
+    return TestClient(app)
+
+
+def _page(http: TestClient, location_id: str, **params: str) -> dict:
+    for _ in range(100):
+        response = http.get(f"/locations/{location_id}/page", params=params)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        if not body["status"]["building"] and not body["status"]["refreshing"]:
+            return body
+    return body
+
+
+def test_the_page_has_the_location_its_path_and_counts_over_everything_inside(http: TestClient) -> None:
+    with http:
+        body = _page(http, "shelf")
+        garage = _page(http, "garage")
+    assert body["location"] == {
+        "id": "shelf",
+        "name": "Shelf",
+        "description": "",
+        "path": [{"id": "garage", "name": "Garage"}, {"id": "shelf", "name": "Shelf"}],
+    }
+    assert body["counts"] == {"items": 1, "lent": 1, "gone": 1}
+    assert garage["location"]["description"] == "Cars and cold tools"
+    assert garage["counts"] == {"items": 5, "lent": 1, "gone": 1}
+
+
+def test_sub_location_tiles_are_a_z_with_nested_counts_and_photos(http: TestClient) -> None:
+    with http:
+        body = _page(http, "garage")
+    assert body["subLocations"] == [
+        {"id": "hooks", "name": "Hooks", "nestedCount": 0, "photos": []},
+        {"id": "shelf", "name": "Shelf", "nestedCount": 1, "photos": [{"itemId": "drill", "imageId": "p-drill"}]},
+    ]
+
+
+def test_items_directly_here_a_z_with_asset_id_state_and_no_sub_location(http: TestClient) -> None:
+    with http:
+        body = _page(http, "garage")
+    assert [i["name"] for i in body["items"]] == ["Axe", "Bag", "Cord", "rope"]
+    rope = body["items"][3]
+    assert rope["imageId"] == "p-rope"
+    assert rope["assetId"] == "000-007"
+    assert rope["state"]["status"] == "home"
+    assert rope["subLocation"] is None
+    assert body["items"][0]["imageId"] is None
+    assert body["items"][0]["assetId"] is None
+
+
+def test_include_sub_adds_items_below_with_the_sub_location_each_is_in(http: TestClient) -> None:
+    with http:
+        body = _page(http, "garage", include_sub="true")
+    by_name = {i["name"]: i for i in body["items"]}
+    assert sorted(by_name) == ["Axe", "Bag", "Cord", "Drill", "rope"]
+    assert by_name["Drill"]["subLocation"] == {"id": "shelf", "name": "Shelf"}
+    assert by_name["Drill"]["state"]["status"] == "lent"
+    assert by_name["Axe"]["subLocation"] is None
+
+
+def test_gone_items_show_only_when_asked(http: TestClient) -> None:
+    with http:
+        hidden = _page(http, "shelf", include_sub="true")
+        shown = _page(http, "shelf", show_gone="true")
+    assert [i["name"] for i in hidden["items"]] == ["Drill"]
+    assert [(i["name"], i["state"]["status"]) for i in shown["items"]] == [("Drill", "lent"), ("Saw", "gone")]
+
+
+def test_an_unknown_id_is_404(http: TestClient) -> None:
+    with http:
+        assert http.get("/locations/nowhere/page").status_code == 404
+        assert http.get("/locations/rope/page").status_code == 404  # an item is not a place

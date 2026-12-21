@@ -259,6 +259,14 @@ class FakeHomebox:
         self.calls["list_tags"] += 1
         return [{"id": tag_id, "name": name} for tag_id, name in self.tags.items()]
 
+    async def get_location(self, token: str, location_id: str) -> dict[str, Any]:
+        """A location as ``GET /entities/{id}`` reads it; 404 for an unknown id (or an item's)."""
+        self.calls["get_location"] += 1
+        location = self.locations.get(location_id)
+        if location is None:
+            raise HomeboxAPIError("Fetch location failed", context={"status_code": 404})
+        return {"id": location_id, "name": location["name"], "description": location.get("description", "")}
+
     async def get_location_tree(self, token: str) -> list[dict[str, Any]]:
         self.calls["get_location_tree"] += 1
 

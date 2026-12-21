@@ -5,18 +5,27 @@ from dataclasses import asdict
 from datetime import date
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from homebox_companion import HomeboxClient
+from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.search import SearchIndex
 from homebox_companion.search.places import place_facts
 
 from ..dependencies import get_client, get_local_date, get_search_index, get_token
 from ..schemas.items import ItemPathSegment
 from ..schemas.location_overview import LocationOverviewEntry, LocationOverviewResponse, LocationPhoto
+from ..schemas.location_page import (
+    LocationPageCounts,
+    LocationPageHead,
+    LocationPageItem,
+    LocationPageResponse,
+    LocationPageTile,
+)
 from ..schemas.locations import LocationCreate, LocationPatch
 from ..schemas.search import SearchIndexStatus
 from ..services import locations
+from ..services.item_state import read_item_state
 
 router = APIRouter()
 
@@ -67,12 +76,94 @@ async def get_locations_overview(
             itemCount=facts.nested_count,
             lentCount=facts.lent_count,
             directCount=facts.direct_count,
-            photos=[LocationPhoto(itemId=p.item_id, imageId=p.image_id) for p in facts.photos],
+            photos=[LocationPhoto(itemId=p.item_id, imageId=p.image_id) for p in facts.photos]
+            if facts.location.parent_id is None
+            else [],
         )
         for facts in place_facts(index).values()
     ]
     entries.sort(key=lambda entry: entry.name.casefold())
     return LocationOverviewResponse(locations=entries, status=SearchIndexStatus.model_validate(asdict(index.status)))
+
+
+@router.get("/locations/{location_id}/page")
+async def get_location_page(
+    location_id: str,
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    index: Annotated[SearchIndex, Depends(get_search_index)],
+    today: Annotated[date, Depends(get_local_date)],
+    include_sub: bool = Query(False, description="Also list the items in sub-locations"),
+    show_gone: bool = Query(False, description="Also list the gone items"),
+) -> LocationPageResponse:
+    """One location for its page: path, description, counts over everything inside, the sub-location
+    tiles and the items A-Z, from the Search index (one Homebox read, for the description). 404 for an
+    unknown id, an item's included."""
+    index.ensure_fresh(client, token)
+    try:
+        raw = await client.get_location(token, location_id)
+    except HomeboxAPIError as error:
+        if error.context.get("status_code") == 404:
+            raise HTTPException(status_code=404, detail="Location not found") from error
+        raise
+    facts = place_facts(index)
+    here = facts.get(location_id)
+    if here is None and not index.status.building:
+        raise HTTPException(status_code=404, detail="Location not found")  # an item, or gone from the index
+    path = [ItemPathSegment(id=seg.id, name=seg.name) for seg in here.path] if here else []
+    tiles = sorted(
+        (f for f in facts.values() if f.location.parent_id == location_id), key=lambda f: f.location.name.casefold()
+    )
+    rows: list[tuple[str, LocationPageItem]] = []
+    for item in index.items.values():
+        if item.gone and not show_gone:
+            continue
+        in_location = index.location_of(item)
+        below = index.location_path(in_location)
+        if in_location != location_id and not (include_sub and any(seg.id == location_id for seg in below)):
+            continue
+        sub = None
+        if in_location != location_id:
+            nearest = next(seg for seg in below if seg.parent_id == location_id) if below else None
+            sub = ItemPathSegment(id=nearest.id, name=nearest.name) if nearest else None
+        rows.append(
+            (
+                item.name.casefold(),
+                LocationPageItem(
+                    id=item.id,
+                    name=item.name,
+                    imageId=item.image_id,
+                    assetId=item.asset_id or None,
+                    state=read_item_state(item.as_homebox(), today),
+                    subLocation=sub,
+                ),
+            )
+        )
+    rows.sort(key=lambda row: row[0])
+    return LocationPageResponse(
+        location=LocationPageHead(
+            id=location_id,
+            name=here.location.name if here else raw.get("name") or "",
+            description=raw.get("description") or "",
+            path=path or [ItemPathSegment(id=location_id, name=raw.get("name") or "")],
+        ),
+        counts=LocationPageCounts(
+            items=here.nested_count if here else 0,
+            lent=here.lent_count if here else 0,
+            gone=here.gone_count if here else 0,
+        ),
+        subLocations=[
+            LocationPageTile(
+                id=f.location.id,
+                name=f.location.name,
+                nestedCount=f.nested_count,
+                photos=[LocationPhoto(itemId=p.item_id, imageId=p.image_id) for p in f.photos],
+            )
+            for f in tiles
+        ],
+        items=[item for _, item in rows],
+        status=SearchIndexStatus.model_validate(asdict(index.status)),
+    )
 
 
 @router.get("/locations/{location_id}")

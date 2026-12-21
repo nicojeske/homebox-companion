@@ -1,0 +1,55 @@
+"""``GET /api/locations/{id}/page`` (spec #43): one location with its tiles and items, from the Search index."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+
+from server.schemas.item_state import ItemState
+from server.schemas.items import ItemPathSegment
+from server.schemas.location_overview import LocationPhoto
+from server.schemas.search import SearchIndexStatus
+
+
+class LocationPageHead(BaseModel):
+    """The location: ``path`` is Rooms first, the location itself last."""
+
+    id: str
+    name: str
+    description: str = ""
+    path: list[ItemPathSegment]
+
+
+class LocationPageCounts(BaseModel):
+    """Over everything inside (sub-locations too): items not gone, the lent ones of those, the gone ones."""
+
+    items: int
+    lent: int
+    gone: int
+
+
+class LocationPageTile(BaseModel):
+    """A sub-location directly under the page's location: ``nestedCount`` items in it and below it."""
+
+    id: str
+    name: str
+    nestedCount: int
+    photos: list[LocationPhoto] = Field(default_factory=list)
+
+
+class LocationPageItem(BaseModel):
+    """An item in the grid. ``subLocation``: the sub-location it is in, when it is not directly here."""
+
+    id: str
+    name: str
+    imageId: str | None = None
+    assetId: str | None = None
+    state: ItemState
+    subLocation: ItemPathSegment | None = None
+
+
+class LocationPageResponse(BaseModel):
+    location: LocationPageHead
+    counts: LocationPageCounts
+    subLocations: list[LocationPageTile]
+    items: list[LocationPageItem]
+    status: SearchIndexStatus

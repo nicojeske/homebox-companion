@@ -14,10 +14,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from homebox_companion import HomeboxClient
 from homebox_companion.search import SearchIndex
 from server.services.catch_all import CatchAllLocations, flagged_in
-from server.services.item_problems import catch_all_place, item_problems
+from server.services.cleanup import Cleanup
+from server.services.item_problems import catch_all_place
 
-from ..dependencies import get_catch_all, get_client, get_search_index, get_token
-from ..schemas.item_problems import CatchAllPlace, ItemProblemsResponse
+from ..dependencies import get_catch_all, get_cleanup, get_client, get_search_index, get_token
+from ..schemas.item_problems import CatchAllPlace, ItemProblemsResponse, VagueReasonModel
 
 router = APIRouter()
 
@@ -29,15 +30,22 @@ async def get_item_problems(
     client: Annotated[HomeboxClient, Depends(get_client)],
     index: Annotated[SearchIndex, Depends(get_search_index)],
     store: Annotated[CatchAllLocations, Depends(get_catch_all)],
+    cleanup: Annotated[Cleanup, Depends(get_cleanup)],
 ) -> ItemProblemsResponse:
-    """The item's open Data-quality problems as hints: No photo, Not tagged, Vague name, Catch-all location."""
+    """The item's open Data-quality problems as hints (dismissed ones apart)."""
     index.ensure_fresh(client, token)
     item = index.items.get(item_id)
-    if item is None:
+    state = await cleanup.item(index, item_id)
+    if item is None or state is None:
         raise HTTPException(status_code=404, detail="Item not found")
-    flagged = await flagged_in(store, index)
-    problems = item_problems(index, item, flagged)
-    place = catch_all_place(index, item, flagged) if "catch_all" in problems else None
+    problems = [finding.kind for finding in state.open]
+    place = catch_all_place(index, item, await flagged_in(store, index)) if "catch_all" in problems else None
+    reason = next((finding.reason for finding in state.open if finding.reason), None)
     return ItemProblemsResponse(
-        problems=problems, catchAll=CatchAllPlace(id=place.id, name=place.name) if place else None
+        problems=problems,
+        catchAll=CatchAllPlace(id=place.id, name=place.name) if place else None,
+        dismissed=state.dismissed,
+        vagueReason=VagueReasonModel(kind=reason.kind, text=reason.text, sharedWith=reason.shared_with)
+        if reason
+        else None,
     )

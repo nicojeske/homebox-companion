@@ -1,0 +1,87 @@
+"""``/api/cleanup`` request and response models (spec #45, ticket #147)."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, model_validator
+
+from server.services.dismissals import Dismissal, dismissal
+from server.services.item_problems import ItemProblem
+
+
+class RoomCountModel(BaseModel):
+    id: str
+    """A Room's location id, or ``"none"`` for items whose location reaches no Room (listed last)."""
+    name: str
+    count: int
+
+
+class CleanupOverview(BaseModel):
+    """``counts`` and ``rooms`` per kind (each item problem counts 1); ``total`` is their sum.
+    ``dismissed`` is the number of dismissals in effect, never scoped. ``building``: the index is
+    still being built, so counts may grow."""
+
+    counts: dict[str, int]
+    total: int
+    rooms: dict[str, list[RoomCountModel]]
+    dismissed: int
+    building: bool
+
+
+class RoomRef(BaseModel):
+    id: str
+    name: str
+
+
+class ProblemRowModel(BaseModel):
+    """One item with one open problem. ``reason`` is set for Vague name: its text ("generic word",
+    "shared with 3 items"), ``reasonKind`` its code (``placeholder``, ``generic_word``, ``shared``,
+    ``one_word``) and ``sharedWith`` the number of other items with the name."""
+
+    kind: ItemProblem
+    itemId: str
+    name: str
+    imageId: str | None
+    assetId: str
+    path: list[str]
+    room: RoomRef | None
+    reason: str | None = None
+    reasonKind: str | None = None
+    sharedWith: int = 0
+
+
+class ProblemRows(BaseModel):
+    rows: list[ProblemRowModel]
+
+
+class DismissalModel(BaseModel):
+    """A Dismissal: its ``kind``, the ``subject`` ids (a pair is sorted by the server), and for
+    Vague name the ``note`` (the name key it holds for; the server sets it on POST)."""
+
+    kind: str
+    subject: list[str]
+    note: str = ""
+
+    @model_validator(mode="after")
+    def _valid(self) -> DismissalModel:
+        dismissal(self.kind, *self.subject)  # ValueError -> 422
+        return self
+
+    def to_entry(self) -> Dismissal:
+        return dismissal(self.kind, *self.subject, note=self.note)
+
+    @classmethod
+    def of(cls, entry: Dismissal) -> DismissalModel:
+        return cls(kind=entry.kind, subject=list(entry.subject), note=entry.note)
+
+
+class DismissalList(BaseModel):
+    """The body of POST and DELETE ``/cleanup/dismissals`` (one call for a bulk Dismiss or its Undo)
+    and the answer of GET."""
+
+    dismissals: list[DismissalModel]
+
+
+class DismissalCount(BaseModel):
+    """The number of dismissals in effect after a change."""
+
+    count: int

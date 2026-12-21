@@ -2,22 +2,28 @@
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from search_fakes import FakeHomebox
 
 from homebox_companion.search import SearchIndex
+from server.services.dismissals import Dismissals
 
 
 async def _client(homebox: FakeHomebox) -> TestClient:
     from server.api import item_problems
-    from server.dependencies import get_client, get_search_index, get_token
+    from server.dependencies import get_client, get_dismissals, get_search_index, get_token
 
     index = SearchIndex("group-1")
     await index.refresh(homebox, "token")
     app = FastAPI()
     app.include_router(item_problems.router)
+    dismissals = Dismissals(Path(tempfile.mkdtemp()) / "dismissals.json")
+    app.dependency_overrides[get_dismissals] = lambda: dismissals
     app.dependency_overrides[get_client] = lambda: homebox
     app.dependency_overrides[get_token] = lambda: "fake-token"
     app.dependency_overrides[get_search_index] = lambda: index
@@ -32,8 +38,18 @@ async def test_returns_the_open_hints_of_one_item() -> None:
     homebox.add_item("ok", "Bosch drill 18V", parent="loc", image_id="att-2", assetId="000-124")
     http = await _client(homebox)
 
-    assert http.get("/items/x/problems").json() == {"problems": ["vague_name"], "catchAll": None}
-    assert http.get("/items/ok/problems").json() == {"problems": [], "catchAll": None}
+    assert http.get("/items/x/problems").json() == {
+        "problems": ["vague_name"],
+        "catchAll": None,
+        "dismissed": [],
+        "vagueReason": {"kind": "generic_word", "text": "generic word", "sharedWith": 0},
+    }
+    assert http.get("/items/ok/problems").json() == {
+        "problems": [],
+        "catchAll": None,
+        "dismissed": [],
+        "vagueReason": None,
+    }
 
 
 @pytest.mark.asyncio
@@ -104,6 +120,13 @@ async def test_catch_all_hint_names_the_flagged_location_for_items_in_or_below_i
     assert http.get("/items/a/problems").json() == {
         "problems": ["catch_all"],
         "catchAll": {"id": "loc", "name": "Garage misc"},
+        "dismissed": [],
+        "vagueReason": None,
     }
     assert http.get("/items/b/problems").json()["catchAll"] == {"id": "loc", "name": "Garage misc"}
-    assert http.get("/items/c/problems").json() == {"problems": [], "catchAll": None}
+    assert http.get("/items/c/problems").json() == {
+        "problems": [],
+        "catchAll": None,
+        "dismissed": [],
+        "vagueReason": None,
+    }

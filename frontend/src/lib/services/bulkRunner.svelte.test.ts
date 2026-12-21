@@ -9,7 +9,7 @@ vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.showToast }));
 import type { StateUndo } from '$lib/api/items';
 import { moveSpec, type BulkTarget } from './bulkActions';
 import { BulkRunner } from './bulkRunner.svelte';
-import type { WriteOutcome } from './destinationWriter';
+import type { BulkOutcome } from './bulkActions';
 import { UndoStore } from './undoStore.svelte';
 
 const spec = moveSpec({ id: 'garage', name: 'Garage' });
@@ -18,7 +18,7 @@ const snap = (id: string): StateUndo => ({
 	before: { fields: {}, entity: { parentId: `before-${id}` } },
 	after: { fields: {}, entity: { parentId: 'garage' } },
 });
-const done = (id: string): WriteOutcome => ({
+const done = (id: string): BulkOutcome => ({
 	kind: 'done',
 	label: 'moved',
 	snapshot: snap(id),
@@ -26,11 +26,11 @@ const done = (id: string): WriteOutcome => ({
 	name: `Item ${id}`,
 	photoId: null,
 });
-const noop: WriteOutcome = { kind: 'noop', label: 'already here', name: 'x', photoId: null };
-const failed = (reason: string): WriteOutcome => ({ kind: 'failed', reason });
+const noop: BulkOutcome = { kind: 'noop', label: 'already here', name: 'x', photoId: null };
+const failed = (reason: string): BulkOutcome => ({ kind: 'failed', reason });
 
 let store: UndoStore;
-let outcomes: Record<string, WriteOutcome | (() => Promise<WriteOutcome>)>;
+let outcomes: Record<string, BulkOutcome | (() => Promise<BulkOutcome>)>;
 const refresh = vi.fn();
 
 const make = (concurrency = 4) =>

@@ -8,7 +8,7 @@
  * loan), so the item is read first and a change that would write nothing makes no service call.
  * Never toasts: callers decide what to show, and refresh once per batch (`refreshAfterItemWrite`).
  */
-import { items, type StateUndo } from '$lib/api/items';
+import { items, type GoneInput, type StateUndo } from '$lib/api/items';
 import { ApiError } from '$lib/api/client';
 import type { GoneReason, ItemDetail, ItemState } from '$lib/types';
 import { sameBorrower } from '$lib/utils/lendForm';
@@ -18,7 +18,8 @@ export type Destination =
 	/** `path`: the names above `name`, top level first, for the Move task's divider. */
 	| { kind: 'location'; id: string; name: string; path?: string[] }
 	| { kind: 'lend'; borrower: string; dueBack?: string | null }
-	| { kind: 'gone'; reason: GoneReason }
+	/** `input`: the whole Gone sheet (date, buyer, recipient, note), filled once for a bulk Gone. */
+	| { kind: 'gone'; reason: GoneReason; input?: GoneInput }
 	| { kind: 'returned' }
 	| { kind: 'notGone' };
 
@@ -34,9 +35,7 @@ export type WriteOutcome =
 	  }
 	/** Nothing to write (already there): no service call was made. */
 	| { kind: 'noop'; label: string; name: string; photoId: string | null }
-	| { kind: 'failed'; reason: string }
-	/** Bulk Delete (#144): the item is gone for good; there is no snapshot, so no Undo entry. */
-	| { kind: 'deleted' };
+	| { kind: 'failed'; reason: string };
 
 type Plan =
 	| { label: string; write: () => Promise<{ undo: StateUndo; state: ItemState }> }
@@ -78,7 +77,10 @@ function plan(item: ItemDetail, destination: Destination): Plan {
 			if (isGone) return { noop: 'already gone' };
 			const label =
 				lentTo !== null ? `loan to ${lentTo} ended` : `gone · ${destination.reason.toLowerCase()}`;
-			return { label, write: () => items.gone(item.id, { reason: destination.reason }) };
+			return {
+				label,
+				write: () => items.gone(item.id, destination.input ?? { reason: destination.reason }),
+			};
 		}
 		case 'returned':
 			if (lentTo === null) return { noop: 'not lent' };

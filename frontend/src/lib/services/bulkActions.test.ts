@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { confirmFor, moveSpec, type BulkTarget } from './bulkActions';
+import { confirmFor, goneSpec, moveSpec, type BulkTarget } from './bulkActions';
 
 const home = { status: 'home', loan: null } as const;
 const lent = { status: 'lent', loan: null } as const;
@@ -37,5 +37,15 @@ describe('confirmFor Move', () => {
 
 	it('says item for one', () => {
 		expect(confirmFor(garage, [t('a', home)]).headline).toBe('1 item → Garage');
+	});
+});
+
+describe('Mark gone', () => {
+	it('carries the whole Gone sheet and says what the button does', () => {
+		const input = { reason: 'Given away' as const, date: '2026-02-03', recipient: 'Ben' };
+		const spec = goneSpec(input);
+
+		expect(spec).toMatchObject({ kind: 'destination', destination: { kind: 'gone', input } });
+		expect(confirmFor(spec, [t('a', home), t('b', lent)]).button).toBe('Mark gone 2');
 	});
 });

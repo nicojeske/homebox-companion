@@ -6,7 +6,7 @@
  * To plug in a new action: add a variant to `BulkActionSpec`, one case in `performerFor` (what one
  * item's write is, returning a `WriteOutcome`) and one in `confirmFor` (the confirm sheet's words).
  */
-import { items } from '$lib/api/items';
+import { items, type GoneInput } from '$lib/api/items';
 import type { ItemState } from '$lib/types';
 import { fileUnder, type Destination, type WriteOutcome } from './destinationWriter';
 
@@ -45,7 +45,10 @@ type DestinationSpec = {
 	verb: string;
 };
 
-export type Performer = (itemId: string) => Promise<WriteOutcome>;
+/** Bulk Delete's outcome: the item is gone for good, so there is no snapshot and no Undo entry. */
+export type BulkOutcome = WriteOutcome | { kind: 'deleted' };
+
+export type Performer = (itemId: string) => Promise<BulkOutcome>;
 
 export function performerFor(spec: BulkActionSpec): Performer {
 	switch (spec.kind) {
@@ -74,6 +77,18 @@ export function moveSpec(location: { id: string; name: string }): BulkActionSpec
 		past: `moved to ${location.name}`,
 		title: `Moving to ${location.name}`,
 		verb: 'Move',
+	};
+}
+
+/** Bulk Gone from the Gone sheet, filled once for the whole selection (#141 builds on this). */
+export function goneSpec(input: GoneInput): BulkActionSpec {
+	return {
+		kind: 'destination',
+		destination: { kind: 'gone', reason: input.reason, input },
+		name: 'Mark gone',
+		past: 'marked gone',
+		title: 'Marking gone',
+		verb: 'Mark gone',
 	};
 }
 

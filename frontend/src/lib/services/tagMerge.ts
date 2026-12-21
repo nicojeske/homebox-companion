@@ -35,6 +35,13 @@ export function tagMergeJob(plan: MergePlan): MergeJob {
 				return { kind: 'failed', reason: errorMessage(error, 'Something went wrong') };
 			}
 		},
+		async rescan() {
+			const found = new Map<string, { id: string; name: string }>();
+			for (const id of mergedIds) {
+				for (const entry of (await tags.items(id)).items) found.set(entry.id, entry);
+			}
+			return [...found.values()];
+		},
 		async finish() {
 			try {
 				for (const id of mergedIds) {

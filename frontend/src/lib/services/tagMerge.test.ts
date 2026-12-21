@@ -14,6 +14,7 @@ vi.mock('$lib/api/tags', () => ({
 vi.mock('./tagWrite', () => ({ refreshAfterTagWrite: mocks.refresh }));
 
 import { buildPlan } from '$lib/cleanup/merge/plan';
+import { tags } from '$lib/api/tags';
 import { tagMergeJob } from './tagMerge';
 
 const item = (id: string) => ({ id, name: `Item ${id}` });
@@ -37,6 +38,14 @@ beforeEach(() => {
 });
 
 describe('tagMergeJob', () => {
+	it('rescans the items that carry a merged Tag now (Retry failed retags new carriers)', async () => {
+		vi.mocked(tags.items).mockImplementation(async (id: string) => ({
+			items: id === 'cabels' ? [item('1'), item('7')] : id === 'kabel' ? [item('8')] : [],
+		}));
+
+		expect(await tagMergeJob(plan()).rescan?.()).toEqual([item('1'), item('7'), item('8')]);
+	});
+
 	it('names the merge and lists the items that move', () => {
 		const job = tagMergeJob(plan());
 

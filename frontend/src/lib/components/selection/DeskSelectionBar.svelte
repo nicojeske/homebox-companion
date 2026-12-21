@@ -1,9 +1,9 @@
 <script lang="ts">
 	/**
 	 * The desk selection bar (DESIGN.md, Components > Selection): above the list once something is
-	 * ticked, a 2px brass border and the brass wash. The count in bold, small Line buttons with
-	 * icons, a spacer, Delete in Late Red and a small × that clears the selection. Buttons report
-	 * `onaction(id)`; `disabled` greys out the ones that cannot run on this selection.
+	 * ticked, a 2px brass border and the brass wash. The count in bold, compact text Line buttons, a spacer, Delete in Late Red and a small ×
+	 * that clears the selection. It sits in the list column (about 435px at 1440), so the buttons are tight and wrap to a second row at most.
+	 * Buttons report `onaction(id)`.
 	 */
 	import { X } from 'lucide-svelte';
 	import {
@@ -11,54 +11,45 @@
 		DESK_BAR_ACTIONS,
 		selectedLabel,
 		type BulkActionHandler,
-		type BulkActionId,
 	} from '$lib/selection/actions';
-	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
-	import { ACTION_ICONS } from './actionIcons';
 
 	interface Props {
 		count: number;
 		onaction?: BulkActionHandler;
 		onclear: () => void;
-		disabled?: ReadonlySet<BulkActionId>;
 	}
 
-	let { count, onaction, onclear, disabled }: Props = $props();
+	let { count, onaction, onclear }: Props = $props();
+
+	/** How many action buttons share the count's row in the list column. */
+	const FIRST_ROW = 4;
+	const BUTTON = `inline-flex min-h-8 items-center rounded-control px-xs text-caption font-bold ${FOCUS_RING}`;
 </script>
 
 <div
 	role="toolbar"
 	aria-label="Selection"
-	class="flex flex-wrap items-center gap-sm rounded-control border-2 border-brass-fill bg-brass-wash px-pair py-sm font-interface"
+	class="flex flex-wrap items-center gap-xs rounded-control border-2 border-brass-fill bg-brass-wash px-sm py-xs font-interface"
 >
 	<strong class="mr-xs text-body text-ink">{selectedLabel(count)}</strong>
-	{#each DESK_BAR_ACTIONS as id (id)}
-		{@const Icon = ACTION_ICONS[id]}
-		<Button variant="line" size="sm" disabled={disabled?.has(id)} onclick={() => onaction?.(id)}>
-			<span class="inline-flex items-center gap-xs">
-				<Icon size={14} aria-hidden="true" />
-				{actionLabel(id, 'desk')}
-			</span>
-		</Button>
-	{/each}
-	<span class="flex-1"></span>
-	{#snippet del()}
-		{@const Icon = ACTION_ICONS.delete}
+	{#each DESK_BAR_ACTIONS as id, i (id)}
+		<!-- The first four sit with the count; Delete and × end that row (below), the rest wrap under. -->
 		<button
 			type="button"
-			class="inline-flex min-h-8 items-center gap-xs rounded-control px-sm text-label font-bold text-late-red disabled:opacity-50 {FOCUS_RING}"
-			disabled={disabled?.has('delete')}
-			onclick={() => onaction?.('delete')}
+			class="{BUTTON} border border-brass-ink text-brass-ink {i >= FIRST_ROW ? 'order-1' : ''}"
+			onclick={() => onaction?.(id)}
 		>
-			<Icon size={14} aria-hidden="true" />
-			Delete
+			{actionLabel(id, 'desk')}
 		</button>
-	{/snippet}
-	{@render del()}
+	{/each}
+	<span class="flex-1"></span>
+	<button type="button" class="{BUTTON} text-late-red" onclick={() => onaction?.('delete')}>
+		Delete
+	</button>
 	<button
 		type="button"
-		class="grid h-8 w-8 place-items-center rounded-control text-ink-faded hover:text-ink {FOCUS_RING}"
+		class="grid min-h-8 min-w-8 place-items-center rounded-control text-ink-faded hover:text-ink {FOCUS_RING}"
 		aria-label="Clear selection"
 		onclick={onclear}
 	>

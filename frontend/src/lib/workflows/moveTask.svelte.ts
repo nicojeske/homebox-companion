@@ -7,13 +7,18 @@
  * never touches it. The outcome is a done row (held in the undo store, so Undo and the next
  * visit's "earlier" log work), a grey no-op row ("already here", nothing written) or a failed row
  * (reason, Retry). Every settled row is held in the undo store (so the log survives a reload); only
- * an item's newest live row can be undone (`#changedAgain`). Later tickets plug in at `#fileItem`
- * (Waiting for a destination, #136) and at the Destination kinds (#137).
+ * an item's newest live row can be undone (`#changedAgain`). Items scanned before a Destination
+ * wait in memory (`#waiting`) and are filed once one is set.
  */
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { safeReturnTo } from '$lib/navigation/returnTo';
 import type { MoveCode } from '$lib/scan/moveCode';
-import { destinationShort, destinationText, type MoveDestination } from '$lib/move/destinationText';
+import {
+	destinationShort,
+	destinationText,
+	isMoveDestination,
+	type MoveDestination,
+} from '$lib/move/destinationText';
 import type { Destination, WriteOutcome } from '$lib/services/destinationWriter';
 import type { UndoEntry, UndoEntryInput, UndoStore } from '$lib/services/undoStore.svelte';
 
@@ -42,6 +47,8 @@ export interface LogRow {
 	status: 'queued' | 'done' | 'noop' | 'failed';
 	/** "moved", "returned from Jonas and moved", "already here"... */
 	label: string;
+	/** The label is brass (the change ends or switches a loan, or brings an item back). */
+	highlight: boolean;
 	/** Why a write failed (status failed). */
 	reason: string;
 	undone: boolean;
@@ -68,6 +75,7 @@ interface SessionRow {
 	under: MoveDestination;
 	status: LogRow['status'];
 	label: string;
+	highlight: boolean;
 	reason: string;
 	entryId: string | null;
 }
@@ -101,7 +109,7 @@ export class MoveTask {
 	/** The Destination (a location, Lend to or Gone), or null before one is set. */
 	get destination(): MoveDestination | null {
 		const d = this.#deps.store.destination;
-		return d?.kind === 'location' || d?.kind === 'lend' || d?.kind === 'gone' ? d : null;
+		return isMoveDestination(d) ? d : null;
 	}
 
 	/** The Destination's location, for the picker's "here"; null for Lend to and Gone. */
@@ -226,7 +234,7 @@ export class MoveTask {
 			const entry = this.#deps.store.moveLog.find((e) => e.id === key);
 			if (entry?.status !== 'failed' || !entry.under) return;
 			const under = entry.under;
-			if (under.kind !== 'location' && under.kind !== 'lend' && under.kind !== 'gone') return;
+			if (!isMoveDestination(under)) return;
 			row = {
 				key: `row-${++this.#seq}`,
 				itemId: entry.itemId,
@@ -235,6 +243,7 @@ export class MoveTask {
 				under,
 				status: 'failed',
 				label: '',
+				highlight: false,
 				reason: entry.reason ?? '',
 				entryId: entry.id,
 			};
@@ -288,6 +297,7 @@ export class MoveTask {
 			under: { ...under },
 			status: 'queued',
 			label: '',
+			highlight: false,
 			reason: '',
 			entryId: null,
 		};
@@ -325,8 +335,10 @@ export class MoveTask {
 			await this.#settle(row, {
 				status: 'done',
 				label: outcome.label,
+				highlight: outcome.highlight,
 				snapshot: outcome.snapshot,
 			});
+			row.highlight = outcome.highlight;
 			row.status = 'done';
 			this.#wroteSinceRefresh = true;
 		} finally {
@@ -340,7 +352,7 @@ export class MoveTask {
 	/** Store the settled outcome: a new entry, or the row's failed entry changed in place. */
 	async #settle(
 		row: SessionRow,
-		outcome: Pick<UndoEntryInput, 'status' | 'reason' | 'label' | 'snapshot'>
+		outcome: Pick<UndoEntryInput, 'status' | 'reason' | 'label' | 'highlight' | 'snapshot'>
 	): Promise<void> {
 		const fields = {
 			itemId: row.itemId,
@@ -384,6 +396,7 @@ export class MoveTask {
 				destination: destinationShort(row.under),
 				status: row.status,
 				label: row.label,
+				highlight: row.highlight,
 				reason: row.reason,
 				undone: false,
 				changedAgain: false,
@@ -405,6 +418,7 @@ export class MoveTask {
 			destination: entry.destination ?? '',
 			status,
 			label: entry.label,
+			highlight: entry.highlight ?? false,
 			reason: entry.reason ?? '',
 			undone: entry.undone,
 			changedAgain,

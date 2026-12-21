@@ -81,7 +81,8 @@ export interface ScanTask {
 	done?: () => void;
 	/**
 	 * The task's own camera (the Move task's strip): the Scan button calls it instead of opening
-	 * the full-screen camera. The task reads the camera's codes through `cameraScan.read`.
+	 * the full-screen camera. The strip it opens submits its codes through `scanRouter.submit`, like
+	 * any other scanner.
 	 */
 	openCamera?: () => void;
 }

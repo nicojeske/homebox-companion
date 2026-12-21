@@ -20,9 +20,6 @@
 	}
 
 	let { row, fresh = false, onundo, onretry }: Props = $props();
-
-	/** Brass text for the notes that end or switch a loan or bring an item back. */
-	const highlighted = $derived(/returned|back|switched|ended/.test(row.label));
 </script>
 
 <li
@@ -51,7 +48,7 @@
 			<p class="truncate font-interface text-label text-ink-faded">
 				→ {row.destination} ·
 				<span
-					class={highlighted && row.status === 'done' && !row.undone
+					class={row.highlight && row.status === 'done' && !row.undone
 						? 'font-bold text-brass-ink'
 						: ''}
 				>

@@ -1,7 +1,7 @@
 /**
  * The bulk actions the selection bars offer (spec #44, Selection) and where each sits. The bars
  * only draw them and report a press as `onaction(id)`: what an action does is the bulk runner's
- * (later tickets), plugged in by the screen that owns the selection.
+ * (`services/bulkRunner.svelte.ts`), plugged in by the screen's `BulkActions` controller.
  */
 
 export type BulkActionId =
@@ -16,7 +16,7 @@ export type BulkActionId =
 	| 'delete';
 
 /** Called with the pressed action; the screen decides what runs on its selection. */
-export type BulkActionHandler = (id: BulkActionId) => void;
+export type BulkActionHandler = (id: BulkActionId) => void | Promise<void>;
 
 /** What the phone bar shows, in order; the rest is behind the ⋯ sheet. */
 export const PHONE_BAR_ACTIONS: readonly BulkActionId[] = ['move', 'lend', 'gone', 'print'];

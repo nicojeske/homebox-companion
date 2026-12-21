@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BulkPrintTagsService, MAX_ITEMS, type PrintTarget } from './bulkPrintTags.svelte';
+import {
+	BulkPrintTagsService,
+	MAX_ITEMS,
+	TOO_MANY_MESSAGE,
+	type PrintTarget,
+} from './bulkPrintTags.svelte';
 import { TagPrintError, type TagPair, type TagPrintOptions } from './tagPrint.svelte';
 
 function item(n: number, assetId: string | null = null): PrintTarget {
@@ -217,5 +222,62 @@ describe('Reprint last', () => {
 			[1281, 1282],
 			[1283, 1284],
 		]);
+	});
+});
+
+describe('Print tags tells the screen which items were printed', () => {
+	it('a finished run reports every item as printed', async () => {
+		const { service } = setup();
+		const onsettled = vi.fn();
+		await service.start([item(1), item(2)], onsettled);
+		expect(onsettled).toHaveBeenCalledExactlyOnceWith(['i1', 'i2']);
+	});
+
+	it('Stop here reports only the rows that were sent', async () => {
+		const { service } = setup({ failAt: 1 });
+		const onsettled = vi.fn();
+		await service.start([item(1), item(2), item(3), item(4)], onsettled);
+		expect(onsettled).not.toHaveBeenCalled();
+		service.stopHere();
+		expect(onsettled).toHaveBeenCalledExactlyOnceWith(['i1', 'i2']);
+	});
+
+	it('Resume that finishes reports once, with every item', async () => {
+		const { service } = setup({ failAt: 1 });
+		const onsettled = vi.fn();
+		await service.start([item(1), item(2), item(3), item(4)], onsettled);
+		await service.resume();
+		expect(onsettled).toHaveBeenCalledExactlyOnceWith(['i1', 'i2', 'i3', 'i4']);
+	});
+
+	it('a spare tag is not an item', async () => {
+		const { service } = setup();
+		const onsettled = vi.fn();
+		await service.start([item(1)], onsettled);
+		expect(onsettled).toHaveBeenCalledExactlyOnceWith(['i1']);
+	});
+});
+
+describe('Print tags starts before the items are re-read', () => {
+	it('asks the printer at once, then counts and reserves from the items as they are now', async () => {
+		const { service, print, reserve } = setup();
+		let release!: (targets: PrintTarget[]) => void;
+		const targets = new Promise<PrintTarget[]>((r) => (release = r));
+		const started = service.start(targets, undefined, 2);
+		expect(print).toHaveBeenCalledOnce();
+		expect(reserve).not.toHaveBeenCalled();
+		// item 1 was tagged since it was ticked: it reprints its own number
+		release([item(1, '001-040'), item(2)]);
+		await started;
+		expect(reserve).toHaveBeenCalledWith(1);
+		const pairs = (await print.mock.calls[0][0]) as TagPair[];
+		expect(pairs).toEqual([[1040, 1281]]);
+	});
+
+	it('refuses more than 100 by the count, without waiting for the reads', async () => {
+		const { service, print } = setup();
+		await service.start(new Promise(() => {}), undefined, 101);
+		expect(service.refusal?.message).toBe(TOO_MANY_MESSAGE);
+		expect(print).not.toHaveBeenCalled();
 	});
 });

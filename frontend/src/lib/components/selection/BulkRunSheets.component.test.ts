@@ -37,6 +37,7 @@ beforeEach(async () => {
 				? { kind: 'failed', reason: 'Network down' }
 				: {
 						kind: 'done',
+						highlight: false,
 						label: 'moved',
 						snapshot: { before: { fields: {}, entity: {} }, after: { fields: {}, entity: {} } },
 						state: { status: 'home', loan: null },

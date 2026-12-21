@@ -9,6 +9,7 @@
 	import LendSheet from '$lib/components/state-sheets/LendSheet.svelte';
 	import { items as itemsApi } from '$lib/api/items';
 	import { getConfig } from '$lib/api/settings';
+	import { itemWriteSignal } from '$lib/services/itemWriteSignal.svelte';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { tagStore } from '$lib/stores/tags.svelte';
@@ -125,6 +126,17 @@
 			untrack(() => onchanged?.(current));
 		}
 		seen = current;
+	});
+
+	// A bulk run or Undo wrote items elsewhere: read this one again (not on the first look).
+	let writesSeen = itemWriteSignal.version;
+	$effect(() => {
+		const version = itemWriteSignal.version;
+		untrack(() => {
+			if (version === writesSeen) return;
+			writesSeen = version;
+			void itemDetailWorkflow.reloadOpenItem();
+		});
 	});
 
 	onMount(async () => {

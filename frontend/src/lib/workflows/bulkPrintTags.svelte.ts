@@ -44,7 +44,7 @@ export interface PrintTarget {
 }
 
 /** One printed tag: an item's, or the spare partner (no item). */
-export interface TagEntry {
+export interface AssetTagEntry {
 	itemId: string | null;
 	name: string;
 	photoId: string | null;
@@ -61,7 +61,7 @@ export interface BulkPrintRun {
 	/** Reserving numbers, printing, stopped at a failed row, finished, or stopped by the user. */
 	phase: 'printing' | 'failed' | 'done' | 'stopped';
 	/** Null while the numbers are being reserved. */
-	entries: TagEntry[] | null;
+	entries: AssetTagEntry[] | null;
 	pairs: TagPair[] | null;
 	/** Rows sent so far, which is also the next row's index. */
 	printed: number;
@@ -90,6 +90,8 @@ export class BulkPrintTagsService {
 
 	readonly #deps: BulkPrintDeps;
 	#writes: Promise<void>[] = [];
+	/** The screen's callback for the current run, called once with the items whose tag was printed. */
+	#onsettled: ((printedIds: string[]) => void) | undefined;
 
 	constructor(deps: BulkPrintDeps) {
 		this.#deps = deps;
@@ -104,29 +106,40 @@ export class BulkPrintTagsService {
 	}
 
 	/** The printed tags in print order: the Sticking list. */
-	get stickingList(): TagEntry[] {
+	get stickingList(): AssetTagEntry[] {
 		const run = this.run;
 		if (!run?.entries) return [];
 		return run.entries.filter((entry) => entry.row < run.printed);
 	}
 
 	/** Start from the user's click (the printer picker needs the gesture). */
-	async start(targets: readonly PrintTarget[]): Promise<void> {
-		if (this.printing || targets.length === 0) return;
+	/**
+	 * `targets` may be a promise (the items re-read from the server): the printer request still
+	 * starts in the click, and the numbers are counted and reserved once the targets are there.
+	 * Then `count` is the number of items, for the refusals that need no reads.
+	 */
+	async start(
+		targets: readonly PrintTarget[] | Promise<readonly PrintTarget[]>,
+		onsettled?: (printedIds: string[]) => void,
+		count: number = Array.isArray(targets) ? targets.length : 0
+	): Promise<void> {
+		if (this.printing || count === 0) return;
 		this.refusal = null;
-		if (targets.length > MAX_ITEMS) return this.#refuse(TOO_MANY_MESSAGE, false);
+		this.#onsettled = onsettled;
+		if (count > MAX_ITEMS) return this.#refuse(TOO_MANY_MESSAGE, false);
 		const reason = this.#deps.settings.printDisabledReason;
 		if (reason) return this.#refuse(reason, reason === PRINT_DISABLED_NOT_SET);
 
-		const untagged = targets.filter((t) => !isTagged(t.assetId)).length;
-		const spares = targets.length % 2;
 		this.run = { phase: 'printing', entries: null, pairs: null, printed: 0, error: null };
 		// Read it back: only the state proxy is reactive.
 		const run = this.run;
 		this.open = true;
-		const numbers = untagged + spares > 0 ? this.#deps.settings.reserve(untagged + spares) : [];
-		const pairs = Promise.resolve(numbers).then((reserved) => {
-			run.entries = entriesFor(targets, reserved);
+		const pairs = Promise.resolve(targets).then(async (known) => {
+			const untagged = known.filter((t) => !isTagged(t.assetId)).length;
+			const spares = known.length % 2;
+			const reserved =
+				untagged + spares > 0 ? await this.#deps.settings.reserve(untagged + spares) : [];
+			run.entries = entriesFor(known, reserved);
 			run.pairs = pairUp(run.entries.map((e) => e.number));
 			return run.pairs;
 		});
@@ -148,6 +161,7 @@ export class BulkPrintTagsService {
 		if (run?.phase !== 'failed') return;
 		run.phase = 'stopped';
 		run.error = null;
+		this.#settle(run);
 		// Reprint last now means what actually printed, not the gaps.
 		if (run.pairs) this.#deps.tagPrint.rememberLastPrint(run.pairs.slice(0, run.printed));
 	}
@@ -166,6 +180,8 @@ export class BulkPrintTagsService {
 
 	close(): void {
 		if (this.printing) return;
+		// Closing a failed run is Stop here: what was not printed stays selected.
+		if (this.run?.phase === 'failed') this.#settle(this.run);
 		this.open = false;
 		this.refusal = null;
 		this.run = null;
@@ -192,6 +208,7 @@ export class BulkPrintTagsService {
 			});
 			await this.#settleWrites();
 			run.phase = 'done';
+			this.#settle(run);
 		} catch (error) {
 			await this.#settleWrites();
 			if (error instanceof TagPrintError && error.failure === 'dismissed') {
@@ -211,6 +228,17 @@ export class BulkPrintTagsService {
 				run.printed = error.failedRow;
 			}
 		}
+	}
+
+	/** Tell the screen once which items printed: those in rows sent; the others stay selected. */
+	#settle(run: BulkPrintRun): void {
+		const onsettled = this.#onsettled;
+		this.#onsettled = undefined;
+		if (!onsettled) return;
+		const printed = (run.entries ?? [])
+			.filter((e) => e.row < run.printed && e.itemId !== null)
+			.map((e) => e.itemId as string);
+		onsettled(printed);
 	}
 
 	/** Write each new number of a sent row; a failed write is listed, never aborts printing. */
@@ -239,9 +267,9 @@ export class BulkPrintTagsService {
 }
 
 /** Items in list order with their numbers, then the spare if the count is odd. */
-function entriesFor(targets: readonly PrintTarget[], reserved: readonly number[]): TagEntry[] {
+function entriesFor(targets: readonly PrintTarget[], reserved: readonly number[]): AssetTagEntry[] {
 	const fresh = [...reserved];
-	const entries: TagEntry[] = targets.map((target) => {
+	const entries: AssetTagEntry[] = targets.map((target) => {
 		const assign = !isTagged(target.assetId);
 		return {
 			itemId: target.id,

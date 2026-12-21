@@ -4,17 +4,28 @@
  * adds its open flag and its case in `handle` here, and its sheet in `BulkActionSheets.svelte`;
  * the screens stay as they are.
  */
+import { SvelteMap } from 'svelte/reactivity';
 import {
-	moveSpec,
+	readTarget,
 	notGoneSpec,
 	returnedSpec,
 	type BulkActionSpec,
 	type BulkTarget,
 } from '$lib/services/bulkActions';
+import { runPool } from '$lib/services/bulkPool';
 import { bulkRunner } from '$lib/services/bulkRunner.svelte';
 import { bulkPrintTags } from '$lib/workflows/bulkPrintTags.svelte';
 import type { BulkActionHandler } from './actions';
 import type { Selection } from './selection.svelte';
+
+export interface BulkActionsOptions {
+	/** The run is over (reload the screen's list); failed and not done items stay selected. */
+	onsettled?: () => void;
+	/** The ids of the rows on screen, in list order: the runner and Print tags follow it. */
+	order?: () => readonly string[];
+	/** One item as it is now; null when it cannot be read (the ticked snapshot is used). */
+	read?: (id: string) => Promise<Partial<BulkTarget> | null>;
+}
 
 export class BulkActions<T extends { id: string }> {
 	movePicking = $state(false);
@@ -23,52 +34,96 @@ export class BulkActions<T extends { id: string }> {
 	deleting = $state(false);
 	goneOpen = $state(false);
 	lendOpen = $state(false);
+	/** The ticked items are being re-read: presses wait. */
+	reading = $state(false);
+
+	/** What the last re-read found, by id; the targets use it over the ticked snapshot. */
+	#fresh = new SvelteMap<string, Partial<BulkTarget>>();
 
 	constructor(
 		private readonly selection: Selection<T>,
 		/** One ticked row as the runner's target: what the confirm sheet can say before any write. */
 		private readonly targetOf: (item: T) => BulkTarget,
-		/** The run is over (reload the screen's list); failed and not done items stay selected. */
-		private readonly onsettled: () => void = () => {}
+		private readonly options: BulkActionsOptions = {}
 	) {}
 
+	/**
+	 * The ticked items as targets, in the screen's list order. Items ticked under an earlier query
+	 * that are not in view go after the rows in view, in tick order.
+	 */
+	get targets(): BulkTarget[] {
+		const rank: Record<string, number> = {};
+		(this.options.order?.() ?? []).forEach((id, i) => (rank[id] = i));
+		const ticked = this.selection.items;
+		const position = (item: T) => rank[item.id] ?? Infinity;
+		// Array.sort is stable: equal positions (not in view) keep their tick order.
+		const ordered = [...ticked].sort((a, b) => position(a) - position(b));
+		return ordered.map((item) => ({ ...this.targetOf(item), ...this.#fresh.get(item.id) }));
+	}
+
+	/** Read each ticked item again (four at a time): the snapshot taken at tick time may be old. */
+	async refresh(): Promise<void> {
+		const read = this.options.read ?? readTarget;
+		const ids = this.selection.ids;
+		this.reading = true;
+		try {
+			const found = await runPool(ids, (id) => read(id));
+			this.#fresh.clear();
+			ids.forEach((id, i) => {
+				const now = found[i];
+				if (now) this.#fresh.set(id, now);
+			});
+		} finally {
+			this.reading = false;
+		}
+	}
+
 	/** Propose the action to the runner; the failed and not done items stay selected. */
-	propose = (spec: BulkActionSpec): void => {
-		bulkRunner.propose(spec, this.selection.items.map(this.targetOf), (unresolved) => {
+	propose = async (spec: BulkActionSpec): Promise<void> => {
+		await this.refresh();
+		bulkRunner.propose(spec, this.targets, (unresolved) => {
 			this.selection.retain(unresolved);
-			this.onsettled();
+			this.options.onsettled?.();
 		});
 	};
 
-	/** The ticked items as targets (the Remove tag sheet lists what they carry). */
-	get targets(): BulkTarget[] {
-		return this.selection.items.map(this.targetOf);
-	}
-
-	proposeMove(location: { id: string; name: string }): void {
-		this.propose(moveSpec(location));
+	/**
+	 * Print tags starts in the click (the printer picker needs the gesture): the items are re-read
+	 * while it runs, and the numbers come from what they carry now.
+	 */
+	#print(): void {
+		const count = this.selection.count;
+		const targets = this.refresh().then(() =>
+			this.targets.map((t) => ({
+				id: t.id,
+				name: t.name,
+				photoId: t.photoId,
+				assetId: t.assetId ?? null,
+			}))
+		);
+		void bulkPrintTags.start(
+			targets,
+			(printed) => {
+				this.selection.retain(this.selection.ids.filter((x) => !printed.includes(x)));
+				this.options.onsettled?.();
+			},
+			count
+		);
 	}
 
 	/** The bars' `onaction`. */
-	handle: BulkActionHandler = (id) => {
-		if (bulkRunner.running) return;
+	handle: BulkActionHandler = async (id) => {
+		if (bulkRunner.running || this.reading) return;
+		if (id === 'print') return this.#print();
+		if (id === 'returned') return this.propose(returnedSpec());
+		if (id === 'notGone') return this.propose(notGoneSpec());
+		// The sheets that follow name what the items carry now.
+		await this.refresh();
 		if (id === 'move') this.movePicking = true;
 		if (id === 'addTag') this.addTagPicking = true;
 		if (id === 'removeTag') this.removeTagPicking = true;
 		if (id === 'gone') this.goneOpen = true;
 		if (id === 'lend') this.lendOpen = true;
-		if (id === 'returned') this.propose(returnedSpec());
-		if (id === 'notGone') this.propose(notGoneSpec());
 		if (id === 'delete') this.deleting = true;
-		if (id === 'print') {
-			void bulkPrintTags.start(
-				this.targets.map((t) => ({
-					id: t.id,
-					name: t.name,
-					photoId: t.photoId,
-					assetId: t.assetId ?? null,
-				}))
-			);
-		}
 	};
 }

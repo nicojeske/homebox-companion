@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { RotateCcw } from 'lucide-svelte';
 	import { onDestroy, onMount } from 'svelte';
-	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import CameraStrip from '$lib/components/camera/CameraStrip.svelte';
@@ -90,7 +90,12 @@
 		await task.start();
 		// Move here (a location page) opens this with that location as the Destination.
 		const to = page.url.searchParams.get('to');
-		if (to) await task.setLocation(to);
+		if (to) {
+			await task.setLocation(to);
+			// Applied once: a reload must not override a Destination picked since.
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+			replaceState(resolveNavHref('/move'), {});
+		}
 		// Never register after the page closed: a task left registered swallows every later scan.
 		if (destroyed) return;
 		unregister = scanRouter.registerTask({
@@ -110,10 +115,6 @@
 		destroyed = true;
 		unregister?.();
 	});
-
-	async function pick(locationId: string): Promise<boolean> {
-		return task.setLocation(locationId);
-	}
 
 	async function set(destination: Parameters<MoveTask['setDestination']>[0]): Promise<boolean> {
 		await task.setDestination(destination);
@@ -199,7 +200,7 @@
 	bind:open={pickerOpen}
 	currentId={task.location?.id ?? null}
 	destination={task.destination}
-	onpick={pick}
+	onpick={(id) => task.setLocation(id)}
 	onset={set}
 />
 

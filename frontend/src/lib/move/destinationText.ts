@@ -7,6 +7,11 @@ import type { Destination } from '$lib/services/destinationWriter';
 
 export type MoveDestination = Extract<Destination, { kind: 'location' | 'lend' | 'gone' }>;
 
+/** The Move task takes these Destinations; Returned and Not gone after all are bulk-only. */
+export function isMoveDestination(d: Destination | null | undefined): d is MoveDestination {
+	return d?.kind === 'location' || d?.kind === 'lend' || d?.kind === 'gone';
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** "2026-12-01" as "1 Dec", read as a calendar date (no time zone). */

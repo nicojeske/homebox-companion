@@ -1,6 +1,6 @@
 /**
  * Put a product barcode on an existing item, with an Undo (spec #39, Put on an existing item).
- * Same shape as `tagItem`: the write is the server's GET-merge-PUT, the toast's Undo restores
+ * Same shape as `tagItem` (the asset tag): the write is the server's GET-merge-PUT, the toast's Undo restores
  * the previous value (or removes the Barcode field when there was none). The toast lives in
  * the UI store, so the caller can navigate right after `putBarcode` resolves.
  */

@@ -8,9 +8,10 @@
  */
 import { items, type GoneInput } from '$lib/api/items';
 import type { ItemState } from '$lib/types';
+import { errorMessage } from '$lib/utils/errorMessage';
 import { sameBorrower } from '$lib/utils/lendForm';
-import { fileUnder, type Destination, type WriteOutcome } from './destinationWriter';
-import { tagItem, type TagOp, type TagRef } from './tagWriter';
+import { fileUnder, lendInput, type Destination, type WriteOutcome } from './destinationWriter';
+import { changeTagOnItem, type TagOp, type TagRef } from './tagWriter';
 
 /** A selected item with what the confirm sheet can say about it before anything is written. */
 export interface BulkTarget {
@@ -24,6 +25,26 @@ export interface BulkTarget {
 	tags?: TagRef[];
 	/** Its asset ID, when known (Print tags, and Delete's "asset tags become spare" line). */
 	assetId?: string | null;
+}
+
+/**
+ * One item as it is now, read from the server: what a tick-time snapshot (a Search hit, the
+ * location page's row) may no longer say after a run, a print or an edit elsewhere.
+ */
+export async function readTarget(id: string): Promise<Partial<BulkTarget> | null> {
+	try {
+		const item = await items.get(id);
+		return {
+			name: item.name,
+			photoId: item.thumbnailId,
+			state: item.state,
+			parentId: item.parent?.id ?? null,
+			tags: item.tags.map((t) => ({ id: t.id, name: t.name })),
+			assetId: item.assetId,
+		};
+	} catch {
+		return null;
+	}
 }
 
 export type BulkActionSpec =
@@ -48,7 +69,7 @@ export type BulkActionSpec =
 	  };
 
 type DestinationSpec = {
-	/** Writes each item through the Destination writer (Move; later Lend, Gone, Returned, Not gone after all). */
+	/** Writes each item through the Destination writer (Move, Lend, Gone, Returned, Not gone after all). */
 	kind: 'destination';
 	destination: Destination;
 	/** The batch's name for the undo store: "Move to Garage". */
@@ -71,17 +92,14 @@ export function performerFor(spec: BulkActionSpec): Performer {
 		case 'destination':
 			return (id) => fileUnder(id, spec.destination);
 		case 'tag':
-			return (id) => tagItem(id, spec.op, spec.tag);
+			return (id) => changeTagOnItem(id, spec.op, spec.tag);
 		case 'delete':
 			return async (id) => {
 				try {
 					await items.delete(id);
 					return { kind: 'deleted' };
 				} catch (error) {
-					return {
-						kind: 'failed',
-						reason: error instanceof Error ? error.message : 'Something went wrong',
-					};
+					return { kind: 'failed', reason: errorMessage(error, 'Something went wrong') };
 				}
 			};
 	}
@@ -102,9 +120,7 @@ export function lendSpec(input: { borrower: string; dueBack?: string | null }): 
 	const who = input.borrower.trim();
 	return {
 		kind: 'destination',
-		destination: input.dueBack
-			? { kind: 'lend', borrower: who, dueBack: input.dueBack }
-			: { kind: 'lend', borrower: who },
+		destination: { kind: 'lend', ...lendInput({ borrower: who, dueBack: input.dueBack }) },
 		name: `Lend to ${who}`,
 		past: `lent to ${who}`,
 		title: `Lending to ${who}`,
@@ -160,7 +176,7 @@ export function tagsOn(targets: readonly BulkTarget[]): (TagRef & { count: numbe
 	return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-/** Bulk Gone from the Gone sheet, filled once for the whole selection (#141 builds on this). */
+/** Bulk Gone from the Gone sheet, filled once for the whole selection. */
 export function goneSpec(input: GoneInput): BulkActionSpec {
 	return {
 		kind: 'destination',
@@ -206,6 +222,12 @@ export interface Confirmation {
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
+/** The sentences the confirm sheet says about what a Destination does to lent and gone items. */
+const loansEnd = (n: number) =>
+	`${n} ${plural(n, 'is', 'are')} lent out: ${plural(n, 'its loan ends', 'their loans end')}.`;
+const comeBack = (n: number) =>
+	`${n} ${plural(n, 'is', 'are')} gone: ${plural(n, 'it comes back', 'they come back')}.`;
+
 export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[]): Confirmation {
 	const n = targets.length;
 	const count = `${n} ${plural(n, 'item', 'items')}`;
@@ -242,10 +264,7 @@ export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[])
 				);
 			}
 			if (d.kind === 'gone') {
-				if (lent > 0)
-					lines.push(
-						`${lent} ${plural(lent, 'is', 'are')} lent out: ${plural(lent, 'its loan ends', 'their loans end')}.`
-					);
+				if (lent > 0) lines.push(loansEnd(lent));
 				return counted(n - gone, 'marked gone', 'already gone');
 			}
 			if (d.kind === 'lend') {
@@ -258,29 +277,19 @@ export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[])
 					lines.push(
 						`${other} ${plural(other, 'is', 'are')} lent to someone else: ${plural(other, 'it switches', 'they switch')}.`
 					);
-				if (gone > 0)
-					lines.push(
-						`${gone} ${plural(gone, 'is', 'are')} gone: ${plural(gone, 'it comes back', 'they come back')}.`
-					);
-				const c = counted(
+				if (gone > 0) lines.push(comeBack(gone));
+				return counted(
 					n - same,
 					`lent to ${d.borrower.trim()}`,
 					`already lent to ${d.borrower.trim()}`
 				);
-				return c;
 			}
 			if (d.kind === 'location') {
 				const already = targets.filter(
 					(t) => t.state?.status === 'home' && t.parentId === d.id
 				).length;
-				if (lent > 0)
-					lines.push(
-						`${lent} ${plural(lent, 'is', 'are')} lent out: ${plural(lent, 'its loan ends', 'their loans end')}.`
-					);
-				if (gone > 0)
-					lines.push(
-						`${gone} ${plural(gone, 'is', 'are')} gone: ${plural(gone, 'it comes back', 'they come back')}.`
-					);
+				if (lent > 0) lines.push(loansEnd(lent));
+				if (gone > 0) lines.push(comeBack(gone));
 				if (already > 0)
 					lines.push(`${already} ${plural(already, 'is', 'are')} already there and skipped.`);
 				return {

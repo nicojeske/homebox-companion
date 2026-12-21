@@ -30,6 +30,7 @@ const refresh = vi.fn();
 const code = (raw: string) => ({ kind: 'entity' as const, entityId: raw, raw });
 const done = (label = 'moved', name = 'Drill'): WriteOutcome => ({
 	kind: 'done',
+	highlight: false,
 	label,
 	snapshot,
 	state: { status: 'home' } as never,

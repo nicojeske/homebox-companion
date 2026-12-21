@@ -72,6 +72,7 @@ describe('Destination: a location', () => {
 		expect(outcome).toEqual({
 			kind: 'done',
 			label: 'moved',
+			highlight: false,
 			snapshot,
 			state: HOME,
 			name: 'Drill',
@@ -83,7 +84,11 @@ describe('Destination: a location', () => {
 		itemIs(lent('Jonas'));
 		const outcome = await fileUnder('item-1', garage);
 
-		expect(outcome).toMatchObject({ kind: 'done', label: 'returned from Jonas and moved' });
+		expect(outcome).toMatchObject({
+			kind: 'done',
+			label: 'returned from Jonas and moved',
+			highlight: true,
+		});
 		expect(mocks.move).toHaveBeenCalledTimes(1);
 	});
 
@@ -126,7 +131,7 @@ describe('Destination: Lend to a Borrower', () => {
 		const outcome = await fileUnder('item-1', lendTo('Ben', '2026-12-01'));
 
 		expect(mocks.lend).toHaveBeenCalledWith('item-1', { borrower: 'Ben', dueBack: '2026-12-01' });
-		expect(outcome).toMatchObject({ kind: 'done', label: 'lent' });
+		expect(outcome).toMatchObject({ kind: 'done', label: 'lent', highlight: false });
 	});
 
 	it('sends no due date when there is none', async () => {
@@ -167,7 +172,7 @@ describe('Destination: Gone for a reason', () => {
 		const outcome = await fileUnder('item-1', gone('Lost'));
 
 		expect(mocks.gone).toHaveBeenCalledWith('item-1', { reason: 'Lost' });
-		expect(outcome).toMatchObject({ kind: 'done', label: 'gone · lost' });
+		expect(outcome).toMatchObject({ kind: 'done', label: 'lost', highlight: false });
 	});
 
 	it('writes the whole Gone sheet (date, buyer, note) when the destination carries it', async () => {
@@ -188,6 +193,7 @@ describe('Destination: Gone for a reason', () => {
 		expect(await fileUnder('item-1', gone())).toMatchObject({
 			kind: 'done',
 			label: 'loan to Jonas ended',
+			highlight: true,
 		});
 		expect(mocks.gone).toHaveBeenCalledTimes(1);
 		expect(mocks.returned).not.toHaveBeenCalled();

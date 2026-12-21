@@ -82,21 +82,6 @@
 		onlongpress,
 	}: Props = $props();
 
-	/** A long press just fired: the click that ends it is not a tap. */
-	let held = false;
-	function swallowHeldClick(e: Event): void {
-		if (!held) return;
-		held = false;
-		e.preventDefault();
-		e.stopPropagation();
-	}
-	function pressedAndHeld(): void {
-		held = true;
-		// No click may follow (the finger slid off): do not eat the next, real tap.
-		setTimeout(() => (held = false), 600);
-		onlongpress?.();
-	}
-
 	const tag = $derived(href ? 'a' : onclick ? 'button' : 'div');
 	/** Path links need the row split: a div holds the content, the name carries the entry's link. */
 	const split = $derived(!!subLinks && subLinks.length > 0 && tag !== 'div');
@@ -145,8 +130,11 @@
 		href={!split ? href || undefined : undefined}
 		type={!split && tag === 'button' ? 'button' : undefined}
 		onclick={split ? undefined : onclick}
-		onclickcapture={swallowHeldClick}
-		use:longpress={{ onLongPress: pressedAndHeld, disabled: !onlongpress }}
+		use:longpress={{
+			onLongPress: () => onlongpress?.(),
+			disabled: !onlongpress,
+			swallowClick: true,
+		}}
 		role={!split && tag === 'button' ? 'button' : !split && tag === 'a' ? 'link' : undefined}
 		aria-current={!split && selected && tag !== 'div' ? 'true' : undefined}
 		aria-pressed={check?.kind === 'round' && tag === 'button' ? check.ticked : undefined}

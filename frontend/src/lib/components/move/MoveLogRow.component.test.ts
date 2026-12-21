@@ -11,6 +11,7 @@ const base: LogRow = {
 	destination: 'Garage',
 	status: 'done',
 	label: 'moved',
+	highlight: false,
 	reason: '',
 	undone: false,
 	changedAgain: false,
@@ -26,6 +27,16 @@ const renderRow = (row: Partial<LogRow>) => {
 };
 
 describe('MoveLogRow', () => {
+	it('puts the brass on a flagged change, whatever its words', () => {
+		renderRow({ label: 'taken off the shelf for good', highlight: true });
+		expect(screen.getByText('taken off the shelf for good')).toHaveClass('text-brass-ink');
+	});
+
+	it('leaves a plain change plain even when its words say "back"', () => {
+		renderRow({ label: 'moved to the back', highlight: false });
+		expect(screen.getByText('moved to the back')).not.toHaveClass('text-brass-ink');
+	});
+
 	it('shows where the item went and what changed, with Undo', async () => {
 		const { onundo } = renderRow({ label: 'returned from Jonas and moved' });
 		expect(screen.getByText(/→ Garage/)).toBeInTheDocument();

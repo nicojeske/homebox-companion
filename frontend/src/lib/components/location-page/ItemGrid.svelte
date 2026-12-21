@@ -5,7 +5,7 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import type { LocationPageItem } from '$lib/api/locations';
-	import { FOCUS_RING } from '$lib/components/partStyles';
+	import SelectionHeaderButton from '$lib/components/selection/SelectionHeaderButton.svelte';
 	import type { Selection } from '$lib/selection/selection.svelte';
 	import ItemCell from './ItemCell.svelte';
 
@@ -38,7 +38,6 @@
 	}: Props = $props();
 
 	const allTicked = $derived(selection?.isAllTicked(items.map((i) => i.id)) ?? false);
-	const BUTTON = `min-h-touch rounded-control px-sm font-interface text-section-tab text-brass-ink ${FOCUS_RING}`;
 </script>
 
 <section class="flex flex-col gap-sm" aria-label="Items here">
@@ -46,16 +45,13 @@
 	{#if selection && items.length > 0}
 		<div class="flex justify-end gap-sm">
 			{#if selection.active}
-				<button
-					type="button"
-					class={BUTTON}
+				<SelectionHeaderButton
+					label={allTicked ? 'Clear all' : 'Select all'}
 					onclick={() =>
 						allTicked ? selection.untickAll(items.map((i) => i.id)) : selection.selectAll(items)}
-				>
-					{allTicked ? 'Clear all' : 'Select all'}
-				</button>
+				/>
 			{:else}
-				<button type="button" class={BUTTON} onclick={() => selection.enter()}>Select</button>
+				<SelectionHeaderButton label="Select" onclick={() => selection.enter()} />
 			{/if}
 		</div>
 	{/if}

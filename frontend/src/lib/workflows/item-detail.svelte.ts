@@ -219,6 +219,12 @@ export class ItemDetailWorkflow {
 		}
 	}
 
+	/** The item changed elsewhere (a bulk run, its Undo): read it again; a failure only logs. */
+	async reloadOpenItem(): Promise<void> {
+		if (this._rowSaving || !this._item) return;
+		await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+	}
+
 	/** Re-fetch the current item after a mutation (save/move/attachment change). */
 	private async refresh(): Promise<void> {
 		if (!this._item) return;

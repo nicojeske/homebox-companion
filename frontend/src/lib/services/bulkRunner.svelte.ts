@@ -14,6 +14,7 @@
  *
  * `onsettled(unresolvedIds)` tells the screen that started the run which items stay selected.
  */
+import { errorMessage } from '$lib/utils/errorMessage';
 import { createLogger } from '$lib/utils/logger';
 import { showToast } from '$lib/stores/ui.svelte';
 import { BULK_CONCURRENCY, runPool } from './bulkPool';
@@ -39,9 +40,6 @@ export interface Problem {
 	reason: string;
 }
 
-const reasonOf = (error: unknown) =>
-	error instanceof Error ? error.message : 'Something went wrong';
-
 export class BulkRunner {
 	/** A proposed run waiting for the confirm sheet's button. */
 	pending = $state<{ spec: BulkActionSpec; targets: BulkTarget[] } | null>(null);
@@ -49,7 +47,7 @@ export class BulkRunner {
 	run = $state<BulkRunRecord | null>(null);
 	running = $state(false);
 	/** Progress of the pass in progress or the last pass. */
-	pass = $state({ finished: 0, total: 0 });
+	progress = $state({ finished: 0, total: 0 });
 	/** The screen's callback, with the ids that stay selected. */
 	onsettled: ((unresolvedIds: string[]) => void) | undefined;
 
@@ -70,10 +68,6 @@ export class BulkRunner {
 	/** The result sheet is up. */
 	get open(): boolean {
 		return this.run !== null && !this.run.closed;
-	}
-
-	get progress(): { finished: number; total: number } {
-		return this.pass;
 	}
 
 	get counts():
@@ -187,7 +181,7 @@ export class BulkRunner {
 		run.undoing = true;
 		run.undoFailed = [];
 		return this.#track(async () => {
-			this.pass = { finished: 0, total: entries.length };
+			this.progress = { finished: 0, total: entries.length };
 			let lastRefresh = Date.now();
 			const results = await runPool(
 				entries,
@@ -196,7 +190,7 @@ export class BulkRunner {
 					concurrency: this.#concurrency,
 					shouldStop: () => this.#stopRequested,
 					onResult: () => {
-						this.pass.finished++;
+						this.progress.finished++;
 						lastRefresh = this.#throttledRefresh(lastRefresh);
 					},
 				}
@@ -276,7 +270,7 @@ export class BulkRunner {
 		const run = this.run!;
 		const perform = this.#perform(run.spec);
 		return this.#track(async () => {
-			this.pass = { finished: 0, total: indices.length };
+			this.progress = { finished: 0, total: indices.length };
 			let lastRefresh = Date.now();
 			await runPool(
 				indices,
@@ -286,7 +280,10 @@ export class BulkRunner {
 					try {
 						outcome = await perform(row.id);
 					} catch (error) {
-						outcome = { kind: 'failed' as const, reason: reasonOf(error) };
+						outcome = {
+							kind: 'failed' as const,
+							reason: errorMessage(error, 'Something went wrong'),
+						};
 					}
 					if (outcome.kind === 'done') {
 						await this.#store.add('bulk', {
@@ -310,7 +307,7 @@ export class BulkRunner {
 					concurrency: this.#concurrency,
 					shouldStop: () => this.#stopRequested,
 					onResult: () => {
-						this.pass.finished++;
+						this.progress.finished++;
 						lastRefresh = this.#throttledRefresh(lastRefresh);
 					},
 				}

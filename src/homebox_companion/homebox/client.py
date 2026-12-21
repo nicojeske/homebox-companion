@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import http.cookiejar
 import socket
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from ..core.exceptions import (
     HomeboxAPIError,
     HomeboxAuthError,
     HomeboxConnectionError,
+    HomeboxForbiddenError,
     HomeboxTimeoutError,
 )
 from .models import Attachment, Group, Item, ItemCreate, Location, Tag
@@ -129,6 +131,25 @@ def _normalize_token(token: str) -> str:
     return token
 
 
+class _RefuseCookies(http.cookiejar.DefaultCookiePolicy):
+    """Keeps no cookie and sends none.
+
+    One client serves every user, and Homebox's login sets ``hb.auth.token`` cookies that it then
+    prefers over the bearer token: a kept cookie would make every request act as whoever logged in last.
+    """
+
+    def set_ok(self, cookie: http.cookiejar.Cookie, request: Any) -> bool:
+        return False
+
+    def return_ok(self, cookie: http.cookiejar.Cookie, request: Any) -> bool:
+        return False
+
+
+def _cookieless(client: httpx.AsyncClient) -> httpx.AsyncClient:
+    client.cookies = http.cookiejar.CookieJar(policy=_RefuseCookies())
+    return client
+
+
 class HomeboxClient:
     """Async client for the Homebox API using HTTPX AsyncClient.
 
@@ -158,10 +179,14 @@ class HomeboxClient:
     ) -> None:
         self.base_url = (base_url or settings.api_url).rstrip("/")
         self._owns_client = client is None
-        self.client = client or httpx.AsyncClient(
-            headers=DEFAULT_HEADERS,
-            timeout=DEFAULT_TIMEOUT,
-            follow_redirects=True,
+        # Requests carry only the caller's bearer token, never a cookie (see _RefuseCookies)
+        self.client = _cookieless(
+            client
+            or httpx.AsyncClient(
+                headers=DEFAULT_HEADERS,
+                timeout=DEFAULT_TIMEOUT,
+                follow_redirects=True,
+            )
         )
         self._entity_types_cache: dict[str | None, list[dict[str, Any]]] = {}
         self._extra_headers_factory = extra_headers_factory
@@ -1112,33 +1137,6 @@ class HomeboxClient:
         values = response.json()
         return [v for v in values if isinstance(v, str)] if isinstance(values, list) else []
 
-    async def search_items(
-        self,
-        token: str,
-        *,
-        query: str,
-        limit: int = 50,
-    ) -> list[dict[str, Any]]:
-        """Search items by text query with optional limit.
-
-        This is a convenience wrapper around list_items that defaults to
-        a reasonable page size for search results.
-
-        Args:
-            token: The bearer token from login.
-            query: Search query string.
-            limit: Maximum number of items to return (default 50).
-
-        Returns:
-            List of item dictionaries matching the search query.
-        """
-        response = await self.list_items(
-            token,
-            query=query,
-            page_size=limit,
-        )
-        return response.get("items", [])
-
     async def get_item(self, token: str, item_id: str) -> dict[str, Any]:
         """Get full item details by ID.
 
@@ -1490,6 +1488,13 @@ class HomeboxClient:
         if response.status_code == 401:
             logger.debug(f"{context}: {request_info}-> 401 (unauthenticated)")
             raise HomeboxAuthError(f"{context} failed: {detail}")
+        if response.status_code == 403:
+            logger.warning(f"{context}: {request_info}-> 403 (forbidden)")
+            raise HomeboxForbiddenError(
+                message=f"{context} failed with 403: {detail}",
+                user_message=f"Homebox refused this: {context}",
+                context={"status_code": 403, "detail": str(detail)[:200]},
+            )
 
         # Use domain exception for all other non-success responses
         # This allows centralized exception handling in the FastAPI layer

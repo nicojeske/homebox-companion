@@ -151,6 +151,24 @@ async def test_places_list_matching_locations_with_path_and_count_gone_excluded(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("q", "places"),
+    [
+        ("garge", ["Garage"]),  # a typo within the budget
+        ("gar", ["Garage"]),  # the word being typed
+        ("shelf a", ["Shelf A"]),
+        ("basment shelf", []),  # every word must match the one location's name
+        ("arag", []),  # inside a word is not a match, as for items
+        ("box", ["Box 3"]),
+    ],
+)
+async def test_places_match_location_names_by_the_same_word_rules_as_items(q: str, places: list[str]) -> None:
+    index = await _index(_homebox())
+
+    assert [p.location.name for p in search(index, SearchQuery(q=q)).places] == places
+
+
+@pytest.mark.asyncio
 async def test_places_are_at_most_three_and_not_for_an_empty_query() -> None:
     h = FakeHomebox()
     for number in range(5):
@@ -212,3 +230,20 @@ async def test_route_takes_filters_and_today_and_returns_places_and_loans(tmp_pa
         "path": [{"id": "garage", "name": "Garage"}],
         "itemCount": 4,
     }
+
+
+@pytest.mark.asyncio
+async def test_the_a_to_z_order_lists_gone_items_last_and_pages() -> None:
+    homebox = FakeHomebox()
+    homebox.add_item("b", "banana")
+    homebox.add_item("a", "Apple", archived=True)
+    homebox.add_item("c", "Cherry")
+    homebox.add_item("d", "date")
+    index = SearchIndex("g")
+    await index.refresh(homebox, "t")
+
+    first = search(index, SearchQuery(order="az", limit=2))
+    second = search(index, SearchQuery(order="az", offset=2, limit=2))
+
+    assert [hit.item.name for hit in first.hits + second.hits] == ["banana", "Cherry", "date", "Apple"]
+    assert first.total == 4

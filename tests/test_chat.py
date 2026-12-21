@@ -607,8 +607,6 @@ class TestChatOrchestrator:
         executor = ToolExecutor(mock_client)
         orchestrator = ChatOrchestrator(session=session, executor=executor)
 
-        # Mock search_items tool
-        mock_client.search_items = AsyncMock(return_value=[{"id": "item-123", "name": "Picture Hanging Wire"}])
         # Mock get_item tool
         mock_client.get_item = AsyncMock(
             return_value={

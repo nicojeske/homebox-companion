@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -13,6 +14,12 @@ from homebox_companion.search.indexes import SearchIndexes
 from homebox_companion.search.snapshot import FORMAT_VERSION
 
 TOKEN = "token"
+
+
+def _write(item: dict):
+    from homebox_companion.homebox.client import HomeboxWrite
+
+    return HomeboxWrite("item", item["id"], item)
 
 
 def _homebox() -> FakeHomebox:
@@ -111,3 +118,76 @@ def test_the_index_reads_custom_fields_as_the_item_page_does(field: dict) -> Non
     from server.services.item_fields import field_text as item_page_field_text
 
     assert field_text(field) == item_page_field_text(field)
+
+
+@pytest.mark.asyncio
+async def test_saves_never_overlap_on_the_snapshot_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import time
+
+    from homebox_companion.search import index as search_index
+
+    writing, overlapped = [0], [False]
+    real_write = search_index.write_snapshot
+
+    def slow_write(path: Path, data: dict) -> None:
+        writing[0] += 1
+        overlapped[0] |= writing[0] > 1
+        time.sleep(0.05)
+        real_write(path, data)
+        writing[0] -= 1
+
+    monkeypatch.setattr(search_index, "write_snapshot", slow_write)
+    homebox = _homebox()
+    index = SearchIndexes(tmp_path).get("group-1")
+    await index.refresh(homebox, TOKEN)
+
+    async def write_then_save(name: str) -> None:
+        await index.apply(homebox, TOKEN, _write(homebox.edit("drill", name=name)))
+        await index.save()
+
+    await asyncio.gather(write_then_save("Drill 1"), write_then_save("Drill 2"), index.save())
+
+    assert not overlapped[0]
+    assert SearchIndexes(tmp_path).get("group-1").items["drill"].name == "Drill 2"
+
+
+@pytest.mark.asyncio
+async def test_a_long_first_build_is_saved_as_it_goes_so_a_restart_keeps_what_was_indexed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from homebox_companion.search import index as search_index
+
+    monkeypatch.setattr(search_index, "SAVE_EVERY", 0.0)
+
+    class _Gated(FakeHomebox):
+        def __init__(self) -> None:
+            super().__init__()
+            self.gate = asyncio.Semaphore(0)
+
+        async def get_item_paced(self, token: str, item_id: str) -> dict:
+            await self.gate.acquire()
+            return await super().get_item_paced(token, item_id)
+
+    homebox = _Gated()
+    for n in range(6):
+        homebox.add_item(f"item-{n}", f"Item {n}")
+    building = SearchIndexes(tmp_path).get("group-1")
+    building.ensure_fresh(homebox, TOKEN)
+    for _ in range(3):
+        homebox.gate.release()
+    for _ in range(200):
+        await asyncio.sleep(0.005)
+        if len(SearchIndexes(tmp_path).get("group-1").items) >= 2:
+            break
+
+    restarted = SearchIndexes(tmp_path).get("group-1")  # the server restarted mid-build
+    kept = set(restarted.items)
+    assert len(kept) >= 2
+    assert not restarted.complete
+
+    building.refresh(homebox, TOKEN).cancel()
+    homebox.fetched.clear()
+    for _ in range(6):
+        homebox.gate.release()
+    await restarted.refresh(homebox, TOKEN)
+    assert set(homebox.fetched) == {f"item-{n}" for n in range(6)} - kept

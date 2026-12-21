@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Seed a throwaway Homebox for live checks (called by up.sh).
 
-Creates two users: one with nested locations and 18 items (some with a generated photo,
+Creates two users: one with nested locations and 20 items (some with a generated photo,
 two with no location) and one with nothing. Also writes a capture test photo to --out.
 
 For Search (spec #41) the items also carry: Tags Tools and Garage (the drill carries both), a
 serial and notes (the angle grinder), loans (lent, due today, overdue), a gone item (sold), a
-quantity above 1, and Basement › Shelf A › Box 3. Loan dates count from the day of seeding.
+quantity above 1, Basement › Shelf A › Box 3, and an item inside a container item
+(Basement › Shelf A › Red Toolbox › Drill Bit Set). Loan dates count from the day of seeding.
 
 Asset IDs: Homebox numbers each new entity highest + 1, so the seeded asset IDs stay far
 below 999-000 and Settings > Printer shows the ceiling warning (ADR 0002). The items in
@@ -29,7 +30,8 @@ from homebox_companion.homebox.payloads import entity_update_payload
 USER = ("Reviewer", "reviewer@example.com", "reviewer-pass-123")
 EMPTY_USER = ("Empty", "empty@example.com", "empty-pass-123")
 
-# (name, location key or None, photo colour or None), oldest first: the last one is newest in Recently added.
+# (name, where, photo colour or None), oldest first: the last one is newest in Recently added.
+# where: a location key, "item:<name>" (inside an earlier item, a container item) or None.
 ITEMS = [
     ("Cordless Drill Makita DDF485", "shelf", (180, 40, 40)),
     ("Socket Wrench Set 3/8in", "bench", None),
@@ -49,6 +51,8 @@ ITEMS = [
     ("Camping Tent 4-person", "basement_shelf", None),
     ("Old Router Fritz!Box 7490", "box3", None),
     ("Circular Saw Bosch PKS 55", "basement_shelf", (20, 70, 140)),
+    ("Red Toolbox", "basement_shelf", (190, 30, 30)),
+    ("Drill Bit Set HSS", "item:Red Toolbox", None),
 ]
 
 TAGS = ("Tools", "Garage")
@@ -216,11 +220,13 @@ def main() -> None:
         name: c.post(f"{base}/tags", headers=h, json={"name": name}).raise_for_status().json()["id"] for name in TAGS
     }
 
+    made: dict[str, str] = {}
     for name, where, color in ITEMS:
         body = {"name": name, "quantity": 1, "description": "", "entityTypeId": item_t}
         if where:
-            body["parentId"] = locs[where]
+            body["parentId"] = made[where.removeprefix("item:")] if where.startswith("item:") else locs[where]
         iid = c.post(f"{base}/entities", headers=h, json=body).raise_for_status().json()["id"]
+        made[name] = iid
         if color:
             c.post(
                 f"{base}/entities/{iid}/attachments",

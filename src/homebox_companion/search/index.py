@@ -24,6 +24,7 @@ any vector exists. Vectors made by another model are all made again.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -33,6 +34,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from loguru import logger
 
 from ..core.exceptions import HomeboxAPIError
+from .matching import Corpus
 from .records import (
     IndexedItem,
     IndexedLocation,
@@ -50,6 +52,17 @@ if TYPE_CHECKING:
 
 FETCH_WORKERS = 4
 """Full item fetches in flight during a refresh; the client's read limiter sets the pace."""
+
+RETRY_AFTER_FAILURE = 45.0
+"""Seconds after a failed refresh before a request (``ensure_fresh``) starts another; an explicit
+``refresh`` runs at once."""
+
+CORPUS_EVERY_WHILE_BUILDING = 1.0
+"""Seconds a first build keeps the word index (``corpus``) before a search rebuilds it: items
+arrive one by one, and a rebuild per item would block every search on the event loop."""
+
+SAVE_EVERY = 30.0
+"""Seconds between snapshot saves while a refresh runs, so a restart mid-build keeps its progress."""
 
 EMBED_BATCH = 256
 """Items embedded per thread call: between batches the index takes writes and answers searches."""
@@ -73,7 +86,7 @@ class HomeboxReader(Protocol):
 class IndexStatus:
     """Where the index stands. ``building``: the first build is running (results come from what is
     indexed so far, ``indexed`` of ``total``; otherwise both are the number of items held).
-    ``refreshing``: any refresh is running.
+    ``refreshing``: a refresh is reading Homebox (its vectors and save may still follow).
     ``updated_at``: when the last refresh finished (ISO 8601, UTC), ``None`` before the first."""
 
     building: bool
@@ -121,11 +134,18 @@ class SearchIndex:
         self.revision = 0
         """Counts every change to items, Tags or locations, so what the search function derives
         from them (``matching.Corpus``) knows when to rebuild."""
+        self._corpus: Corpus | None = None
+        self._corpus_built_at = 0.0
         self._task: asyncio.Task[None] | None = None
+        self._reading = False
         self._embedding: asyncio.Task[None] | None = None
         self._pending = 0
         self._total = 0
         self._written: set[str] = set()
+        self._failed_at: float | None = None
+        self._saving = asyncio.Lock()
+        self._saved_at = time.monotonic()
+        self._periodic_save: asyncio.Task[None] | None = None
 
     # -- reading ---------------------------------------------------------------------------
 
@@ -147,11 +167,43 @@ class SearchIndex:
 
     @property
     def refreshing(self) -> bool:
-        return self._task is not None and not self._task.done()
+        """A refresh is reading Homebox. Its tail (making vectors, saving) doesn't count: the
+        text index is up to date by then, and a client waiting for the refresh can stop."""
+        return self._reading
+
+    @property
+    def corpus(self) -> Corpus:
+        """The words of every item for matching, rebuilt when the index changed since it was built
+        (during a first build at most every ``CORPUS_EVERY_WHILE_BUILDING`` seconds)."""
+        corpus = self._corpus
+        if corpus is not None and corpus.revision != self.revision:
+            held = self.status.building and time.monotonic() - self._corpus_built_at < CORPUS_EVERY_WHILE_BUILDING
+            if not held:
+                corpus = None
+        if corpus is None:
+            corpus = Corpus(self, self._corpus.words_cache if self._corpus else None)
+            self._corpus, self._corpus_built_at = corpus, time.monotonic()
+        return corpus
 
     def path(self, item: IndexedItem) -> list[IndexedLocation]:
-        """The item's location path, Rooms first, its own location last."""
-        return self.location_path(item.parent_id)
+        """The item's path as its item page shows it: Rooms first, then its location, then the
+        container items it sits in (Homebox lets an item's parent be an item), the nearest last."""
+        containers: list[IndexedLocation] = []
+        parent_id, seen = item.parent_id, {item.id}
+        while parent_id in self.items and parent_id not in seen:
+            seen.add(parent_id)
+            container = self.items[parent_id]
+            containers.append(IndexedLocation(id=container.id, name=container.name, parent_id=container.parent_id))
+            parent_id = container.parent_id
+        return self.location_path(parent_id) + containers[::-1]
+
+    def location_of(self, item: IndexedItem) -> str | None:
+        """The id of the location the item is in, through any container items; ``None`` when unknown."""
+        parent_id, seen = item.parent_id, {item.id}
+        while parent_id in self.items and parent_id not in seen:
+            seen.add(parent_id)
+            parent_id = self.items[parent_id].parent_id
+        return parent_id if parent_id in self.locations else None
 
     def location_path(self, location_id: str | None) -> list[IndexedLocation]:
         """A location's path, Rooms first, itself last; ``[]`` for an unknown location."""
@@ -164,9 +216,13 @@ class SearchIndex:
             location_id = location.parent_id
         return path[::-1]
 
+    def tag_refs(self, item: IndexedItem) -> list[tuple[str, str]]:
+        """The item's Tags as (id, name) from the tag list (Tags Homebox no longer has are left out)."""
+        return [(tag_id, self.tags[tag_id]) for tag_id in item.tag_ids if tag_id in self.tags]
+
     def tag_names(self, item: IndexedItem) -> list[str]:
-        """The item's Tag names from the tag list (Tags Homebox no longer has are left out)."""
-        return [self.tags[tag_id] for tag_id in item.tag_ids if tag_id in self.tags]
+        """The item's Tag names (see ``tag_refs``)."""
+        return [name for _, name in self.tag_refs(item)]
 
     def location_entries(self) -> list[LocationEntry]:
         """Every location with its path and item count (nested items included, gone ones not)."""
@@ -174,7 +230,7 @@ class SearchIndex:
         for item in self.items.values():
             if item.gone:
                 continue
-            for location in self.path(item):
+            for location in self.location_path(self.location_of(item)):
                 counts[location.id] += 1
         return [
             LocationEntry(
@@ -186,15 +242,18 @@ class SearchIndex:
     # -- refreshing ------------------------------------------------------------------------
 
     def refresh(self, reader: HomeboxReader, token: str) -> asyncio.Task[None]:
-        """Start a refresh, or join the one running. Await the task to wait for it; it never
-        raises (a failed refresh is logged and leaves the index ``stale``)."""
+        """Start a refresh, or join the one running. Await the task to wait for all of it (vectors
+        and save included); it never raises (a failed refresh is logged and leaves the index ``stale``)."""
         if self._task is None or self._task.done():
+            self._reading = True  # already for whoever reads the status before the task starts
             self._task = asyncio.create_task(self._refresh(reader, token), name=f"search-refresh-{self.group_id}")
         return self._task
 
     def ensure_fresh(self, reader: HomeboxReader, token: str) -> None:
-        """Start a refresh when the index is ``stale`` and none is running (first build, restart)."""
-        if self.stale and not self.refreshing:
+        """Start a refresh when the index is ``stale`` and none is running (first build, restart),
+        unless the last one failed less than ``RETRY_AFTER_FAILURE`` seconds ago."""
+        failed_lately = self._failed_at is not None and time.monotonic() - self._failed_at < RETRY_AFTER_FAILURE
+        if self.stale and not self.refreshing and not failed_lately:
             self.refresh(reader, token)
 
     async def _refresh(self, reader: HomeboxReader, token: str) -> None:
@@ -213,13 +272,16 @@ class SearchIndex:
             await self._fetch_all(reader, token, wanted)
             self.complete = True
             self.stale = False
+            self._failed_at = None
             self.updated_at = datetime.now(UTC).isoformat()
             self._touch()
             logger.info(f"Search index for group {self.group_id}: {len(self.items)} items, {len(wanted)} fetched")
         except Exception as error:
+            self._failed_at = time.monotonic()
             logger.warning(f"Search index refresh for group {self.group_id} failed: {error!r}")
         finally:
             self._pending = 0
+            self._reading = False
         await self.embed()
         await self.save()
 
@@ -273,16 +335,37 @@ class SearchIndex:
     # -- snapshot --------------------------------------------------------------------------
 
     async def save(self) -> None:
-        """Save the index to its snapshot when it changed since it was last saved or loaded."""
-        if self.snapshot is None or not self.changed:
+        """Save the index to its snapshot when it changed since it was last saved or loaded. Saves
+        run one at a time; the snapshot is built and written in a thread from a copy of the index."""
+        snapshot = self.snapshot
+        if snapshot is None:
             return
-        data = self.to_snapshot()
-        self.changed = False
-        try:
-            await asyncio.to_thread(write_snapshot, self.snapshot, data)
-        except OSError as error:
-            self.changed = True
-            logger.warning(f"Could not save the search index snapshot {self.snapshot}: {error!r}")
+        async with self._saving:
+            if not self.changed:
+                return
+            copy = self._frozen()
+            self.changed = False
+            self._saved_at = time.monotonic()
+            try:
+                await asyncio.to_thread(lambda: write_snapshot(snapshot, copy.to_snapshot()))
+            except OSError as error:
+                self.changed = True
+                logger.warning(f"Could not save the search index snapshot {snapshot}: {error!r}")
+
+    def _save_now_and_then(self) -> None:
+        """During a refresh: save in the background every ``SAVE_EVERY`` seconds (a task of its
+        own, so a failing fetch worker that is cancelled never cancels a save half-way)."""
+        due = time.monotonic() - self._saved_at >= SAVE_EVERY
+        if due and (self._periodic_save is None or self._periodic_save.done()):
+            self._periodic_save = asyncio.create_task(self.save(), name=f"search-save-{self.group_id}")
+
+    def _frozen(self) -> SearchIndex:
+        """A copy of what the snapshot holds, safe to read in a thread while the index changes."""
+        copy = SearchIndex(self.group_id)
+        copy.items, copy.locations, copy.tags = dict(self.items), dict(self.locations), dict(self.tags)
+        copy.vectors = self.vectors.copy()
+        copy.complete, copy.updated_at = self.complete, self.updated_at
+        return copy
 
     def to_snapshot(self) -> dict[str, Any]:
         """The index as plain data (``snapshot.write_snapshot`` adds the format version)."""
@@ -344,8 +427,15 @@ class SearchIndex:
                     else:
                         self._upsert(raw)
                 self._pending -= 1
+                self._save_now_and_then()
 
-        await asyncio.gather(*(worker() for _ in range(min(FETCH_WORKERS, len(item_ids)))))
+        # A TaskGroup cancels the other workers when one fails, so none outlives the refresh
+        try:
+            async with asyncio.TaskGroup() as workers:
+                for _ in range(min(FETCH_WORKERS, len(item_ids))):
+                    workers.create_task(worker())
+        except* Exception as failed:
+            raise failed.exceptions[0] from None
 
     # -- writing ---------------------------------------------------------------------------
 
@@ -373,6 +463,9 @@ class SearchIndex:
                 else:
                     self._written.add(write.entity_id)
                     self._upsert(entity)
+                    parent_id = self.items[write.entity_id].parent_id
+                    if parent_id and parent_id not in self.locations and parent_id not in self.items:
+                        self._set_locations(await reader.get_location_tree(token))  # a location made since
             case "item_deleted":
                 if write.entity_id in self.locations:
                     self._set_locations(await reader.get_location_tree(token))
@@ -390,15 +483,11 @@ class SearchIndex:
         self._touch()
 
     def _learn_names(self, raw: dict[str, Any]) -> None:
-        """Tags and a location the item names that the lists don't have yet (made since)."""
+        """Tags the item names that the tag list doesn't have yet (made since). An unknown parent
+        is never guessed into a location: it may be a container item (``apply`` reloads the tree)."""
         for tag in raw.get("tags") or []:
             if tag.get("id") and tag["id"] not in self.tags:
                 self.tags[tag["id"]] = tag.get("name") or ""
-        parent = raw.get("parent") or {}
-        if parent.get("id") and parent["id"] not in self.locations:
-            self.locations[parent["id"]] = IndexedLocation(
-                id=parent["id"], name=parent.get("name") or "", parent_id=None
-            )
 
     def _touch(self) -> None:
         self.changed = True

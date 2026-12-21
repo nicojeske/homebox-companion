@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 from loguru import logger
 from pydantic import ValidationError
 
-from .item_search import SearchIndexProvider, _search_index_provider
+from .item_search import SearchIndexProvider, use_search_index
 from .item_states import _item_states
 from .tools import STATE_TOOL_NAMES, get_tools, state_tool_summary
 from .types import (
@@ -346,14 +346,12 @@ class ToolExecutor:
         logger.info(f"Executing tool: {tool_name}")
         ctx = _local_today.set(today)
         states = _item_states.set(self._item_states)
-        indexes = _search_index_provider.set(self._search_index)
         try:
-            result = await tool.execute(self._client, token, validated_params)
-            return result
+            with use_search_index(self._search_index):
+                return await tool.execute(self._client, token, validated_params)
         except Exception as e:
             logger.exception(f"Tool {tool_name} execution failed")
             return ToolResult(success=False, error=str(e))
         finally:
-            _search_index_provider.reset(indexes)
             _item_states.reset(states)
             _local_today.reset(ctx)

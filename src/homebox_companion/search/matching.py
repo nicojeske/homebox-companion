@@ -23,8 +23,8 @@ but within its typo budget of a word of an item's name, Tags, manufacturer or mo
 by the closest such word (fewest edits, then the most used).
 
 Everything derived from the index (each field's words, which items hold a word) lives in a
-``Corpus``, rebuilt when the index's ``revision`` moves; a field's words are cached by its text,
-so a rebuild only tokenizes text it hasn't seen.
+``Corpus``, which the index keeps (``SearchIndex.corpus``) and rebuilds when its ``revision``
+moves; a field's words are cached by its text, so a rebuild only tokenizes text it hasn't seen.
 """
 
 from __future__ import annotations
@@ -32,10 +32,10 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter, defaultdict
+from collections.abc import Container
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING
-from weakref import WeakKeyDictionary
 
 from rapidfuzz import process
 from rapidfuzz.distance import OSA
@@ -167,6 +167,14 @@ class Corpus:
     def _location_text(index: SearchIndex, location_id: str) -> str:
         return " › ".join(location.name for location in index.location_path(location_id))
 
+    @staticmethod
+    def _item_location_text(index: SearchIndex, item: IndexedItem, locations: dict[str, str]) -> str:
+        """The item's path as text: from ``locations`` when it sits in a location, else built
+        through its container items."""
+        if item.parent_id in locations:
+            return locations[item.parent_id]
+        return " › ".join(segment.name for segment in index.path(item))
+
     def _text(self, text: str, old: dict[str, tuple[Word, ...]]) -> tuple[Word, ...]:
         words = self._words.get(text)
         if words is None:
@@ -186,7 +194,7 @@ class Corpus:
             ("manufacturer", "Manufacturer", Tier.CODE, item.manufacturer),
             ("model", "Model", Tier.CODE, item.model),
             ("serial", "Serial", Tier.CODE, item.serial),
-            ("location", "Location", Tier.LOCATION, locations.get(item.parent_id or "", "")),
+            ("location", "Location", Tier.LOCATION, self._item_location_text(index, item, locations)),
             ("description", "Description", Tier.TEXT, item.description),
             ("notes", "Notes", Tier.TEXT, item.notes),
         ]
@@ -211,18 +219,6 @@ class Corpus:
     def surface(self, word: str) -> str:
         """How a suggested word is written in the inventory (lower case, accents kept)."""
         return self._surface.get(word, word)
-
-
-_corpora: WeakKeyDictionary[SearchIndex, Corpus] = WeakKeyDictionary()
-
-
-def corpus_of(index: SearchIndex) -> Corpus:
-    """The index's corpus, rebuilt when the index changed since it was built."""
-    corpus = _corpora.get(index)
-    if corpus is None or corpus.revision != index.revision:
-        corpus = Corpus(index, corpus.words_cache if corpus else None)
-        _corpora[index] = corpus
-    return corpus
 
 
 # -- terms ---------------------------------------------------------------------------------
@@ -265,27 +261,31 @@ class WordMatch:
 
 def _word_matches(corpus: Corpus, term: Term) -> dict[str, WordMatch]:
     """Every word of the corpus the term matches, and how well."""
+    return match_words(term, corpus.vocabulary, corpus.postings)
+
+
+def match_words(term: Term, vocabulary: list[str], known: Container[str] | None = None) -> dict[str, WordMatch]:
+    """Every word of ``vocabulary`` (folded, no repeats) the term matches by the word rules above,
+    and how well. ``known``: the same words, for a fast exact lookup."""
     text = term.text
     prefix = term.last or len(text) < 4
     found: dict[str, WordMatch] = {}
-    if text in corpus.postings:
+    if text in (vocabulary if known is None else known):
         found[text] = WordMatch(Quality.EXACT)
     if prefix:
-        for word in corpus.vocabulary:
+        for word in vocabulary:
             if word != text and word.startswith(text):
                 found[word] = WordMatch(Quality.PREFIX)
     budget = typo_budget(text)
     if budget:
-        for word, edits, _ in process.extract(
-            text, corpus.vocabulary, scorer=OSA.distance, score_cutoff=budget, limit=None
-        ):
+        for word, edits, _ in process.extract(text, vocabulary, scorer=OSA.distance, score_cutoff=budget, limit=None):
             found.setdefault(word, WordMatch(Quality.FUZZY, int(edits)))
         if term.last:
-            starts = [word[: len(text)] for word in corpus.vocabulary]
+            starts = [word[: len(text)] for word in vocabulary]
             for _, edits, position in process.extract(
                 text, starts, scorer=OSA.distance, score_cutoff=budget, limit=None
             ):
-                word = corpus.vocabulary[position]
+                word = vocabulary[position]
                 if len(word) > len(text):
                     found.setdefault(word, WordMatch(Quality.FUZZY, int(edits)))
     return found

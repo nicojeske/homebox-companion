@@ -228,7 +228,33 @@ export interface DuplicateDraft {
 	barcode?: string;
 }
 
+/** One included card as the batch check reads it; `id` is echoed back. */
+export interface DuplicateCardInput extends DuplicateDraft {
+	id: string;
+}
+
+/** An earlier card in the list this card looks like. */
+export interface CardMatch {
+	cardId: string;
+	reasons: DuplicateReason[];
+}
+
+/** One card's answer: existing candidates (best first) and the earlier cards it matches. */
+export interface CardDuplicates {
+	id: string;
+	candidates: DuplicateCandidate[];
+	matches: CardMatch[];
+}
+
 export const items = {
+	/** `POST /items/likely-duplicates/batch`: every included card in list order, one answer each. */
+	likelyDuplicatesBatch: (cards: DuplicateCardInput[], signal?: AbortSignal) =>
+		request<{ cards: CardDuplicates[] }>('/items/likely-duplicates/batch', {
+			method: 'POST',
+			body: JSON.stringify({ cards }),
+			signal,
+		}),
+
 	/** Up to 3 existing items that look like the draft (`POST /items/likely-duplicates`). */
 	likelyDuplicates: (draft: DuplicateDraft, signal?: AbortSignal) =>
 		request<{ candidates: DuplicateCandidate[] }>('/items/likely-duplicates', {

@@ -5,8 +5,10 @@ const mocks = vi.hoisted(() => ({
 	toast: vi.fn(),
 	retry: vi.fn(async (_id: string): Promise<string> => 'cards'),
 	goToStep: vi.fn(async () => {}),
+	batch: vi.fn(async (): Promise<unknown> => ({ cards: [] })),
 }));
 
+vi.mock('$lib/api/items', () => ({ items: { likelyDuplicatesBatch: mocks.batch } }));
 vi.mock('$lib/shelf/navigate', () => ({ goToStep: mocks.goToStep }));
 
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
@@ -82,6 +84,44 @@ beforeEach(async () => {
 });
 
 describe('ShelfReviewStep', () => {
+	it('shows "Looks like card 1" on the later card; Same thing leaves it out, Put back returns it', async () => {
+		s.update((r) => {
+			const a = addTile(r, 'p1');
+			setTileResult(r, a.id, { cards: [card(a.id, 'Drill'), card(a.id, 'Drill 2')] });
+		});
+		mocks.batch.mockResolvedValue({
+			cards: [
+				{ id: 'c-Drill', candidates: [], matches: [] },
+				{ id: 'c-Drill 2', candidates: [], matches: [{ cardId: 'c-Drill', reasons: ['name'] }] },
+			],
+		});
+		render(ShelfReviewStep);
+		expect(await screen.findByText(/Looks like card 1/)).toBeInTheDocument();
+		expect(screen.getByText(/similar name/)).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Same thing' }));
+		await waitFor(() => expect(s.record!.cards).toHaveLength(1));
+		expect(screen.queryByText(/Looks like card 1/)).not.toBeInTheDocument();
+		expect(screen.getByText('same as card 1')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Put back' }));
+		await waitFor(() => expect(s.record!.cards).toHaveLength(2));
+	});
+
+	it('Two of them clears the warning', async () => {
+		s.update((r) => {
+			const a = addTile(r, 'p1');
+			setTileResult(r, a.id, { cards: [card(a.id, 'Drill'), card(a.id, 'Drill 2')] });
+		});
+		mocks.batch.mockResolvedValue({
+			cards: [
+				{ id: 'c-Drill 2', candidates: [], matches: [{ cardId: 'c-Drill', reasons: ['name'] }] },
+			],
+		});
+		render(ShelfReviewStep);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Two of them' }));
+		await waitFor(() => expect(screen.queryByText(/Looks like card 1/)).not.toBeInTheDocument());
+		expect(s.record!.cards).toHaveLength(2);
+	});
+
 	it('lists the cards with the heading and path line', () => {
 		s.update((r) => {
 			const a = addTile(r, 'p1');

@@ -171,6 +171,8 @@ def test_lookup_returns_the_product_and_serves_the_second_call_from_the_cache(tm
             "ean": STABILO,
             "title": "Stabilo Point 88 Fineliner Marker Pen 0.4mm 88/57 Azure 5 Pieces",
             "brand": "STABILO",
+            "model": "88/57",
+            "description": "",
             "category": "Office Supplies > Office Instruments > Writing & Drawing Instruments > Pens & Pencils > Pens",
             "images": ["http://www.misterart.com/static/images/skupix/1200x1600/9/s98580.jpg"],
         }
@@ -193,6 +195,8 @@ def test_lookup_returns_the_product_and_serves_the_second_call_from_the_cache(tm
         "brand": "STABILO",
         "image_url": "http://www.misterart.com/static/images/skupix/1200x1600/9/s98580.jpg",
         "category": "Office Supplies > Office Instruments > Writing & Drawing Instruments > Pens & Pencils > Pens",
+        "model": "88/57",
+        "description": None,
     }
     assert body["looked_up_at"]
     assert second.json()["cached"] is True

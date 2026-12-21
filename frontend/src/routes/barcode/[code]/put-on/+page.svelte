@@ -13,10 +13,14 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import ItemPicker from '$lib/components/items/ItemPicker.svelte';
 	import {
+		fromRecent,
+		fromSearch,
 		replaceBarcodeQuestion,
 		titleMatchFirst,
 		type PickerItem,
 	} from '$lib/components/items/itemPicker';
+	import { similarNamesQuery } from '$lib/scan/barcodeResult';
+	import { findSimilarItems } from '$lib/scan/similarNames';
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { barcodeOf, putBarcode } from '$lib/services/putBarcode';
@@ -29,8 +33,8 @@
 	$effect(() => setHeaderTitle(`Put ${code} on...`));
 
 	let ready = $state(false);
-	/** The looked-up product title (from the server's cache: the barcode page just asked). */
-	let title = $state<string | null>(null);
+	/** The looked-up product (from the server's cache: the barcode page just asked). */
+	let product = $state<{ title: string; brand: string | null } | null>(null);
 	let question = $state<{ title: string; message: string; confirmLabel: string } | null>(null);
 	let answer: ((replace: boolean) => void) | null = null;
 
@@ -38,13 +42,12 @@
 		void (async () => {
 			await getInitPromise();
 			if (!applyRouteGuard({ auth: true })) return;
-			ready = true;
 			try {
-				const lookup = await barcode.lookup(code);
-				title = lookup.status === 'hit' ? (lookup.product?.title ?? null) : null;
+				product = similarNamesQuery(await barcode.lookup(code));
 			} catch {
 				// no title: the list keeps its order
 			}
+			ready = true;
 		})();
 	});
 
@@ -73,7 +76,26 @@
 		await goto(resolveNavHref(`/items/${item.id}`));
 	}
 
-	const rank = $derived(titleMatchFirst(title));
+	const rank = $derived(titleMatchFirst(product?.title, product?.brand));
+
+	/** Empty query: items found by the title's words, then the recently added ones. */
+	async function startItems(signal: AbortSignal): Promise<PickerItem[]> {
+		const [similar, recent] = await Promise.all([
+			product
+				? findSimilarItems(
+						product.title,
+						product.brand,
+						async (q) => (await itemsApi.search({ q, pageSize: 8, signal })).items
+					)
+				: Promise.resolve([]),
+			itemsApi.recent(signal),
+		]);
+		const seen = new Set(similar.map((item) => item.id));
+		return [
+			...similar.map(fromSearch),
+			...recent.filter((item) => !seen.has(item.id)).map(fromRecent),
+		];
+	}
 </script>
 
 <svelte:head>
@@ -84,7 +106,13 @@
 	<BackLink href={`/barcode/${code}`} label={code} />
 	<SectionTab label="Put {code} on..." flush />
 	{#if ready}
-		<ItemPicker ariaLabel="Items to put {code} on" {rank} mark={() => null} onpick={pick} />
+		<ItemPicker
+			ariaLabel="Items to put {code} on"
+			{rank}
+			{startItems}
+			mark={() => null}
+			onpick={pick}
+		/>
 	{/if}
 </div>
 

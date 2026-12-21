@@ -5,6 +5,7 @@
  * its own ranking, mark and question.
  */
 import type { ItemSearchResult, RecentItem } from '$lib/types';
+import { overlap, significantWords } from '$lib/scan/similarNames';
 import { isTagged } from '$lib/utils/assetId';
 
 export interface PickerItem {
@@ -72,26 +73,20 @@ export function fromRecent(r: RecentItem): PickerItem {
 	};
 }
 
-/** Words of a product title worth matching an item name against (3+ letters or digits). */
-function titleWords(title: string): string[] {
-	return [...new Set(title.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])];
-}
-
 /**
- * Ranking for "Put on an existing item": items whose name shares words with the looked-up
- * product title come first (most shared words first), the rest keep their incoming order.
- * Without a title it leaves the order alone.
+ * Ranking for "Put on an existing item": items whose name shares significant words with the
+ * looked-up product title come first (most shared words first), the rest keep their incoming
+ * order. Without a title it leaves the order alone.
  */
-export function titleMatchFirst(title: string | null | undefined): PickerRank {
-	const words = title ? titleWords(title) : [];
+export function titleMatchFirst(
+	title: string | null | undefined,
+	brand?: string | null
+): PickerRank {
+	const words = title ? significantWords(title, brand) : [];
 	if (words.length === 0) return (items) => [...items];
-	const score = (item: PickerItem) => {
-		const name = item.name.toLowerCase();
-		return words.filter((w) => name.includes(w)).length;
-	};
 	return (items) =>
 		items
-			.map((item, index) => ({ item, index, score: score(item) }))
+			.map((item, index) => ({ item, index, score: overlap(item.name, words) }))
 			.sort((a, b) => b.score - a.score || a.index - b.index)
 			.map((entry) => entry.item);
 }

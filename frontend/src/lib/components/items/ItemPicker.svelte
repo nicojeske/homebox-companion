@@ -6,6 +6,7 @@
 	 * - `rank`: orders the list (default: not-Tagged items first).
 	 * - `mark`: a short label drawn on a row (default: "not tagged").
 	 * - `confirmFor`: a question to answer before a pick goes through (default: none).
+	 * - `startItems`: the list for an empty query (default: the recently added items).
 	 * - `onpick`: the write; the picker shows a busy state and any error it throws.
 	 */
 	import { onMount } from 'svelte';
@@ -33,6 +34,7 @@
 		rank?: PickerRank;
 		mark?: PickerMark;
 		confirmFor?: PickerConfirmFor;
+		startItems?: (signal: AbortSignal) => Promise<PickerItem[]>;
 		onpick: (item: PickerItem) => void | Promise<void>;
 	}
 
@@ -41,6 +43,7 @@
 		rank = notTaggedFirst,
 		mark = notTaggedMark,
 		confirmFor = () => null,
+		startItems = async (signal) => (await itemsApi.recent(signal)).map(fromRecent),
 		onpick,
 	}: Props = $props();
 
@@ -69,7 +72,7 @@
 				? (await itemsApi.search({ q: text, pageSize: 25, signal: mine.signal })).items.map(
 						fromSearch
 					)
-				: (await itemsApi.recent(mine.signal)).map(fromRecent);
+				: await startItems(mine.signal);
 			if (mine.signal.aborted) return;
 			results = found;
 			for (const item of found) {

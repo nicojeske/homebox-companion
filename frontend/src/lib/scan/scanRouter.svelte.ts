@@ -26,6 +26,9 @@ async function openDecision(decision: ScanDecision): Promise<void> {
 			await browseWorkflow.showLocation({ id: decision.locationId, name: decision.name });
 			await goto(resolve('/browse'));
 			return;
+		case 'barcode':
+			await goto(resolve('/barcode/[code]', { code: decision.code }));
+			return;
 		case 'search':
 			browseWorkflow.reset();
 			browseWorkflow.setQuery(decision.query);

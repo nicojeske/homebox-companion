@@ -1,9 +1,15 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ overview: vi.fn() }));
+const mocks = vi.hoisted(() => ({ overview: vi.fn(), create: vi.fn() }));
 
-vi.mock('$lib/api/locations', () => ({ locations: { overview: mocks.overview } }));
+vi.mock('$lib/api/locations', () => ({
+	locations: { overview: mocks.overview, create: mocks.create },
+}));
+vi.mock('$lib/services/locationNavigator.svelte', () => ({
+	locationNavigator: { loadTree: vi.fn().mockResolvedValue(undefined) },
+}));
+vi.mock('$lib/search/searchState.svelte', () => ({ searchState: { revalidate: vi.fn() } }));
 vi.mock('$lib/api/items', () => ({
 	items: { getThumbnail: vi.fn(() => new Promise(() => {})) },
 }));
@@ -99,5 +105,57 @@ describe('Locations screen', () => {
 		});
 		render(Locations);
 		await waitFor(() => expect(screen.getByText('Indexing 1 of 9 items…')).toBeInTheDocument());
+	});
+
+	it('+ New location adds a Room card in A-Z position and stays on the screen', async () => {
+		mocks.create.mockResolvedValue({ id: 'cellar' });
+		render(Locations);
+		await screen.findByRole('link', { name: 'Garage' });
+		mocks.overview.mockResolvedValue({
+			status: READY,
+			locations: [
+				place('garage', 'Garage', null, 51),
+				place('attic', 'Attic', null, 0),
+				place('cellar', 'Cellar', null, 0),
+			],
+		});
+		await fireEvent.click(screen.getByRole('button', { name: '+ New location' }));
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Name' }), {
+			target: { value: 'Cellar' },
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+		const cellar = await screen.findByRole('link', { name: 'Cellar' });
+		expect(mocks.create).toHaveBeenCalledWith({ name: 'Cellar', parent_id: null });
+		const names = screen.getAllByRole('link').map((a) => a.textContent?.trim());
+		expect(names.indexOf('Attic')).toBeLessThan(names.indexOf('Cellar'));
+		expect(names.indexOf('Cellar')).toBeLessThan(names.indexOf('Garage'));
+		expect(cellar).toHaveAttribute('href', '/locations/cellar');
+	});
+
+	it("+ New inside Room adds a row to that Room's outline", async () => {
+		mocks.create.mockResolvedValue({ id: 'bench' });
+		render(Locations);
+		const garage = (await screen.findByRole('link', { name: 'Garage' })).closest('article')!;
+		mocks.overview.mockResolvedValue({
+			status: READY,
+			locations: [place('garage', 'Garage', null, 51), place('bench', 'Bench', 'garage', 0)],
+		});
+		await fireEvent.click(within(garage).getByRole('button', { name: '+ New inside Garage' }));
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Name' }), {
+			target: { value: 'Bench' },
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+		expect(mocks.create).toHaveBeenCalledWith({ name: 'Bench', parent_id: 'garage' });
+		const row = await within(garage).findByRole('link', { name: 'Bench' });
+		expect(row).toHaveAttribute('href', '/locations/bench');
+	});
+
+	it('offers no New controls while filtering', async () => {
+		render(Locations);
+		await screen.findByRole('link', { name: 'Garage' });
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Filter locations' }), {
+			target: { value: 'box' },
+		});
+		expect(screen.queryByRole('button', { name: '+ New location' })).not.toBeInTheDocument();
 	});
 });

@@ -9,6 +9,7 @@
 	import { locations as locationsApi, type LocationOverview } from '$lib/api/locations';
 	import EmptyDrawer from '$lib/components/EmptyDrawer.svelte';
 	import IndexingNote from '$lib/components/IndexingNote.svelte';
+	import NewPlace from '$lib/components/locations/NewPlace.svelte';
 	import RoomCard from '$lib/components/locations/RoomCard.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -24,10 +25,13 @@
 	const rooms = $derived(overview ? buildRooms(overview.locations) : []);
 	const views = $derived(filterRooms(rooms, text));
 
+	let reload: () => Promise<void> = async () => {};
+
 	onMount(() => {
 		const controller = new AbortController();
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		async function load(): Promise<void> {
+			clearTimeout(timer);
 			try {
 				overview = await locationsApi.overview(controller.signal);
 				failed = false;
@@ -37,6 +41,7 @@
 				if (!controller.signal.aborted && overview === null) failed = true;
 			}
 		}
+		reload = load;
 		void (async () => {
 			await getInitPromise();
 			if (!routeGuards.locations()) return;
@@ -103,6 +108,9 @@
 				<p class="text-body text-ink">No locations yet.</p>
 			{/if}
 		</EmptyDrawer>
+		{#if !overview?.status.building}
+			<NewPlace label="+ New location" parentId={null} oncreated={reload} />
+		{/if}
 	{:else if views.length === 0}
 		<EmptyDrawer icon={MapPin}>
 			<p class="text-body text-ink">No location called that.</p>
@@ -111,9 +119,14 @@
 		<div class="columns-1 gap-lg lg:columns-3">
 			{#each views as view (view.room.id)}
 				<div class="mb-lg break-inside-avoid">
-					<RoomCard {view} />
+					<RoomCard {view} oncreated={reload} />
 				</div>
 			{/each}
+			{#if !text}
+				<div class="mb-lg break-inside-avoid">
+					<NewPlace label="+ New location" parentId={null} oncreated={reload} />
+				</div>
+			{/if}
 		</div>
 	{/if}
 </div>

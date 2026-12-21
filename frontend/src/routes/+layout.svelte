@@ -33,6 +33,7 @@
 	import { getScanHref, headerTitle, navPath, phoneNav, sidebarNav } from '$lib/navigation/config';
 	import { handleShortcutKeydown } from '$lib/navigation/shortcuts';
 	import { watchFreshness } from '$lib/search/freshness';
+	import { cleanupCounts } from '$lib/cleanup/counts.svelte';
 	import { countsKey, searchCounts } from '$lib/search/counts.svelte';
 	import { searchState } from '$lib/search/searchState.svelte';
 	// Imported for its effect: keeps <html data-theme> and theme-color in step with the system
@@ -95,10 +96,15 @@
 	$effect(() => {
 		if (!isAuthenticated) {
 			searchCounts.reset();
+			cleanupCounts.reset();
 			return;
 		}
 		void countsTrigger;
-		untrack(() => void searchCounts.refresh());
+		// Also the Cleanup total (tab, sidebar): it follows the same index refreshes.
+		untrack(() => {
+			void searchCounts.refresh();
+			void cleanupCounts.refresh();
+		});
 	});
 
 	// Task modes (spec #39): the strip and frame while a task holds the scans. Scanning is

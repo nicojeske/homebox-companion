@@ -60,6 +60,8 @@
 		check?: EntryCheck;
 		/** Press and hold (the phone's way into select mode); the click that ends the press is swallowed. */
 		onlongpress?: () => void;
+		/** A control beside the row (a dismiss button): a sibling, so it never nests in the link or button. */
+		action?: Snippet;
 	}
 
 	let {
@@ -80,6 +82,7 @@
 		detail,
 		check,
 		onlongpress,
+		action,
 	}: Props = $props();
 
 	const tag = $derived(href ? 'a' : onclick ? 'button' : 'div');
@@ -109,7 +112,7 @@
 	{/each}
 {/snippet}
 
-<li class="-mx-md {check?.kind === 'box' ? 'flex items-center' : ''}">
+<li class="-mx-md {check?.kind === 'box' || action ? 'flex items-center' : ''}">
 	{#if check?.kind === 'box'}
 		<!-- A real checkbox beside the row, so no control nests in the link or button. -->
 		<input
@@ -138,7 +141,9 @@
 		role={!split && tag === 'button' ? 'button' : !split && tag === 'a' ? 'link' : undefined}
 		aria-current={!split && selected && tag !== 'div' ? 'true' : undefined}
 		aria-pressed={check?.kind === 'round' && tag === 'button' ? check.ticked : undefined}
-		class="{rowClass} {split ? 'relative' : ''} {check?.kind === 'box' ? 'min-w-0 flex-1' : ''}"
+		class="{rowClass} {split ? 'relative' : ''} {check?.kind === 'box' || action
+			? 'min-w-0 flex-1'
+			: ''}"
 	>
 		{#if check?.kind === 'round'}
 			<span
@@ -206,4 +211,5 @@
 			</span>
 		{/if}
 	</svelte:element>
+	{@render action?.()}
 </li>

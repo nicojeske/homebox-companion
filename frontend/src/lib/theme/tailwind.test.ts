@@ -112,6 +112,16 @@ describe('desk layout widths and small measures', () => {
 		);
 	});
 
+	it('provides the Cleanup pane grids: kinds | list | fix, and list | fix (DESIGN.md, Cleanup)', async () => {
+		const root = await compile('grid-cols-cleanup-three grid-cols-cleanup-two');
+		expect(decls(root, '.grid-cols-cleanup-three')['grid-template-columns']).toBe(
+			'240px minmax(340px, 400px) minmax(0, 1fr)'
+		);
+		expect(decls(root, '.grid-cols-cleanup-two')['grid-template-columns']).toBe(
+			'minmax(340px, 400px) minmax(0, 1fr)'
+		);
+	});
+
 	it('provides the entry, card-pair, field-icon and badge-dot measures', async () => {
 		const root = await compile('py-entry-y gap-pair pl-field-icon size-badge-dot');
 		expect(decls(root, '.py-entry-y')['padding-top']).toBe('10px');

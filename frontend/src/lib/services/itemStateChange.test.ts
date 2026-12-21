@@ -4,12 +4,16 @@ const mocks = vi.hoisted(() => ({
 	undoState: vi.fn(),
 	showToast: vi.fn(),
 	refreshCounts: vi.fn(),
+	refreshCleanup: vi.fn(),
 	revalidate: vi.fn(),
 }));
 vi.mock('$lib/search/searchState.svelte', () => ({
 	searchState: { revalidate: mocks.revalidate },
 }));
 vi.mock('$lib/search/counts.svelte', () => ({ searchCounts: { refresh: mocks.refreshCounts } }));
+vi.mock('$lib/cleanup/counts.svelte', () => ({
+	cleanupCounts: { refresh: mocks.refreshCleanup },
+}));
 vi.mock('$lib/api/items', () => ({ items: { undoState: mocks.undoState } }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.showToast }));
 
@@ -91,9 +95,10 @@ describe('changeItemState', () => {
 });
 
 describe('refreshAfterItemWrite', () => {
-	it('re-reads the counts and reruns an open Search', () => {
+	it('re-reads the counts, the Cleanup total and reruns an open Search', () => {
 		refreshAfterItemWrite();
 		expect(mocks.refreshCounts).toHaveBeenCalledOnce();
+		expect(mocks.refreshCleanup).toHaveBeenCalledOnce();
 		expect(mocks.revalidate).toHaveBeenCalledOnce();
 	});
 

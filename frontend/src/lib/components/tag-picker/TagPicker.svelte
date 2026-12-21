@@ -64,7 +64,6 @@
 
 	const chosenIds = $derived(new Set(chosen.map((tag) => tag.id)));
 	const rows = $derived(pickerRows(query, tagStore.tags, chosenIds, recent));
-	const resolution = $derived(resolveTagName(query, tagStore.tags));
 	const openSuggestions = $derived(
 		suggestions.filter((name) => {
 			const r = resolveTagName(name, tagStore.tags);
@@ -249,7 +248,7 @@
 								<Plus size={14} class="shrink-0 text-ink-faded" />
 								<span class="min-w-0 flex-1 break-words">Create "{row.name}"</span>
 								{#if row.nearDuplicates.length > 0}
-									<span class="basis-full pl-[22px] text-caption text-late-red">
+									<span class="basis-full pl-gutter text-caption text-late-red">
 										already exists · did you mean {row.nearDuplicates[0].name}?
 									</span>
 								{/if}

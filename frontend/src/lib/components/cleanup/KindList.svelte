@@ -2,7 +2,8 @@
 	/**
 	 * One kind's list (spec #45): walk kinds under Room headers with their counts (an item directly
 	 * in a Room sits under it), Vague names as a plain list whose rows say why. A row opens the
-	 * item's fix pane; the button beside it dismisses. Desk kinds not built yet say so.
+	 * item's fix pane; the button beside it dismisses. A desk kind of groups lists its groups
+	 * (`GroupRow`); desk kinds not built yet say so.
 	 */
 	import { Check } from 'lucide-svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
@@ -17,12 +18,13 @@
 	import { device } from '$lib/stores/device.svelte';
 	import type { CleanupPage } from '$lib/workflows/cleanup.svelte';
 	import CleanupRow from './CleanupRow.svelte';
+	import GroupRow from './GroupRow.svelte';
 
 	interface Props {
 		page: CleanupPage;
 		/** The open row (fix pane). */
 		openId?: string | null;
-		ondismiss: (itemId: string) => void;
+		ondismiss: (id: string) => void;
 		/** Select, checkboxes and Select all (spec #45); without it the list is not selectable. */
 		selecting?: CleanupSelection;
 	}
@@ -103,12 +105,24 @@
 			<EmptyDrawer icon={Check}>
 				<p class="text-label text-ink">Could not read this list. Try again in a moment.</p>
 			</EmptyDrawer>
-		{:else if page.rows.length === 0}
+		{:else if (kind.groups ? page.groupRows : page.rows).length === 0}
 			<EmptyDrawer icon={Check}>
 				<p class="text-label text-ink">
 					Nothing {page.scope ? 'in here' : ''} to fix: {kind.label.toLowerCase()} is clear.
 				</p>
 			</EmptyDrawer>
+		{:else if kind.groups}
+			<DrawerList ariaLabel={kind.label}>
+				{#each page.groupRows as group (group.id)}
+					<GroupRow
+						{group}
+						href={href(group.id)}
+						dismissLabel={kind.dismissLabel}
+						selected={openId === group.id}
+						ondismiss={() => ondismiss(group.id)}
+					/>
+				{/each}
+			</DrawerList>
 		{:else if kind.group === 'walk'}
 			{#each page.groups as group, i (group.id)}
 				<SectionTab label={group.name} count={group.count} level={3} flush={i === 0}>

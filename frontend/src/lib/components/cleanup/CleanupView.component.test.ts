@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CleanupOverview, Dismissal, ProblemRow } from '$lib/api/cleanup';
+import type { CleanupOverview, Dismissal, ProblemGroup, ProblemRow } from '$lib/api/cleanup';
 
 const { goto, device } = vi.hoisted(() => ({
 	goto: vi.fn(),
@@ -49,17 +49,47 @@ const ROWS = [
 	),
 ];
 
-function makePage(initial: ProblemRow[] = ROWS) {
+const member = (itemId: string, name = 'USB-C Kabel') => ({
+	itemId,
+	name,
+	imageId: null,
+	assetId: '',
+	path: ['Garage'],
+	room: null,
+});
+const GROUPS: ProblemGroup[] = [
+	{
+		kind: 'duplicate',
+		id: 'g1',
+		members: ['g1', 'g2', 'g3'].map((i) => member(i)),
+		reasons: ['name'],
+	},
+	{
+		kind: 'duplicate',
+		id: 'h1',
+		members: [member('h1', 'Drill'), member('h2', 'Drill')],
+		reasons: ['barcode'],
+	},
+];
+
+function makePage(initial: ProblemRow[] = ROWS, initialGroups: ProblemGroup[] = []) {
 	let rows = [...initial];
+	let groups = [...initialGroups];
 	let stored: Dismissal[] = [];
 	const counts = { adjust: vi.fn(), refresh: vi.fn(async () => undefined) };
 	const overview = (scope: string | null): CleanupOverview => {
 		const inScope = scope ? rows.filter((r) => r.room?.id === scope) : rows;
-		const c: Record<string, number> = { not_tagged: 0, no_photo: 0, vague_name: 0, catch_all: 0 };
+		const c: Record<string, number> = {
+			not_tagged: 0,
+			no_photo: 0,
+			vague_name: 0,
+			catch_all: 0,
+			duplicate: groups.length,
+		};
 		inScope.forEach((r) => c[r.kind]++);
 		return {
 			counts: c,
-			total: inScope.length,
+			total: inScope.length + groups.length,
 			rooms: {},
 			dismissed: stored.length,
 			building: false,
@@ -67,6 +97,7 @@ function makePage(initial: ProblemRow[] = ROWS) {
 	};
 	const deps: CleanupDeps = {
 		overview: vi.fn(async (scope) => overview(scope)),
+		groups: vi.fn(async () => groups),
 		rows: vi.fn(async (problem, scope) =>
 			rows.filter((r) => r.kind === problem && (!scope || r.room?.id === scope))
 		),
@@ -75,6 +106,7 @@ function makePage(initial: ProblemRow[] = ROWS) {
 			add: vi.fn(async (list: Dismissal[]) => {
 				stored.push(...list);
 				rows = rows.filter((r) => !list.some((d) => d.subject[0] === r.itemId));
+				groups = groups.filter((g) => !list.some((d) => d.subject[0] === g.id));
 			}),
 			remove: vi.fn(async (list: Dismissal[]) => {
 				stored = stored.filter((s) => !list.some((d) => d.subject[0] === s.subject[0]));
@@ -104,9 +136,14 @@ beforeEach(() => {
 });
 
 async function show(
-	props: { kind?: 'notTagged' | 'noPhoto' | 'vague'; subject?: string; scope?: string | null } = {}
+	props: {
+		kind?: 'notTagged' | 'noPhoto' | 'vague' | 'duplicates';
+		subject?: string;
+		scope?: string | null;
+		groups?: boolean;
+	} = {}
 ) {
-	const made = makePage();
+	const made = makePage(ROWS, props.groups || props.kind === 'duplicates' ? GROUPS : []);
 	await made.page.open({ scope: props.scope ?? null, kind: props.kind });
 	render(CleanupView, { page: made.page, kind: props.kind, subject: props.subject });
 	return made;
@@ -264,6 +301,46 @@ describe('layout', () => {
 		await show({ kind: 'noPhoto', subject: 'd' });
 		await fireEvent.keyDown(document.body, { key: 'Escape' });
 		expect(goto).toHaveBeenCalledWith('/cleanup/noPhoto');
+	});
+});
+
+describe('a desk kind of groups', () => {
+	it('lists each group as "3 items: name" with why, linking to its fix', async () => {
+		await show({ kind: 'duplicates' });
+		const list = screen.getByRole('list', { name: 'Likely duplicates' });
+		expect(within(list).getByRole('link', { name: /3 items: USB-C Kabel/ })).toHaveAttribute(
+			'href',
+			'/cleanup/duplicates/g1'
+		);
+		expect(list).toHaveTextContent('Similar name');
+		expect(list).toHaveTextContent('2 items: Drill');
+		expect(list).toHaveTextContent('Same barcode');
+	});
+
+	it('counts groups on Home', async () => {
+		await show({ groups: true });
+		const desk = screen.getByRole('list', { name: 'At the desk' });
+		expect(within(desk).getByRole('link', { name: /Likely duplicates/ })).toHaveTextContent('2');
+	});
+
+	it("dismisses a whole group from the row's button in one call", async () => {
+		const { deps } = await show({ kind: 'duplicates' });
+		await fireEvent.click(
+			screen.getByRole('button', { name: 'Not duplicates: 3 items: USB-C Kabel' })
+		);
+		await waitFor(() => expect(deps.dismissals.add).toHaveBeenCalled());
+		expect(vi.mocked(deps.dismissals.add).mock.calls[0][0]).toHaveLength(3);
+		await waitFor(() => expect(screen.queryByText('3 items: USB-C Kabel')).toBeNull());
+	});
+
+	it('opens a group with its members and Not duplicates; on the phone it returns to the list', async () => {
+		const { deps } = await show({ kind: 'duplicates', subject: 'g1' });
+		const members = screen.getByRole('list', { name: 'Items in this group' });
+		expect(within(members).getAllByRole('link')).toHaveLength(3);
+		expect(within(members).getAllByRole('link')[0]).toHaveAttribute('href', '/items/g1');
+		await fireEvent.click(screen.getByRole('button', { name: 'Not duplicates' }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/cleanup/duplicates'));
+		expect(deps.dismissals.add).toHaveBeenCalled();
 	});
 });
 

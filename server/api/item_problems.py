@@ -48,4 +48,5 @@ async def get_item_problems(
         vagueReason=VagueReasonModel(kind=reason.kind, text=reason.text, sharedWith=reason.shared_with)
         if reason
         else None,
+        duplicateGroup=list(state.duplicate_group),
     )

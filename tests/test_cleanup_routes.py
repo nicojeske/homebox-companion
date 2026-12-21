@@ -46,7 +46,7 @@ async def test_counts_rooms_and_the_dismissed_count(tmp_path: Path) -> None:
 
     body = http.get("/cleanup").json()
 
-    assert body["counts"] == {"no_photo": 2, "not_tagged": 1, "vague_name": 1, "catch_all": 0}
+    assert body["counts"] == {"no_photo": 2, "not_tagged": 1, "vague_name": 1, "catch_all": 0, "duplicate": 0}
     assert body["total"] == 4
     assert body["rooms"]["no_photo"] == [{"id": "garage", "name": "Garage", "count": 2}]
     assert (body["dismissed"], body["building"]) == (0, False)
@@ -124,3 +124,35 @@ async def test_the_item_problems_route_hides_dismissed_problems_and_names_the_va
     assert body["vagueReason"] == {"kind": "generic_word", "text": "generic word", "sharedWith": 0}
     assert body["catchAll"] is None
     assert http.get("/items/drill/problems").json()["vagueReason"] is None
+
+
+@pytest.mark.asyncio
+async def test_groups_list_a_desk_kinds_groups_and_follow_dismissals_and_scope(tmp_path: Path) -> None:
+    http = await _http(tmp_path)
+    assert http.get("/cleanup/groups", params={"kind": "duplicate"}).json() == {"groups": []}
+    assert http.get("/cleanup/groups", params={"kind": "nonsense"}).status_code == 422
+
+    from server.dependencies import get_search_index
+
+    index = http.app.dependency_overrides[get_search_index]()
+    homebox = http.app.dependency_overrides[__import__("server.dependencies", fromlist=["get_client"]).get_client]()
+    homebox.add_item("twin", "Bosch drill 18V", parent="garage", **GOOD)
+    await index.refresh(homebox, "token")
+
+    body = http.get("/cleanup/groups", params={"kind": "duplicate"}).json()
+    assert [g["id"] for g in body["groups"]] == ["drill"]
+    group = body["groups"][0]
+    assert group["reasons"] == ["name"]
+    assert [(m["itemId"], m["name"], m["path"]) for m in group["members"]] == [
+        ("drill", "Bosch drill 18V", ["Garage", "Shelf"]),
+        ("twin", "Bosch drill 18V", ["Garage"]),
+    ]
+    assert http.get("/cleanup").json()["counts"]["duplicate"] == 1
+    assert len(http.get("/cleanup/groups", params={"kind": "duplicate", "in": "shelf"}).json()["groups"]) == 1
+    assert http.get("/cleanup/groups", params={"kind": "duplicate", "in": "nope"}).status_code == 404
+
+    pair = {"kind": "duplicate", "subject": ["twin", "drill"]}
+    http.post("/cleanup/dismissals", json={"dismissals": [pair]})
+    assert http.get("/cleanup/groups", params={"kind": "duplicate"}).json() == {"groups": []}
+    http.request("DELETE", "/cleanup/dismissals", json={"dismissals": [pair]})
+    assert len(http.get("/cleanup/groups", params={"kind": "duplicate"}).json()["groups"]) == 1

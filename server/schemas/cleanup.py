@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, model_validator
 
 from server.services.dismissals import Dismissal, dismissal
 from server.services.item_problems import ItemProblem
+
+GroupKind = Literal["duplicate"]
+"""The desk kinds that are lists of groups (``services.cleanup.GROUP_KINDS``); a new one is added here."""
 
 
 class RoomCountModel(BaseModel):
@@ -51,6 +56,31 @@ class ProblemRowModel(BaseModel):
 
 class ProblemRows(BaseModel):
     rows: list[ProblemRowModel]
+
+
+class MemberModel(BaseModel):
+    """One item of a group (a row without a problem)."""
+
+    itemId: str
+    name: str
+    imageId: str | None
+    assetId: str
+    path: list[str]
+    room: RoomRef | None
+
+
+class GroupModel(BaseModel):
+    """One open group of a desk kind. ``id`` is the route subject; ``members`` are in list order;
+    ``reasons`` say why they are linked (Likely duplicate: ``barcode``, ``serial``, ``name``)."""
+
+    kind: str
+    id: str
+    members: list[MemberModel]
+    reasons: list[str]
+
+
+class GroupList(BaseModel):
+    groups: list[GroupModel]
 
 
 class DismissalModel(BaseModel):

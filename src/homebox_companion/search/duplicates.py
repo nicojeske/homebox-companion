@@ -23,10 +23,12 @@ Bosch") and lets the extra word count (81.5 and 88). ``DEFAULT_NAME_THRESHOLD`` 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from itertools import combinations
 from typing import Literal
 
-from rapidfuzz import fuzz, utils
+from rapidfuzz import fuzz, process, utils
 
 from ..core.config import DEFAULT_NAME_THRESHOLD
 from .index import SearchIndex
@@ -76,6 +78,28 @@ def _name_key(name: str) -> str:
 def name_similarity(a: str, b: str) -> float:
     """How alike two names are, 0 to 100, ignoring case, accents, punctuation and word order."""
     return fuzz.token_sort_ratio(_name_key(a), _name_key(b))
+
+
+def similar_name_pairs(
+    names: Mapping[str, str], threshold: float = DEFAULT_NAME_THRESHOLD
+) -> Iterator[tuple[str, str]]:
+    """Every pair of ids (sorted, each once) whose names are at least ``threshold`` alike by
+    ``name_similarity``. The all-pairs scan behind Cleanup's groups: names are folded once and equal
+    names compared once, so ``likely_duplicates``' per-draft search is not repeated per item."""
+    by_key: dict[str, list[str]] = {}
+    for item_id, name in names.items():
+        key = _name_key(name)
+        if key:
+            by_key.setdefault(key, []).append(item_id)
+    keys = list(by_key)
+    for i, key in enumerate(keys):
+        ids = by_key[key]
+        yield from combinations(sorted(ids), 2)
+        others = keys[i + 1 :]
+        for _, _, at in process.extract(key, others, scorer=fuzz.token_sort_ratio, score_cutoff=threshold, limit=None):
+            for a in ids:
+                for b in by_key[others[at]]:
+                    yield (a, b) if a < b else (b, a)
 
 
 def _similar_names(index: SearchIndex, name: str, threshold: float) -> set[str]:

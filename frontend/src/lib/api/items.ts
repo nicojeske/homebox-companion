@@ -177,6 +177,8 @@ export type ItemProblem = 'no_photo' | 'not_tagged' | 'vague_name' | 'catch_all'
 export interface ItemProblems {
 	problems: ItemProblem[];
 	catchAll?: { id: string; name: string } | null;
+	/** The item ids of the Likely duplicate group it is in (itself included); empty when in none. */
+	duplicateGroup?: string[];
 }
 
 /** `POST /items/quick-add`'s answer: the created item and, with Move tag here, the old holder. */

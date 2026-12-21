@@ -711,6 +711,35 @@ class HomeboxClient:
         return response.json()
 
     @_rate_limited
+    async def update_location_asset_id(self, token: str, location_id: str, asset_id: str) -> dict[str, Any]:
+        """Write a location's asset ID, keeping its name, description and parent.
+
+        Homebox's entity update is a full replace, so the location is read fresh and
+        written back whole with only ``assetId`` changed ("000-000" is "no asset ID").
+        """
+        current = await self.client.get(
+            f"{self.base_url}/entities/{location_id}",
+            headers=self._auth_headers(token),
+        )
+        self._ensure_success(current, "Fetch location before asset ID update")
+        location = current.json()
+        parent = location.get("parent") or {}
+        payload: dict[str, Any] = {
+            "id": location_id,
+            "name": location.get("name") or "",
+            "description": location.get("description") or "",
+            "parentId": parent.get("id"),
+            "assetId": asset_id,
+        }
+        response = await self.client.put(
+            f"{self.base_url}/entities/{location_id}",
+            headers=self._auth_headers(token, content_type="application/json"),
+            json=payload,
+        )
+        self._ensure_success(response, "Update location asset ID")
+        return response.json()
+
+    @_rate_limited
     async def delete_location(self, token: str, location_id: str) -> None:
         """Delete a location by ID.
 

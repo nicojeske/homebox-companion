@@ -22,7 +22,9 @@
 	import { goto } from '$app/navigation';
 	import { browseWorkflow } from '$lib/workflows/browse.svelte';
 	import { AssetIdRefusalCheck, type AssetIdHolder } from '$lib/workflows/assetIdRefusal.svelte';
-	import { FOCUS_RING } from '$lib/components/partStyles';
+	import Button from '$lib/components/Button.svelte';
+	import { moveTag } from '$lib/services/moveTag';
+	import { errorMessage } from '$lib/utils/errorMessage';
 
 	interface Props {
 		value: string | null;
@@ -71,6 +73,29 @@
 		unregisterScanTask?.();
 	});
 
+	/**
+	 * Move tag here: take the number off its holder (an item or a location) and put it on the
+	 * item being edited; with no `excludeItemId` (an item not saved yet) it only frees the number
+	 * and the field keeps it. Undo puts the old holder, and this field, back.
+	 */
+	let moving = $state(false);
+
+	async function moveHere(): Promise<void> {
+		const number = value;
+		if (!number || !refusal?.holder || moving) return;
+		moving = true;
+		try {
+			await moveTag(number, excludeItemId, (previous) => {
+				if (value === number || previous !== null) onChange(previous);
+			});
+			refusalCheck.check(value, excludeItemId);
+		} catch (err) {
+			showToast(`Could not move the tag: ${errorMessage(err, 'something went wrong')}`, 'error');
+		} finally {
+			moving = false;
+		}
+	}
+
 	/** One camera read into this field: it holds the scans first (a screen may have several). */
 	function openCamera(): void {
 		holdScans();
@@ -90,9 +115,15 @@
 		onRefusalChange?.(refusal !== null);
 	});
 
-	async function openLocationHolder(holder: AssetIdHolder) {
-		await browseWorkflow.showLocation({ id: holder.id, name: holder.name });
-		await goto(resolve('/browse'));
+	async function openHolder(): Promise<void> {
+		const holder: AssetIdHolder | undefined = refusal?.holder ?? undefined;
+		if (!holder) return;
+		if (holder.isLocation) {
+			await browseWorkflow.showLocation({ id: holder.id, name: holder.name });
+			await goto(resolve('/browse'));
+		} else {
+			await goto(resolve('/items/[id]', { id: holder.id }));
+		}
 	}
 
 	/** A scanned asset tag fills the field (the router hands over asset IDs and unknown text). */
@@ -188,23 +219,15 @@
 	{#if refusal}
 		<p id="asset-id-refusal" class="mt-xs text-label text-late-red" role="alert">
 			{#if refusal.holder}
-				Already on
-				{#if refusal.holder.isLocation}
-					<button
-						type="button"
-						class="inline-flex min-h-touch min-w-touch items-center rounded-control font-semibold underline underline-offset-2 {FOCUS_RING}"
-						onclick={() => refusal?.holder && openLocationHolder(refusal.holder)}
-					>
-						{refusal.holder.name}
-					</button>
-				{:else}
-					<a
-						href={resolve('/items/[id]', { id: refusal.holder.id })}
-						class="inline-flex min-h-touch min-w-touch items-center rounded-control font-semibold underline underline-offset-2 {FOCUS_RING}"
-					>
-						{refusal.holder.name}
-					</a>
-				{/if}
+				Already on <span class="font-semibold">{refusal.holder.name}</span>
+				<span class="mt-xs flex flex-wrap gap-sm">
+					<Button variant="line" size="sm" onclick={openHolder}>
+						{refusal.holder.isLocation ? 'Open that location' : 'Open that item'}
+					</Button>
+					<Button variant="line" size="sm" onclick={moveHere} loading={moving}>
+						Move tag here
+					</Button>
+				</span>
 			{:else}
 				{refusal.message}
 			{/if}

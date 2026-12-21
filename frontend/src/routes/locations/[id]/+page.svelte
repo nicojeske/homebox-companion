@@ -5,18 +5,21 @@
 	 * `LocationPageState`, the parts live in `lib/components/location-page/`.
 	 */
 	import { onMount, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { MapPin, Settings } from 'lucide-svelte';
 	import { page } from '$app/state';
 	import EmptyDrawer from '$lib/components/EmptyDrawer.svelte';
 	import IndexingNote from '$lib/components/IndexingNote.svelte';
 	import ItemGrid from '$lib/components/location-page/ItemGrid.svelte';
 	import LocationHero from '$lib/components/location-page/LocationHero.svelte';
+	import LocationDeleteSection from '$lib/components/location-page/LocationDeleteSection.svelte';
 	import LocationSettingsSheet from '$lib/components/location-page/LocationSettingsSheet.svelte';
 	import LocationMissing from '$lib/components/location-page/LocationMissing.svelte';
 	import SubLocationTiles from '$lib/components/location-page/SubLocationTiles.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { LocationPageState } from '$lib/locations/locationPage.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { resolveNavHref } from '$lib/navigation/config';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { routeGuards } from '$lib/utils/routeGuard';
 
@@ -38,6 +41,13 @@
 	});
 
 	const data = $derived(loader.data);
+
+	/** The location is deleted: land on its parent's page, or the Locations screen for a Room. */
+	async function afterDelete(parentId: string | null): Promise<void> {
+		settingsOpen = false;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved via resolveNavHref()
+		await goto(resolveNavHref(parentId ? `/locations/${parentId}` : '/locations'));
+	}
 </script>
 
 <svelte:head>
@@ -67,7 +77,17 @@
 			bind:open={settingsOpen}
 			location={data.location}
 			onchanged={() => loader.reload()}
-		/>
+		>
+			{#snippet danger()}
+				<LocationDeleteSection
+					location={data.location}
+					counts={data.counts}
+					subLocationCount={data.subLocations.length}
+					onchanged={() => loader.reload()}
+					ondeleted={(parentId) => void afterDelete(parentId)}
+				/>
+			{/snippet}
+		</LocationSettingsSheet>
 		<SubLocationTiles tiles={data.subLocations} />
 		<ItemGrid items={data.items} />
 	{:else if loader.status === 'failed'}

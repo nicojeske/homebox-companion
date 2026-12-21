@@ -13,7 +13,8 @@
 	 * Without a camera (no HTTPS, permission denied, none found) it offers a photo instead.
 	 */
 	import { onDestroy, onMount, tick } from 'svelte';
-	import { beforeNavigate } from '$app/navigation';
+	import { beforeNavigate, pushState } from '$app/navigation';
+	import { page } from '$app/state';
 	import {
 		Bluetooth,
 		BluetoothConnected,
@@ -238,7 +239,8 @@
 		if (mode === 'single') {
 			running = false;
 			stopStream();
-			cameraScan.read(raw);
+			// The camera's history entry goes first, so what the code opens takes its place.
+			void leaveHistory().then(() => cameraScan.read(raw));
 			return;
 		}
 		if (!gate.pass(raw, performance.now())) return;
@@ -263,8 +265,40 @@
 	}
 
 	function close(): void {
+		void leaveHistory();
 		cameraScan.close();
 	}
+
+	/**
+	 * Back closes only the camera: opening it adds a same-page (shallow) history entry, which
+	 * Back takes off (`page.state.scanCamera` goes) even right after a fresh load, when the
+	 * entry before is another document that `beforeNavigate` could not hold the page on.
+	 */
+	let ownsHistoryEntry = false;
+
+	/** Take the camera's history entry off (✕, Escape, a single read); resolves once gone. */
+	function leaveHistory(): Promise<void> {
+		if (!ownsHistoryEntry) return Promise.resolve();
+		ownsHistoryEntry = false;
+		return new Promise((done) => {
+			const finish = () => {
+				clearTimeout(fallback);
+				removeEventListener('popstate', finish);
+				done();
+			};
+			const fallback = setTimeout(finish, 500);
+			addEventListener('popstate', finish);
+			history.back();
+		});
+	}
+
+	$effect(() => {
+		// Back took the entry off: close.
+		if (!page.state.scanCamera && ownsHistoryEntry) {
+			ownsHistoryEntry = false;
+			cameraScan.close();
+		}
+	});
 
 	async function retry(): Promise<void> {
 		stopStream();
@@ -306,10 +340,13 @@
 	// other navigation (a code that opens something, a toast's Open) closes it too.
 	beforeNavigate((navigation) => {
 		if (navigation.type === 'popstate') navigation.cancel();
-		close();
+		ownsHistoryEntry = false;
+		cameraScan.close();
 	});
 
 	onMount(() => {
+		pushState('', { ...page.state, scanCamera: true });
+		ownsHistoryEntry = true;
 		void tick().then(() => closeButton?.focus());
 		void start();
 	});

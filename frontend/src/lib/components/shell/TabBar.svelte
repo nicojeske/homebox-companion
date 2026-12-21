@@ -92,7 +92,7 @@
 							{#if searchCounts.anyOverdue}
 								<!-- The notification dot (DESIGN.md, Bottom tabs): a loan is overdue. -->
 								<span
-									class="absolute -right-[3px] -top-[2px] size-[9px] rounded-round bg-brass-fill"
+									class="absolute -right-hairline -top-hairline size-badge-dot rounded-round bg-brass-fill"
 									aria-hidden="true"
 								></span>
 							{/if}

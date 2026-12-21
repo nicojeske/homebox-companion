@@ -97,6 +97,25 @@ describe('night drawer scales', () => {
 	});
 });
 
+describe('desk layout widths and small measures', () => {
+	it('provides the pane and top-bar widths from tokens.js (DESIGN.md, Desk layout)', async () => {
+		const root = await compile('max-w-detail-pane max-w-top-bar-field grid-cols-list-detail');
+		expect(decls(root, '.max-w-detail-pane')['max-width']).toBe('620px');
+		expect(decls(root, '.max-w-top-bar-field')['max-width']).toBe('560px');
+		expect(decls(root, '.grid-cols-list-detail')['grid-template-columns']).toBe(
+			'minmax(380px, 460px) minmax(0, 1fr)'
+		);
+	});
+
+	it('provides the entry, card-pair, field-icon and badge-dot measures', async () => {
+		const root = await compile('py-entry-y gap-pair pl-field-icon size-badge-dot');
+		expect(decls(root, '.py-entry-y')['padding-top']).toBe('10px');
+		expect(decls(root, '.gap-pair').gap).toBe('10px');
+		expect(decls(root, '.pl-field-icon')['padding-left']).toBe('42px');
+		expect(decls(root, '.size-badge-dot').width).toBe('9px');
+	});
+});
+
 describe('shared motion', () => {
 	const ANIMATIONS = ['card-pull', 'card-file', 'frame-flash', 'frame-flash-fail'];
 

@@ -184,7 +184,7 @@
 
 <div
 	bind:this={panes}
-	class={mode === 'split' ? 'grid grid-cols-[minmax(380px,460px)_minmax(0,1fr)]' : ''}
+	class={mode === 'split' ? 'grid grid-cols-list-detail' : ''}
 	data-pane-mode={mode}
 >
 	<div

@@ -154,6 +154,25 @@ export const spacing = {
 	lg: '16px',
 	section: '24px',
 	isolate: '48px',
+	/** A drawer entry's top and bottom padding. */
+	'entry-y': '10px',
+	/** Between paired attention cards. */
+	pair: '10px',
+	/** A search field's text inset, past its magnifier. */
+	'field-icon': '42px',
+	/** The notification dot (DESIGN.md, Tab bar). */
+	'badge-dot': '9px',
+};
+
+/** Desk layout widths (DESIGN.md, Desk layout). */
+export const widths = {
+	/** List and detail: the list pane's narrowest and widest. */
+	'list-pane-min': '380px',
+	'list-pane-max': '460px',
+	/** List and detail: the detail pane's widest. */
+	'detail-pane': '620px',
+	/** The top bar's search field, at its widest. */
+	'top-bar-field': '560px',
 };
 
 /** Shared ease-out curve for the scan motion (no bounce). */

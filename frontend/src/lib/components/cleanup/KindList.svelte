@@ -14,6 +14,8 @@
 	import SelectionHeaderButton from '$lib/components/selection/SelectionHeaderButton.svelte';
 	import type { CleanupSelection } from '$lib/cleanup/cleanupSelection.svelte';
 	import { cleanupHref } from '$lib/cleanup/kinds';
+	import { oneAtATimeHref } from '$lib/cleanup/queue';
+	import Chip from '$lib/components/Chip.svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { device } from '$lib/stores/device.svelte';
 	import type { CleanupPage } from '$lib/workflows/cleanup.svelte';
@@ -75,6 +77,16 @@
 	/>
 {/snippet}
 
+{#snippet oneByOne(roomId: string | null, n: number)}
+	{#if kind}
+		<Chip
+			href={resolveNavHref(oneAtATimeHref({ kinds: [kind.id], room: roomId, in: page.scope }))}
+			ariaLabel={roomId ? `1 by 1 in this room` : `All ${n} one at a time`}
+			>{roomId ? '1 by 1' : `All ${n} one at a time`}</Chip
+		>
+	{/if}
+{/snippet}
+
 {#snippet selectAll(rows: Row[])}
 	{#if selecting && (desk || selection?.active)}
 		<SelectionHeaderButton
@@ -114,6 +126,7 @@
 				</p>
 			</EmptyDrawer>
 		{:else if kind.groups}
+			{@render oneByOne(null, page.groupRows.length)}
 			<DrawerList ariaLabel={kind.label}>
 				{#each page.groupRows as group (group.id)}
 					<GroupRow
@@ -131,9 +144,13 @@
 				{/each}
 			</DrawerList>
 		{:else if kind.group === 'walk'}
+			{@render oneByOne(null, page.rows.length)}
 			{#each page.groups as group, i (group.id)}
 				<SectionTab label={group.name} count={group.count} level={3} flush={i === 0}>
-					{#snippet actions()}{@render selectAll(group.rows)}{/snippet}
+					{#snippet actions()}
+						{#if group.walkable}{@render oneByOne(group.id, group.count)}{/if}
+						{@render selectAll(group.rows)}
+					{/snippet}
 				</SectionTab>
 				<DrawerList ariaLabel={group.name}>
 					{#each group.rows as row (row.itemId)}
@@ -142,6 +159,7 @@
 				</DrawerList>
 			{/each}
 		{:else}
+			{@render oneByOne(null, page.rows.length)}
 			<div class="flex justify-end">{@render selectAll(page.rows)}</div>
 			<DrawerList ariaLabel={kind.label}>
 				{#each page.rows as row (row.itemId)}

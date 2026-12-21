@@ -225,7 +225,7 @@ export class CleanupPage {
 	 * returns the group to open next, or throws with everything put back.
 	 */
 	async dismissGroup(group: ProblemGroup): Promise<string | null> {
-		const kind = this.kind;
+		const kind = this.kind ?? CLEANUP_KINDS.find((k) => k.groups === group.kind);
 		const ids = this.groupRows.map((g) => g.id);
 		const at = ids.indexOf(group.id);
 		const next = ids[at + 1] ?? ids[at - 1] ?? null;

@@ -90,9 +90,9 @@ describe('ItemTagRow', () => {
 		expect(screen.queryByRole('button', { name: /scan a spare/ })).toBeNull();
 	});
 
-	it('not tagged: Print tag, and "or scan a spare" on touch only', async () => {
+	it('not tagged: no Print tag (the Not tagged fix has it), "or scan a spare" on touch only', async () => {
 		await renderRow(null);
-		expect(screen.getByRole('button', { name: /Print tag/ })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /Print tag/ })).toBeNull();
 		expect(screen.getByRole('button', { name: /or scan a spare/ })).toBeInTheDocument();
 	});
 

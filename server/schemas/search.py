@@ -52,9 +52,22 @@ class SearchHit(BaseModel):
     snippet: list[SnippetPart] = Field(default_factory=list)
 
 
+class SearchPlace(BaseModel):
+    """A location whose name matches the typed query: ``path`` Rooms first, the place itself last;
+    ``itemCount`` the items in it and below it (gone ones not)."""
+
+    id: str
+    name: str
+    path: list[ItemPathSegment] = Field(default_factory=list)
+    itemCount: int
+
+
 class SearchResponse(BaseModel):
     """A page of hits (``offset``, ``limit``), the ``total`` across every page, and the index
-    status. ``did_you_mean``: the query with misspelt words corrected ("Did you mean: drill?")."""
+    status. ``did_you_mean``: the query with misspelt words corrected ("Did you mean: drill?").
+    ``places``: up to 3 locations whose name matches the typed query (empty for an empty one), best first.
+    A hit's loan is ``state.loan`` (``lentTo``, ``lentSince``, ``dueBack``, ``overdue``, ``dueToday``,
+    ``daysOverdue``); a gone hit's date is ``state.gone.date``."""
 
     hits: list[SearchHit]
     total: int
@@ -62,3 +75,4 @@ class SearchResponse(BaseModel):
     limit: int
     status: SearchIndexStatus
     did_you_mean: str | None = None
+    places: list[SearchPlace] = Field(default_factory=list)

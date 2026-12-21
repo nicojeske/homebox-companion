@@ -13,13 +13,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from homebox_companion import HomeboxClient
-from homebox_companion.search import IndexStatus, SearchIndex, SearchQuery, search
+from homebox_companion.search import IndexStatus, LocationEntry, SearchIndex, SearchQuery, search
 from homebox_companion.search import SearchHit as IndexHit
+from homebox_companion.search.query import StateFilter, TagMode
 from server.services.item_state import read_item_state
 
 from ..dependencies import get_client, get_local_date, get_search_index, get_token
 from ..schemas.items import ItemPathSegment, ItemTagRef
-from ..schemas.search import SearchHit, SearchIndexStatus, SearchResponse, SnippetPart
+from ..schemas.search import SearchHit, SearchIndexStatus, SearchPlace, SearchResponse, SnippetPart
 
 router = APIRouter()
 
@@ -32,6 +33,24 @@ def _status(status: IndexStatus) -> SearchIndexStatus:
         total=status.total,
         updated_at=status.updated_at,
     )
+
+
+def _place(entry: LocationEntry) -> SearchPlace:
+    return SearchPlace(
+        id=entry.location.id,
+        name=entry.location.name,
+        path=[ItemPathSegment(id=location.id, name=location.name) for location in entry.path],
+        itemCount=entry.item_count,
+    )
+
+
+def get_search_today(
+    local_date: Annotated[date, Depends(get_local_date)],
+    today: Annotated[date | None, Query(description="The device's date, YYYY-MM-DD")] = None,
+) -> date:
+    """Today on the device: the ``today=YYYY-MM-DD`` parameter (shared with ``/search/counts``),
+    else the ``X-Local-Date`` header, else the server's date."""
+    return today or local_date
 
 
 def _hit(index: SearchIndex, hit: IndexHit, today: date) -> SearchHit:
@@ -59,15 +78,33 @@ async def search_items(
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
     index: Annotated[SearchIndex, Depends(get_search_index)],
-    today: Annotated[date, Depends(get_local_date)],
+    today: Annotated[date, Depends(get_search_today)],
     q: str = "",
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    tags: Annotated[list[str] | None, Query(description="Tag ids; repeat the parameter")] = None,
+    tag_mode: TagMode = "all",
+    location: Annotated[str | None, Query(description="Location id; nested locations count")] = None,
+    state: StateFilter = "any",
 ) -> SearchResponse:
     """Search the index: a typed query answers ranked, typo-tolerant hits (with a match line and
-    Did you mean); an empty one lists Recently added, newest first."""
+    Did you mean, Places); an empty one lists Recently added, newest first, or with a filter set A-Z
+    (``state=lent``: overdue first; ``state=gone``: newest Gone date first). Filters also narrow a
+    typed query."""
     index.ensure_fresh(client, token)
-    result = search(index, SearchQuery(q=q, offset=offset, limit=limit))
+    result = search(
+        index,
+        SearchQuery(
+            q=q,
+            offset=offset,
+            limit=limit,
+            tags=tuple(tags or ()),
+            tag_mode=tag_mode,
+            location=location or None,
+            state=state,
+            today=today,
+        ),
+    )
     return SearchResponse(
         hits=[_hit(index, hit, today) for hit in result.hits],
         total=result.total,
@@ -75,6 +112,7 @@ async def search_items(
         limit=limit,
         status=_status(index.status),
         did_you_mean=result.did_you_mean,
+        places=[_place(entry) for entry in result.places],
     )
 
 

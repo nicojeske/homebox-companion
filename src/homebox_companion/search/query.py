@@ -12,13 +12,26 @@ misspelt (Did you mean). Filters, places and Maybe you meant extend ``SearchQuer
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Literal
 
 from .index import SearchIndex
-from .matching import SnippetPart, corpus_of, did_you_mean, highlights, match_term, snippet, terms_of
-from .records import IndexedItem, parse_time
+from .matching import SnippetPart, Term, corpus_of, did_you_mean, fold, highlights, match_term, snippet, terms_of
+from .records import IndexedItem, LocationEntry, parse_time
 
 PAGE_SIZE = 50
+MAX_PLACES = 3
+
+# The state fields the companion writes (mirrors ``server/services/companion_fields.py``; the
+# library never imports ``server/``).
+_LENT_TO = "Lent to"
+_LENT_SINCE = "Lent since"
+_DUE_BACK = "Due back"
+_GONE_DATE = "Gone date"
+
+type TagMode = Literal["all", "any"]
+type StateFilter = Literal["any", "lent", "gone"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +39,20 @@ class SearchQuery:
     q: str = ""
     offset: int = 0
     limit: int = PAGE_SIZE
+    tags: tuple[str, ...] = ()
+    """Tag ids to filter by."""
+    tag_mode: TagMode = "all"
+    """``all``: items carrying every Tag in ``tags``; ``any``: at least one."""
+    location: str | None = None
+    """A location id: items in it or anywhere below it."""
+    state: StateFilter = "any"
+    """``lent``: items with a loan (not gone); ``gone``: archived items."""
+    today: date | None = None
+    """The device's date, for overdue loans (the server's date when ``None``; the API always passes it)."""
+
+    @property
+    def filtered(self) -> bool:
+        return bool(self.tags) or self.location is not None or self.state != "any"
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,23 +78,116 @@ class SearchResult:
     """Every hit, not only this page's."""
     did_you_mean: str | None = None
     """The query with misspelt words corrected from the inventory's own words, when any is."""
+    places: list[LocationEntry] = field(default_factory=list)
+    """Up to ``MAX_PLACES`` locations whose name matches a typed query (empty without one)."""
 
 
 def _newest_first(items: list[IndexedItem]) -> list[IndexedItem]:
     return sorted(items, key=lambda item: parse_time(item.created_at), reverse=True)
 
 
+def _day(text: str | None) -> date | None:
+    try:
+        return date.fromisoformat(text) if text else None
+    except ValueError:
+        return None
+
+
+def _filter(index: SearchIndex, query: SearchQuery) -> set[str] | None:
+    """Ids of the items passing the filters, or ``None`` when no filter is set."""
+    if not query.filtered:
+        return None
+    below: set[str] | None = None
+    if query.location is not None:
+        below = {query.location} | {
+            location_id
+            for location_id in index.locations
+            if any(segment.id == query.location for segment in index.location_path(location_id))
+        }
+    wanted = set(query.tags)
+    keep: set[str] = set()
+    for item in index.items.values():
+        if below is not None and item.parent_id not in below:
+            continue
+        if wanted:
+            have = wanted.intersection(item.tag_ids)
+            if (have != wanted) if query.tag_mode == "all" else not have:
+                continue
+        if query.state == "gone" and not item.gone:
+            continue
+        if query.state == "lent" and (item.gone or not item.field(_LENT_TO)):
+            continue
+        keep.add(item.id)
+    return keep
+
+
+def _az(items: list[IndexedItem]) -> list[IndexedItem]:
+    return sorted(items, key=lambda item: (fold(item.name), item.name, item.id))
+
+
+def _lent_order(items: list[IndexedItem], today: date) -> list[IndexedItem]:
+    """Overdue first (most overdue on top), then by due date, then undated loans by Lent since
+    (oldest first; no date last)."""
+    far = date.max
+
+    def key(item: IndexedItem) -> tuple[int, date, date, str]:
+        due = _day(item.field(_DUE_BACK))
+        since = _day(item.field(_LENT_SINCE)) or far
+        if due is None:
+            return (2, far, since, fold(item.name))
+        return (0 if due < today else 1, due, since, fold(item.name))
+
+    return sorted(items, key=key)
+
+
+def _gone_order(items: list[IndexedItem]) -> list[IndexedItem]:
+    """Newest Gone date first; gone items without a date last."""
+
+    def key(item: IndexedItem) -> tuple[int, int]:
+        gone_on = _day(item.field(_GONE_DATE))
+        return (0, -gone_on.toordinal()) if gone_on else (1, 0)
+
+    return sorted(_newest_first(items), key=key)
+
+
+def _places(index: SearchIndex, terms: list[Term]) -> list[LocationEntry]:
+    """Up to ``MAX_PLACES`` locations whose name holds every term: exact names first, then names
+    starting with the query, then the rest, the fuller ones first."""
+    wanted = [term.text for term in terms]
+    scored: list[tuple[tuple[int, int, str], LocationEntry]] = []
+    for entry in index.location_entries():
+        name = fold(entry.location.name)
+        if not all(word in name for word in wanted):
+            continue
+        phrase = " ".join(wanted)
+        rank = 0 if name == phrase else 1 if name.startswith(phrase) else 2
+        scored.append(((rank, -entry.item_count, name), entry))
+    scored.sort(key=lambda pair: pair[0])
+    return [entry for _, entry in scored[:MAX_PLACES]]
+
+
 def search(index: SearchIndex, query: SearchQuery) -> SearchResult:
     """Answer ``query`` from ``index`` (whatever it holds so far while a first build runs)."""
     terms = terms_of(query.q)
+    allowed = _filter(index, query)
     if not terms:
-        items = _newest_first(list(index.items.values()))
+        items = [item for item in index.items.values() if allowed is None or item.id in allowed]
+        if allowed is None:
+            items = _newest_first(items)
+        elif query.state == "lent":
+            items = _lent_order(items, query.today or date.today())
+        elif query.state == "gone":
+            items = _gone_order(items)
+        else:
+            items = _az(items)
         page = items[query.offset : query.offset + query.limit]
         return SearchResult(hits=[SearchHit(item) for item in page], total=len(items))
 
     corpus = corpus_of(index)
     matches = [match_term(corpus, term) for term in terms]
     found = set(matches[0].best).intersection(*(m.best for m in matches[1:]))
+    if allowed is not None:
+        found &= allowed
     scores = {item_id: sum(m.best[item_id][0] for m in matches) for item_id in found}
     ranked = sorted(
         (index.items[item_id] for item_id in found),
@@ -86,4 +206,9 @@ def search(index: SearchIndex, query: SearchQuery) -> SearchResult:
                 score=scores[item.id],
             )
         )
-    return SearchResult(hits=hits, total=len(ranked), did_you_mean=did_you_mean(corpus, query.q, terms))
+    return SearchResult(
+        hits=hits,
+        total=len(ranked),
+        did_you_mean=did_you_mean(corpus, query.q, terms),
+        places=_places(index, terms),
+    )

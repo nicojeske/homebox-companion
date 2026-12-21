@@ -190,7 +190,7 @@ class RelocateLocationWorkflow {
 				return false;
 			}
 
-			// 2. Fetch location details (for name/description to resend on the PUT)
+			// 2. Fetch location details (for the name in the log and toasts)
 			const loc = await locations.get(locationId);
 
 			// The tree, not the GET response, is the source of truth for "current
@@ -209,11 +209,7 @@ class RelocateLocationWorkflow {
 				: null;
 
 			// 4. Update parent
-			await locations.update(locationId, {
-				name: loc.name,
-				description: loc.description,
-				parent_id: this.targetLocation.id,
-			});
+			await locations.update(locationId, { parent_id: this.targetLocation.id });
 
 			// 5. Prepend to log (newest first)
 			const entry: LocationMoveLogEntry = {
@@ -265,14 +261,7 @@ class RelocateLocationWorkflow {
 		try {
 			log.info(`Undoing move for ${entry.locationName} (${entry.locationId})`);
 
-			// Homebox's update is a full replace, so re-fetch current name/description
-			// rather than trusting a stale snapshot from when the move happened.
-			const loc = await locations.get(entry.locationId);
-			await locations.update(entry.locationId, {
-				name: loc.name,
-				description: loc.description,
-				parent_id: entry.previousParentId,
-			});
+			await locations.update(entry.locationId, { parent_id: entry.previousParentId });
 
 			// Mark as undone (immutable update)
 			this.moveLog = this.moveLog.map((e, i) => (i === index ? { ...e, undone: true } : e));

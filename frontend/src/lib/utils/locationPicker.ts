@@ -32,13 +32,26 @@ function toRow(entry: FlatLocation, currentId: string | null | undefined): Picke
 /**
  * The rows to show. No query: the whole tree, depth-first. A query: every location whose path
  * holds every typed word (case-insensitive), names that start with the first word before the
- * rest, in tree order within each group.
+ * rest, in tree order within each group. `excludeId` leaves out that location and everything
+ * inside it.
  */
 export function pickerRows(
 	flat: readonly FlatLocation[],
 	query: string,
-	currentId?: string | null
+	currentId?: string | null,
+	excludeId?: string | null
 ): PickerRow[] {
+	const excluded = excludeId ? flat.find((entry) => entry.location.id === excludeId) : undefined;
+	if (excluded) {
+		// By the tree's ids, not the path text: same-named siblings and names holding " › " are safe.
+		const gone = new Set<string>();
+		const collect = (loc: FlatLocation['location']): void => {
+			gone.add(loc.id);
+			loc.children?.forEach(collect);
+		};
+		collect(excluded.location);
+		flat = flat.filter((entry) => !gone.has(entry.location.id));
+	}
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 	if (words.length === 0) return flat.map((entry) => toRow(entry, currentId));
 	const matches = flat.filter((entry) => {

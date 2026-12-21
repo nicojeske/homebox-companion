@@ -72,3 +72,31 @@ describe('list and detail below 1024px', () => {
 		expect(detail()).toBeNull();
 	});
 });
+
+describe('list and detail from 1280px, list pane that fills', () => {
+	beforeEach(() => {
+		Element.prototype.scrollIntoView = vi.fn();
+		window.matchMedia = ((query: string) => ({
+			matches: query.includes('1280'),
+			addEventListener: () => {},
+			removeEventListener: () => {},
+		})) as unknown as typeof window.matchMedia;
+	});
+
+	it('reserves no empty detail pane until an item is open', async () => {
+		render(ListDetailHarness, { listPane: 'fill' });
+		expect(screen.queryByLabelText('Open item')).toBeNull();
+		expect(screen.queryByText(/Click a result/)).toBeNull();
+
+		await fireEvent.click(screen.getByRole('button', { name: /Saw/ }));
+		expect(screen.getByLabelText('Open item')).toHaveTextContent('Detail of saw');
+
+		await fireEvent.keyDown(document.body, { key: 'Escape' });
+		expect(screen.queryByLabelText('Open item')).toBeNull();
+	});
+
+	it('the default list pane still reserves the detail pane with its hint (Search)', () => {
+		render(ListDetailHarness);
+		expect(screen.getByText(/Click a result/)).toBeInTheDocument();
+	});
+});

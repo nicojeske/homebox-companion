@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Check, QrCode } from 'lucide-svelte';
+	import { Check, ChevronRight, Plus, QrCode } from 'lucide-svelte';
 	import { entities } from '$lib/api/entities';
+	import { locations } from '$lib/api/locations';
+	import Button from '$lib/components/Button.svelte';
+	import LocationPickerSheet from './LocationPickerSheet.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
@@ -42,6 +45,18 @@
 		fieldLabel?: string;
 		/** The scan task's label (the touch banner), "Moving" by default. */
 		taskLabel?: string;
+		/**
+		 * Offers "+ New location "text"" as the last row while something is typed; creating picks
+		 * the new location as if it had been chosen. Off for Search's Location filter.
+		 */
+		allowCreate?: boolean;
+		/** Leave out this location and everything inside it (a location's own Inside picker). */
+		excludeId?: string | null;
+		/**
+		 * Offers a first row "Top level"; choosing it calls this instead of `onpick`, resolving
+		 * true when it was done.
+		 */
+		ontoplevel?: () => Promise<boolean>;
 	}
 
 	let {
@@ -54,17 +69,57 @@
 		title = 'Move',
 		fieldLabel = 'Move to',
 		taskLabel = 'Moving',
+		allowCreate = true,
+		excludeId = null,
+		ontoplevel,
 	}: Props = $props();
 
 	let query = $state('');
-	const rows = $derived(pickerRows(locationStore.flatList, query, currentId));
+	// The + New location form: while set, it replaces the list.
+	let creating = $state(false);
+	let newName = $state('');
+	let insideId = $state<string | null>(null);
+	let insideOpen = $state(false);
+	let saving = $state(false);
+	const insidePath = $derived(insideId ? (locationStore.pathOf(insideId) ?? '') : '');
+	const canCreate = $derived(allowCreate && query.trim() !== '');
+	const rows = $derived(pickerRows(locationStore.flatList, query, currentId, excludeId));
 
 	// The tree is loaded once per session; open the sheet with a reset search.
 	$effect(() => {
 		if (!open) return;
 		query = '';
+		creating = false;
 		if (locationStore.flatList.length === 0) void locationNavigator.loadTree();
 	});
+
+	function startCreate(): void {
+		newName = query.trim();
+		insideId = null;
+		creating = true;
+	}
+
+	async function create(): Promise<void> {
+		const name = newName.trim();
+		if (!name || saving || busy) return;
+		saving = true;
+		try {
+			const made = await locations.create({ name, parent_id: insideId });
+			// Callers read the new location's path from the tree: reload it before picking.
+			await locationNavigator.loadTree();
+			creating = false;
+			await pick(made.id);
+		} catch {
+			showToast('Could not create the location', 'error');
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function pickTop(): Promise<void> {
+		if (busy || !ontoplevel) return;
+		if (await ontoplevel()) open = false;
+	}
 
 	async function pick(locationId: string): Promise<void> {
 		if (busy) return;
@@ -102,65 +157,140 @@
 <Sheet bind:open {title}>
 	<div class="space-y-md">
 		{#if itemName}<p class="text-label text-ink-faded">{itemName}</p>{/if}
-		<div class="space-y-xs">
-			<label for="move-location-search" class="block text-label font-bold">{fieldLabel}</label>
-			<div class="flex items-center gap-sm">
-				<input
-					id="move-location-search"
-					class="input"
-					type="search"
-					autocomplete="off"
-					placeholder="Type a location"
-					bind:value={query}
-				/>
-				{#if device.isTouch}
-					<button
-						type="button"
-						onclick={() => cameraScan.open()}
-						class="btn-icon-touch shrink-0 rounded-control border border-card-edge bg-oak-raised text-ink-faded transition-colors hover:border-ink-pencil hover:text-ink"
-						aria-label="Scan a location tag"
-						title="Scan a location tag"
-					>
-						<QrCode size={18} />
-					</button>
-				{/if}
+		{#if creating}
+			<div class="space-y-xs">
+				<label for="new-location-name" class="block text-label font-bold">Name</label>
+				<input id="new-location-name" class="input" autocomplete="off" bind:value={newName} />
 			</div>
-		</div>
-		{#if device.isTouch}
-			<p class="text-label text-ink-faded">Or scan a location tag.</p>
-		{/if}
-		{#if rows.length === 0}
-			<p class="text-body text-ink-faded">
-				{locationStore.flatList.length === 0 ? 'Loading locations…' : 'No location matches.'}
-			</p>
+			<div class="space-y-xs">
+				<span class="block text-label font-bold">Inside</span>
+				<button
+					type="button"
+					aria-label="Inside: {insidePath || 'Top level'}"
+					class="flex min-h-touch w-full items-center gap-sm rounded-control border border-card-edge bg-oak-raised px-md py-sm text-left {FOCUS_RING}"
+					onclick={() => (insideOpen = true)}
+				>
+					<span class="min-w-0 flex-1 truncate font-record text-typed-entry text-ink"
+						>{insidePath || 'Top level'}</span
+					>
+					<ChevronRight size={16} class="shrink-0 text-ink-pencil" aria-hidden="true" />
+				</button>
+			</div>
+			<div class="flex gap-sm">
+				<Button variant="secondary" onclick={() => (creating = false)} disabled={saving}
+					>Back</Button
+				>
+				<Button onclick={() => void create()} disabled={!newName.trim() || saving || busy}
+					>Create</Button
+				>
+			</div>
 		{:else}
-			<ul class="divide-y divide-card-edge rounded-control border border-card-edge">
-				{#each rows as row (row.id)}
-					<li>
+			<div class="space-y-xs">
+				<label for="move-location-search" class="block text-label font-bold">{fieldLabel}</label>
+				<div class="flex items-center gap-sm">
+					<input
+						id="move-location-search"
+						class="input"
+						type="search"
+						autocomplete="off"
+						placeholder="Type a location"
+						bind:value={query}
+					/>
+					{#if device.isTouch}
 						<button
 							type="button"
-							class="flex min-h-touch w-full items-center gap-sm px-md py-sm text-left hover:bg-oak-raised disabled:opacity-60 {FOCUS_RING}"
-							style:padding-left={query.trim()
-								? undefined
-								: `calc(${spacing.md} + ${row.depth} * ${spacing.lg})`}
-							disabled={(row.here && !herePickable) || busy}
-							onclick={() => void pick(row.id)}
+							onclick={() => cameraScan.open()}
+							class="btn-icon-touch shrink-0 rounded-control border border-card-edge bg-oak-raised text-ink-faded transition-colors hover:border-ink-pencil hover:text-ink"
+							aria-label="Scan a location tag"
+							title="Scan a location tag"
 						>
-							<span class="min-w-0 flex-1">
-								<span class="block truncate text-body font-bold">{row.name}</span>
-								{#if query.trim() && row.parentPath}
-									<span class="block truncate text-label text-ink-faded">{row.parentPath}</span>
-								{/if}
-							</span>
-							{#if row.here}
-								<span class="inline-flex items-center gap-xs text-label text-ink-faded">
-									<Check size={14} aria-hidden="true" /> here
-								</span>
-							{/if}
+							<QrCode size={18} />
 						</button>
-					</li>
-				{/each}
-			</ul>
+					{/if}
+				</div>
+			</div>
+			{#if device.isTouch}
+				<p class="text-label text-ink-faded">Or scan a location tag.</p>
+			{/if}
+			{#if rows.length === 0}
+				<p class="text-body text-ink-faded">
+					{locationStore.flatList.length === 0 ? 'Loading locations…' : 'No location matches.'}
+				</p>
+			{:else}
+				<ul class="divide-y divide-card-edge rounded-control border border-card-edge">
+					{#if ontoplevel && !query.trim()}
+						<li>
+							<button
+								type="button"
+								class="flex min-h-touch w-full items-center gap-sm px-md py-sm text-left hover:bg-oak-raised disabled:opacity-60 {FOCUS_RING}"
+								disabled={busy}
+								onclick={() => void pickTop()}
+							>
+								<span class="block truncate text-body font-bold">Top level</span>
+							</button>
+						</li>
+					{/if}
+					{#each rows as row (row.id)}
+						<li>
+							<button
+								type="button"
+								class="flex min-h-touch w-full items-center gap-sm px-md py-sm text-left hover:bg-oak-raised disabled:opacity-60 {FOCUS_RING}"
+								style:padding-left={query.trim()
+									? undefined
+									: `calc(${spacing.md} + ${row.depth} * ${spacing.lg})`}
+								disabled={(row.here && !herePickable) || busy}
+								onclick={() => void pick(row.id)}
+							>
+								<span class="min-w-0 flex-1">
+									<span class="block truncate text-body font-bold">{row.name}</span>
+									{#if query.trim() && row.parentPath}
+										<span class="block truncate text-label text-ink-faded">{row.parentPath}</span>
+									{/if}
+								</span>
+								{#if row.here}
+									<span class="inline-flex items-center gap-xs text-label text-ink-faded">
+										<Check size={14} aria-hidden="true" /> here
+									</span>
+								{/if}
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if canCreate}
+				<button
+					type="button"
+					class="flex min-h-touch w-full items-center gap-sm rounded-control border border-card-edge px-md py-sm text-left hover:bg-oak-raised {FOCUS_RING}"
+					onclick={startCreate}
+				>
+					<Plus size={16} class="shrink-0 text-ink-faded" aria-hidden="true" />
+					<span class="min-w-0 flex-1 truncate text-body font-bold"
+						>New location "{query.trim()}"</span
+					>
+				</button>
+			{/if}
 		{/if}
 	</div>
 </Sheet>
+
+{#if creating}
+	<LocationPickerSheet
+		bind:open={insideOpen}
+		itemName=""
+		currentId={insideId}
+		{excludeId}
+		herePickable
+		allowCreate={false}
+		title="Inside"
+		fieldLabel="Inside"
+		taskLabel="Choosing"
+		ontoplevel={async () => {
+			insideId = null;
+			return true;
+		}}
+		onpick={async (id) => {
+			insideId = id;
+			return true;
+		}}
+	/>
+{/if}

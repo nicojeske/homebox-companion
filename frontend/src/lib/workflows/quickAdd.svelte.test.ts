@@ -115,6 +115,7 @@ describe('QuickAdd: save', () => {
 			path: 'Garage › Shelf A',
 			assetId: '000-007',
 			problems: ['no_photo', 'not_tagged', 'vague_name'],
+			catchAll: null,
 		});
 		expect(add.error).toBeNull();
 	});

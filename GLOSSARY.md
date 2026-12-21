@@ -60,6 +60,26 @@ _Avoid_: Tag selector, label picker
 A top-level location, the first level of the location tree, whatever it really is (a kitchen, the attic, the car). Everything else sits inside a room.
 _Avoid_: Area, zone, top location
 
+**Top level**:
+The place a **Room** has: inside nothing. Choosing it in a location picker's Inside puts a location at the first level of the tree.
+_Avoid_: Root, no parent
+
+**Location page**:
+One location's own page: its path, counts, sub-locations as tiles and the items directly in it (or, with **Include sub-locations**, everything inside), reached from Locations, a location scan, Search or an item's path.
+_Avoid_: Place page, location detail
+
+**Include sub-locations**:
+The switch on a **Location page** that lists the items of every place inside it too, each cell naming its sub-location; remembered on the device. **Show gone** is its sibling and is not remembered.
+_Avoid_: Recursive, deep view
+
+**Show gone**:
+The state of a **Location page** that also lists its **Gone** items, faded; off whenever a location page opens.
+_Avoid_: Include archived, show deleted
+
+**Recent places**:
+The last locations opened on this device (at most six), shown on Home so a place is one tap away.
+_Avoid_: History, favourites
+
 ### Keeping the inventory current
 
 **Upkeep**:

@@ -88,13 +88,15 @@ export default [
 		},
 	},
 
-	// After an item write the screens refresh counts and Search through one helper
-	// (CLAUDE.md, "Where Things Live"). The pages listed here only read on load.
+	// After an item write the screens refresh counts and Search through one helper, after a
+	// location write the tree and Search through another (CLAUDE.md,
+	// "Where Things Live"). The pages listed here only read on load.
 	{
 		files: ['src/**/*.svelte', 'src/**/*.ts'],
 		ignores: [
 			'**/*.test.ts',
 			'src/lib/services/itemStateChange.ts',
+			'src/lib/services/locationWrite.ts',
 			'src/lib/services/chatToolRefresh.ts',
 			'src/routes/+layout.svelte',
 			'src/routes/+page.svelte',
@@ -107,7 +109,7 @@ export default [
 					selector:
 						"CallExpression[callee.object.name='searchCounts'][callee.property.name='refresh'], CallExpression[callee.object.name='searchState'][callee.property.name='revalidate']",
 					message:
-						'After an item write, call refreshAfterItemWrite() (or changeItemState) from $lib/services/itemStateChange instead.',
+						'After an item write, call refreshAfterItemWrite() (or changeItemState) from $lib/services/itemStateChange; after a location write, refreshAfterLocationWrite() from $lib/services/locationWrite.',
 				},
 			],
 		},

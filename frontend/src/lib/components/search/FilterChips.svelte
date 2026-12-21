@@ -198,6 +198,7 @@
 	title="Location"
 	fieldLabel="Show items in"
 	taskLabel="Filtering"
+	allowCreate={false}
 	itemName=""
 	currentId={null}
 	onpick={async (id) => {

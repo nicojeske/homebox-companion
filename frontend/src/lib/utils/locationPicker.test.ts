@@ -19,6 +19,12 @@ const LIST = [
 	flat('Cellar › Shelf B', 'b'),
 ];
 
+// The store builds the flat list from the tree: each location carries its children.
+for (const entry of LIST) {
+	const parentPath = entry.path.split(' › ').slice(0, -1).join(' › ');
+	LIST.find((p) => p.path === parentPath)?.location.children?.push(entry.location);
+}
+
 describe('pickerRows', () => {
 	it('lists the tree depth-first with depth and parent path when nothing is typed', () => {
 		const rows = pickerRows(LIST, '  ');
@@ -44,5 +50,47 @@ describe('pickerRows', () => {
 
 	it('marks the location the item is in', () => {
 		expect(pickerRows(LIST, '', 'w').find((r) => r.here)?.id).toBe('w');
+	});
+
+	it('leaves out the excluded location and everything inside it', () => {
+		const rows = pickerRows(LIST, '', undefined, 'w');
+		expect(rows.map((r) => r.id)).toEqual(['g', 'c', 'b']);
+		expect(pickerRows(LIST, 'shelf', undefined, 'w').map((r) => r.id)).toEqual(['b']);
+	});
+
+	it('excludes by the tree, not by the path text: same-named siblings keep their descendants', () => {
+		const node = (id: string, name: string, children: FlatLocation['location'][] = []) => ({
+			id,
+			name,
+			description: '',
+			itemCount: 0,
+			children,
+		});
+		const inner = node('x2', 'Box');
+		const twin = node('s2', 'Shelf', [inner]);
+		const mine = node('s1', 'Shelf', [node('x1', 'Tray')]);
+		const tree: FlatLocation[] = [
+			{ location: node('g', 'Garage'), path: 'Garage', displayName: 'Garage' },
+			{ location: mine, path: 'Garage › Shelf', displayName: 'Shelf' },
+			{ location: mine.children[0], path: 'Garage › Shelf › Tray', displayName: 'Tray' },
+			{ location: twin, path: 'Garage › Shelf', displayName: 'Shelf' },
+			{ location: inner, path: 'Garage › Shelf › Box', displayName: 'Box' },
+		];
+		expect(pickerRows(tree, '', undefined, 's1').map((r) => r.id)).toEqual(['g', 's2', 'x2']);
+	});
+
+	it('does not mistake a name holding the separator for a descendant', () => {
+		const node = (id: string, name: string) => ({
+			id,
+			name,
+			description: '',
+			itemCount: 0,
+			children: [],
+		});
+		const tree: FlatLocation[] = [
+			{ location: node('a', 'Box'), path: 'Box', displayName: 'Box' },
+			{ location: node('b', 'Box › Lid'), path: 'Box › Lid', displayName: 'Box › Lid' },
+		];
+		expect(pickerRows(tree, '', undefined, 'a').map((r) => r.id)).toEqual(['b']);
 	});
 });

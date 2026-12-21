@@ -3,8 +3,8 @@
  * Rendering lives in ItemPhoto.svelte.
  */
 
-/** Square photo sizes in px: a drawer entry's crop, and the photo beside a full card's name. */
-export const PHOTO_SIZE = { entry: 42, card: 96 } as const;
+/** Square photo sizes in px: a Room card's strip, a drawer entry's crop, and the photo beside a full card's name. */
+export const PHOTO_SIZE = { strip: 32, entry: 42, card: 96 } as const;
 export type PhotoSize = keyof typeof PHOTO_SIZE;
 
 export type PhotoTile = { kind: 'photo'; src: string } | { kind: 'stand-in' };

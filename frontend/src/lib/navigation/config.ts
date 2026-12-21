@@ -6,6 +6,7 @@ import type { DeviceKind } from '$lib/stores/device.svelte';
 import type { PartIcon } from '$lib/components/partStyles';
 import {
 	ArchiveX,
+	MapPin,
 	HandHelping,
 	House,
 	Layers,
@@ -47,6 +48,7 @@ export type NavId =
 	| 'scanShelf'
 	| 'lent'
 	| 'gone'
+	| 'locations'
 	| 'printTags'
 	| 'chat'
 	| 'settings';
@@ -205,6 +207,14 @@ export const NAV_DESTINATIONS: Readonly<Record<NavId, NavDestination>> = {
 		activeRoutes: [NAV_PATH_GONE],
 		sidebarGroup: 'check',
 	},
+	locations: {
+		id: 'locations',
+		label: 'Locations',
+		href: '/locations',
+		icon: MapPin,
+		activeRoutes: ['/locations'],
+		sidebarGroup: 'find',
+	},
 	printTags: {
 		id: 'printTags',
 		label: 'Print tags',
@@ -271,6 +281,7 @@ export const MORE_SHEET: readonly NavId[] = [
 	'scanShelf',
 	'lent',
 	'gone',
+	'locations',
 	'printTags',
 	'chat',
 	'settings',
@@ -346,7 +357,7 @@ const SIDEBAR_GROUPS: readonly { group: SidebarGroup; label: string | null }[] =
 
 /**
  * Order inside a sidebar group when it differs from declaration order: Scan sits last in Do,
- * as the group's button. Later specs add their ids here (Locations).
+ * as the group's button. Locations follows Search.
  */
 const SIDEBAR_ORDER: readonly NavId[] = [
 	'add',
@@ -358,6 +369,7 @@ const SIDEBAR_ORDER: readonly NavId[] = [
 	'lent',
 	'gone',
 	'search',
+	'locations',
 	'chat',
 	'settings',
 ];

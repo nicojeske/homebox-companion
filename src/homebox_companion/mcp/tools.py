@@ -29,6 +29,7 @@ from ..homebox.views import ItemView, LocationView, add_tree_urls
 from ..search import SearchIndex, search
 from .item_search import SearchFilterParams, SearchRefused, build_query, current_search_index, item_entry
 from .item_states import GoneDetails, GoneReason, ItemStateRefused, ItemStates, StateChanged, current_item_states
+from .locations import LocationRefused, Locations, current_locations
 from .types import Tool, ToolParams, ToolPermission, ToolResult, current_today
 
 if TYPE_CHECKING:
@@ -166,6 +167,17 @@ def _iso_date(value: str | None) -> str | None:
 # =============================================================================
 
 
+async def _catch_all_ids(client: HomeboxClient, token: str) -> frozenset[str]:
+    """The Catch-all location ids, or none when the executor has no location service."""
+    locations = current_locations()
+    return await locations.catch_all_ids(client, token) if locations else frozenset()
+
+
+def _location_json(location: dict[str, Any], flagged: frozenset[str]) -> dict[str, Any]:
+    """A location as the read tools return it: with its URL and the Catch-all flag."""
+    return LocationView.from_dict(location, flagged).model_dump(by_alias=True)
+
+
 @register_tool
 @dataclass(frozen=True)
 class ListLocationsTool:
@@ -173,7 +185,8 @@ class ListLocationsTool:
 
     name: str = "list_locations"
     description: str = (
-        "List all locations in Homebox inventory. Returns name, id, itemCount, and url "
+        "List all locations in Homebox inventory. Returns name, id, itemCount, url and "
+        "catchAll (true for a Catch-all location: things there still need a real home) "
         "for each location. Use this for listing/displaying locations - do NOT call "
         "get_location for each result."
     )
@@ -195,8 +208,8 @@ class ListLocationsTool:
             token,
             filter_children=params.filter_children or None,
         )
-        # Convert to LocationView for URL generation
-        locations = [LocationView.from_dict(loc).model_dump(by_alias=True) for loc in locations]
+        flagged = await _catch_all_ids(client, token)
+        locations = [_location_json(loc, flagged) for loc in locations]
         logger.debug(f"list_locations returned {len(locations)} locations")
         return ToolResult(success=True, data=locations)
 
@@ -224,8 +237,7 @@ class GetLocationTool:
         params: Params,
     ) -> ToolResult:
         location = await client.get_location(token, params.location_id)
-        # Convert to LocationView for URL generation
-        location_view = LocationView.from_dict(location).model_dump(by_alias=True)
+        location_view = _location_json(location, await _catch_all_ids(client, token))
         logger.debug(f"get_location returned location: {location.get('name', 'unknown')}")
         return ToolResult(success=True, data=location_view)
 
@@ -965,6 +977,13 @@ class UpdateItemTool:
         return ToolResult(success=True, data=result)
 
 
+def _locations() -> Locations:
+    locations = current_locations()
+    if locations is None:
+        raise LocationRefused("Location changes are not available here")
+    return locations
+
+
 @register_tool
 @dataclass(frozen=True)
 class CreateLocationTool:
@@ -988,12 +1007,12 @@ class CreateLocationTool:
         token: str,
         params: Params,
     ) -> ToolResult:
-        result = await client.create_location(
-            token,
-            name=params.name,
-            description=params.description,
-            parent_id=params.parent_id,
-        )
+        try:
+            result = await _locations().create(
+                client, token, name=params.name, description=params.description, parent_id=params.parent_id
+            )
+        except LocationRefused as e:
+            return ToolResult(success=False, error=str(e))
         logger.info(f"create_location created location: {result.get('name', 'unknown')}")
         return ToolResult(success=True, data=result)
 
@@ -1056,24 +1075,19 @@ class UpdateLocationTool:
         token: str,
         params: Params,
     ) -> ToolResult:
-        # First get the current location to preserve fields
-        current = await client.get_location(token, params.location_id)
-
-        # Determine parent_id based on clear_parent flag and provided value
+        changes: dict[str, Any] = {}
+        if params.name is not None:
+            changes["name"] = params.name
+        if params.description is not None:
+            changes["description"] = params.description
         if params.clear_parent:
-            resolved_parent_id = None
+            changes["parentId"] = None
         elif params.parent_id is not None:
-            resolved_parent_id = params.parent_id
-        else:
-            resolved_parent_id = current.get("parent", {}).get("id")
-
-        result = await client.update_location(
-            token,
-            location_id=params.location_id,
-            name=params.name if params.name is not None else current.get("name", ""),
-            description=(params.description if params.description is not None else current.get("description", "")),
-            parent_id=resolved_parent_id,
-        )
+            changes["parentId"] = params.parent_id
+        try:
+            result = await _locations().update(client, token, params.location_id, changes)
+        except LocationRefused as e:
+            return ToolResult(success=False, error=str(e))
         logger.info(f"update_location updated location: {result.get('name', 'unknown')}")
         return ToolResult(success=True, data=result)
 
@@ -1225,7 +1239,10 @@ class DeleteLocationTool:
     """Delete a location from Homebox."""
 
     name: str = "delete_location"
-    description: str = "Delete a location from Homebox. This action cannot be undone."
+    description: str = (
+        "Delete an empty location from Homebox. This action cannot be undone. A location that still "
+        "holds items or sub-locations is refused with the reason; move or delete those first."
+    )
     permission: ToolPermission = ToolPermission.DESTRUCTIVE
 
     class Params(ToolParams):
@@ -1237,6 +1254,9 @@ class DeleteLocationTool:
         token: str,
         params: Params,
     ) -> ToolResult:
-        await client.delete_location(token, params.location_id)
+        try:
+            await _locations().delete(client, token, params.location_id, current_today())
+        except LocationRefused as e:
+            return ToolResult(success=False, error=str(e))
         logger.info(f"delete_location deleted location: {params.location_id}")
         return ToolResult(success=True, data={"deleted_id": params.location_id})

@@ -28,6 +28,10 @@ from typing import Any, ClassVar
 import numpy as np
 
 from homebox_companion.core.exceptions import HomeboxAPIError
+from homebox_companion.homebox.client import HomeboxWrite
+
+MALFORMED_ID = "malformed-"
+"""An id with this prefix is not a UUID: Homebox answers 400 to it, not 404."""
 
 _SUMMARY_KEYS = ("id", "assetId", "name", "description", "quantity", "archived", "createdAt", "updatedAt", "imageId")
 
@@ -42,7 +46,12 @@ class FakeHomebox:
         self.tags: dict[str, str] = {}
         self.calls: Counter[str] = Counter()
         self.fetched: list[str] = []
+        self.written: list[str] = []
+        """Every write the companion made, as ``"<method> <id>"``."""
+        self.write_listener: Any = None
+        """Hears every write like the real client's (``HomeboxWrite``); tests set it to the index's."""
         self._clock = 0
+        self._created = 0
 
     # -- arranging -------------------------------------------------------------------------
 
@@ -52,8 +61,9 @@ class FakeHomebox:
         moment = datetime(2026, 12, 1, 10, tzinfo=UTC) + timedelta(seconds=self._clock)
         return moment.strftime("%Y-%m-%dT%H:%M:%S") + f".{self._clock * 1000:09d}".rstrip("0") + "Z"
 
-    def add_location(self, location_id: str, name: str, parent: str | None = None) -> None:
-        self.locations[location_id] = {"id": location_id, "name": name, "parent": parent}
+    def add_location(self, location_id: str, name: str, parent: str | None = None, **extra: Any) -> None:
+        """``extra``: ``description``, ``assetId``, ``notes``, ``fields`` as Homebox reads them back."""
+        self.locations[location_id] = {"id": location_id, "name": name, "parent": parent, **extra}
 
     def add_tag(self, tag_id: str, name: str) -> None:
         self.tags[tag_id] = name
@@ -141,10 +151,32 @@ class FakeHomebox:
     async def current_group_id(self, token: str) -> str:
         return "group-1"
 
-    async def list_items(self, token: str, *, include_archived: bool = False, **_: Any) -> dict[str, Any]:
+    async def list_items(
+        self,
+        token: str,
+        *,
+        include_archived: bool = False,
+        location_id: str | None = None,
+        is_location: bool | None = None,
+        page_size: int | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
         self.calls["list_items"] += 1
-        entries = [self.summary(i) for i, item in self.items.items() if include_archived or not item["archived"]]
-        return {"items": entries, "page": -1, "pageSize": -1, "total": len(entries)}
+        if is_location:
+            entries = [
+                {"id": loc["id"], "name": loc["name"], "parent": self._parent(loc["parent"])}
+                for loc in self.locations.values()
+                if location_id is None or loc["parent"] == location_id
+            ]
+        else:
+            entries = [
+                self.summary(i)
+                for i, item in self.items.items()
+                if (include_archived or not item["archived"])
+                and (location_id is None or item["parent_id"] == location_id)
+            ]
+        total = len(entries)
+        return {"items": entries[:page_size], "page": -1, "pageSize": -1, "total": total}
 
     async def get_item(self, token: str, item_id: str) -> dict[str, Any]:
         self.calls["get_item"] += 1
@@ -158,14 +190,93 @@ class FakeHomebox:
         self.fetched.append(item_id)
         if item_id in self.locations:
             location = self.locations[item_id]
-            return {"id": item_id, "name": location["name"], "entityType": {"isLocation": True}}
+            full = {
+                "description": "",
+                "assetId": "",
+                "notes": "",
+                "fields": [],
+                "tags": [],
+                **{k: copy.deepcopy(v) for k, v in location.items() if k != "parent"},
+                "entityType": {"id": "type-location", "isLocation": True},
+            }
+            if parent := self._parent(location["parent"]):
+                full["parent"] = parent
+            return full
+        if item_id.startswith(MALFORMED_ID):
+            raise HomeboxAPIError(message="Get item failed with 400", context={"status_code": 400})
         if item_id not in self.items:
             raise HomeboxAPIError(message="Get item failed with 404", context={"status_code": 404})
         return self.full(item_id)
 
+    async def update_item(self, token: str, item_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """``PUT /entities/{id}``: a full replace, so what the body leaves out is reset."""
+        self.written.append(f"update_item {item_id}")
+        if item_id in self.locations:
+            location = self.locations[item_id]
+            location.update(
+                name=payload["name"],
+                parent=payload.get("parentId"),
+                description=payload.get("description", ""),
+                assetId=payload.get("assetId", ""),
+                notes=payload.get("notes", ""),
+                fields=copy.deepcopy(payload.get("fields", [])),
+            )
+            updated = self._fetch(item_id)
+        else:
+            item = self.items[item_id]
+            plain = {
+                k: v for k, v in payload.items() if k not in ("id", "parentId", "tagIds", "entityTypeId", "fields")
+            }
+            item.update(plain, parent_id=payload.get("parentId"), fields=copy.deepcopy(payload.get("fields", [])))
+            item["updatedAt"] = self._tick()
+            updated = self.full(item_id)
+        await self._heard(token, HomeboxWrite("item", item_id, updated))
+        return updated
+
+    async def create_location(
+        self, token: str, name: str, description: str = "", parent_id: str | None = None
+    ) -> dict[str, Any]:
+        self._created += 1
+        location_id = f"new-loc-{self._created}"
+        self.written.append(f"create_location {location_id}")
+        self.add_location(location_id, name, parent_id, description=description)
+        created = self._fetch(location_id)
+        await self._heard(token, HomeboxWrite("location", location_id, created))
+        return created
+
+    async def delete_location(self, token: str, location_id: str) -> None:
+        """Homebox's delete has no guard: what was inside goes to the top level."""
+        self.written.append(f"delete_location {location_id}")
+        for location in self.locations.values():
+            if location["parent"] == location_id:
+                location["parent"] = None
+        for item in self.items.values():
+            if item["parent_id"] == location_id:
+                item["parent_id"] = None
+        del self.locations[location_id]
+        await self._heard(token, HomeboxWrite("location", location_id))
+
+    async def _heard(self, token: str, write: HomeboxWrite) -> None:
+        if self.write_listener:
+            await self.write_listener(token, write)
+
     async def list_tags(self, token: str) -> list[dict[str, Any]]:
         self.calls["list_tags"] += 1
         return [{"id": tag_id, "name": name} for tag_id, name in self.tags.items()]
+
+    async def get_location(self, token: str, location_id: str) -> dict[str, Any]:
+        """A location as ``GET /entities/{id}`` reads it; 404 for an unknown id (or an item's)."""
+        self.calls["get_location"] += 1
+        if location_id.startswith(MALFORMED_ID):
+            raise HomeboxAPIError("Fetch location failed", context={"status_code": 400})
+        location = self.locations.get(location_id)
+        if location is None:
+            raise HomeboxAPIError("Fetch location failed", context={"status_code": 404})
+        return {"id": location_id, "name": location["name"], "description": location.get("description", "")}
+
+    async def list_locations(self, token: str, **_: Any) -> list[dict[str, Any]]:
+        """``GET /locations``: every location, flat."""
+        return [{"id": i, "name": loc["name"], "itemCount": 0} for i, loc in self.locations.items()]
 
     async def get_location_tree(self, token: str) -> list[dict[str, Any]]:
         self.calls["get_location_tree"] += 1

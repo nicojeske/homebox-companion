@@ -36,6 +36,7 @@ from homebox_companion.search.snapshot import SNAPSHOT_DIR
 from server.services.asset_id_reader import AssetIdReader
 from server.services.barcode_lookup import BARCODE_LOOKUP_CACHE_FILE, BarcodeLookup
 from server.services.borrowers import BORROWERS_FILE, Borrowers
+from server.services.catch_all import CATCH_ALL_FILE, CatchAllLocations
 from server.services.printer_settings import CeilingCheck, PrinterSettingsService, get_ceiling_check
 
 
@@ -200,6 +201,7 @@ class ToolExecutorHolder:
         """
         from homebox_companion.mcp.executor import ToolExecutor
         from server.services.item_state_tools import ItemStateTools
+        from server.services.location_tools import LocationTools
 
         current_client_id = id(client)
 
@@ -210,6 +212,7 @@ class ToolExecutorHolder:
             self._executor = ToolExecutor(
                 client,
                 item_states=ItemStateTools(get_borrowers),
+                locations=LocationTools(get_catch_all),
                 search_index=_search_index_for_tools,
             )
             self._client_id = current_client_id
@@ -385,6 +388,15 @@ def get_borrowers() -> Borrowers:
     Can be overridden in tests using app.dependency_overrides[get_borrowers].
     """
     return Borrowers(DATA_DIR / BORROWERS_FILE)
+
+
+@lru_cache(maxsize=1)
+def get_catch_all() -> CatchAllLocations:
+    """The process-wide Catch-all location flags, kept in the data directory.
+
+    Can be overridden in tests using app.dependency_overrides[get_catch_all].
+    """
+    return CatchAllLocations(DATA_DIR / CATCH_ALL_FILE)
 
 
 async def get_token(

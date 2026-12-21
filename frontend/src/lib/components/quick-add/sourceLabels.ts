@@ -15,4 +15,5 @@ export const PROBLEM_LABELS = {
 	no_photo: 'No photo',
 	not_tagged: 'Not tagged',
 	vague_name: 'Vague name',
+	catch_all: 'In a catch-all location',
 } as const;

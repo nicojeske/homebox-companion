@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
 	toast: vi.fn(),
 	openCamera: vi.fn(),
 	touch: true,
+	create: vi.fn(),
+	loadTree: vi.fn(),
 }));
 
 // The real router, so registering a task inside the sheet's effect is exercised for real
@@ -42,8 +44,9 @@ vi.mock('$lib/api/entities', () => ({
 vi.mock('$lib/scan/camera/cameraScan.svelte', () => ({ cameraScan: { open: mocks.openCamera } }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
 vi.mock('$lib/services/locationNavigator.svelte', () => ({
-	locationNavigator: { loadTree: vi.fn() },
+	locationNavigator: { loadTree: mocks.loadTree },
 }));
+vi.mock('$lib/api/locations', () => ({ locations: { create: mocks.create } }));
 vi.mock('$lib/stores/device.svelte', () => ({
 	device: {
 		get isTouch() {
@@ -86,6 +89,8 @@ describe('LocationPickerSheet', () => {
 		mocks.holdersOf.mockReset();
 		mocks.toast.mockReset();
 		mocks.openCamera.mockReset();
+		mocks.create.mockReset();
+		mocks.loadTree.mockReset().mockResolvedValue(undefined);
 		onpick.mockReset().mockResolvedValue(true);
 		locationStore.setFlatList([
 			node('g', 'Garage', [node('w', 'Workbench'), node('s', 'Shelf')]),
@@ -189,5 +194,91 @@ describe('LocationPickerSheet', () => {
 		expect(mocks.tasks).toHaveLength(0);
 		expect(screen.queryByText('Or scan a location tag.')).toBeNull();
 		expect(screen.queryByRole('button', { name: 'Scan a location tag' })).toBeNull();
+	});
+
+	describe('+ New location', () => {
+		const type = (value: string) =>
+			fireEvent.input(screen.getByLabelText('Move to'), { target: { value } });
+
+		it('is offered as the last row once something is typed, not before', async () => {
+			mount();
+			expect(screen.queryByRole('button', { name: /New location/ })).toBeNull();
+
+			await type('Shoe rack');
+
+			expect(screen.getByRole('button', { name: 'New location "Shoe rack"' })).toBeTruthy();
+		});
+
+		it('creates it at the top level by default, reloads the tree, and picks it', async () => {
+			mocks.create.mockResolvedValue({ id: 'n', name: 'Shoe rack' });
+			mount();
+			await type('Shoe rack');
+			await fireEvent.click(screen.getByRole('button', { name: 'New location "Shoe rack"' }));
+
+			expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Shoe rack');
+			expect(screen.getByRole('button', { name: /Inside/ }).textContent).toContain('Top level');
+			await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+			await waitFor(() => expect(onpick).toHaveBeenCalledWith('n'));
+			expect(mocks.create).toHaveBeenCalledWith({ name: 'Shoe rack', parent_id: null });
+			expect(mocks.loadTree.mock.invocationCallOrder[0]).toBeLessThan(
+				onpick.mock.invocationCallOrder[0]
+			);
+		});
+
+		it('lets you choose Inside and rename before creating', async () => {
+			mocks.create.mockResolvedValue({ id: 'n', name: 'Rack' });
+			mount();
+			await type('Shoe rack');
+			await fireEvent.click(screen.getByRole('button', { name: 'New location "Shoe rack"' }));
+			await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Rack' } });
+			await fireEvent.click(screen.getByRole('button', { name: /Inside/ }));
+			await fireEvent.click(await screen.findByRole('button', { name: 'Cellar' }));
+			expect(screen.getByRole('button', { name: /Inside/ }).textContent).toContain('Cellar');
+			await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+			await waitFor(() => expect(onpick).toHaveBeenCalledWith('n'));
+			expect(mocks.create).toHaveBeenCalledWith({ name: 'Rack', parent_id: 'c' });
+		});
+
+		it("keeps the excluded subtree out of the form's Inside picker too", async () => {
+			mount({ excludeId: 'g', currentId: null });
+			await type('Shoe rack');
+			await fireEvent.click(screen.getByRole('button', { name: 'New location "Shoe rack"' }));
+			await fireEvent.click(screen.getByRole('button', { name: /Inside/ }));
+			await screen.findByRole('button', { name: 'Cellar' });
+			expect(screen.queryByRole('button', { name: 'Garage' })).toBeNull();
+			expect(screen.queryByRole('button', { name: 'Workbench' })).toBeNull();
+		});
+
+		it('is not offered when creating is turned off (Search filter)', async () => {
+			mount({ allowCreate: false });
+			await type('Shoe rack');
+			expect(screen.queryByRole('button', { name: /New location/ })).toBeNull();
+		});
+
+		it('stays in the form and picks nothing when creating fails', async () => {
+			mocks.create.mockRejectedValue(new Error('no'));
+			mount();
+			await type('Shoe rack');
+			await fireEvent.click(screen.getByRole('button', { name: 'New location "Shoe rack"' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+			await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
+			expect(onpick).not.toHaveBeenCalled();
+			expect(screen.getByLabelText('Name')).toBeTruthy();
+		});
+	});
+
+	it('offers Top level when asked, and leaves out the excluded subtree', async () => {
+		const ontoplevel = vi.fn().mockResolvedValue(true);
+		mount({ ontoplevel, excludeId: 'g', currentId: null });
+
+		expect(screen.queryByRole('button', { name: 'Garage' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Shelf' })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Top level' }));
+
+		expect(ontoplevel).toHaveBeenCalledOnce();
+		expect(onpick).not.toHaveBeenCalled();
 	});
 });

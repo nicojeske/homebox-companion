@@ -35,6 +35,11 @@ def item_update_payload(full_item: dict[str, Any], changes: ItemUpdateRequest) -
     return payload
 
 
+def is_missing(error: HomeboxAPIError) -> bool:
+    """Homebox says 404 for an unknown id and 400 for one that is not even a UUID: both are "not there"."""
+    return error.context.get("status_code") in (400, 404)
+
+
 async def get_entity_or_404(client: HomeboxClient, token: str, entity_id: str, what: str = "Item") -> dict[str, Any]:
     """Fetch a full entity, mapping a Homebox 404 to a companion 404 ("<what> not found").
 
@@ -45,16 +50,17 @@ async def get_entity_or_404(client: HomeboxClient, token: str, entity_id: str, w
     try:
         return await client.get_item(token, entity_id)
     except HomeboxAPIError as e:
-        if e.context.get("status_code") == 404:
+        if is_missing(e):
             raise HTTPException(status_code=404, detail=f"{what} not found") from e
         raise
 
 
-async def put_entity(client: HomeboxClient, token: str, entity: dict[str, Any], **changes: Any) -> None:
-    """GET-merge-PUT: write ``entity`` (as GET returned it) back with ``changes`` applied."""
+async def put_entity(client: HomeboxClient, token: str, entity: dict[str, Any], **changes: Any) -> dict[str, Any]:
+    """GET-merge-PUT: write ``entity`` (as GET returned it) back with ``changes`` applied; the
+    entity as Homebox answers the write."""
     payload = entity_update_payload(entity)
     payload.update(changes)
-    await client.update_item(token, entity["id"], payload)
+    return await client.update_item(token, entity["id"], payload)
 
 
 async def put_asset_id(client: HomeboxClient, token: str, entity: dict[str, Any], number: int) -> None:

@@ -2,7 +2,7 @@
 
 from .auth import LoginRequest, LoginResponse
 from .items import BatchCreateRequest, ItemInput
-from .locations import LocationCreate, LocationUpdate
+from .locations import LocationCreate, LocationPatch
 from .vision import (
     AdvancedItemDetails,
     CorrectedItemResponse,
@@ -22,7 +22,7 @@ __all__ = [
     "BatchCreateRequest",
     # Locations
     "LocationCreate",
-    "LocationUpdate",
+    "LocationPatch",
     # Vision - Base mixins
     "ItemBaseMixin",
     "ItemExtendedFieldsMixin",

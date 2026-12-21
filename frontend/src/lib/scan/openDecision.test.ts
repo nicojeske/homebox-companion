@@ -10,10 +10,10 @@ import { openDecision } from './scanRouter.svelte';
 
 beforeEach(() => mocks.goto.mockReset().mockResolvedValue(undefined));
 
-describe('openDecision, the stand-ins', () => {
-	it('opens Search with the Location filter for a location', async () => {
+describe('openDecision', () => {
+	it('opens the location page for a location', async () => {
 		await openDecision({ open: 'location', locationId: 'loc-1', name: 'Garage' });
-		expect(mocks.goto).toHaveBeenCalledWith('/search?loc=loc-1');
+		expect(mocks.goto).toHaveBeenCalledWith('/locations/loc-1');
 	});
 
 	it('opens Search with the raw text for an unknown code', async () => {

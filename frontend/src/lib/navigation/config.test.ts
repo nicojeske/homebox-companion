@@ -63,13 +63,14 @@ describe('phoneNav More sheet', () => {
 			'Scan a shelf',
 			'Lent out',
 			'Gone',
+			'Locations',
 			'Chat',
 			'Settings',
 		]);
 	});
 
 	it('on mouse: Lent out, Gone, Chat and Settings', () => {
-		expect(ids(phoneNav(mouse).more)).toEqual(['lent', 'gone', 'chat', 'settings']);
+		expect(ids(phoneNav(mouse).more)).toEqual(['lent', 'gone', 'locations', 'chat', 'settings']);
 	});
 
 	it('Scan a shelf resumes the onboarding where the scan workflow is', () => {
@@ -96,6 +97,7 @@ describe('Print tags, where this browser can print', () => {
 			'scanShelf',
 			'lent',
 			'gone',
+			'locations',
 			'printTags',
 			'chat',
 			'settings',
@@ -103,6 +105,7 @@ describe('Print tags, where this browser can print', () => {
 		expect(ids(phoneNav({ ...printing, deviceKind: 'mouse' }).more)).toEqual([
 			'lent',
 			'gone',
+			'locations',
 			'printTags',
 			'chat',
 			'settings',
@@ -208,7 +211,7 @@ describe('sidebarNav', () => {
 		expect(shape(mouse)).toEqual([
 			'top:add,home',
 			'check:lent,gone',
-			'find:search',
+			'find:search,locations',
 			'ask:chat',
 			'foot:settings',
 		]);
@@ -219,7 +222,7 @@ describe('sidebarNav', () => {
 			'top:add,home',
 			'do:move,scanShelf,scan',
 			'check:lent,gone',
-			'find:search',
+			'find:search,locations',
 			'ask:chat',
 			'foot:settings',
 		]);
@@ -271,5 +274,21 @@ describe('Lent out and Gone, views of Search', () => {
 		const hrefs = Object.fromEntries(phoneNav(mouse).more.map((e) => [e.id, e.href]));
 		expect(hrefs.lent).toBe('/search?state=lent');
 		expect(hrefs.gone).toBe('/search?state=gone');
+	});
+});
+
+describe('Locations', () => {
+	it('sits after Search in the sidebar Find group, on touch and mouse alike', () => {
+		for (const ctx of [touch, mouse]) {
+			const find = sidebarNav(ctx).find((s) => s.group === 'find');
+			expect(ids(find!.entries)).toEqual(['search', 'locations']);
+		}
+	});
+
+	it('opens /locations, and stays lit on a location page but not on the onboarding step', () => {
+		const entry = phoneNav(touch).more.find((e) => e.id === 'locations');
+		expect(entry?.href).toBe('/locations');
+		expect(headerTitle('/locations')).toBe('Locations');
+		expect(headerTitle('/locations/abc')).toBe('Locations');
 	});
 });

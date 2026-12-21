@@ -1,0 +1,230 @@
+/**
+ * The Quick-add form's state (spec #42, ticket #109): one item being typed, in the shape later
+ * sources (lookup, AI, scans, a printed tag) fill too.
+ *
+ * - Every text field is `{ value, source, pills }`. `source` is the chip a filled field carries
+ *   (`Lookup`, `AI`, `Scan`, `Printed`, `Last used`, `From location page`); a field you typed or
+ *   edited has none. `pills` are the dashed "AI: ... · use" offers, at most one per source.
+ * - Merge rule: `fill` only fills an empty field; a different value for a filled one becomes
+ *   that source's pill. `set*` (scans, a pick) always sets. `type` is the user typing.
+ * - Chips and pills live in the draft only: `request()` carries values, never sources.
+ *
+ * Pages stay thin views: they call these methods and read the getters.
+ */
+import type { QuickAddRequest } from '$lib/api/items';
+import type { TagLike } from '$lib/utils/tagMatch';
+
+export type FieldSource = 'lookup' | 'ai' | 'scan' | 'printed' | 'lastUsed' | 'locationPage';
+
+/** The sources that offer a pill instead of overwriting. */
+export type PillSource = 'ai' | 'lookup';
+
+export interface Pill {
+	source: PillSource;
+	value: string;
+}
+
+export interface FieldState {
+	value: string;
+	source: FieldSource | null;
+	pills: Pill[];
+}
+
+export const FIELD_NAMES = [
+	'name',
+	'quantity',
+	'description',
+	'manufacturer',
+	'model',
+	'serial',
+	'price',
+	'purchasedFrom',
+	'notes',
+	'barcode',
+	'assetTag',
+] as const;
+export type FieldName = (typeof FIELD_NAMES)[number];
+
+/** Label of each field as the form and the More summary name it. */
+export const FIELD_LABELS: Record<FieldName, string> = {
+	name: 'Name',
+	quantity: 'Quantity',
+	description: 'Description',
+	manufacturer: 'Manufacturer',
+	model: 'Model',
+	serial: 'Serial',
+	price: 'Price',
+	purchasedFrom: 'Purchased from',
+	notes: 'Notes',
+	barcode: 'Product barcode',
+	assetTag: 'Asset tag',
+};
+
+/** The fields inside the More fold, in the order the fold shows them. */
+export const MORE_FIELDS: readonly FieldName[] = [
+	'manufacturer',
+	'model',
+	'serial',
+	'price',
+	'purchasedFrom',
+	'notes',
+	'barcode',
+];
+
+export interface FormLocation {
+	id: string;
+	/** The full path ("Garage › Shelf A"). */
+	path: string;
+	source: FieldSource | null;
+}
+
+export type FillResult = 'filled' | 'pill' | 'ignored';
+
+const DEFAULT_QUANTITY = '1';
+
+function emptyField(name: FieldName): FieldState {
+	return { value: name === 'quantity' ? DEFAULT_QUANTITY : '', source: null, pills: [] };
+}
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export class QuickAddForm {
+	private fields = $state<Record<FieldName, FieldState>>(
+		Object.fromEntries(FIELD_NAMES.map((n) => [n, emptyField(n)])) as Record<FieldName, FieldState>
+	);
+	private _location = $state<FormLocation | null>(null);
+	private _tags = $state<TagLike[]>([]);
+
+	field(name: FieldName): FieldState {
+		return this.fields[name];
+	}
+
+	get location(): FormLocation | null {
+		return this._location;
+	}
+
+	get tags(): TagLike[] {
+		return this._tags;
+	}
+
+	/** The user typing: sets the value and drops the chip. */
+	type(name: FieldName, value: string): void {
+		const f = this.fields[name];
+		f.value = value;
+		f.source = null;
+	}
+
+	/** A source's answer: fills an empty field, otherwise a different value becomes its pill. */
+	fill(name: FieldName, value: string, source: FieldSource & PillSource): FillResult {
+		const incoming = value.trim();
+		if (!incoming) return 'ignored';
+		const f = this.fields[name];
+		if (f.value.trim() === '') {
+			f.value = incoming;
+			f.source = source;
+			f.pills = f.pills.filter((p) => p.source !== source);
+			return 'filled';
+		}
+		if (same(f.value, incoming)) return 'ignored';
+		f.pills = [...f.pills.filter((p) => p.source !== source), { source, value: incoming }];
+		return 'pill';
+	}
+
+	/** A scan or a print: always sets the field, with its chip. */
+	set(name: FieldName, value: string, source: FieldSource | null): void {
+		const f = this.fields[name];
+		f.value = value;
+		f.source = source;
+	}
+
+	/** "use" on a pill: its value goes in the field with that source's chip. */
+	usePill(name: FieldName, source: PillSource): void {
+		const f = this.fields[name];
+		const pill = f.pills.find((p) => p.source === source);
+		if (!pill) return;
+		f.value = pill.value;
+		f.source = source;
+		f.pills = f.pills.filter((p) => p.source !== source);
+	}
+
+	/** x on a pill. */
+	dismissPill(name: FieldName, source: PillSource): void {
+		const f = this.fields[name];
+		f.pills = f.pills.filter((p) => p.source !== source);
+	}
+
+	setLocation(location: { id: string; path: string }, source: FieldSource | null): void {
+		this._location = { id: location.id, path: location.path, source };
+	}
+
+	setTags(tags: readonly TagLike[]): void {
+		this._tags = tags.map(({ id, name }) => ({ id, name }));
+	}
+
+	/** What the Save button waits for, in the order the form asks. */
+	get missing(): ('name' | 'location')[] {
+		const missing: ('name' | 'location')[] = [];
+		if (this.fields.name.value.trim() === '') missing.push('name');
+		if (!this._location) missing.push('location');
+		return missing;
+	}
+
+	/** "Name and location needed", "Name needed", "Location needed"; empty when nothing is. */
+	get missingText(): string {
+		const missing = this.missing;
+		if (missing.length === 0) return '';
+		const words = missing.join(' and ');
+		return `${words[0].toUpperCase()}${words.slice(1)} needed`;
+	}
+
+	get canSave(): boolean {
+		return this.missing.length === 0;
+	}
+
+	/** The closed More fold's summary line: "More · Model, Serial". */
+	get moreSummary(): string {
+		const filled = MORE_FIELDS.filter((n) => this.fields[n].value.trim() !== '').map(
+			(n) => FIELD_LABELS[n]
+		);
+		return filled.length > 0 ? `More · ${filled.join(', ')}` : 'More';
+	}
+
+	/** The one-call save's body. Throws while Name or Location is missing. */
+	request(): QuickAddRequest {
+		const location = this._location;
+		if (!this.canSave || !location) throw new Error(this.missingText);
+		const text = (n: FieldName) => this.fields[n].value.trim() || undefined;
+		const quantity = Math.trunc(Number(this.fields.quantity.value));
+		const price = Number(this.fields.price.value.trim().replace(',', '.'));
+		const body: QuickAddRequest = {
+			name: this.fields.name.value.trim(),
+			locationId: location.id,
+			quantity: Number.isFinite(quantity) && quantity >= 1 ? quantity : 1,
+			tagIds: this._tags.map((t) => t.id),
+		};
+		const optional = {
+			description: text('description'),
+			assetId: text('assetTag'),
+			manufacturer: text('manufacturer'),
+			modelNumber: text('model'),
+			serialNumber: text('serial'),
+			purchasePrice:
+				this.fields.price.value.trim() !== '' && Number.isFinite(price) ? price : undefined,
+			purchaseFrom: text('purchasedFrom'),
+			notes: text('notes'),
+			barcode: text('barcode'),
+		};
+		for (const [key, value] of Object.entries(optional)) {
+			if (value !== undefined) Object.assign(body, { [key]: value });
+		}
+		return body;
+	}
+
+	/** Back to a blank form; Add another keeps the location as "Last used". */
+	reset(options: { keepLocation?: boolean } = {}): void {
+		for (const name of FIELD_NAMES) this.fields[name] = emptyField(name);
+		this._tags = [];
+		if (options.keepLocation && this._location) this._location.source = 'lastUsed';
+		else this._location = null;
+	}
+}

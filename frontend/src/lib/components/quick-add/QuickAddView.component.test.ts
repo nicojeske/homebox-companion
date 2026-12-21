@@ -1,0 +1,231 @@
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+	quickAdd: vi.fn(),
+	problems: vi.fn(),
+	goto: vi.fn(),
+	pathOf: vi.fn(),
+	touch: false,
+}));
+vi.mock('$lib/api/items', () => ({
+	items: { quickAdd: mocks.quickAdd, problems: mocks.problems },
+}));
+vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
+vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
+vi.mock('$lib/stores/device.svelte', () => ({
+	device: {
+		get isTouch() {
+			return mocks.touch;
+		},
+		get isMouse() {
+			return !mocks.touch;
+		},
+		isWide: false,
+	},
+}));
+vi.mock('$lib/stores/locations.svelte', () => ({
+	locationStore: { pathOf: mocks.pathOf, flatList: [], tree: [] },
+}));
+vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => ({
+	default: (await import('./LocationPickerStub.svelte')).default,
+}));
+
+import { QuickAdd } from '$lib/workflows/quickAdd.svelte';
+import QuickAddView from './QuickAddView.svelte';
+
+let add: QuickAdd;
+
+function setup(prefill = true) {
+	add = new QuickAdd();
+	if (prefill) add.form.setLocation({ id: 'a', path: 'Garage › Shelf A' }, 'lastUsed');
+	return render(QuickAddView, { add });
+}
+
+const saveButton = () => screen.getByRole('button', { name: 'Save' });
+
+beforeEach(() => {
+	Object.values(mocks).forEach((m) => typeof m === 'function' && 'mockReset' in m && m.mockReset());
+	mocks.touch = false;
+	mocks.pathOf.mockImplementation((id: string) => ({ a: 'Garage › Shelf A', b: 'Attic' })[id]);
+	localStorage.clear();
+});
+
+describe('QuickAddView: the form', () => {
+	it('disables Save and says in red what is missing', () => {
+		setup(false);
+		expect(saveButton()).toBeDisabled();
+		const note = screen.getByText('Name and location needed');
+		expect(note).toHaveClass('text-late-red');
+	});
+
+	it('enables Save once Name and Location are set, and says the draft is kept', async () => {
+		setup();
+		expect(screen.getByText('Name needed')).toBeInTheDocument();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Drill' } });
+		expect(saveButton()).toBeEnabled();
+		expect(screen.getByText('Draft saved on this device')).toBeInTheDocument();
+	});
+
+	it('shows the location path with its Last used chip, and a typed field has no chip', async () => {
+		setup();
+		expect(screen.getByRole('button', { name: /Garage › Shelf A/ })).toBeInTheDocument();
+		expect(screen.getByText('Last used')).toBeInTheDocument();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Drill' } });
+		expect(screen.getAllByTestId('source-chip')).toHaveLength(1);
+	});
+
+	it('picking a location in the sheet sets it with no chip', async () => {
+		setup(false);
+		await fireEvent.click(screen.getByRole('button', { name: /Choose a location/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Pick Attic' }));
+		expect(screen.getByRole('button', { name: /Attic/ })).toBeInTheDocument();
+		expect(screen.queryByTestId('source-chip')).toBeNull();
+	});
+
+	it('offers "or scan a location tag" on touch only', () => {
+		mocks.touch = true;
+		const { unmount } = setup();
+		expect(screen.getByText('or scan a location tag')).toBeInTheDocument();
+		unmount();
+		mocks.touch = false;
+		setup();
+		expect(screen.queryByText('or scan a location tag')).toBeNull();
+	});
+
+	it('starts quantity at 1', () => {
+		setup();
+		expect(screen.getByLabelText('Quantity')).toHaveValue('1');
+	});
+
+	it('the More fold names the filled folded fields when closed', async () => {
+		setup();
+		const fold = screen.getByText('More').closest('details')!;
+		expect(fold).not.toHaveAttribute('open');
+		fold.setAttribute('open', '');
+		await fireEvent.input(screen.getByLabelText('Model'), { target: { value: 'GSB 18' } });
+		await fireEvent.input(screen.getByLabelText('Serial'), { target: { value: 'S1' } });
+		expect(screen.getByText('More · Model, Serial')).toBeInTheDocument();
+		for (const label of [
+			'Manufacturer',
+			'Model',
+			'Serial',
+			'Price',
+			'Purchased from',
+			'Notes',
+			'Product barcode',
+		]) {
+			expect(within(fold).getByLabelText(label)).toBeInTheDocument();
+		}
+	});
+
+	it('shows a dashed AI pill for a different answer, and use puts it in the field', async () => {
+		setup();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Drill' } });
+		add.form.fill('name', 'Bosch drill', 'ai');
+		await fireEvent.click(await screen.findByRole('button', { name: /Use AI value for Name/ }));
+		expect(screen.getByLabelText('Name')).toHaveValue('Bosch drill');
+	});
+});
+
+describe('QuickAddView: saving', () => {
+	async function fillAndSave() {
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Kabel' } });
+		await fireEvent.click(saveButton());
+	}
+
+	it('saves with all typed fields and shows the confirmation card', async () => {
+		mocks.quickAdd.mockResolvedValue({
+			item: { id: 'i1', name: 'Kabel', assetId: '000-007' },
+			movedFrom: null,
+		});
+		mocks.problems.mockResolvedValue({ problems: ['no_photo', 'not_tagged', 'vague_name'] });
+		setup();
+		await fireEvent.input(screen.getByLabelText('Quantity'), { target: { value: '2' } });
+		await fireEvent.input(screen.getByLabelText('Description'), { target: { value: 'USB-C' } });
+		await fillAndSave();
+
+		expect(mocks.quickAdd).toHaveBeenCalledWith(
+			{ name: 'Kabel', locationId: 'a', quantity: 2, tagIds: [], description: 'USB-C' },
+			undefined
+		);
+		const card = await screen.findByRole('region', { name: 'Item saved' });
+		expect(within(card).getByText('Kabel')).toBeInTheDocument();
+		expect(within(card).getByText('Garage › Shelf A')).toBeInTheDocument();
+		expect(within(card).getByText('000-007')).toBeInTheDocument();
+		for (const hint of ['No photo', 'Not tagged', 'Vague name']) {
+			expect(within(card).getByText(hint)).toBeInTheDocument();
+		}
+		expect(
+			within(card).getByText(/Fix later in Cleanup, or now from the item page/)
+		).toBeInTheDocument();
+		expect(screen.queryByLabelText('Name')).toBeNull();
+	});
+
+	it('Open item goes to the item page', async () => {
+		mocks.quickAdd.mockResolvedValue({
+			item: { id: 'i1', name: 'Kabel', assetId: null },
+			movedFrom: null,
+		});
+		mocks.problems.mockResolvedValue({ problems: [] });
+		setup();
+		await fillAndSave();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Open item' }));
+		expect(mocks.goto).toHaveBeenCalledWith('/items/i1');
+	});
+
+	it('says nothing about fixing when there are no hints', async () => {
+		mocks.quickAdd.mockResolvedValue({
+			item: { id: 'i1', name: 'Bosch drill', assetId: '001-001' },
+			movedFrom: null,
+		});
+		mocks.problems.mockResolvedValue({ problems: [] });
+		setup();
+		await fillAndSave();
+		await screen.findByRole('region', { name: 'Item saved' });
+		expect(screen.queryByText(/Fix later in Cleanup/)).toBeNull();
+	});
+
+	it('Add another brings back an empty form with the location as Last used', async () => {
+		mocks.quickAdd.mockResolvedValue({
+			item: { id: 'i1', name: 'Kabel', assetId: null },
+			movedFrom: null,
+		});
+		mocks.problems.mockResolvedValue({ problems: [] });
+		setup();
+		await fillAndSave();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Add another' }));
+		expect(screen.getByLabelText('Name')).toHaveValue('');
+		expect(screen.getByRole('button', { name: /Garage › Shelf A/ })).toBeInTheDocument();
+		expect(screen.getByText('Last used')).toBeInTheDocument();
+	});
+
+	it('a failed save shows the error in the save bar and keeps the form', async () => {
+		mocks.quickAdd.mockRejectedValue(new Error('Homebox said no'));
+		setup();
+		await fillAndSave();
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent('Homebox said no');
+		expect(alert).toHaveClass('text-late-red');
+		expect(screen.getByLabelText('Name')).toHaveValue('Kabel');
+		expect(saveButton()).toBeEnabled();
+	});
+
+	it('Ctrl+Enter saves', async () => {
+		mocks.quickAdd.mockResolvedValue({
+			item: { id: 'i1', name: 'Kabel', assetId: null },
+			movedFrom: null,
+		});
+		mocks.problems.mockResolvedValue({ problems: [] });
+		setup();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Kabel' } });
+		await fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+		expect(mocks.quickAdd).toHaveBeenCalledTimes(1);
+	});
+
+	it('Ctrl+Enter does nothing while Name is missing', async () => {
+		setup();
+		await fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+		expect(mocks.quickAdd).not.toHaveBeenCalled();
+	});
+});

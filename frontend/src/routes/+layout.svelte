@@ -245,7 +245,7 @@
 
 <div class="flex min-h-dvh min-h-screen flex-col bg-oak font-interface text-ink">
 	{#if phoneShell}
-		<PhoneHeader {title} />
+		<PhoneHeader {title} {path} />
 	{:else if wideShell}
 		<Sidebar sections={sidebar} {path} />
 	{:else}

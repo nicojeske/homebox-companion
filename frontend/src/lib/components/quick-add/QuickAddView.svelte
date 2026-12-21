@@ -1,0 +1,90 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolveNavHref } from '$lib/navigation/config';
+	import { MORE_FIELDS } from '$lib/workflows/quickAddForm.svelte';
+	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
+	import ConfirmationCard from './ConfirmationCard.svelte';
+	import LocationField from './LocationField.svelte';
+	import QuickField from './QuickField.svelte';
+	import SaveBar from './SaveBar.svelte';
+	import TagsField from './TagsField.svelte';
+
+	/**
+	 * Quick-add (spec #42): one scrolling form for one item. Phone: one column. From 1024px,
+	 * DESIGN.md's Cabinet panes: the photo column on the left (an empty placeholder until photos
+	 * arrive) and the ruled two-column form on the right. After a save the confirmation card
+	 * replaces the form. The page only hosts this; state lives in `QuickAdd` (`lib/workflows`).
+	 */
+	let { add }: { add: QuickAdd } = $props();
+
+	const form = $derived(add.form);
+
+	function save(): void {
+		void add.save();
+	}
+
+	function onkeydown(event: KeyboardEvent): void {
+		if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && add.phase === 'form') {
+			event.preventDefault();
+			save();
+		}
+	}
+
+	function openItem(): void {
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+		if (add.saved) void goto(resolveNavHref(`/items/${add.saved.id}`));
+	}
+
+	const NUMERIC: Partial<Record<(typeof MORE_FIELDS)[number], 'numeric' | 'decimal'>> = {
+		price: 'decimal',
+		barcode: 'numeric',
+	};
+</script>
+
+<svelte:window {onkeydown} />
+
+{#if add.phase === 'saved' && add.saved}
+	<ConfirmationCard saved={add.saved} onopen={openItem} onadd={() => add.addAnother()} />
+{:else}
+	<div
+		class="grid grid-cols-1 items-start gap-section lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)]"
+	>
+		<!-- Photo column: an empty placeholder until photos arrive (wide layout only) -->
+		<div
+			class="hidden aspect-square place-items-center rounded-card border border-dashed border-ink-pencil text-label text-ink-pencil lg:grid"
+			data-testid="photo-column"
+		>
+			No photos yet
+		</div>
+
+		<div class="flex min-w-0 flex-col gap-md">
+			<div
+				class="grid grid-cols-1 rounded-card border border-card-edge bg-card-stock px-lg pb-sm lg:grid-cols-2 lg:gap-x-section"
+			>
+				<QuickField {form} name="name" wide />
+				<LocationField {form} />
+				<QuickField {form} name="quantity" inputmode="numeric" />
+				<TagsField {form} />
+				<QuickField {form} name="description" multiline wide />
+				<details class="group border-b border-ruled-line py-xs lg:col-span-2">
+					<summary
+						class="flex min-h-touch cursor-pointer list-none items-center text-label font-semibold text-ink-faded"
+						>{form.moreSummary}</summary
+					>
+					<div class="grid grid-cols-1 lg:grid-cols-2 lg:gap-x-section">
+						{#each MORE_FIELDS as name (name)}
+							<QuickField
+								{form}
+								{name}
+								inputmode={NUMERIC[name]}
+								multiline={name === 'notes'}
+								wide={name === 'notes'}
+							/>
+						{/each}
+					</div>
+				</details>
+			</div>
+			<SaveBar {add} onsave={save} />
+		</div>
+	</div>
+{/if}

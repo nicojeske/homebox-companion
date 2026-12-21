@@ -131,7 +131,46 @@ export interface ItemQrLookupResult {
 	locationName: string | null;
 }
 
+/** The body of `POST /api/items/quick-add` (`server/schemas/quick_add.py`). */
+export interface QuickAddRequest {
+	name: string;
+	locationId: string;
+	quantity: number;
+	tagIds: string[];
+	description?: string;
+	assetId?: string;
+	manufacturer?: string;
+	modelNumber?: string;
+	serialNumber?: string;
+	purchasePrice?: number;
+	purchaseFrom?: string;
+	notes?: string;
+	barcode?: string;
+	moveTagFrom?: string;
+}
+
+/** One of an item's open hints (`server/services/item_problems.py`), in the server's order. */
+export type ItemProblem = 'no_photo' | 'not_tagged' | 'vague_name';
+
+/** `POST /items/quick-add`'s answer: the created item and, with Move tag here, the old holder. */
+export interface QuickAddResult {
+	item: { id: string; name: string; assetId: string | null };
+	movedFrom: { id: string; name: string; isLocation: boolean } | null;
+}
+
 export const items = {
+	/** The one-call save of Quick-add (`server/api/item_quick_add.py`); all or nothing. */
+	quickAdd: (body: QuickAddRequest, signal?: AbortSignal) =>
+		request<QuickAddResult>('/items/quick-add', {
+			method: 'POST',
+			body: JSON.stringify(body),
+			signal,
+		}),
+
+	/** An item's open problems ("hints" on Quick-add's confirmation), from the search index. */
+	problems: (itemId: string, signal?: AbortSignal) =>
+		request<{ problems: ItemProblem[] }>(`/items/${itemId}/problems`, { signal }),
+
 	create: (data: BatchCreateRequest, options: CreateOptions = {}) =>
 		request<BatchCreateResponse>('/items', {
 			method: 'POST',

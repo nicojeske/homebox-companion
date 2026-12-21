@@ -69,9 +69,11 @@ def scripted_call(messages: list[dict]) -> tuple[str, dict] | None:
         return None
     ask = _text(messages[last_user]).strip()
     after = messages[last_user + 1 :]
-    if lent := LENT.search(ask):
+    lent = LENT.search(ask)
+    threw = THREW.search(ask)
+    if lent:
         item, final = lent["item"], "lend_item"
-    elif threw := THREW.search(ask):
+    elif threw:
         item, final = threw["item"], "mark_gone"
     else:
         return None
@@ -86,9 +88,10 @@ def scripted_call(messages: list[dict]) -> tuple[str, dict] | None:
     args: dict = {"item_id": found[1]}
     if final == "mark_gone":
         return final, {**args, "reason": "Thrown away"}
-    args["borrower"] = lent["who"]
-    if lent["due"]:
-        args["due_back"] = lent["due"]
+    if lent:
+        args["borrower"] = lent["who"]
+        if lent["due"]:
+            args["due_back"] = lent["due"]
     return final, args
 
 

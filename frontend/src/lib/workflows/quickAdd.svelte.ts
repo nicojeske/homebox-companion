@@ -11,6 +11,7 @@ import { locationStore } from '$lib/stores/locations.svelte';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { defaultLocation, loadLastLocation, saveLastLocation } from '$lib/utils/quickAddLocation';
 import { QuickAddForm } from './quickAddForm.svelte';
+import { QuickAddPhotos } from './quickAddPhotos.svelte';
 
 /** The confirmation card's content. */
 export interface SavedItem {
@@ -24,11 +25,14 @@ export interface SavedItem {
 
 export class QuickAdd {
 	readonly form = new QuickAddForm();
+	/** The photos on the form; they upload after the item is created. */
+	readonly photos = new QuickAddPhotos();
 	private _phase = $state<'form' | 'saved'>('form');
 	private _saving = $state(false);
 	private _error = $state<string | null>(null);
 	private _saved = $state<SavedItem | null>(null);
 	private _duplicates = $state<DuplicateCandidate[]>([]);
+	private _photoTotal = $state(0);
 
 	get phase(): 'form' | 'saved' {
 		return this._phase;
@@ -47,6 +51,10 @@ export class QuickAdd {
 	/** The likely duplicates the duplicate sheet shows; empty when the sheet is closed. */
 	get duplicates(): DuplicateCandidate[] {
 		return this._duplicates;
+	}
+	/** How many photos the saved item was given to upload, and how many still wait for a retry. */
+	get photoSummary(): { total: number; failed: number } {
+		return { total: this._photoTotal, failed: this.photos.items.length };
 	}
 
 	/**
@@ -107,6 +115,8 @@ export class QuickAdd {
 		this._duplicates = [];
 		this._error = null;
 		this.form.reset();
+		this.photos.clear();
+		this._photoTotal = 0;
 	}
 
 	private async findDuplicates(signal?: AbortSignal): Promise<DuplicateCandidate[]> {
@@ -126,10 +136,9 @@ export class QuickAdd {
 		try {
 			const result = await items.quickAdd(this.form.request(), signal);
 			saveLastLocation(location.id);
-			const problems = await items
-				.problems(result.item.id, signal)
-				.then((r) => r.problems)
-				.catch(() => []);
+			this._photoTotal = this.photos.items.length;
+			await this.uploadPhotos(result.item.id, signal);
+			const problems = await this.readProblems(result.item.id, signal);
 			this._saved = {
 				id: result.item.id,
 				name: result.item.name,
@@ -143,9 +152,36 @@ export class QuickAdd {
 		}
 	}
 
+	/** Upload the photos still on the form to the saved item (primary first). */
+	private uploadPhotos(itemId: string, signal?: AbortSignal): Promise<number> {
+		return this.photos.uploadTo((file) => items.uploadAttachment(itemId, file, { signal }));
+	}
+
+	private readProblems(itemId: string, signal?: AbortSignal): Promise<ItemProblem[]> {
+		return items
+			.problems(itemId, signal)
+			.then((r) => r.problems)
+			.catch(() => []);
+	}
+
+	/** Confirmation's Retry: upload the photos that failed, then read the hints again. */
+	async retryPhotos(signal?: AbortSignal): Promise<void> {
+		const saved = this._saved;
+		if (!saved || this._saving || this.photos.items.length === 0) return;
+		this._saving = true;
+		try {
+			await this.uploadPhotos(saved.id, signal);
+			this._saved = { ...saved, problems: await this.readProblems(saved.id, signal) };
+		} finally {
+			this._saving = false;
+		}
+	}
+
 	/** A blank form with the same location (chip Last used). */
 	addAnother(): void {
 		this.form.reset({ keepLocation: true });
+		this.photos.clear();
+		this._photoTotal = 0;
 		this._saved = null;
 		this._error = null;
 		this._duplicates = [];

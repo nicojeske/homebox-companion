@@ -11,11 +11,22 @@
 	 */
 	interface Props {
 		saved: SavedItem;
+		/** Photos given to upload, and how many are still waiting for a retry. */
+		photos?: { total: number; failed: number };
+		retrying?: boolean;
+		onretry?: () => void;
 		onopen: () => void;
 		onadd: () => void;
 	}
 
-	let { saved, onopen, onadd }: Props = $props();
+	let {
+		saved,
+		photos = { total: 0, failed: 0 },
+		retrying = false,
+		onretry,
+		onopen,
+		onadd,
+	}: Props = $props();
 </script>
 
 <section aria-label="Item saved" class="mx-auto flex max-w-xl flex-col gap-md">
@@ -30,6 +41,19 @@
 				<p class="font-record text-call-number-lg text-ink">{saved.assetId}</p>
 			{/if}
 		</div>
+		{#if photos.failed > 0}
+			<p
+				role="alert"
+				class="flex flex-wrap items-center gap-sm border-t border-ruled-line py-sm text-label text-late-red"
+			>
+				<span
+					>{photos.failed} of {photos.total}
+					{photos.total === 1 ? 'photo' : 'photos'} didn't upload</span
+				>
+				<span aria-hidden="true">·</span>
+				<Button variant="line" size="sm" onclick={onretry} loading={retrying}>Retry</Button>
+			</p>
+		{/if}
 		{#if saved.problems.length > 0}
 			<div class="flex flex-col gap-xs border-t border-ruled-line py-sm">
 				<ul class="flex flex-wrap gap-xs" aria-label="Hints">

@@ -5,7 +5,6 @@
 	import { MORE_FIELDS } from '$lib/workflows/quickAddForm.svelte';
 	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import Button from '$lib/components/Button.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import type { DuplicateCandidate } from '$lib/api/items';
 	import LookupCard from './LookupCard.svelte';

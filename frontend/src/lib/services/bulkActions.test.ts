@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { confirmFor, moveSpec, type BulkTarget } from './bulkActions';
+import {
+	addTagSpec,
+	confirmFor,
+	moveSpec,
+	removeTagSpec,
+	tagsOn,
+	type BulkTarget,
+} from './bulkActions';
 
 const home = { status: 'home', loan: null } as const;
 const lent = { status: 'lent', loan: null } as const;

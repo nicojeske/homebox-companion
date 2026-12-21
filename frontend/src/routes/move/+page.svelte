@@ -2,6 +2,7 @@
 	import { RotateCcw } from 'lucide-svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import CameraStrip from '$lib/components/camera/CameraStrip.svelte';
 	import DestinationDivider from '$lib/components/move/DestinationDivider.svelte';
@@ -87,6 +88,9 @@
 		await getInitPromise();
 		if (!routeGuards.move()) return;
 		await task.start();
+		// Move here (a location page) opens this with that location as the Destination.
+		const to = page.url.searchParams.get('to');
+		if (to) await task.setLocation(to);
 		// Never register after the page closed: a task left registered swallows every later scan.
 		if (destroyed) return;
 		unregister = scanRouter.registerTask({

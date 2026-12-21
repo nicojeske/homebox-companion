@@ -191,7 +191,10 @@ export function rowChange(row: ItemRow, input: string): RowChange {
 		case 'number': {
 			if (text === '') return write({ fields: { [row.label]: null } });
 			const number = parseNumber(text);
-			if (number === undefined) return invalid('Enter a number, like 12.');
+			// Homebox keeps a number field as an integer.
+			if (number === undefined || !Number.isInteger(number)) {
+				return invalid('Enter a whole number, like 12.');
+			}
 			return number === parseNumber(row.value)
 				? { kind: 'unchanged' }
 				: write({ fields: { [row.label]: String(number) } });

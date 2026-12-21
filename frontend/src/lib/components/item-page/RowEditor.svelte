@@ -91,9 +91,9 @@
 				bind:value
 				{onkeydown}
 				type="text"
-				inputmode={row.kind === 'quantity' || row.kind === 'barcode'
+				inputmode={row.kind === 'quantity' || row.kind === 'barcode' || row.kind === 'number'
 					? 'numeric'
-					: row.kind === 'price' || row.kind === 'number'
+					: row.kind === 'price'
 						? 'decimal'
 						: undefined}
 				class={fieldClass}

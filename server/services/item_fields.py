@@ -6,7 +6,7 @@ custom field whose ``id`` is missing from the payload (homebox-upkeep-api resear
 ``fields`` list as Homebox returned it and changes only the named entries.
 
 The item page shows and edits every custom field as text (spec #40, Details): a number
-field reads "18", a boolean "Yes" / "No", and a saved text is written back into the
+field (an integer in Homebox) reads "18", a boolean "Yes" / "No", and a saved text is written back into the
 field's own typed value (``numberValue`` / ``booleanValue``), keeping its id and type.
 """
 
@@ -26,7 +26,7 @@ def field_text(entry: dict[str, Any]) -> str:
     match entry.get("type"):
         case "number":
             number = entry.get("numberValue") or 0
-            return str(int(number)) if float(number).is_integer() else str(number)
+            return str(int(number)) if float(number).is_integer() else str(number)  # Homebox: int
         case "boolean":
             return _YES if entry.get("booleanValue") else _NO
         case _:
@@ -44,7 +44,10 @@ def _set_value(entry: dict[str, Any], value: str) -> None:
                 number = math.nan
             if not math.isfinite(number):
                 raise HTTPException(status_code=422, detail=f"{name} takes a number, like 12.")
-            entry["numberValue"] = int(number) if number.is_integer() else number
+            # Homebox keeps a number field as an integer (a PUT with 2.5 fails with a 500).
+            if not number.is_integer():
+                raise HTTPException(status_code=422, detail=f"{name} takes a whole number, like 12.")
+            entry["numberValue"] = int(number)
         case "boolean":
             answer = value.strip().casefold()
             if answer not in (_YES.casefold(), _NO.casefold(), "true", "false"):

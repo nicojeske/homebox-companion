@@ -17,7 +17,6 @@ COLOR = {"id": "f3", "type": "text", "name": "Color", "textValue": "Teal", "numb
     [
         (COLOR, "Teal"),
         (VOLTAGE, "18"),
-        ({**VOLTAGE, "numberValue": 2.5}, "2.5"),
         ({**VOLTAGE, "numberValue": 0}, "0"),
         (CORDLESS, "Yes"),
         ({**CORDLESS, "booleanValue": False}, "No"),
@@ -35,8 +34,8 @@ def test_a_number_field_saves_its_number_and_keeps_its_id_and_type():
     assert fields[1] == COLOR
 
 
-def test_a_number_field_takes_a_decimal_comma():
-    assert merge_custom_fields([VOLTAGE], {"Voltage": "3,5"})[0]["numberValue"] == 3.5
+def test_a_number_field_takes_a_whole_number_written_with_a_decimal_part_of_zero():
+    assert merge_custom_fields([VOLTAGE], {"Voltage": "12,0"})[0]["numberValue"] == 12
 
 
 def test_a_boolean_field_saves_yes_and_no():
@@ -49,6 +48,8 @@ def test_a_boolean_field_saves_yes_and_no():
     [
         (VOLTAGE, "eighteen", "Voltage takes a number, like 12."),
         (VOLTAGE, "inf", "Voltage takes a number, like 12."),
+        # Homebox keeps a number field as an integer: 2.5 makes its PUT fail with a 500.
+        (VOLTAGE, "2.5", "Voltage takes a whole number, like 12."),
         (CORDLESS, "maybe", "Cordless takes Yes or No."),
     ],
 )

@@ -241,6 +241,8 @@ async def test_on_a_first_build_text_search_answers_before_the_vectors_are_made(
     assert index.complete and len(index.items) == 3
     assert _ids(search(index, SearchQuery(q="kettle")).hits) == ["kettle"]
     assert len(index.vectors) == 0
+    # The text refresh is done: the status says so (a client polling it stops), vectors still come
+    assert (index.status.refreshing, index.status.building, index.status.updated_at is not None) == (False, False, True)
     release.set()
     await refresh
     assert len(index.vectors) == 3

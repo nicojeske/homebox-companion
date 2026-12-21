@@ -86,7 +86,7 @@ class HomeboxReader(Protocol):
 class IndexStatus:
     """Where the index stands. ``building``: the first build is running (results come from what is
     indexed so far, ``indexed`` of ``total``; otherwise both are the number of items held).
-    ``refreshing``: any refresh is running.
+    ``refreshing``: a refresh is reading Homebox (its vectors and save may still follow).
     ``updated_at``: when the last refresh finished (ISO 8601, UTC), ``None`` before the first."""
 
     building: bool
@@ -137,6 +137,7 @@ class SearchIndex:
         self._corpus: Corpus | None = None
         self._corpus_built_at = 0.0
         self._task: asyncio.Task[None] | None = None
+        self._reading = False
         self._embedding: asyncio.Task[None] | None = None
         self._pending = 0
         self._total = 0
@@ -166,7 +167,9 @@ class SearchIndex:
 
     @property
     def refreshing(self) -> bool:
-        return self._task is not None and not self._task.done()
+        """A refresh is reading Homebox. Its tail (making vectors, saving) doesn't count: the
+        text index is up to date by then, and a client waiting for the refresh can stop."""
+        return self._reading
 
     @property
     def corpus(self) -> Corpus:
@@ -219,9 +222,10 @@ class SearchIndex:
     # -- refreshing ------------------------------------------------------------------------
 
     def refresh(self, reader: HomeboxReader, token: str) -> asyncio.Task[None]:
-        """Start a refresh, or join the one running. Await the task to wait for it; it never
-        raises (a failed refresh is logged and leaves the index ``stale``)."""
+        """Start a refresh, or join the one running. Await the task to wait for all of it (vectors
+        and save included); it never raises (a failed refresh is logged and leaves the index ``stale``)."""
         if self._task is None or self._task.done():
+            self._reading = True  # already for whoever reads the status before the task starts
             self._task = asyncio.create_task(self._refresh(reader, token), name=f"search-refresh-{self.group_id}")
         return self._task
 
@@ -257,6 +261,7 @@ class SearchIndex:
             logger.warning(f"Search index refresh for group {self.group_id} failed: {error!r}")
         finally:
             self._pending = 0
+            self._reading = False
         await self.embed()
         await self.save()
 

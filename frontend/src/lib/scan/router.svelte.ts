@@ -5,7 +5,9 @@
  * - **Queue:** codes are handled one at a time, in order, never dropped.
  * - **Outside a task:** each code is resolved, looked up and decided by the scan rule
  *   (`rule.ts`). In a burst only the last code navigates; each earlier one shows a
- *   toast "<code> · a later scan wins" (checked before its lookup and again after).
+ *   toast "<code> · a later scan wins" (checked before its lookup and again after a short
+ *   settle window that follows it, so a burst whose lookups are quicker than the scanner
+ *   still counts as one).
  *   Success is confirmed with `feedback(true)`, Search fallbacks and errors with
  *   `feedback(false)`.
  * - **Tasks:** a screen registers with `registerTask`, naming the code kinds it handles;
@@ -39,7 +41,18 @@ export interface ScanRouterDeps {
 	open(decision: ScanDecision): Promise<void>;
 	/** Physical confirmation: short buzz and green flash (true), triple buzz and red flash (false). */
 	feedback(ok: boolean): void;
-	toast(message: string, type: 'info' | 'warning' | 'error', action?: ToastAction): void;
+	/** `group`: toasts of one group are all shown together (the later-scan-wins burst). */
+	toast(
+		message: string,
+		type: 'info' | 'warning' | 'error',
+		action?: ToastAction,
+		group?: string
+	): void;
+	/**
+	 * Outside a task, how long a looked-up code waits for a later one before it navigates
+	 * (default 0). The window ends as soon as another code arrives. See `SCAN_SETTLE_MS`.
+	 */
+	settleMs?: number;
 }
 
 export type CodeKind = ScannedCode['kind'];
@@ -68,6 +81,9 @@ interface Queued {
 	rule: boolean;
 }
 
+/** The toast group of the "a later scan wins" toasts: the stack shows them all. */
+export const LATER_SCAN_GROUP = 'later-scan';
+
 /** How a code is named in a toast: its asset ID when it is one, else the scanned text. */
 function codeLabel(code: ScannedCode, raw: string): string {
 	return code.kind === 'asset' ? code.assetId : raw;
@@ -89,6 +105,8 @@ export class ScanRouter {
 	 */
 	private tasks = $state.raw<ReadonlyArray<{ task: ScanTask }>>([]);
 	private draining: Promise<void> | null = null;
+	/** Ends the current settle window early: a later code has arrived. */
+	private endSettle: (() => void) | null = null;
 
 	constructor(private readonly deps: ScanRouterDeps) {}
 
@@ -107,7 +125,10 @@ export class ScanRouter {
 
 	private enqueue(raw: string, rule: boolean): Promise<void> {
 		const text = raw.trim();
-		if (text) this.queue.push({ raw: text, rule });
+		if (text) {
+			this.queue.push({ raw: text, rule });
+			this.endSettle?.();
+		}
 		if (!this.draining && this.queue.length > 0) this.draining = this.drain();
 		return this.draining ?? Promise.resolve();
 	}
@@ -145,10 +166,30 @@ export class ScanRouter {
 		}
 	}
 
+	/** Wait up to `settleMs` for a later code; returns at once if one is already queued. */
+	private settle(): Promise<void> {
+		const ms = this.deps.settleMs ?? 0;
+		if (ms <= 0 || this.queue.some((next) => !next.rule)) return Promise.resolve();
+		return new Promise((done) => {
+			const finish = () => {
+				clearTimeout(timer);
+				this.endSettle = null;
+				done();
+			};
+			const timer = setTimeout(finish, ms);
+			this.endSettle = finish;
+		});
+	}
+
 	/** A later code is waiting: this one only says so (outside a task). */
 	private superseded(code: ScannedCode, raw: string): boolean {
 		if (!this.queue.some((next) => !next.rule)) return false;
-		this.deps.toast(`${codeLabel(code, raw)} · a later scan wins`, 'info');
+		this.deps.toast(
+			`${codeLabel(code, raw)} · a later scan wins`,
+			'info',
+			undefined,
+			LATER_SCAN_GROUP
+		);
 		return true;
 	}
 
@@ -166,7 +207,10 @@ export class ScanRouter {
 			}
 
 			const lookup = await this.deps.lookup(code, raw);
-			if (!rule && this.superseded(code, raw)) return;
+			if (!rule) {
+				await this.settle();
+				if (this.superseded(code, raw)) return;
+			}
 
 			const decision = decideScan(lookup);
 			if (decision.open === 'search' && decision.warning) {

@@ -21,6 +21,16 @@ import type { ScanDecision } from './rule';
 /** A toast with a button (Open on the foreign-code warning) stays long enough to reach it. */
 const ACTION_TOAST_MS = 8000;
 
+/**
+ * How long a looked-up code waits for a later one before it navigates (outside a task).
+ * A BLE scanner sends a burst 20-150 ms apart, quicker than a person can re-aim and pull the
+ * trigger again (well over 300 ms), and a lookup against a nearby Homebox often finishes in
+ * between, so without a window every code of a burst would navigate. 250 ms covers a burst
+ * with room to spare while a single scan still opens in under a quarter second, inside the
+ * ~400 ms that feels instant. The window ends early when the next code arrives.
+ */
+export const SCAN_SETTLE_MS = 250;
+
 /** Carry a scan decision out. The stand-ins (spec #39) are Browse filtered or searched. */
 export async function openDecision(decision: ScanDecision): Promise<void> {
 	switch (decision.open) {
@@ -53,10 +63,11 @@ export const scanRouter = new ScanRouter({
 	lookup: lookupScan,
 	open: openDecision,
 	feedback: (ok) => scanFeedback.signal(ok),
-	toast: (message, type, action) =>
+	settleMs: SCAN_SETTLE_MS,
+	toast: (message, type, action, group) =>
 		void (action
-			? showToast(message, type, ACTION_TOAST_MS, { action })
-			: showToast(message, type)),
+			? showToast(message, type, ACTION_TOAST_MS, { action, group })
+			: showToast(message, type, undefined, { group })),
 });
 
 /** Route every BLE scan through the router. Returns the unsubscribe. */

@@ -65,6 +65,12 @@ class ItemVectors:
     def __contains__(self, item_id: object) -> bool:
         return item_id in self._vectors
 
+    def copy(self) -> ItemVectors:
+        """A copy that later changes to this one don't reach (vectors are replaced, never changed)."""
+        copy = ItemVectors(self.model_id)
+        copy._keys, copy._vectors = dict(self._keys), dict(self._vectors)
+        return copy
+
     def reset(self, model_id: str) -> None:
         """Drop every vector: the next ones come from ``model_id``."""
         self.model_id = model_id

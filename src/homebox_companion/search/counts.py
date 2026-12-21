@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from .index import SearchIndex
-from .query import _DUE_BACK, _LENT_TO, _day, _lent_order
+from .loans import DUE_BACK, LENT_TO, day, is_lent, lent_order
 from .records import IndexedItem
 
 
@@ -35,20 +35,20 @@ class SearchCounts:
 
 
 def _ref(item: IndexedItem, today: date) -> LoanRef:
-    due = _day(item.field(_DUE_BACK))
+    due = day(item.field(DUE_BACK))
     return LoanRef(
         item=item,
-        borrower=item.field(_LENT_TO) or "",
-        due_back=item.field(_DUE_BACK) or None,
+        borrower=item.field(LENT_TO) or "",
+        due_back=item.field(DUE_BACK) or None,
         days_overdue=max((today - due).days, 0) if due else 0,
     )
 
 
 def counts(index: SearchIndex, today: date) -> SearchCounts:
     """Lent, overdue (by ``today``, the device's date) and Gone counts of ``index``."""
-    loans = _lent_order([i for i in index.items.values() if not i.gone and i.field(_LENT_TO)], today)
-    overdue = [i for i in loans if (due := _day(i.field(_DUE_BACK))) and due < today]
-    upcoming = next((i for i in loans[len(overdue) :] if _day(i.field(_DUE_BACK))), None)
+    loans = lent_order([i for i in index.items.values() if is_lent(i)], today)
+    overdue = [i for i in loans if (due := day(i.field(DUE_BACK))) and due < today]
+    upcoming = next((i for i in loans[len(overdue) :] if day(i.field(DUE_BACK))), None)
     return SearchCounts(
         lent=len(loans),
         overdue=len(overdue),

@@ -11,8 +11,10 @@ import asyncio
 import pytest
 from search_fakes import FakeHomebox
 
+from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.homebox.client import HomeboxWrite
 from homebox_companion.search import SearchIndex, SearchQuery, search
+from homebox_companion.search import index as search_index
 
 TOKEN = "token"
 
@@ -183,6 +185,38 @@ async def test_during_the_first_build_the_status_counts_indexed_of_total_and_sea
 
 
 @pytest.mark.asyncio
+async def test_during_the_first_build_typed_searches_rebuild_the_word_index_at_most_once_a_second(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from homebox_companion.search import matching
+
+    built: list[int] = []
+
+    class _Counted(matching.Corpus):
+        def __init__(self, index, words_cache=None) -> None:
+            built.append(len(index.items))
+            super().__init__(index, words_cache)
+
+    monkeypatch.setattr(search_index, "Corpus", _Counted)
+    homebox = _GatedHomebox()
+    for n in range(6):
+        homebox.add_item(f"item-{n}", f"Item {n}")
+    index = SearchIndex("group-1")
+    index.ensure_fresh(homebox, TOKEN)
+
+    for fetched in range(1, 6):
+        homebox.gate.release()
+        await _until(lambda fetched=fetched: len(index.items) == fetched)
+        assert search(index, SearchQuery(q="item")).total >= 1
+    assert built == [1]
+
+    homebox.gate.release()
+    await index.refresh(homebox, TOKEN)
+    assert search(index, SearchQuery(q="item")).total == 6  # done building: up to date at once
+    assert built == [1, 6]
+
+
+@pytest.mark.asyncio
 async def test_a_failed_refresh_leaves_the_index_stale_for_the_next_request() -> None:
     class _Down(FakeHomebox):
         async def list_items(self, token: str, **kwargs) -> dict:
@@ -194,6 +228,57 @@ async def test_a_failed_refresh_leaves_the_index_stale_for_the_next_request() ->
 
     assert index.stale is True
     assert index.status.refreshing is False
+
+
+@pytest.mark.asyncio
+async def test_after_a_failed_refresh_requests_wait_before_trying_again_but_an_explicit_refresh_runs_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _Down(FakeHomebox):
+        async def list_items(self, token: str, **kwargs) -> dict:
+            self.calls["list_items"] += 1
+            raise ConnectionError("Homebox is down")
+
+    homebox = _Down()
+    index = SearchIndex("group-1")
+    await index.refresh(homebox, TOKEN)
+
+    for _ in range(3):
+        index.ensure_fresh(homebox, TOKEN)
+        await asyncio.sleep(0)
+    assert homebox.calls["list_items"] == 1
+
+    await index.refresh(homebox, TOKEN)
+    assert homebox.calls["list_items"] == 2
+
+    monkeypatch.setattr(search_index, "RETRY_AFTER_FAILURE", 0.0)
+    index.ensure_fresh(homebox, TOKEN)
+    await index.refresh(homebox, TOKEN)
+    assert homebox.calls["list_items"] == 3
+
+
+@pytest.mark.asyncio
+async def test_a_refresh_that_fails_on_one_item_leaves_no_fetch_running_behind_it() -> None:
+    class _OneBroken(FakeHomebox):
+        async def get_item_paced(self, token: str, item_id: str) -> dict:
+            if item_id == "item-19":  # the newest: fetched first
+                raise HomeboxAPIError(message="Get item failed with 500", context={"status_code": 500})
+            await asyncio.sleep(0)
+            return await super().get_item_paced(token, item_id)
+
+    homebox = _OneBroken()
+    for n in range(20):
+        homebox.add_item(f"item-{n}", f"Item {n}")
+    index = SearchIndex("group-1")
+
+    await index.refresh(homebox, TOKEN)
+    fetched = len(homebox.fetched)
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+    assert len(homebox.fetched) == fetched
+    assert index.status.indexed >= 0
+    assert index.stale is True
 
 
 # -- write-through: what the client's write listener hands the index ---------------------------
@@ -325,3 +410,64 @@ async def test_a_later_refresh_is_not_a_build_and_keeps_counting_the_indexed_ite
     assert (status.building, status.refreshing, status.indexed, status.total) == (False, True, 1, 1)
     homebox.gate.release()
     await refresh
+
+
+# -- items inside a container item ------------------------------------------------------------
+
+
+def _basement_with_a_toolbox() -> FakeHomebox:
+    homebox = FakeHomebox()
+    homebox.add_location("loc-basement", "Basement")
+    homebox.add_location("loc-shelf", "Shelf A", parent="loc-basement")
+    homebox.add_location("loc-kitchen", "Kitchen")
+    homebox.add_item("toolbox", "Red toolbox", parent="loc-shelf")
+    homebox.add_item("bits", "Drill bits", parent="toolbox")
+    homebox.add_item("old-bits", "Worn bits", parent="toolbox", archived=True)
+    return homebox
+
+
+@pytest.mark.asyncio
+async def test_an_item_in_a_container_item_has_the_location_path_then_the_container() -> None:
+    index = await _built(_basement_with_a_toolbox())
+
+    assert [segment.name for segment in index.path(index.items["bits"])] == ["Basement", "Shelf A", "Red toolbox"]
+    assert "toolbox" not in index.locations
+    hit = search(index, SearchQuery(q="shelf bits")).hits[0]
+    assert hit.item.id == "bits"
+
+
+@pytest.mark.asyncio
+async def test_the_location_filter_and_places_counts_follow_a_container_item_to_its_location() -> None:
+    index = await _built(_basement_with_a_toolbox())
+
+    assert sorted(_names(index, SearchQuery(location="loc-basement"))) == ["Drill bits", "Red toolbox", "Worn bits"]
+    assert sorted(_names(index, SearchQuery(location="loc-shelf"))) == ["Drill bits", "Red toolbox", "Worn bits"]
+    assert _names(index, SearchQuery(location="loc-kitchen")) == []
+    counts = {entry.location.name: entry.item_count for entry in index.location_entries()}
+    assert counts == {"Basement": 2, "Shelf A": 2, "Kitchen": 0}  # the gone one isn't counted
+
+
+@pytest.mark.asyncio
+async def test_a_write_into_a_container_item_invents_no_location() -> None:
+    homebox = _basement_with_a_toolbox()
+    homebox.add_item("tape", "Tape", parent="loc-kitchen")
+    index = await _built(homebox)
+
+    moved = homebox.edit("tape", parent_id="toolbox")
+    await index.apply(homebox, TOKEN, HomeboxWrite("item", "tape", moved))
+
+    assert sorted(index.locations) == ["loc-basement", "loc-kitchen", "loc-shelf"]
+    assert [segment.name for segment in index.path(index.items["tape"])] == ["Basement", "Shelf A", "Red toolbox"]
+
+
+@pytest.mark.asyncio
+async def test_a_write_naming_a_location_made_since_the_last_refresh_reloads_the_tree() -> None:
+    homebox = _basement_with_a_toolbox()
+    homebox.add_item("tape", "Tape", parent="loc-kitchen")
+    index = await _built(homebox)
+
+    homebox.add_location("loc-drawer", "Drawer", parent="loc-kitchen")  # made outside the companion
+    moved = homebox.edit("tape", parent_id="loc-drawer")
+    await index.apply(homebox, TOKEN, HomeboxWrite("item", "tape", moved))
+
+    assert [segment.name for segment in index.path(index.items["tape"])] == ["Kitchen", "Drawer"]

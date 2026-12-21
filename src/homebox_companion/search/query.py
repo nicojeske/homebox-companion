@@ -1,5 +1,5 @@
-"""The one search function every caller goes through: the API, later the chat tools, pickers
-and the quick-add duplicate check.
+"""The one search function every caller goes through: the Search API (and with it the pickers),
+the counts and the chat tools.
 
 ``search(index, query)`` reads a ``SearchIndex`` and answers a ``SearchQuery``. An empty query
 lists **Recently added** (newest first). A typed query is matched typo-tolerantly and ranked
@@ -9,7 +9,8 @@ came from with a snippet of it, and the result carries a corrected query when a 
 misspelt (Did you mean). When a typed query has fewer than ``MAYBE_MEANT_BELOW`` hits, the
 result also carries up to ``MAX_MAYBE_MEANT`` items found by meaning (**Maybe you meant**, ADR
 0003): the query's vector against the item vectors (``vectors``), at least ``SIMILARITY_FLOOR``
-similar, the filters applied, the hits left out. Without an available embedder there are none.
+similar, the filters applied, the hits left out. A query without a real word (only codes such as
+``XK22`` or ``001-281``) gets none, nor does one without an available embedder.
 """
 
 from __future__ import annotations
@@ -22,7 +23,20 @@ from loguru import logger
 
 from .embedder import SIMILARITY_FLOOR
 from .index import SearchIndex
-from .matching import SnippetPart, Term, corpus_of, did_you_mean, fold, highlights, match_term, snippet, terms_of
+from .loans import GONE_DATE, day, is_lent, lent_order
+from .matching import (
+    Quality,
+    SnippetPart,
+    Term,
+    did_you_mean,
+    fold,
+    highlights,
+    match_term,
+    match_words,
+    snippet,
+    terms_of,
+    words_of,
+)
 from .records import IndexedItem, LocationEntry, parse_time
 
 PAGE_SIZE = 50
@@ -30,16 +44,13 @@ MAX_PLACES = 3
 MAYBE_MEANT_BELOW = 5
 """A typed query with fewer hits than this gets Maybe you meant."""
 MAX_MAYBE_MEANT = 5
-
-# The state fields the companion writes (mirrors ``server/services/companion_fields.py``; the
-# library never imports ``server/``).
-_LENT_TO = "Lent to"
-_LENT_SINCE = "Lent since"
-_DUE_BACK = "Due back"
-_GONE_DATE = "Gone date"
+MEANING_WORD_LETTERS = 3
+"""Maybe you meant needs a query word of at least this many letters and no digit: a query of codes
+only (an asset ID, a serial, "m8") has no meaning to look for."""
 
 type TagMode = Literal["all", "any"]
 type StateFilter = Literal["any", "lent", "gone"]
+type ListOrder = Literal["default", "az"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +68,9 @@ class SearchQuery:
     """``lent``: items with a loan (not gone); ``gone``: archived items."""
     today: date | None = None
     """The device's date, for overdue loans (the server's date when ``None``; the API always passes it)."""
+    order: ListOrder = "default"
+    """Without a typed query: ``default`` orders as Search does (see ``search``); ``az`` lists A-Z
+    by name whatever the filters, gone items after every item that isn't (chat's ``list_items``)."""
 
     @property
     def filtered(self) -> bool:
@@ -98,13 +112,6 @@ def _newest_first(items: list[IndexedItem]) -> list[IndexedItem]:
     return sorted(items, key=lambda item: parse_time(item.created_at), reverse=True)
 
 
-def _day(text: str | None) -> date | None:
-    try:
-        return date.fromisoformat(text) if text else None
-    except ValueError:
-        return None
-
-
 def _filter(index: SearchIndex, query: SearchQuery) -> set[str] | None:
     """Ids of the items passing the filters, or ``None`` when no filter is set."""
     if not query.filtered:
@@ -119,7 +126,7 @@ def _filter(index: SearchIndex, query: SearchQuery) -> set[str] | None:
     wanted = set(query.tags)
     keep: set[str] = set()
     for item in index.items.values():
-        if below is not None and item.parent_id not in below:
+        if below is not None and index.location_of(item) not in below:
             continue
         if wanted:
             have = wanted.intersection(item.tag_ids)
@@ -127,7 +134,7 @@ def _filter(index: SearchIndex, query: SearchQuery) -> set[str] | None:
                 continue
         if query.state == "gone" and not item.gone:
             continue
-        if query.state == "lent" and (item.gone or not item.field(_LENT_TO)):
+        if query.state == "lent" and not is_lent(item):
             continue
         keep.add(item.id)
     return keep
@@ -137,42 +144,30 @@ def _az(items: list[IndexedItem]) -> list[IndexedItem]:
     return sorted(items, key=lambda item: (fold(item.name), item.name, item.id))
 
 
-def _lent_order(items: list[IndexedItem], today: date) -> list[IndexedItem]:
-    """Overdue first (most overdue on top), then by due date, then undated loans by Lent since
-    (oldest first; no date last)."""
-    far = date.max
-
-    def key(item: IndexedItem) -> tuple[int, date, date, str]:
-        due = _day(item.field(_DUE_BACK))
-        since = _day(item.field(_LENT_SINCE)) or far
-        if due is None:
-            return (2, far, since, fold(item.name))
-        return (0 if due < today else 1, due, since, fold(item.name))
-
-    return sorted(items, key=key)
-
-
 def _gone_order(items: list[IndexedItem]) -> list[IndexedItem]:
     """Newest Gone date first; gone items without a date last."""
 
     def key(item: IndexedItem) -> tuple[int, int]:
-        gone_on = _day(item.field(_GONE_DATE))
+        gone_on = day(item.field(GONE_DATE))
         return (0, -gone_on.toordinal()) if gone_on else (1, 0)
 
     return sorted(_newest_first(items), key=key)
 
 
 def _places(index: SearchIndex, terms: list[Term]) -> list[LocationEntry]:
-    """Up to ``MAX_PLACES`` locations whose name holds every term: exact names first, then names
-    starting with the query, then the rest, the fuller ones first."""
-    wanted = [term.text for term in terms]
+    """Up to ``MAX_PLACES`` locations whose name matches every term by the same word rules as
+    items (exact, prefix for short terms and the last one, typos within the budget): exact names
+    first, then names starting with the query, then names without a typo, the fuller ones first."""
+    phrase = " ".join(term.text for term in terms)
     scored: list[tuple[tuple[int, int, str], LocationEntry]] = []
     for entry in index.location_entries():
         name = fold(entry.location.name)
-        if not all(word in name for word in wanted):
+        words = list(dict.fromkeys(word.text for word in words_of(entry.location.name)))
+        matched = [match_words(term, words) for term in terms]
+        if not all(matched):
             continue
-        phrase = " ".join(wanted)
-        rank = 0 if name == phrase else 1 if name.startswith(phrase) else 2
+        typo = any(all(m.quality == Quality.FUZZY for m in found.values()) for found in matched)
+        rank = 0 if name == phrase else 1 if name.startswith(phrase) else 3 if typo else 2
         scored.append(((rank, -entry.item_count, name), entry))
     scored.sort(key=lambda pair: pair[0])
     return [entry for _, entry in scored[:MAX_PLACES]]
@@ -197,16 +192,24 @@ def _maybe_meant(index: SearchIndex, q: str, allowed: set[str] | None, shown: se
     return [SearchHit(index.items[item_id], score=score) for item_id, score in ordered[:MAX_MAYBE_MEANT]]
 
 
+def _wants_meaning(terms: list[Term], hits: int) -> bool:
+    """Few hits, and a word with a meaning (see ``MEANING_WORD_LETTERS``)."""
+    has_word = any(len(term.text) >= MEANING_WORD_LETTERS and term.text.isalpha() for term in terms)
+    return hits < MAYBE_MEANT_BELOW and has_word
+
+
 def search(index: SearchIndex, query: SearchQuery) -> SearchResult:
     """Answer ``query`` from ``index`` (whatever it holds so far while a first build runs)."""
     terms = terms_of(query.q)
     allowed = _filter(index, query)
     if not terms:
         items = [item for item in index.items.values() if allowed is None or item.id in allowed]
-        if allowed is None:
+        if query.order == "az":
+            items = sorted(_az(items), key=lambda item: item.gone)
+        elif allowed is None:
             items = _newest_first(items)
         elif query.state == "lent":
-            items = _lent_order(items, query.today or date.today())
+            items = lent_order(items, query.today or date.today())
         elif query.state == "gone":
             items = _gone_order(items)
         else:
@@ -214,9 +217,9 @@ def search(index: SearchIndex, query: SearchQuery) -> SearchResult:
         page = items[query.offset : query.offset + query.limit]
         return SearchResult(hits=[SearchHit(item) for item in page], total=len(items))
 
-    corpus = corpus_of(index)
+    corpus = index.corpus
     matches = [match_term(corpus, term) for term in terms]
-    found = set(matches[0].best).intersection(*(m.best for m in matches[1:]))
+    found = set(matches[0].best).intersection(*(m.best for m in matches[1:]), index.items)
     if allowed is not None:
         found &= allowed
     scores = {item_id: sum(m.best[item_id][0] for m in matches) for item_id in found}
@@ -242,5 +245,5 @@ def search(index: SearchIndex, query: SearchQuery) -> SearchResult:
         total=len(ranked),
         did_you_mean=did_you_mean(corpus, query.q, terms),
         places=_places(index, terms),
-        maybe_meant=_maybe_meant(index, query.q, allowed, found) if len(found) < MAYBE_MEANT_BELOW else [],
+        maybe_meant=_maybe_meant(index, query.q, allowed, found) if _wants_meaning(terms, len(found)) else [],
     )

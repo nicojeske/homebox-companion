@@ -133,11 +133,12 @@ def test_an_unknown_location_or_tag_is_an_error_the_assistant_can_read() -> None
     assert _run(executor, "list_items", {"tag_ids": ["Nope"]}).error == "Tag 'Nope' not found"
 
 
-def test_list_items_by_location_name_includes_nested_locations_a_to_z() -> None:
+def test_list_items_by_location_name_includes_nested_locations_a_to_z_gone_ones_last() -> None:
     result = _run(_executor(), "list_items", {"location_name": "garage"})
 
-    assert _names(result.data["items"]) == ["Bosch drill", "Hand saw", "Ladder"]  # Old radio is gone
-    assert result.data["pagination"]["total"] == 3
+    assert _names(result.data["items"]) == ["Bosch drill", "Hand saw", "Ladder", "Old radio"]
+    assert result.data["items"][-1]["state"]["status"] == "gone"
+    assert result.data["pagination"]["total"] == 4
 
 
 def test_list_items_by_location_id_tag_mode_and_state() -> None:
@@ -162,9 +163,12 @@ def test_list_items_without_filters_is_a_to_z_and_pages() -> None:
     first = _run(executor, "list_items", {"page_size": 2}).data
     second = _run(executor, "list_items", {"page_size": 2, "page": 2}).data
 
+    third = _run(executor, "list_items", {"page_size": 2, "page": 3}).data
+
     assert _names(first["items"]) == ["Bosch drill", "Electric kettle"]
     assert _names(second["items"]) == ["Hand saw", "Ladder"]
-    assert first["pagination"]["total"] == 4
+    assert _names(third["items"]) == ["Old radio"]  # gone: after every item that isn't
+    assert first["pagination"]["total"] == 5
 
 
 def test_non_compact_entries_are_full_views_with_state() -> None:

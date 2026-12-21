@@ -345,7 +345,13 @@ class SearchIndex:
                         self._upsert(raw)
                 self._pending -= 1
 
-        await asyncio.gather(*(worker() for _ in range(min(FETCH_WORKERS, len(item_ids)))))
+        # A TaskGroup cancels the other workers when one fails, so none outlives the refresh
+        try:
+            async with asyncio.TaskGroup() as workers:
+                for _ in range(min(FETCH_WORKERS, len(item_ids))):
+                    workers.create_task(worker())
+        except* Exception as failed:
+            raise failed.exceptions[0] from None
 
     # -- writing ---------------------------------------------------------------------------
 

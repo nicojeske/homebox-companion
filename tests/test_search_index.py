@@ -11,6 +11,7 @@ import asyncio
 import pytest
 from search_fakes import FakeHomebox
 
+from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.homebox.client import HomeboxWrite
 from homebox_companion.search import SearchIndex, SearchQuery, search
 
@@ -194,6 +195,30 @@ async def test_a_failed_refresh_leaves_the_index_stale_for_the_next_request() ->
 
     assert index.stale is True
     assert index.status.refreshing is False
+
+
+@pytest.mark.asyncio
+async def test_a_refresh_that_fails_on_one_item_leaves_no_fetch_running_behind_it() -> None:
+    class _OneBroken(FakeHomebox):
+        async def get_item_paced(self, token: str, item_id: str) -> dict:
+            if item_id == "item-19":  # the newest: fetched first
+                raise HomeboxAPIError(message="Get item failed with 500", context={"status_code": 500})
+            await asyncio.sleep(0)
+            return await super().get_item_paced(token, item_id)
+
+    homebox = _OneBroken()
+    for n in range(20):
+        homebox.add_item(f"item-{n}", f"Item {n}")
+    index = SearchIndex("group-1")
+
+    await index.refresh(homebox, TOKEN)
+    fetched = len(homebox.fetched)
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+    assert len(homebox.fetched) == fetched
+    assert index.status.indexed >= 0
+    assert index.stale is True
 
 
 # -- write-through: what the client's write listener hands the index ---------------------------

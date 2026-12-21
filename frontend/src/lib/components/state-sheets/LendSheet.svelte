@@ -26,9 +26,18 @@
 		onlend: (input: LendInput) => Promise<boolean>;
 		/** The change is being written (button loading). */
 		busy?: boolean;
+		/** The item is gone: lending brings it back, and the sheet says so. */
+		gone?: boolean;
 	}
 
-	let { open = $bindable(), itemName, loan = null, onlend, busy = false }: Props = $props();
+	let {
+		open = $bindable(),
+		itemName,
+		loan = null,
+		onlend,
+		busy = false,
+		gone = false,
+	}: Props = $props();
 
 	const today = localDate();
 	let borrower = $state('');
@@ -160,6 +169,10 @@
 				<input id="lend-due" class="input" type="date" bind:value={dueBack} />
 			</div>
 		</div>
+
+		{#if gone}
+			<p class="text-label text-ink-faded">This brings it back from gone.</p>
+		{/if}
 
 		{#if failed}
 			<p class="text-label text-late-red" role="alert">Could not lend it. Try again.</p>

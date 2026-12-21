@@ -1,6 +1,7 @@
 /**
  * Return-to logic for login: an unauthenticated visit goes to `/login?returnTo=<path>`,
- * and a successful login goes back to that path (Home by default).
+ * and a successful login goes back to that path (Home by default). Also where the item page
+ * goes after a delete (`afterDelete`).
  *
  * Only same-origin in-app paths are accepted, so the query parameter can't be used
  * as an open redirect.
@@ -37,4 +38,17 @@ export function loginQuery(target: string): string {
 /** Read the post-login destination from a URL search string. */
 export function returnToFromSearch(search: string): string {
 	return safeReturnTo(new URLSearchParams(search).get('returnTo'));
+}
+
+/**
+ * Where to go after the item at `/items/<itemId>` was deleted: back to the app path the user came
+ * from (`from`), or Home when there was none or it leads back to the deleted item (its own page,
+ * or the asset ID / scan redirect that opened it).
+ */
+export function afterDelete(from: string | null, itemId: string): string {
+	const target = safeReturnTo(from);
+	const pathname = target.split(/[?#]/, 1)[0];
+	const leadsBack =
+		pathname === `/items/${itemId}` || pathname.startsWith('/tag/') || pathname === '/scan';
+	return leadsBack ? HOME : target;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { localDate, loanWords, stampFor, shortDate } from './itemState';
-import type { ItemState, LoanState } from '$lib/types';
+import { goneWords, localDate, loanWords, stampFor, shortDate } from './itemState';
+import type { GoneState, ItemState, LoanState } from '$lib/types';
 
 const loan = (over: Partial<LoanState> = {}): LoanState => ({
 	lentTo: 'Jonas',
@@ -36,6 +36,11 @@ describe('shortDate', () => {
 describe('stampFor', () => {
 	it('has no stamp at home', () => {
 		expect(stampFor({ status: 'home', loan: null })).toBeNull();
+	});
+
+	it('is a grey Gone stamp when gone, whatever the reason', () => {
+		const gone: ItemState = { status: 'gone', loan: null, gone: { reason: null, date: null } };
+		expect(stampFor(gone)).toEqual({ status: 'withdrawn', label: 'Gone' });
 	});
 
 	it('is a blue Lent stamp while the loan is not due', () => {
@@ -84,5 +89,44 @@ describe('loanWords', () => {
 			due: '',
 			overdue: null,
 		});
+	});
+});
+
+const gone = (over: Partial<GoneState> = {}): GoneState => ({
+	reason: 'Sold',
+	date: '2026-12-19',
+	buyer: null,
+	price: null,
+	...over,
+});
+
+describe('goneWords', () => {
+	it('says who it was sold to, for how much and when', () => {
+		expect(goneWords(gone({ buyer: 'Max', price: 40 }), 'EUR', 'en-GB')).toBe(
+			'Sold to Max for €40, 19\u00a0Dec\u00a02026'
+		);
+		expect(goneWords(gone({ buyer: 'Max', price: 40.5 }), 'EUR', 'de-DE')).toBe(
+			'Sold to Max for 40,50\u00a0€, 19\u00a0Dec\u00a02026'
+		);
+	});
+
+	it('leaves out the buyer or price it does not have, and the currency when unknown', () => {
+		expect(goneWords(gone({ price: 12 }), null, 'en-GB')).toBe(
+			'Sold for 12, 19\u00a0Dec\u00a02026'
+		);
+		expect(goneWords(gone({ buyer: 'Max' }), 'EUR', 'en-GB')).toBe(
+			'Sold to Max, 19\u00a0Dec\u00a02026'
+		);
+		expect(goneWords(gone(), 'EUR', 'en-GB')).toBe('Sold, 19\u00a0Dec\u00a02026');
+	});
+
+	it('names the other reasons with the date', () => {
+		expect(goneWords(gone({ reason: 'Given away' }))).toBe('Given away, 19\u00a0Dec\u00a02026');
+		expect(goneWords(gone({ reason: 'Thrown away', date: null }))).toBe('Thrown away');
+		expect(goneWords(gone({ reason: 'Lost' }))).toBe('Lost, 19\u00a0Dec\u00a02026');
+	});
+
+	it('reads reason not recorded for an item archived in Homebox', () => {
+		expect(goneWords(gone({ reason: null, date: null }))).toBe('Gone · reason not recorded');
 	});
 });

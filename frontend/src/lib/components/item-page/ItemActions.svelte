@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowRightLeft, HandHelping } from 'lucide-svelte';
+	import { Archive, ArrowRightLeft, HandHelping } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Chip from '$lib/components/Chip.svelte';
 	import Modal from '$lib/components/Modal.svelte';
@@ -9,17 +9,19 @@
 	import type { ItemDetail } from '$lib/types';
 
 	/**
-	 * The action chips under the item card (spec #40, Action chips). Move (today's move modal)
-	 * and Lend… (Edit loan… while the item is lent); Gone… join it, and Move becomes the location picker sheet,
-	 * in later tickets of the spec.
+	 * The action chips under the item card (spec #40, Action chips): Move (today's move modal; the
+	 * location picker sheet replaces it in a later ticket), Lend… (Edit loan… while the item is
+	 * lent) and Gone… (hidden while the item is gone). Lend… and Gone… open the page's sheets.
 	 */
 	interface Props {
 		item: ItemDetail;
 		/** Lend… / Edit loan… was pressed: the page opens the Lend sheet. */
 		onlend: () => void;
+		/** Gone… was pressed: the page opens the Gone sheet. */
+		ongone: () => void;
 	}
 
-	let { item, onlend }: Props = $props();
+	let { item, onlend, ongone }: Props = $props();
 
 	let showMove = $state(false);
 	let moveLocationId = $state('');
@@ -44,6 +46,9 @@
 	<Chip icon={HandHelping} onclick={onlend}
 		>{item.state.status === 'lent' ? 'Edit loan…' : 'Lend…'}</Chip
 	>
+	{#if item.state.status !== 'gone'}
+		<Chip icon={Archive} onclick={ongone}>Gone…</Chip>
+	{/if}
 </div>
 
 <Modal bind:open={showMove} title="Move Item">

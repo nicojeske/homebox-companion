@@ -7,10 +7,12 @@ The sync client has been removed - use async/await throughout.
 from __future__ import annotations
 
 import functools
+import hashlib
 import socket
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import httpx
 from loguru import logger
@@ -40,6 +42,45 @@ def _get_homebox_rate_limiter() -> Throttled:
         store=store.MemoryStore(),
         timeout=30,  # Wait up to 30s for capacity
     )
+
+
+@lru_cache
+def _get_homebox_read_limiter() -> Throttled:
+    """The read limiter for bulk reads (the search index build): a real 30 requests/s.
+
+    Separate from the write limiter so a build neither crawls nor starves the user's writes.
+    ``per_sec(30, burst=30)``, because throttled-py refills once per whole second capped at the
+    burst: the write limiter's ``burst=10`` gives ~10/s (docs/homebox-api.md, Request rate).
+    """
+    return Throttled(
+        using=RateLimiterType.TOKEN_BUCKET.value,
+        quota=rate_limiter.per_sec(30, burst=30),
+        store=store.MemoryStore(),
+        timeout=60,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class HomeboxWrite:
+    """A write the client made, as its ``write_listener`` hears of it (the search index's
+    write-through, spec #41).
+
+    ``kind``: ``"item"`` (an entity created or changed: a PUT, a photo upload, a primary photo
+    change or deletion; the entity may turn out to be a location), ``"item_deleted"``, ``"tag"``
+    (created, changed or deleted) or ``"location"`` (the same). ``entity`` is the write's
+    response, the full entity, when Homebox returned one (``None`` after deleting a photo).
+    """
+
+    kind: Literal["item", "item_deleted", "tag", "location"]
+    entity_id: str
+    entity: dict[str, Any] | None = None
+
+
+type WriteListener = Callable[[str, HomeboxWrite], Awaitable[None]]
+"""Called with the token and the write after every successful write; its errors are logged,
+never raised: the write itself has happened."""
+
+_GROUP_CACHE_SIZE = 256
 
 
 def _rate_limited[F: Callable[..., Any]](func: F) -> F:
@@ -124,6 +165,18 @@ class HomeboxClient:
         )
         self._entity_types_cache: dict[str | None, list[dict[str, Any]]] = {}
         self._extra_headers_factory = extra_headers_factory
+        self._group_ids: dict[tuple[str, str | None], str] = {}
+        self.write_listener: WriteListener | None = None
+        """Hears of every successful write (``HomeboxWrite``); the server sets it to the search
+        index's write-through."""
+
+    async def _written(self, token: str, write: HomeboxWrite) -> None:
+        if self.write_listener is None:
+            return
+        try:
+            await self.write_listener(token, write)
+        except Exception as error:
+            logger.warning(f"Write listener failed after a {write.kind} write to {write.entity_id}: {error!r}")
 
     async def aclose(self) -> None:
         """Close the underlying HTTP client if we own it."""
@@ -443,6 +496,22 @@ class HomeboxClient:
         raw = await self.list_groups(token)
         return [Group.model_validate(g) for g in raw]
 
+    async def current_group_id(self, token: str) -> str:
+        """The id of the group this token's requests act on: the one the request names
+        (``X-Tenant``, through ``extra_headers_factory``), else the user's default group.
+
+        Homebox answers ``GET /groups`` with that group, and refuses (403) a group the user
+        isn't in, so the id is safe to key per-group data by. Cached per token and requested group.
+        """
+        key = (hashlib.sha256(token.encode()).hexdigest()[:16], self._effective_group_id())
+        if key not in self._group_ids:
+            response = await self.client.get(f"{self.base_url}/groups", headers=self._auth_headers(token))
+            self._ensure_success(response, "Get current group")
+            if len(self._group_ids) >= _GROUP_CACHE_SIZE:
+                self._group_ids.clear()
+            self._group_ids[key] = str(response.json()["id"])
+        return self._group_ids[key]
+
     async def list_entity_types(self, token: str) -> list[dict[str, Any]]:
         """Return all available entity types for the authenticated group.
 
@@ -657,7 +726,9 @@ class HomeboxClient:
             json=payload,
         )
         self._ensure_success(response, "Create location")
-        return response.json()
+        created = response.json()
+        await self._written(token, HomeboxWrite("location", created.get("id", ""), created))
+        return created
 
     @_rate_limited
     async def update_location(
@@ -708,7 +779,9 @@ class HomeboxClient:
             json=payload,
         )
         self._ensure_success(response, "Update location")
-        return response.json()
+        updated = response.json()
+        await self._written(token, HomeboxWrite("location", location_id, updated))
+        return updated
 
     @_rate_limited
     async def delete_location(self, token: str, location_id: str) -> None:
@@ -726,6 +799,7 @@ class HomeboxClient:
             headers=self._auth_headers(token),
         )
         self._ensure_success(response, "Delete location")
+        await self._written(token, HomeboxWrite("location", location_id))
 
     async def list_tags(self, token: str) -> list[dict[str, Any]]:
         """Return all available tags for the authenticated user.
@@ -803,7 +877,9 @@ class HomeboxClient:
             json=payload,
         )
         self._ensure_success(response, "Create tag")
-        return response.json()
+        created = response.json()
+        await self._written(token, HomeboxWrite("tag", created.get("id", ""), created))
+        return created
 
     @_rate_limited
     async def update_tag(
@@ -838,7 +914,9 @@ class HomeboxClient:
             json=payload,
         )
         self._ensure_success(response, "Update tag")
-        return response.json()
+        updated = response.json()
+        await self._written(token, HomeboxWrite("tag", tag_id, updated))
+        return updated
 
     @_rate_limited
     async def delete_tag(self, token: str, tag_id: str) -> None:
@@ -856,6 +934,7 @@ class HomeboxClient:
             headers=self._auth_headers(token),
         )
         self._ensure_success(response, "Delete tag")
+        await self._written(token, HomeboxWrite("tag", tag_id))
 
     @_rate_limited
     async def create_item(
@@ -882,7 +961,9 @@ class HomeboxClient:
             json=payload,
         )
         self._ensure_success(response, "Create item")
-        return response.json()
+        created = response.json()
+        await self._written(token, HomeboxWrite("item", created.get("id", ""), created))
+        return created
 
     async def create_item_typed(
         self,
@@ -924,7 +1005,9 @@ class HomeboxClient:
             json=item_data,
         )
         self._ensure_success(response, "Update item")
-        return response.json()
+        updated = response.json()
+        await self._written(token, HomeboxWrite("item", item_id, updated))
+        return updated
 
     async def update_item_typed(
         self,
@@ -1073,6 +1156,11 @@ class HomeboxClient:
         self._ensure_success(response, "Get item")
         return response.json()
 
+    async def get_item_paced(self, token: str, item_id: str) -> dict[str, Any]:
+        """``get_item`` through the read limiter (30/s), for bulk reads such as the search index build."""
+        await _get_homebox_read_limiter().limit("homebox_read", cost=1)
+        return await self.get_item(token, item_id)
+
     async def get_item_path(self, token: str, item_id: str) -> list[dict[str, Any]]:
         """Get the full hierarchical path of an item.
 
@@ -1211,6 +1299,7 @@ class HomeboxClient:
             headers=self._auth_headers(token),
         )
         self._ensure_success(response, "Delete item")
+        await self._written(token, HomeboxWrite("item_deleted", item_id))
 
     @_rate_limited
     async def get_attachment(
@@ -1277,7 +1366,10 @@ class HomeboxClient:
             data=data,
         )
         self._ensure_success(response, "Upload attachment")
-        return response.json()
+        # Homebox answers with the whole item (its new imageId included), confirmed live.
+        uploaded = response.json()
+        await self._written(token, HomeboxWrite("item", item_id, uploaded))
+        return uploaded
 
     async def upload_attachment_typed(
         self,
@@ -1345,7 +1437,9 @@ class HomeboxClient:
             json={"title": title, "type": attachment_type, "primary": primary},
         )
         self._ensure_success(response, "Update attachment")
-        return response.json()
+        updated = response.json()
+        await self._written(token, HomeboxWrite("item", item_id, updated))
+        return updated
 
     @_rate_limited
     async def delete_attachment(self, token: str, item_id: str, attachment_id: str) -> None:
@@ -1368,6 +1462,7 @@ class HomeboxClient:
         if response.status_code == 404:
             raise FileNotFoundError(f"Attachment {attachment_id} not found for item {item_id}")
         self._ensure_success(response, "Delete attachment")
+        await self._written(token, HomeboxWrite("item", item_id))
 
     @staticmethod
     def _ensure_success(response: httpx.Response, context: str) -> None:

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { confirmFor, moveSpec, type BulkTarget } from './bulkActions';
+import {
+	confirmFor,
+	goneSpec,
+	lendSpec,
+	moveSpec,
+	notGoneSpec,
+	returnedSpec,
+	type BulkTarget,
+} from './bulkActions';
 
 const home = { status: 'home', loan: null } as const;
 const lent = { status: 'lent', loan: null } as const;
@@ -37,5 +45,67 @@ describe('confirmFor Move', () => {
 
 	it('says item for one', () => {
 		expect(confirmFor(garage, [t('a', home)]).headline).toBe('1 item → Garage');
+	});
+});
+
+describe('confirmFor Returned and Not gone after all', () => {
+	it('counts lent items as returned and the rest as skipped', () => {
+		const targets = [
+			...Array.from({ length: 5 }, (_, i) => t(`l${i}`, lent)),
+			...Array.from({ length: 3 }, (_, i) => t(`h${i}`, home)),
+		];
+		const c = confirmFor(returnedSpec(), targets);
+		expect(c.headline).toBe('5 returned · 3 not lent: skipped');
+		expect(c.button).toBe('Return 5');
+	});
+
+	it('says nothing about skips when all fit', () => {
+		expect(confirmFor(returnedSpec(), [t('a', lent)]).headline).toBe('1 returned');
+	});
+
+	it('brings back gone items and skips the rest', () => {
+		const c = confirmFor(notGoneSpec(), [t('a', gone), t('b', gone), t('c', home), t('d', lent)]);
+		expect(c.headline).toBe('2 brought back · 2 not gone: skipped');
+		expect(c.button).toBe('Bring back 2');
+	});
+});
+
+describe('confirmFor Gone', () => {
+	it('ends loans, skips gone items', () => {
+		const c = confirmFor(goneSpec({ reason: 'Sold' }), [t('a', home), t('b', lent), t('c', gone)]);
+		expect(c.headline).toBe('2 marked gone · 1 already gone: skipped');
+		expect(c.lines).toEqual(['1 is lent out: its loan ends.']);
+		expect(c.button).toBe('Mark gone 2');
+	});
+
+	it('never carries a price', () => {
+		const spec = goneSpec({ reason: 'Sold', buyer: 'Max', note: 'n' });
+		expect(spec.kind === 'destination' && spec.destination).toEqual({
+			kind: 'gone',
+			reason: 'Sold',
+			details: { buyer: 'Max', note: 'n' },
+		});
+	});
+});
+
+describe('confirmFor Lend', () => {
+	it('switches, brings back and skips the ones already lent to that Borrower', () => {
+		const lentTo = (name: string): BulkTarget['state'] =>
+			({
+				status: 'lent',
+				loan: { lentTo: name },
+			}) as BulkTarget['state'];
+		const c = confirmFor(lendSpec({ borrower: 'Jonas' }), [
+			t('a', home),
+			t('b', lentTo('Anna')),
+			t('c', lentTo(' jonas ')),
+			t('d', gone),
+		]);
+		expect(c.headline).toBe('3 lent to Jonas · 1 already lent to Jonas: skipped');
+		expect(c.lines).toEqual([
+			'1 is lent to someone else: it switches.',
+			'1 is gone: it comes back.',
+		]);
+		expect(c.button).toBe('Lend 3');
 	});
 });

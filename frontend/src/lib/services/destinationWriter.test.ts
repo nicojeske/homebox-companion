@@ -170,6 +170,20 @@ describe('Destination: Gone for a reason', () => {
 		expect(outcome).toMatchObject({ kind: 'done', label: 'gone · lost' });
 	});
 
+	it('sends the sheet details along with the reason', async () => {
+		itemIs(HOME);
+		await fileUnder('item-1', {
+			kind: 'gone',
+			reason: 'Sold',
+			details: { buyer: 'Max', date: '2026-12-18' },
+		});
+		expect(mocks.gone).toHaveBeenCalledWith('item-1', {
+			reason: 'Sold',
+			buyer: 'Max',
+			date: '2026-12-18',
+		});
+	});
+
 	it('ends a loan first', async () => {
 		itemIs(lent('Jonas'));
 		expect(await fileUnder('item-1', gone())).toMatchObject({

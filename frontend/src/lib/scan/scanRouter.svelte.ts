@@ -31,6 +31,9 @@ export async function openDecision(decision: ScanDecision): Promise<void> {
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
 			await goto(resolveNavHref(`/tag/${encodeURIComponent(decision.assetId)}`));
 			return;
+		case 'barcode':
+			await goto(resolve('/barcode/[code]', { code: decision.code }));
+			return;
 		case 'search':
 			browseWorkflow.reset();
 			browseWorkflow.setQuery(decision.query);

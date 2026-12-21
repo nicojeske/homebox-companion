@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EntityHolder } from '$lib/api/entities';
+import type { BarcodeMatch } from '$lib/api/barcode';
 import { classifyEmptyAssetId, decideScan, scanSucceeded } from './rule';
 
 function holder(overrides: Partial<EntityHolder>): EntityHolder {
@@ -10,6 +11,18 @@ function holder(overrides: Partial<EntityHolder>): EntityHolder {
 		archived: false,
 		assetId: '001-281',
 		thumbnailId: null,
+		path: [],
+		...overrides,
+	};
+}
+
+function match(overrides: Partial<BarcodeMatch>): BarcodeMatch {
+	return {
+		id: 'item-pen',
+		name: 'Pen',
+		assetId: null,
+		thumbnailId: null,
+		archived: false,
 		path: [],
 		...overrides,
 	};
@@ -136,10 +149,26 @@ describe('decideScan: location and entity URLs', () => {
 });
 
 describe('decideScan: everything else', () => {
-	it('searches the raw text for a product barcode (until the barcode page)', () => {
-		expect(decideScan({ kind: 'barcode', raw: '088381640187', gtin: '0088381640187' })).toEqual({
-			open: 'search',
-			query: '088381640187',
+	it('opens the item page when one item carries the product barcode', () => {
+		expect(
+			decideScan({
+				kind: 'barcode',
+				raw: '088381640187',
+				gtin: '0088381640187',
+				matches: [match({ id: 'item-pen', archived: true })],
+			})
+		).toEqual({ open: 'item', itemId: 'item-pen' });
+	});
+
+	it('opens the barcode page when no item or several carry the product barcode', () => {
+		const base = { kind: 'barcode', raw: '088381640187', gtin: '0088381640187' } as const;
+		expect(decideScan({ ...base, matches: [] })).toEqual({
+			open: 'barcode',
+			code: '0088381640187',
+		});
+		expect(decideScan({ ...base, matches: [match({ id: 'a' }), match({ id: 'b' })] })).toEqual({
+			open: 'barcode',
+			code: '0088381640187',
 		});
 	});
 

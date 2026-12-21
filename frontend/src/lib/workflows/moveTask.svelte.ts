@@ -1,0 +1,272 @@
+/**
+ * The Move task's state (spec #44): the Destination, the log of filed items and the writes
+ * behind it. The page is a thin view; scans reach `handleCode` through the scan router.
+ *
+ * A scanned item becomes a row at once (queued, spinning) and is filed in the background through
+ * the Destination writer under the Destination at scan time, so changing the Destination later
+ * never touches it. The outcome is a done row (held in the undo store, so Undo and the next
+ * visit's "earlier" log work), a grey no-op row ("already here", nothing written) or a failed row
+ * (reason, Retry). Only done rows persist. Later tickets plug in at `#fileItem` (newest-row Undo
+ * rules, #135; Waiting for a destination, #136) and at the Destination kinds (#137).
+ */
+import type { ScannedCode } from '$lib/utils/scanCode';
+import { safeReturnTo } from '$lib/navigation/returnTo';
+import type { MoveCode } from '$lib/scan/moveCode';
+import type { Destination, WriteOutcome } from '$lib/services/destinationWriter';
+import type { UndoEntry, UndoStore } from '$lib/services/undoStore.svelte';
+
+type LocationDestination = Extract<Destination, { kind: 'location' }>;
+
+export interface MoveTaskDeps {
+	store: UndoStore;
+	classify: (code: ScannedCode) => Promise<MoveCode>;
+	fileUnder: (itemId: string, destination: Destination) => Promise<WriteOutcome>;
+	/** A location's name and the names above it (top level first); rejects when it is none. */
+	describeLocation: (id: string) => Promise<{ name: string; path: string[] }>;
+	toast: (message: string, type: 'success' | 'warning' | 'error') => void;
+	/** Re-read counts and Search after a run of writes. */
+	refresh: () => void;
+	now?: () => number;
+}
+
+/** What the log shows for one row. */
+export interface LogRow {
+	key: string;
+	itemId: string;
+	name: string;
+	photoId: string | null;
+	/** The name of the place it was filed under ("Garage"). */
+	destination: string;
+	status: 'queued' | 'done' | 'noop' | 'failed';
+	/** "moved", "returned from Jonas and moved", "already here"... */
+	label: string;
+	/** Why a write failed (status failed). */
+	reason: string;
+	undone: boolean;
+	canUndo: boolean;
+	canRetry: boolean;
+}
+
+interface SessionRow {
+	key: string;
+	itemId: string;
+	name: string;
+	photoId: string | null;
+	/** The Destination the row was filed under (Retry writes to this one). */
+	under: LocationDestination;
+	status: LogRow['status'];
+	label: string;
+	reason: string;
+	entryId: string | null;
+}
+
+const HOME = '/';
+
+export class MoveTask {
+	#deps: MoveTaskDeps;
+	/** This visit's rows, newest first. Noop and failed rows are not persisted. */
+	#session = $state<SessionRow[]>([]);
+	/** Entries already in the store when the visit began: they show under "earlier". */
+	#earlierIds = $state<string[]>([]);
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+	#chains = new Map<string, Promise<void>>();
+	#pending = 0;
+	#wroteSinceRefresh = false;
+	#from = $state<string | null>(null);
+	#seq = 0;
+	/** The ancestors of the Destination's name, when it came from the store. */
+	#path = $state<string[]>([]);
+
+	constructor(deps: MoveTaskDeps) {
+		this.#deps = deps;
+	}
+
+	/** The Destination (a location for now), or null before one is set. */
+	get destination(): LocationDestination | null {
+		const d = this.#deps.store.destination;
+		return d?.kind === 'location' ? d : null;
+	}
+
+	/** "Home › Garage": the full path of the Destination. */
+	get destinationPath(): string {
+		const d = this.destination;
+		return d ? [...(d.path ?? this.#path), d.name].join(' › ') : '';
+	}
+
+	get visitRows(): LogRow[] {
+		return this.#session.map((row) => this.#view(row));
+	}
+
+	/** Rows from earlier visits (within their 7 days), newest first. */
+	get earlierRows(): LogRow[] {
+		return this.#deps.store.moveLog
+			.filter((entry) => this.#earlierIds.includes(entry.id))
+			.map((entry) => this.#viewEntry(entry));
+	}
+
+	/** Rows of this visit that are filed and not undone. */
+	get doneCount(): number {
+		return this.visitRows.filter((r) => r.status === 'done' && !r.undone).length;
+	}
+
+	get queuedCount(): number {
+		return this.#session.filter((r) => r.status === 'queued').length;
+	}
+
+	/** Where Done goes: where the task was opened from, Home by default. */
+	get doneTarget(): string {
+		const target = safeReturnTo(this.#from);
+		return target.split(/[?#]/, 1)[0] === '/move' ? HOME : target;
+	}
+
+	/** Resolves when every queued write has settled. */
+	async whenIdle(): Promise<void> {
+		await Promise.all([...this.#chains.values()]);
+	}
+
+	openedFrom(path: string | null): void {
+		this.#from = path;
+	}
+
+	/** A new visit: restore the store and put everything already logged under "earlier". */
+	async start(): Promise<void> {
+		await this.#deps.store.load();
+		this.#session = [];
+		this.#earlierIds = this.#deps.store.moveLog.map((e) => e.id);
+	}
+
+	/** One code from the scan router. Returns what the router does with it. */
+	async handleCode(code: ScannedCode): Promise<boolean | { notForTask: string | null }> {
+		const found = await this.#deps.classify(code);
+		if ('notForTask' in found) return found;
+		if (found.kind === 'location') return this.setLocation(found.locationId);
+		return this.#fileItem(found);
+	}
+
+	/** Make a location the Destination (a scan or the picker); toasts "Destination: Garage". */
+	async setLocation(locationId: string): Promise<boolean> {
+		try {
+			const { name, path } = await this.#deps.describeLocation(locationId);
+			await this.#deps.store.setDestination({ kind: 'location', id: locationId, name, path });
+			this.#deps.toast(`Destination: ${name}`, 'success');
+			return true;
+		} catch {
+			this.#deps.toast('Could not read that location', 'error');
+			return false;
+		}
+	}
+
+	async undo(key: string): Promise<void> {
+		const entryId = this.#session.find((r) => r.key === key)?.entryId ?? key;
+		const result = await this.#deps.store.undo(entryId);
+		if (!result.ok) this.#deps.toast(result.reason, 'error');
+	}
+
+	async retry(key: string): Promise<void> {
+		const row = this.#session.find((r) => r.key === key);
+		if (!row || row.status !== 'failed') return;
+		row.status = 'queued';
+		row.reason = '';
+		await this.#write(row);
+	}
+
+	#fileItem(item: Extract<MoveCode, { kind: 'item' }>): boolean {
+		const under = this.destination;
+		if (!under) {
+			this.#deps.toast('Scan a location first', 'warning');
+			return false;
+		}
+		const row: SessionRow = {
+			key: `row-${++this.#seq}`,
+			itemId: item.itemId,
+			name: item.name,
+			photoId: item.photoId,
+			under: { ...under },
+			status: 'queued',
+			label: '',
+			reason: '',
+			entryId: null,
+		};
+		this.#session = [row, ...this.#session];
+		// The router waits for onCode before the next code: file in the background.
+		void this.#write(this.#session[0]);
+		return true;
+	}
+
+	/** Write one row, one at a time per item so a repeat scan sees the first write. */
+	#write(row: SessionRow): Promise<void> {
+		this.#pending++;
+		const previous = this.#chains.get(row.itemId) ?? Promise.resolve();
+		const run = previous.then(() => this.#run(row));
+		this.#chains.set(row.itemId, run);
+		return run;
+	}
+
+	async #run(row: SessionRow): Promise<void> {
+		try {
+			const outcome = await this.#deps.fileUnder(row.itemId, row.under);
+			if (outcome.kind === 'failed') {
+				row.status = 'failed';
+				row.reason = outcome.reason;
+				return;
+			}
+			row.name = outcome.name;
+			row.photoId = outcome.photoId;
+			row.label = outcome.label;
+			if (outcome.kind === 'noop') {
+				row.status = 'noop';
+				return;
+			}
+			const entry = await this.#deps.store.add('move', {
+				itemId: row.itemId,
+				name: outcome.name,
+				photoId: outcome.photoId,
+				label: outcome.label,
+				destination: row.under.name,
+				snapshot: outcome.snapshot,
+			});
+			row.entryId = entry.id;
+			row.status = 'done';
+			this.#wroteSinceRefresh = true;
+		} finally {
+			if (--this.#pending === 0 && this.#wroteSinceRefresh) {
+				this.#wroteSinceRefresh = false;
+				this.#deps.refresh();
+			}
+		}
+	}
+
+	#view(row: SessionRow): LogRow {
+		const entry = row.entryId ? this.#deps.store.moveLog.find((e) => e.id === row.entryId) : null;
+		const undone = entry?.undone ?? false;
+		return {
+			key: row.key,
+			itemId: row.itemId,
+			name: row.name,
+			photoId: row.photoId,
+			destination: row.under.name,
+			status: row.status,
+			label: row.label,
+			reason: row.reason,
+			undone,
+			canUndo: row.status === 'done' && !undone,
+			canRetry: row.status === 'failed',
+		};
+	}
+
+	#viewEntry(entry: UndoEntry): LogRow {
+		return {
+			key: entry.id,
+			itemId: entry.itemId,
+			name: entry.name,
+			photoId: entry.photoId,
+			destination: entry.destination ?? '',
+			status: 'done',
+			label: entry.label,
+			reason: '',
+			undone: entry.undone,
+			canUndo: !entry.undone,
+			canRetry: false,
+		};
+	}
+}

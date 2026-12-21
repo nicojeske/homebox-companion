@@ -264,10 +264,10 @@ export const routeGuards = {
 	},
 
 	/**
-	 * Guard for the Move Items (relocate) page
-	 * - Requires authentication only - it's independent of the scan workflow status
+	 * Guard for the Move task (`/move`, which `/relocate` redirects to)
+	 * - Touch devices only; it's independent of the scan workflow status
 	 */
-	relocate: (): boolean => {
+	move: (): boolean => {
 		const result = checkRouteAccess({ auth: true, touchOnly: true });
 
 		if (!result.allowed && result.redirectTo) {

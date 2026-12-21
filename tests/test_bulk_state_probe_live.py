@@ -16,10 +16,11 @@ the batch's Undo runs the same way.
   what the change should write, and after the Undo exactly what it started with.
 - **The companion's write limiter sets the pace, not the concurrency.** Each change is one
   limited PUT (the GETs are not limited), so a batch runs at the limiter's ~10 writes/s
-  (docs/homebox-api.md, Request rate): 40 changes in ~3.3 s, their Undo in ~4.3 s.
-  Measured with the same 40: one at a time ~3.4 s, four ~3.3 s, eight ~4.2 s. More in flight
-  only makes each call wait longer in the limiter (eight: median 1 s per call, max 3 s);
-  fewer is no slower. A call never waits near the limiter's 30 s timeout at four.
+  (docs/homebox-api.md, Request rate): 40 changes, or their Undo, in ~3.3 to ~4.3 s.
+  Measured with the same 40: one at a time ~3.4 s, four ~3.3 to ~4.1 s, eight ~4.2 s. More in
+  flight only makes each call wait longer in the limiter (eight: median 1 s per call, max 3 s);
+  fewer is no slower. The limiter isn't first come, first served: at four the median call
+  takes ~20 ms but one waited up to ~4 s, far below the limiter's 30 s timeout.
 - Homebox has headroom: with the limiter taken out, 40 changes ran with 4, 16 and even 40 in
   flight, all 200, at ~40 to ~110 changes/s. So a faster bulk run is a limiter change
   (``per_sec(30, burst=30)`` gives a real 30/s), not a Homebox risk.

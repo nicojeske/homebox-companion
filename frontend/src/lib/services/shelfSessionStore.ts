@@ -1,0 +1,203 @@
+/**
+ * The shelf scan's session in IndexedDB (spec #46, ticket #166): one session per device, separate
+ * from Quick-add's draft (its own database) and never expiring. The record (location, step,
+ * tiles, cards, left-out, marks) is small plain data; the photos are Blobs in a second object
+ * store keyed by photo id, so a debounced save of the record never rewrites a blob. A `summary`
+ * record (step, location, counts, first photo) sits beside the session for Home's Resume card.
+ *
+ * Later tickets widen the record types (tiles and cards gain fields); the store only moves the
+ * record as a whole, so it needs no change for that. The session talks to the `ShelfStore`
+ * interface, so tests inject an in-memory one or run this one on fake-indexeddb.
+ */
+import { openDB, type IDBPDatabase } from 'idb';
+import { createLogger } from '$lib/utils/logger';
+
+const log = createLogger({ prefix: 'ShelfSession' });
+
+export type ShelfStep = 'location' | 'capture' | 'review';
+export const SHELF_STEPS: readonly ShelfStep[] = ['location', 'capture', 'review'];
+
+/** A tile on Capture. Later tickets add the tile's own fields; photos are ids into the blob store. */
+export interface ShelfTileRecord {
+	id: string;
+	photoIds: string[];
+}
+
+/** A card on Review. Later tickets add the form snapshot and the rest. */
+export interface ShelfCardRecord {
+	id: string;
+}
+
+export interface ShelfLeftOutRecord {
+	id: string;
+	reason: string;
+}
+
+export interface ShelfSessionRecord {
+	version: 1;
+	/** The shelf's location id; null until one is picked. */
+	location: string | null;
+	step: ShelfStep;
+	tiles: ShelfTileRecord[];
+	cards: ShelfCardRecord[];
+	leftOut: ShelfLeftOutRecord[];
+	/** The marked tile (Capture) and card (Review): the next scan goes there. */
+	marks: { tile: string | null; card: string | null };
+	createdAt: number;
+	updatedAt: number;
+}
+
+/** What Home's Resume shelf scan card reads. */
+export interface ShelfSummary {
+	step: ShelfStep;
+	location: string | null;
+	tiles: number;
+	cards: number;
+	/** The first photo, if any. */
+	photo: Blob | null;
+	updatedAt: number;
+}
+
+export interface ShelfStore {
+	load(): Promise<ShelfSessionRecord | null>;
+	/** Resolves false when the session could not be written (storage full or unavailable). */
+	save(session: ShelfSessionRecord): Promise<boolean>;
+	/** Drops the session, its summary and every photo. */
+	clear(): Promise<void>;
+	summary(): Promise<ShelfSummary | null>;
+	putPhoto(id: string, blob: Blob): Promise<boolean>;
+	getPhoto(id: string): Promise<Blob | null>;
+	deletePhotos(ids: readonly string[]): Promise<void>;
+}
+
+export function newSessionRecord(
+	location: string | null,
+	step: ShelfStep,
+	now: number
+): ShelfSessionRecord {
+	return {
+		version: 1,
+		location,
+		step,
+		tiles: [],
+		cards: [],
+		leftOut: [],
+		marks: { tile: null, card: null },
+		createdAt: now,
+		updatedAt: now,
+	};
+}
+
+const DB_NAME = 'hbc-shelf-session';
+const DB_VERSION = 1;
+const SESSION_STORE = 'session';
+const PHOTO_STORE = 'photos';
+const SESSION_KEY = 'current';
+const SUMMARY_KEY = 'summary';
+
+export class IdbShelfStore implements ShelfStore {
+	#db: Promise<IDBPDatabase> | null = null;
+
+	#open(): Promise<IDBPDatabase> {
+		this.#db ??= openDB(DB_NAME, DB_VERSION, {
+			upgrade(db) {
+				db.createObjectStore(SESSION_STORE);
+				db.createObjectStore(PHOTO_STORE);
+			},
+		});
+		return this.#db;
+	}
+
+	async load(): Promise<ShelfSessionRecord | null> {
+		try {
+			const db = await this.#open();
+			return ((await db.get(SESSION_STORE, SESSION_KEY)) as ShelfSessionRecord | undefined) ?? null;
+		} catch (error) {
+			log.warn('Could not read the session:', error);
+			return null;
+		}
+	}
+
+	async save(session: ShelfSessionRecord): Promise<boolean> {
+		try {
+			const db = await this.#open();
+			const firstPhotoId = session.tiles.find((t) => t.photoIds.length > 0)?.photoIds[0];
+			const tx = db.transaction([SESSION_STORE, PHOTO_STORE], 'readwrite');
+			const photo = firstPhotoId
+				? (((await tx.objectStore(PHOTO_STORE).get(firstPhotoId)) as Blob | undefined) ?? null)
+				: null;
+			const summary: ShelfSummary = {
+				step: session.step,
+				location: session.location,
+				tiles: session.tiles.length,
+				cards: session.cards.length,
+				photo,
+				updatedAt: session.updatedAt,
+			};
+			tx.objectStore(SESSION_STORE).put(session, SESSION_KEY);
+			tx.objectStore(SESSION_STORE).put(summary, SUMMARY_KEY);
+			await tx.done;
+			return true;
+		} catch (error) {
+			log.warn('Could not save the session:', error);
+			return false;
+		}
+	}
+
+	async clear(): Promise<void> {
+		try {
+			const db = await this.#open();
+			const tx = db.transaction([SESSION_STORE, PHOTO_STORE], 'readwrite');
+			tx.objectStore(SESSION_STORE).clear();
+			tx.objectStore(PHOTO_STORE).clear();
+			await tx.done;
+		} catch (error) {
+			log.warn('Could not clear the session:', error);
+		}
+	}
+
+	async summary(): Promise<ShelfSummary | null> {
+		try {
+			const db = await this.#open();
+			return ((await db.get(SESSION_STORE, SUMMARY_KEY)) as ShelfSummary | undefined) ?? null;
+		} catch (error) {
+			log.warn('Could not read the session summary:', error);
+			return null;
+		}
+	}
+
+	async putPhoto(id: string, blob: Blob): Promise<boolean> {
+		try {
+			const db = await this.#open();
+			await db.put(PHOTO_STORE, blob, id);
+			return true;
+		} catch (error) {
+			log.warn('Could not store a photo:', error);
+			return false;
+		}
+	}
+
+	async getPhoto(id: string): Promise<Blob | null> {
+		try {
+			const db = await this.#open();
+			return ((await db.get(PHOTO_STORE, id)) as Blob | undefined) ?? null;
+		} catch (error) {
+			log.warn('Could not read a photo:', error);
+			return null;
+		}
+	}
+
+	async deletePhotos(ids: readonly string[]): Promise<void> {
+		if (ids.length === 0) return;
+		try {
+			const db = await this.#open();
+			const tx = db.transaction(PHOTO_STORE, 'readwrite');
+			for (const id of ids) tx.store.delete(id);
+			await tx.done;
+		} catch (error) {
+			log.warn('Could not delete photos:', error);
+		}
+	}
+}
+
+export const idbShelfStore: ShelfStore = new IdbShelfStore();

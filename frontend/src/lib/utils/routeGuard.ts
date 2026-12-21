@@ -279,6 +279,13 @@ export const routeGuards = {
 	},
 
 	/**
+	 * Guard for the shelf scan (`/shelf/*`, spec #46)
+	 * - Touch devices only (a mouse device goes Home); its state is the shelf session, not the
+	 *   old scan workflow
+	 */
+	shelf: (): boolean => applyRouteGuard({ auth: true, touchOnly: true }),
+
+	/**
 	 * Guard for the Room walk (`/cleanup/walk/<room>`)
 	 * - Touch devices only (a mouse device goes Home); a scan task needs a scanner
 	 */

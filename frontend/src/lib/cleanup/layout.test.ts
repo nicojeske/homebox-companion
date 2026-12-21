@@ -3,9 +3,9 @@ import { cleanupLayout, cleanupScreen } from './layout';
 
 describe('cleanupLayout', () => {
 	it('pushes screens below 1024px, a list and a fix pane to 1280px, three panes from there', () => {
-		expect(cleanupLayout({ wide: false, split: false })).toBe('screens');
-		expect(cleanupLayout({ wide: true, split: false })).toBe('two');
-		expect(cleanupLayout({ wide: true, split: true })).toBe('three');
+		expect(cleanupLayout({ wide: false, split: false })).toBe('single');
+		expect(cleanupLayout({ wide: true, split: false })).toBe('stack');
+		expect(cleanupLayout({ wide: true, split: true })).toBe('split');
 	});
 });
 

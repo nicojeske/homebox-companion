@@ -93,7 +93,7 @@ describe('buildQueue', () => {
 });
 
 describe('the queue URL', () => {
-	it('round-trips the scope and defaults to every built kind', () => {
+	it('round-trips the scope and defaults to every kind', () => {
 		const href = oneAtATimeHref({ kinds: ['noPhoto', 'vague'], room: 'k', in: 'loc 1' });
 		expect(parseQueueScope(new URL(href, 'http://x').searchParams)).toEqual({
 			kinds: ['noPhoto', 'vague'],

@@ -220,7 +220,7 @@
 				<option value="">Cleanup home</option>
 				{#each CLEANUP_KINDS as k (k.id)}
 					<option value={k.id}
-						>{k.label}{k.built && page.countOf(k.id) > 0 ? ` (${page.countOf(k.id)})` : ''}</option
+						>{k.label}{page.countOf(k.id) > 0 ? ` (${page.countOf(k.id)})` : ''}</option
 					>
 				{/each}
 			</select>

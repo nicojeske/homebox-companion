@@ -283,7 +283,7 @@ describe('layout', () => {
 		device.isWide = true;
 		matchMediaAt(1400);
 		await show({ kind: 'noPhoto', subject: 'd' });
-		expect(document.querySelector('[data-pane-mode="three"]')).not.toBeNull();
+		expect(document.querySelector('[data-pane-mode="split"]')).not.toBeNull();
 		expect(screen.getByRole('navigation', { name: 'Kinds' })).toBeInTheDocument();
 		expect(screen.getByRole('list', { name: 'Kitchen' })).toBeInTheDocument();
 		expect(screen.getByTestId('item-view')).toBeInTheDocument();
@@ -296,7 +296,7 @@ describe('layout', () => {
 		device.isWide = true;
 		matchMediaAt(1100);
 		await show({ kind: 'noPhoto' });
-		expect(document.querySelector('[data-pane-mode="two"]')).not.toBeNull();
+		expect(document.querySelector('[data-pane-mode="stack"]')).not.toBeNull();
 		expect(screen.queryByRole('navigation', { name: 'Kinds' })).toBeNull();
 		const select = screen.getByRole('combobox', { name: 'Kind' });
 		expect(select).toHaveValue('noPhoto');

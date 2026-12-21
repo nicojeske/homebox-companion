@@ -2,8 +2,7 @@
 	/**
 	 * Cleanup's kinds in two drawers (DESIGN.md, Cleanup): Walk a room and At the desk, each kind
 	 * with its count or a check at zero. Home draws them full width; the desk's kinds pane
-	 * (240px) draws the same list with `compact`. A kind whose list is not built yet shows the
-	 * check until its ticket lands (`built` in `lib/cleanup/kinds.ts`).
+	 * (240px) draws the same list with `compact`.
 	 */
 	import { Check } from 'lucide-svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
@@ -37,7 +36,7 @@
 </script>
 
 {#snippet kindRow(kind: CleanupKind)}
-	{@const n = kind.built ? countOf(kind.id) : 0}
+	{@const n = countOf(kind.id)}
 	<li class="-mx-md">
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
 		<a

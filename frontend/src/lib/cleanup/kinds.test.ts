@@ -32,7 +32,6 @@ describe('Cleanup kinds', () => {
 	it('files the dismissals of a desk kind of groups under it', () => {
 		expect(kindById('locations')?.groups).toBe('location');
 		expect(kindById('locations')?.dismissals).toEqual(['messy_location', 'empty_location']);
-		expect(kindById('locations')?.built).toBe(true);
 	});
 
 	it('caps counts at 99+', () => {

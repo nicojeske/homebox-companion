@@ -147,7 +147,7 @@ describe('MergeRunner', () => {
 			.fn<() => Promise<void>>()
 			.mockRejectedValueOnce(new Error('The Tag is on 1 item'))
 			.mockResolvedValueOnce();
-		const perform = vi.fn(async () => ({ kind: 'done' as const }));
+		const perform = vi.fn(async (id: string) => ({ kind: 'done' as const, id }));
 		// Retry finds i1 again (it carries a merged Tag once more) and a new item i9.
 		const rescan = vi.fn(async () => [
 			{ id: 'i1', name: 'Item 1' },
@@ -160,7 +160,7 @@ describe('MergeRunner', () => {
 
 		await runner.retry();
 
-		expect(perform.mock.calls.map((c) => c[0] as string)).toEqual(['i1', 'i9']);
+		expect(perform.mock.calls.map((c) => c[0])).toEqual(['i1', 'i9']);
 		expect(runner.run?.rows.map((r) => r.id)).toEqual(['i0', 'i1', 'i2', 'i9']);
 		expect(finish).toHaveBeenCalledTimes(2);
 		expect(runner.run?.finished).toBe(true);

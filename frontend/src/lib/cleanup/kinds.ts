@@ -1,8 +1,7 @@
 /**
  * Cleanup's kinds as data (spec #45): one place for the labels, the group each belongs to, the
  * words of its Dismissal and the server's name for it, shared by Home, the lists, the fix pane and
- * the bars. A later ticket that builds a desk kind sets `built: true` and its list; nothing else
- * here changes.
+ * the bars. A new kind adds an entry here (and, for a list of groups, its `GroupKind`).
  */
 import type { GroupKind } from '$lib/api/cleanup';
 import type { ItemProblem } from '$lib/api/items';
@@ -32,8 +31,6 @@ export interface CleanupKind {
 	groups?: GroupKind;
 	/** The server's dismissal kinds of a desk kind of groups (what "Show dismissed" files under it). */
 	dismissals?: readonly string[];
-	/** Whether the kind's list is built; a kind not built shows a check until its ticket lands. */
-	built: boolean;
 }
 
 export const CLEANUP_KINDS: readonly CleanupKind[] = [
@@ -44,7 +41,6 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		blurb: 'Items without an asset tag',
 		dismissLabel: "Won't tag this",
 		problem: 'not_tagged',
-		built: true,
 	},
 	{
 		id: 'noPhoto',
@@ -53,7 +49,6 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		blurb: 'Items nobody has photographed',
 		dismissLabel: 'No photo on purpose',
 		problem: 'no_photo',
-		built: true,
 	},
 	{
 		id: 'catchAll',
@@ -62,7 +57,6 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		blurb: 'Items left in a catch-all location',
 		dismissLabel: 'Fine where it is',
 		problem: 'catch_all',
-		built: true,
 	},
 	{
 		id: 'duplicates',
@@ -72,7 +66,6 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		dismissLabel: 'Not duplicates',
 		groups: 'duplicate',
 		dismissals: ['duplicate'],
-		built: true,
 	},
 	{
 		id: 'shared',
@@ -81,7 +74,6 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		blurb: 'One tag number on several things',
 		dismissLabel: 'Leave it',
 		groups: 'shared_asset_id',
-		built: true,
 	},
 	{
 		id: 'vague',
@@ -90,7 +82,6 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		blurb: 'Names that do not say what it is',
 		dismissLabel: 'Name is fine',
 		problem: 'vague_name',
-		built: true,
 	},
 	{
 		id: 'tags',
@@ -100,7 +91,6 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		dismissLabel: 'Leave it',
 		groups: 'messy_tag',
 		dismissals: ['messy_tag', 'unused_tag'],
-		built: true,
 	},
 	{
 		id: 'locations',
@@ -110,7 +100,6 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		dismissLabel: 'Leave it',
 		groups: 'location',
 		dismissals: ['messy_location', 'empty_location'],
-		built: true,
 	},
 ];
 

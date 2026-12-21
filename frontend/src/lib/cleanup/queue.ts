@@ -89,9 +89,9 @@ export function buildQueue({ kinds, rows, groups, room }: QueueInput): QueueEntr
 	return [...ordered, ...desk];
 }
 
-/** The kinds One at a time can go through: built, and a list of items or of groups. */
+/** The kinds One at a time can go through: a list of items or of groups. */
 export function queueableKinds(): CleanupKindId[] {
-	return CLEANUP_KINDS.filter((k) => k.built && (k.problem || k.groups)).map((k) => k.id);
+	return CLEANUP_KINDS.filter((k) => k.problem || k.groups).map((k) => k.id);
 }
 
 /** `/cleanup/one-at-a-time?kinds=...&room=...&in=...`; no `kinds` means every kind. */
@@ -104,7 +104,7 @@ export function oneAtATimeHref(scope: Partial<QueueScope> = {}): string {
 	return `/cleanup/one-at-a-time${qs ? `?${qs}` : ''}`;
 }
 
-/** The queue a URL asks for: unknown or unbuilt kinds are dropped; none left means every kind. */
+/** The queue a URL asks for: unknown kinds are dropped; none left means every kind. */
 export function parseQueueScope(search: URLSearchParams): QueueScope {
 	const all = queueableKinds();
 	const asked = (search.get('kinds') ?? '')

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupMember, ProblemGroup } from '$lib/api/cleanup';
-import { groupDismissals, groupReasonText, groupTitle } from './groups';
+import { groupDismissals, groupReasonText, groupTitle, pairDismissals } from './groups';
 
 const member = (itemId: string, name = 'USB-C Kabel'): GroupMember => ({
 	itemId,
@@ -37,5 +37,16 @@ describe('Cleanup groups', () => {
 		);
 		expect(groupReasonText(group(['a', 'b'], ['serial']))).toBe('Same serial number');
 		expect(groupReasonText(group(['a', 'b'], ['name']))).toBe('Similar name');
+	});
+});
+
+describe('pairDismissals', () => {
+	it('pairs every id with every later one', () => {
+		expect(pairDismissals(['a', 'b', 'c'])).toEqual([
+			{ kind: 'duplicate', subject: ['a', 'b'] },
+			{ kind: 'duplicate', subject: ['a', 'c'] },
+			{ kind: 'duplicate', subject: ['b', 'c'] },
+		]);
+		expect(pairDismissals(['a'])).toEqual([]);
 	});
 });

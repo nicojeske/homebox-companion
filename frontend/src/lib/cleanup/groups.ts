@@ -23,10 +23,15 @@ export function groupReasonText(group: ProblemGroup): string {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** The Dismissals that dismiss the whole group: every pair of its members (the server sorts a pair). */
+/** Every pair of `ids` as Dismissals of `kind` (the server sorts a pair). */
+export function pairDismissals(ids: string[], kind: Dismissal['kind'] = 'duplicate'): Dismissal[] {
+	return ids.flatMap((a, i) => ids.slice(i + 1).map((b): Dismissal => ({ kind, subject: [a, b] })));
+}
+
+/** The Dismissals that dismiss the whole group: every pair of its members. */
 export function groupDismissals(group: ProblemGroup): Dismissal[] {
-	const ids = group.members.map((m) => m.itemId);
-	return ids.flatMap((a, i) =>
-		ids.slice(i + 1).map((b): Dismissal => ({ kind: group.kind, subject: [a, b] }))
+	return pairDismissals(
+		group.members.map((m) => m.itemId),
+		group.kind
 	);
 }

@@ -61,6 +61,9 @@ LICENSE
 # Demo
 demo/
 
+# Embedding model fetched for development (the image fetches its own)
+models/
+
 # Agent / AI
 .gemini/
 .agent/

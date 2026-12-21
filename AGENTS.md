@@ -145,6 +145,8 @@ Design tokens live in `frontend/src/lib/theme/tokens.js` and reach Tailwind thro
 - **Frontend**: Don't modify workflow state directly; use service methods
 - **Frontend**: Use design system tokens (see table above), not raw Tailwind colors or the removed `primary`/`neutral`/`success`/`warning`/`error`/`accent` scales
 - **Backend**: Extended fields (manufacturer, model, serial) require PUT after create
+- **Homebox API**: a PUT resets what it leaves out, lists carry no custom fields, and more probed facts: read `docs/homebox-api.md` before writing to or listing items
+- **Svelte 5**: an `$effect` that loads or registers something reads its inputs and `untrack`s what it writes, or it loops (`effect_update_depth_exceeded`); jsdom component tests rarely show the loop, so check the running page
 - **AI**: Customizations replace defaults—don't concatenate instructions
 - **Service worker** (`frontend/src/service-worker.ts`): precaches hashed build assets keyed by
   `version` from `$service-worker`—a new build gets a new cache automatically. Never cache

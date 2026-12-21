@@ -149,6 +149,7 @@ async def get_location_page(
                     subLocation=sub,
                     tags=[ItemTagRef(id=tag_id, name=name) for tag_id, name in index.tag_refs(item)],
                     locationId=in_location,
+                    parentId=item.parent_id,
                     problems=problems_of[item.id],
                 ),
             )

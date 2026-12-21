@@ -39,8 +39,10 @@ describe('locationMergeKind', () => {
 	it('reads the items directly in a location, gone ones too', async () => {
 		mocks.page.mockResolvedValue({
 			items: [
-				{ id: '1', name: 'Saw', locationId: 'shelf' },
-				{ id: '2', name: 'Drill', locationId: 'shelf' },
+				{ id: '1', name: 'Saw', locationId: 'shelf', parentId: 'shelf' },
+				{ id: '2', name: 'Drill', locationId: 'shelf', parentId: 'shelf' },
+				// inside a container item of the shelf: it travels with the container
+				{ id: '3', name: 'Cord', locationId: 'shelf', parentId: 'bag' },
 			],
 		});
 

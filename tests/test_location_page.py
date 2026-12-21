@@ -118,6 +118,8 @@ def test_each_item_carries_its_tags_and_its_own_location_for_bulk_actions(http: 
     assert by_name["Axe"]["locationId"] == "garage"
     assert by_name["rope"]["tags"] == []
     assert by_name["Drill"]["locationId"] == "shelf"
+    # a container's contents are "directly here" for the page, but their parent is the container
+    assert (by_name["Axe"]["parentId"], by_name["Cord"]["parentId"]) == ("garage", "bag")
 
 
 def test_include_sub_adds_items_below_with_the_sub_location_each_is_in(http: TestClient) -> None:

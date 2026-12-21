@@ -4,7 +4,7 @@
 	 * `BulkActions` controller. Mount once beside the screen's list; each action's sheet joins here.
 	 */
 	import BulkDeleteSheet from '$lib/components/state-sheets/BulkDeleteSheet.svelte';
-	import GoneSheet from '$lib/components/state-sheets/GoneSheet.svelte';
+	import BulkStateSheets from './BulkStateSheets.svelte';
 	import AddTagSheet from '$lib/components/state-sheets/AddTagSheet.svelte';
 	import RemoveTagSheet from '$lib/components/state-sheets/RemoveTagSheet.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
@@ -70,12 +70,9 @@
 	}}
 />
 
-<GoneSheet
-	bind:open={bulk.goneOpen}
-	{itemName}
-	withPrice={false}
-	ongone={async (input) => {
-		bulk.propose(goneSpec(input));
-		return true;
-	}}
+<BulkStateSheets
+	bind:lend={bulk.lendOpen}
+	bind:gone={bulk.goneOpen}
+	count={selection.count}
+	onpropose={bulk.propose}
 />

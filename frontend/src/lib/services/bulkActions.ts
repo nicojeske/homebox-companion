@@ -8,6 +8,7 @@
  */
 import { items, type GoneInput } from '$lib/api/items';
 import type { ItemState } from '$lib/types';
+import { sameBorrower } from '$lib/utils/lendForm';
 import { fileUnder, type Destination, type WriteOutcome } from './destinationWriter';
 import { tagItem, type TagOp, type TagRef } from './tagWriter';
 
@@ -97,6 +98,31 @@ export function moveSpec(location: { id: string; name: string }): BulkActionSpec
 	};
 }
 
+export function lendSpec(input: { borrower: string; dueBack?: string | null }): BulkActionSpec {
+	const who = input.borrower.trim();
+	return {
+		kind: 'destination',
+		destination: input.dueBack
+			? { kind: 'lend', borrower: who, dueBack: input.dueBack }
+			: { kind: 'lend', borrower: who },
+		name: `Lend to ${who}`,
+		past: `lent to ${who}`,
+		title: `Lending to ${who}`,
+		verb: 'Lend',
+	};
+}
+
+export function returnedSpec(): BulkActionSpec {
+	return {
+		kind: 'destination',
+		destination: { kind: 'returned' },
+		name: 'Returned',
+		past: 'returned',
+		title: 'Returning',
+		verb: 'Return',
+	};
+}
+
 export function addTagSpec(tag: TagRef): BulkActionSpec {
 	return {
 		kind: 'tag',
@@ -146,6 +172,17 @@ export function goneSpec(input: GoneInput): BulkActionSpec {
 	};
 }
 
+export function notGoneSpec(): BulkActionSpec {
+	return {
+		kind: 'destination',
+		destination: { kind: 'notGone' },
+		name: 'Not gone after all',
+		past: 'brought back',
+		title: 'Bringing back',
+		verb: 'Bring back',
+	};
+}
+
 export function deleteSpec(): BulkActionSpec {
 	return {
 		kind: 'delete',
@@ -180,6 +217,58 @@ export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[])
 			const lent = targets.filter((t) => t.state?.status === 'lent').length;
 			const gone = targets.filter((t) => t.state?.status === 'gone').length;
 			const lines: string[] = [];
+			const unknown = (t: BulkTarget) => !t.state;
+			const lentTo = (t: BulkTarget) =>
+				t.state?.status === 'lent' ? (t.state.loan?.lentTo ?? '') : null;
+			/** "5 returned · 3 not lent: skipped": the count that acts, then the skips. */
+			const counted = (fit: number, done: string, skip: string) => ({
+				title: spec.name,
+				headline: `${fit} ${done}${n > fit ? ` · ${n - fit} ${skip}: skipped` : ''}`,
+				lines,
+				button: `${spec.verb} ${fit}`,
+			});
+			if (d.kind === 'returned') {
+				return counted(
+					targets.filter((t) => lentTo(t) !== null || unknown(t)).length,
+					'returned',
+					'not lent'
+				);
+			}
+			if (d.kind === 'notGone') {
+				return counted(
+					targets.filter((t) => t.state?.status === 'gone' || unknown(t)).length,
+					'brought back',
+					'not gone'
+				);
+			}
+			if (d.kind === 'gone') {
+				if (lent > 0)
+					lines.push(
+						`${lent} ${plural(lent, 'is', 'are')} lent out: ${plural(lent, 'its loan ends', 'their loans end')}.`
+					);
+				return counted(n - gone, 'marked gone', 'already gone');
+			}
+			if (d.kind === 'lend') {
+				const same = targets.filter((t) => {
+					const who = lentTo(t);
+					return who !== null && sameBorrower(who, d.borrower);
+				}).length;
+				const other = lent - same;
+				if (other > 0)
+					lines.push(
+						`${other} ${plural(other, 'is', 'are')} lent to someone else: ${plural(other, 'it switches', 'they switch')}.`
+					);
+				if (gone > 0)
+					lines.push(
+						`${gone} ${plural(gone, 'is', 'are')} gone: ${plural(gone, 'it comes back', 'they come back')}.`
+					);
+				const c = counted(
+					n - same,
+					`lent to ${d.borrower.trim()}`,
+					`already lent to ${d.borrower.trim()}`
+				);
+				return c;
+			}
 			if (d.kind === 'location') {
 				const already = targets.filter(
 					(t) => t.state?.status === 'home' && t.parentId === d.id

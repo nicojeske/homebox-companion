@@ -16,6 +16,7 @@ export class BulkActions<T extends { id: string }> {
 	removeTagPicking = $state(false);
 	deleting = $state(false);
 	goneOpen = $state(false);
+	lendOpen = $state(false);
 
 	constructor(
 		private readonly selection: Selection<T>,
@@ -49,6 +50,9 @@ export class BulkActions<T extends { id: string }> {
 		if (id === 'addTag') this.addTagPicking = true;
 		if (id === 'removeTag') this.removeTagPicking = true;
 		if (id === 'gone') this.goneOpen = true;
+		if (id === 'lend') this.lendOpen = true;
+		if (id === 'returned') this.propose(returnedSpec());
+		if (id === 'notGone') this.propose(notGoneSpec());
 		if (id === 'delete') this.deleting = true;
 		if (id === 'print') {
 			void bulkPrintTags.start(

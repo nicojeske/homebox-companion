@@ -11,10 +11,12 @@
 	import { page } from '$app/state';
 	import { MapPin, TriangleAlert } from 'lucide-svelte';
 	import { entities, type EntityHolder } from '$lib/api/entities';
-	import { items as itemsApi } from '$lib/api/items';
 	import { printer } from '$lib/api/printer';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
+	import ItemRow from '$lib/components/items/ItemRow.svelte';
+	import { rowItemOf } from '$lib/components/items/itemRow';
+	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
 	import IndexCard from '$lib/components/IndexCard.svelte';
 	import NeedsLookNote from '$lib/components/NeedsLookNote.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
@@ -23,7 +25,7 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { openDecision } from '$lib/scan/scanRouter.svelte';
 	import { pathLine, tagPageView, type TagPageView } from '$lib/scan/tagPage';
-	import { searchQuery } from '$lib/navigation/shortcuts';
+	import { searchHref } from '$lib/search/params';
 	import { setHeaderTitle } from '$lib/stores/shell.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { assetIdNumber, formatAssetId } from '$lib/utils/assetId';
@@ -39,7 +41,6 @@
 
 	let view = $state<TagPageView | null>(null);
 	let loadError = $state<string | null>(null);
-	let thumbs = $state<Record<string, string>>({});
 
 	/** Go to an app path (resolved with the base path). */
 	function go(path: string) {
@@ -57,7 +58,6 @@
 
 	onMount(() => {
 		const controller = new AbortController();
-		const revokers: (() => void)[] = [];
 		void (async () => {
 			await getInitPromise();
 			if (!applyRouteGuard({ auth: true })) return;
@@ -78,27 +78,12 @@
 					return;
 				}
 				view = next;
-				if (next.view !== 'shared') return;
-				for (const h of next.holders) {
-					if (!h.thumbnailId) continue;
-					itemsApi
-						.getThumbnail(h.id, h.thumbnailId, { signal: controller.signal, width: 256 })
-						.then((res) => {
-							if (controller.signal.aborted) return res.revoke();
-							revokers.push(res.revoke);
-							thumbs[h.id] = res.url;
-						})
-						.catch(() => {
-							// the stand-in tile stays
-						});
-				}
 			} catch (err) {
 				if (!controller.signal.aborted) loadError = errorMessage(err, 'Something went wrong');
 			}
 		})();
 		return () => {
 			controller.abort();
-			revokers.forEach((r) => r());
 		};
 	});
 </script>
@@ -135,15 +120,18 @@
 		<div class="mt-md">
 			<DrawerList ariaLabel="Things carrying {v.assetId}">
 				{#each v.holders as h (h.id)}
-					<DrawerEntry
-						name={h.name}
-						sub={pathLine(h) || undefined}
-						callNumber={h.assetId}
-						photo={thumbs[h.id]}
-						photoIcon={h.isLocation ? MapPin : undefined}
-						href={h.isLocation ? undefined : resolveNavHref(`/items/${h.id}`)}
-						onclick={h.isLocation ? () => void open(h) : undefined}
-					/>
+					{#if h.isLocation}
+						<DrawerEntry
+							name={h.name}
+							sub={pathLine(h) || undefined}
+							callNumber={h.assetId}
+							photo={thumbnailUrl(h.id, h.thumbnailId) ?? undefined}
+							photoIcon={MapPin}
+							onclick={() => void open(h)}
+						/>
+					{:else}
+						<ItemRow item={rowItemOf(h)} href={resolveNavHref(`/items/${h.id}`)} />
+					{/if}
 				{/each}
 			</DrawerList>
 		</div>
@@ -174,7 +162,7 @@
 			{/snippet}
 			<p class="pt-xs text-body">{v.why}</p>
 			<div class="mt-md">
-				<Button variant="text" onclick={() => go('/browse' + searchQuery(v.assetId))}
+				<Button variant="text" onclick={() => go(searchHref({ q: v.assetId }))}
 					>Search for it</Button
 				>
 			</div>

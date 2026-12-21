@@ -48,7 +48,7 @@
 			return;
 		}
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved via resolveNavHref()
-		void goto(resolveNavHref('/browse') + searchQuery(value));
+		void goto(resolveNavHref('/search') + searchQuery(value));
 		input?.blur();
 	}
 
@@ -75,7 +75,7 @@
 		onfocus={() => (focused = true)}
 		onblur={() => (focused = false)}
 		onkeydown={handleKeydown}
-		class="w-full rounded-control border border-card-edge bg-oak-raised pl-[42px] font-interface text-body text-ink placeholder:text-ink-faded focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brass-ink {size ===
+		class="w-full rounded-control border border-card-edge bg-oak-raised pl-field-icon font-interface text-body text-ink placeholder:text-ink-faded focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brass-ink {size ===
 		'bar'
 			? 'min-h-touch'
 			: 'min-h-search-field'} {hint ? 'pr-touch' : 'pr-md'}"

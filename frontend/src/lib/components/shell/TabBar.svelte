@@ -11,6 +11,7 @@
 		type NavEntry,
 		type TabSlot,
 	} from '$lib/navigation/config';
+	import { searchCounts } from '$lib/search/counts.svelte';
 	import { shell } from '$lib/stores/shell.svelte';
 	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
@@ -81,13 +82,26 @@
 						aria-haspopup="dialog"
 						aria-expanded={shell.moreOpen}
 						data-more-trigger
+						aria-describedby={searchCounts.anyOverdue ? 'more-overdue-note' : undefined}
 						class="{TAB} {on || shell.moreOpen
 							? 'text-brass-ink'
 							: 'text-ink-pencil hover:text-ink-faded'} {FOCUS_RING}"
 					>
-						<Ellipsis size={22} aria-hidden="true" />
+						<span class="relative">
+							<Ellipsis size={22} aria-hidden="true" />
+							{#if searchCounts.anyOverdue}
+								<!-- The notification dot (DESIGN.md, Bottom tabs): a loan is overdue. -->
+								<span
+									class="absolute -right-hairline -top-hairline size-badge-dot rounded-round bg-brass-fill"
+									aria-hidden="true"
+								></span>
+							{/if}
+						</span>
 						<span>More</span>
 					</button>
+					{#if searchCounts.anyOverdue}
+						<span id="more-overdue-note" class="sr-only">A loan is overdue</span>
+					{/if}
 				{/if}
 			</li>
 		{/each}

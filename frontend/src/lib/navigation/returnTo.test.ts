@@ -61,7 +61,7 @@ describe('returnToFromSearch', () => {
 
 describe('afterDelete', () => {
 	it('goes back to the page the item was opened from', () => {
-		expect(afterDelete('/browse?q=drill', 'item-1')).toBe('/browse?q=drill');
+		expect(afterDelete('/search?q=drill', 'item-1')).toBe('/search?q=drill');
 		expect(afterDelete('/items/item-2', 'item-1')).toBe('/items/item-2');
 	});
 

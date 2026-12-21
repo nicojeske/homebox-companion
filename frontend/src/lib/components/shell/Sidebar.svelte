@@ -18,6 +18,7 @@
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { TriangleAlert } from 'lucide-svelte';
+	import NavCount from './NavCount.svelte';
 	import PrinterStatus from './PrinterStatus.svelte';
 
 	interface Props {
@@ -82,6 +83,8 @@
 					<TriangleAlert size={14} class="text-ink-faded" aria-hidden="true" />none left
 					<span class="sr-only">(needs a look: no tag numbers are left before 999-000)</span>
 				</span>
+			{:else if entry.id === 'lent' || entry.id === 'gone'}
+				<NavCount id={entry.id} />
 			{:else if details[entry.id]}
 				<span class="shrink-0 font-record text-guide-word font-normal text-ink-faded"
 					>{details[entry.id]}</span

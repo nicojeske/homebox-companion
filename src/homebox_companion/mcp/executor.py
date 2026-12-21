@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from loguru import logger
 from pydantic import ValidationError
 
+from .item_search import SearchIndexProvider, use_search_index
 from .item_states import _item_states
 from .tools import STATE_TOOL_NAMES, get_tools, state_tool_summary
 from .types import (
@@ -59,16 +60,24 @@ class ToolExecutor:
         ...     result = await executor.execute("list_items", {"page": 1}, token)
     """
 
-    def __init__(self, client: HomeboxClient, item_states: ItemStates | None = None):
+    def __init__(
+        self,
+        client: HomeboxClient,
+        item_states: ItemStates | None = None,
+        search_index: SearchIndexProvider | None = None,
+    ):
         """Initialize the executor with a Homebox client.
 
         Args:
             client: HomeboxClient instance for tool API calls.
             item_states: The app's item state service, for the state tools and the state in item
                 results (without it, state is left out and state changes fail).
+            search_index: Gives the search index of the user's group, which ``search_items`` and
+                ``list_items`` read (without it they report that search is not available).
         """
         self._client = client
         self._item_states = item_states
+        self._search_index = search_index
         self._schema_cache: tuple[list[dict[str, Any]], float] | None = None
 
     @property
@@ -338,8 +347,8 @@ class ToolExecutor:
         ctx = _local_today.set(today)
         states = _item_states.set(self._item_states)
         try:
-            result = await tool.execute(self._client, token, validated_params)
-            return result
+            with use_search_index(self._search_index):
+                return await tool.execute(self._client, token, validated_params)
         except Exception as e:
             logger.exception(f"Tool {tool_name} execution failed")
             return ToolResult(success=False, error=str(e))

@@ -126,4 +126,18 @@ describe('TagPicker', () => {
 		await fireEvent.pointerDown(document.body);
 		expect(onsave).toHaveBeenCalledWith(['t2']);
 	});
+
+	it('in filter mode offers no Create row, only a note when no Tag matches', async () => {
+		const onsave = vi.fn();
+		render(TagPicker, { selected: [], filter: true, onsave, oncancel: vi.fn() });
+		const box = screen.getByRole('combobox', { name: 'Add a tag' });
+		await waitFor(() => expect(tagStore.fetched).toBe(true));
+		await fireEvent.input(box, { target: { value: 'Bicycle' } });
+		expect(screen.queryByText(/Create/)).not.toBeInTheDocument();
+		expect(screen.getByText(/No tag matches/)).toBeInTheDocument();
+		await fireEvent.input(box, { target: { value: 'power tools' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Apply tags' }));
+		expect(onsave).toHaveBeenCalledWith(['t1']);
+	});
 });

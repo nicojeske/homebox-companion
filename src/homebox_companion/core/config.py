@@ -40,6 +40,10 @@ Environment Variables:
         Token is still required in the Authorization header and forwarded to Homebox for
         API calls. Use when the app is behind a trusted reverse proxy (e.g. Entra ID SSO)
         and spurious 401s from re-validation are disrupting the workflow.
+    HBC_SEARCH_SEMANTIC: Offer "Maybe you meant" items found by meaning through the local
+        embedding model (default: true). See docs/adr/0003-local-embeddings-for-search.md.
+    HBC_SEARCH_MODEL_DIR: Folder with the embedding model files (default: the user's cache,
+        ~/.cache/homebox-companion/embedding/<model id>; the Docker image sets it to the baked-in copy).
 
 AI Output Customization env vars (HBC_AI_*) are handled separately in
 field_preferences.py via FieldPreferencesDefaults.
@@ -164,6 +168,10 @@ class Settings(BaseSettings):
 
     # Chat rate limiting (LLM cost / abuse protection)
     chat_rate_limit_rpm: int = 20  # Chat messages per minute per IP (0 = disabled)
+
+    # Search: "Maybe you meant" through the local embedding model (ADR 0003)
+    search_semantic: bool = True  # HBC_SEARCH_SEMANTIC
+    search_model_dir: str = ""  # HBC_SEARCH_MODEL_DIR (empty = the user's cache, see embedding_model.py)
 
     @computed_field
     @property

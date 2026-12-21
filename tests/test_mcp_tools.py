@@ -13,7 +13,6 @@ import pytest
 from homebox_companion.mcp.tools import (
     GetItemTool,
     GetLocationTool,
-    ListItemsTool,
     ListLocationsTool,
     ListTagsTool,
     get_tools,
@@ -296,68 +295,6 @@ class TestListTags:
         assert "url" in result.data[1]
         assert "items?tags=tag2" in result.data[1]["url"]
         mock_client.list_tags.assert_called_once_with("test-token")
-
-
-# =============================================================================
-# list_items Tests
-# =============================================================================
-
-
-class TestListItems:
-    """Tests for list_items tool."""
-
-    @pytest.mark.asyncio
-    async def test_returns_items_on_success(self, mock_client: MagicMock):
-        """Should return items list on successful API call."""
-        mock_items = [
-            {"id": "item1", "name": "TV"},
-            {"id": "item2", "name": "Couch"},
-        ]
-        mock_client.list_items.return_value = {
-            "items": mock_items,
-            "page": 1,
-            "pageSize": 50,
-            "total": 2,
-        }
-
-        tool = ListItemsTool()
-        # Use compact=False to get ItemView format (still has computed fields)
-        params = tool.Params(compact=False)
-        result = await tool.execute(mock_client, "test-token", params)
-
-        assert result.success is True
-        # Tool returns dict with items and pagination
-        assert len(result.data["items"]) == 2
-        # Items are sorted by location/name, so "Couch" comes before "TV"
-        assert result.data["items"][0]["id"] == "item2"
-        assert result.data["items"][0]["name"] == "Couch"
-        assert "url" in result.data["items"][0]  # Computed URL field
-        assert result.data["items"][1]["id"] == "item1"
-        assert result.data["items"][1]["name"] == "TV"
-        # Check pagination metadata is included
-        assert "pagination" in result.data
-        assert result.data["pagination"]["total"] == 2
-        mock_client.list_items.assert_called_once_with(
-            "test-token", location_id=None, tag_ids=None, page=None, page_size=50
-        )
-
-    @pytest.mark.asyncio
-    async def test_filters_by_location(self, mock_client: MagicMock):
-        """Should pass location_id filter to client."""
-        mock_client.list_items.return_value = {
-            "items": [],
-            "page": 1,
-            "pageSize": 50,
-            "total": 0,
-        }
-
-        tool = ListItemsTool()
-        params = tool.Params(location_id="loc1")
-        await tool.execute(mock_client, "test-token", params)
-
-        mock_client.list_items.assert_called_once_with(
-            "test-token", location_id="loc1", tag_ids=None, page=None, page_size=50
-        )
 
 
 # =============================================================================

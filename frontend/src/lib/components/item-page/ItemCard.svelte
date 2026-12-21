@@ -1,13 +1,12 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { ChevronRight } from 'lucide-svelte';
 	import IndexCard from '$lib/components/IndexCard.svelte';
 	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
 	import { isAutoCallNumber } from '$lib/components/callNumber';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
-	import { browseWorkflow } from '$lib/workflows/browse.svelte';
+	import { resolveNavHref } from '$lib/navigation/config';
+	import { searchHref } from '$lib/search/params';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import { itemRow } from '$lib/utils/itemRows';
 	import type { ItemDetail } from '$lib/types';
@@ -78,15 +77,6 @@
 
 	/** The path to the item; an item without a path falls back to its parent. */
 	const path = $derived(item.path.length > 0 ? item.path : item.parent ? [item.parent] : []);
-
-	// Stand-in until the location page exists (spec #40, Pieces that come later): Browse
-	// filtered to the place, as a scanned location tag opens it.
-	async function openPlace(event: MouseEvent, place: { id: string; name: string }): Promise<void> {
-		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-		event.preventDefault();
-		await browseWorkflow.showLocation({ id: place.id, name: place.name });
-		await goto(resolve('/browse'));
-	}
 </script>
 
 {#snippet head()}
@@ -148,11 +138,13 @@
 								class="text-ink-pencil"
 								aria-hidden="true"
 							/>{/if}
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
 						<a
-							href={resolve('/browse')}
+							href={resolveNavHref(searchHref({ loc: place.id }))}
 							class="relative rounded-tag py-xs underline-offset-2 hover:text-ink hover:underline {FOCUS_RING} {TOUCH_HIT_AREA}"
-							onclick={(event) => openPlace(event, place)}>{place.name}</a
+							>{place.name}</a
 						>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					{:else}
 						<span>No location</span>
 					{/each}

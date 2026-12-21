@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import os
 import time
 from contextlib import asynccontextmanager
@@ -24,7 +25,14 @@ from homebox_companion import (
 )
 
 from .api import api_router
-from .dependencies import client_holder, session_store_holder, tool_executor_holder
+from .dependencies import (
+    client_holder,
+    embedder_holder,
+    get_search_indexes,
+    session_store_holder,
+    start_embedder,
+    tool_executor_holder,
+)
 from .middleware import (
     GroupContextMiddleware,
     RequestIDMiddleware,
@@ -301,9 +309,15 @@ async def lifespan(app: FastAPI):
         extra_headers_factory=_group_headers_factory,
     )
     client_holder.set(client)
+    # Every companion write updates the search index at once (spec #41, write-through)
+    client.write_listener = functools.partial(get_search_indexes().write_through, client)
 
     # The asset ID ceiling check (ADR 0002), when the server has a Homebox credential of its own
     await check_ceiling_at_startup(AssetIdReader(client), settings.homebox_api_key.strip() or None, get_ceiling_check())
+
+    # The embedding model for "Maybe you meant" (ADR 0003): a model that is turned off or fails
+    # to load leaves search without it, never the server without a start
+    await start_embedder()
 
     # Session store and executor are lazily initialized on first use
     # (see their .get() methods in dependencies.py)
@@ -316,6 +330,8 @@ async def lifespan(app: FastAPI):
     # Reset holders (executor and session store don't need async cleanup)
     tool_executor_holder.reset()
     session_store_holder.reset()
+    await get_search_indexes().save_all()
+    embedder_holder.reset()
     await client_holder.close()
     logger.info("Shutdown complete")
 

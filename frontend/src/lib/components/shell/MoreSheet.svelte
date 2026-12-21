@@ -15,6 +15,7 @@
 	import { shell } from '$lib/stores/shell.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import HeadLine from '$lib/components/HeadLine.svelte';
+	import NavCount from './NavCount.svelte';
 
 	interface Props {
 		entries: NavEntry[];
@@ -97,6 +98,7 @@
 							>
 								<entry.icon size={20} class="text-ink-faded" aria-hidden="true" />
 								<span class="flex-1">{entry.label}</span>
+								<NavCount id={entry.id} />
 							</a>
 						{/if}
 					</li>

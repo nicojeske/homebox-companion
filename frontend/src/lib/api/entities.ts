@@ -3,6 +3,7 @@
  */
 
 import { request } from './client';
+import type { ItemState } from '../types';
 
 /** One step of a location path, from the top-level room down. */
 export interface EntityPathSegment {
@@ -21,6 +22,9 @@ export interface EntityHolder {
 	thumbnailId: string | null;
 	/** Location path without the entity itself; empty when it has none. */
 	path: EntityPathSegment[];
+	quantity?: number;
+	/** An item's state (lent, gone) for its mini stamp; null for a location. */
+	state?: ItemState | null;
 }
 
 /** Who holds an asset ID, as far as a refusal or a move needs to name it. */

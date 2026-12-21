@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
 	params: { code: '4006381333931' },
-	recent: vi.fn(),
-	search: vi.fn(),
+	query: vi.fn(),
 	get: vi.fn(),
 	lookup: vi.fn(),
 	putBarcode: vi.fn(),
@@ -14,13 +13,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
 vi.mock('$app/state', () => ({ page: { params: mocks.params } }));
 vi.mock('$lib/api/items', () => ({
-	items: {
-		recent: mocks.recent,
-		search: mocks.search,
-		get: mocks.get,
-		getThumbnail: vi.fn(),
-	},
+	items: { get: mocks.get, getThumbnail: vi.fn() },
 }));
+vi.mock('$lib/api/search', () => ({ search: { query: mocks.query } }));
 vi.mock('$lib/api/barcode', () => ({ barcode: { lookup: mocks.lookup } }));
 vi.mock('$lib/services/putBarcode', async (importOriginal) => ({
 	...(await importOriginal<typeof import('$lib/services/putBarcode')>()),
@@ -31,26 +26,34 @@ vi.mock('$lib/utils/routeGuard', () => ({ applyRouteGuard: () => true }));
 
 import Page from './+page.svelte';
 
-const recent = (id: string, name: string) => ({
+const hit = (id: string, name: string, place = 'Desk') => ({
 	id,
 	name,
 	assetId: null,
+	quantity: 1,
 	thumbnailId: null,
-	path: [{ id: 'l', name: 'Desk' }],
+	path: [{ id: 'l', name: place }],
+	tags: [],
+	state: { status: 'home' },
+	matchField: null,
+	matchLabel: null,
+	snippet: [],
 });
+/** What the index answers: `hits` for any query, or `byWord` for a word of the title. */
+const answer = (recent: ReturnType<typeof hit>[], found?: ReturnType<typeof hit>) =>
+	mocks.query.mockImplementation(async ({ q }: { q?: string }) => ({
+		hits: !q ? recent : found && found.name.toLowerCase().includes(q) ? [found] : [],
+		total: 0,
+	}));
 
 beforeEach(() => {
 	Object.values(mocks).forEach((m) => 'mockReset' in m && m.mockReset());
-	mocks.recent.mockResolvedValue([
-		recent('a', 'Cordless Drill'),
-		recent('b', 'Stabilo Point 88 pens'),
-	]);
+	answer([hit('a', 'Cordless Drill'), hit('b', 'Stabilo Point 88 pens')]);
 	mocks.lookup.mockResolvedValue({
 		code: '4006381333931',
 		status: 'hit',
 		product: { title: 'STABILO Point 88 Fineliner', brand: 'STABILO' },
 	});
-	mocks.search.mockResolvedValue({ items: [] });
 	mocks.get.mockResolvedValue({ fields: [] });
 	mocks.putBarcode.mockResolvedValue(undefined);
 	mocks.goto.mockResolvedValue(undefined);
@@ -75,18 +78,10 @@ describe('/barcode/[code]/put-on', () => {
 			status: 'hit',
 			product: { title: 'Stabilo Point 88 Fineliner Marker Pen 0.4mm 5 Pieces', brand: 'STABILO' },
 		});
-		const older = {
-			id: 'old',
-			name: 'Old Fineliner pens',
-			quantity: 1,
-			assetId: null,
-			thumbnailId: null,
-			location: { id: 'l', name: 'Office' },
-			tags: [],
-		};
-		mocks.search.mockImplementation(async ({ q }: { q: string }) => ({
-			items: older.name.toLowerCase().includes(q) ? [older] : [],
-		}));
+		answer(
+			[hit('a', 'Cordless Drill'), hit('b', 'Stabilo Point 88 pens')],
+			hit('old', 'Old Fineliner pens', 'Office')
+		);
 		render(Page);
 		const first = await screen.findByRole('button', { name: /Old Fineliner pens/ });
 		const rows = screen.getAllByRole('button', { name: /Drill|Stabilo|Fineliner/ });

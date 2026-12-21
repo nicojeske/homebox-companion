@@ -6,14 +6,15 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import Button from '$lib/components/Button.svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
-	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { barcode, type BarcodeLookup, type BarcodeMatch } from '$lib/api/barcode';
-	import { items as itemsApi } from '$lib/api/items';
-	import type { ItemSearchResult } from '$lib/types';
+	import ItemRow from '$lib/components/items/ItemRow.svelte';
+	import { rowItemOf } from '$lib/components/items/itemRow';
+	import { search } from '$lib/api/search';
+	import type { SearchHit } from '$lib/types';
 	import {
 		canLookUpAgain,
 		lookupLineParts,
@@ -21,8 +22,6 @@
 		similarNamesQuery,
 	} from '$lib/scan/barcodeResult';
 	import { findSimilarItems } from '$lib/scan/similarNames';
-	import { locationStore } from '$lib/stores/locations.svelte';
-	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { applyRouteGuard } from '$lib/utils/routeGuard';
 	import { setHeaderTitle } from '$lib/stores/shell.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
@@ -40,11 +39,9 @@
 	let authorised = $state(false);
 	let matches = $state<BarcodeMatch[] | null>(null);
 	let lookup = $state<BarcodeLookup | null>(null);
-	let similar = $state<ItemSearchResult[]>([]);
+	let similar = $state<SearchHit[]>([]);
 	let error = $state<string | null>(null);
 	let refreshing = $state(false);
-	let thumbnails = $state<Record<string, string>>({});
-	let revokes: Array<() => void> = [];
 	let destroyed = false;
 	let loadedCode: string | null = null;
 
@@ -55,37 +52,17 @@
 			return;
 		}
 		try {
-			const [found] = await Promise.all([
-				findSimilarItems(
-					query.title,
-					query.brand,
-					async (q) => (await itemsApi.search({ q, pageSize: SIMILAR_LIMIT })).items,
-					SIMILAR_LIMIT
-				),
-				// Full location paths for the rows, as the matches show them.
-				locationStore.flatList.length > 0
-					? Promise.resolve()
-					: locationNavigator.loadTree().catch(() => {
-							// rows fall back to the direct location
-						}),
-			]);
+			const found = await findSimilarItems(
+				query.title,
+				query.brand,
+				async (q) => (await search.query({ q, limit: SIMILAR_LIMIT })).hits,
+				SIMILAR_LIMIT
+			);
 			if (!destroyed) similar = found;
 		} catch (err) {
 			log.warn('Similar names search failed', err);
 			similar = [];
 		}
-	}
-
-	function loadThumbnail(itemId: string, thumbnailId: string | null | undefined): void {
-		if (!thumbnailId || thumbnails[itemId]) return;
-		itemsApi
-			.getThumbnail(itemId, thumbnailId, { width: 256 })
-			.then((result) => {
-				if (destroyed) return result.revoke();
-				revokes.push(result.revoke);
-				thumbnails = { ...thumbnails, [itemId]: result.url };
-			})
-			.catch((err) => log.debug(`No thumbnail for ${itemId}`, err));
 	}
 
 	async function load(forCode: string): Promise<void> {
@@ -131,11 +108,6 @@
 		void load(current);
 	});
 
-	$effect(() => {
-		for (const match of matches ?? []) loadThumbnail(match.id, match.thumbnailId);
-		for (const item of similar) loadThumbnail(item.id, item.thumbnailId);
-	});
-
 	onMount(async () => {
 		await getInitPromise();
 		if (destroyed) return;
@@ -144,17 +116,11 @@
 
 	onDestroy(() => {
 		destroyed = true;
-		for (const revoke of revokes) revoke();
 	});
 
 	function putOnItem() {
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
 		void goto(resolveNavHref(`/barcode/${code}/put-on`));
-	}
-
-	function matchSub(match: BarcodeMatch): string {
-		const path = match.path.map((segment) => segment.name).join(' › ');
-		return match.archived ? (path ? `${path} · Gone` : 'Gone') : path;
 	}
 </script>
 
@@ -180,13 +146,7 @@
 				<SectionTab label={matches.length > 1 ? matchCountLine(matches.length) : 'Items'} flush />
 				<DrawerList ariaLabel="Items carrying this product barcode">
 					{#each matches as match (match.id)}
-						<DrawerEntry
-							name={match.name}
-							sub={matchSub(match)}
-							callNumber={match.assetId}
-							photo={thumbnails[match.id]}
-							href={resolve('/items/[id]', { id: match.id })}
-						/>
+						<ItemRow item={rowItemOf(match)} href={resolve('/items/[id]', { id: match.id })} />
 					{/each}
 				</DrawerList>
 			</div>
@@ -224,15 +184,7 @@
 						<SectionTab label="Similar names in your inventory" />
 						<DrawerList ariaLabel="Similar names in your inventory">
 							{#each similar as item (item.id)}
-								<DrawerEntry
-									name={item.name}
-									sub={item.location
-										? (locationStore.pathOf(item.location.id) ?? item.location.name)
-										: undefined}
-									callNumber={item.assetId}
-									photo={thumbnails[item.id]}
-									href={resolve('/items/[id]', { id: item.id })}
-								/>
+								<ItemRow {item} href={resolve('/items/[id]', { id: item.id })} />
 							{/each}
 						</DrawerList>
 					</div>

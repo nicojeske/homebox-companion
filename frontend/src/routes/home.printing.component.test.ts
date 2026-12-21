@@ -8,9 +8,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$lib/stores/device.svelte', () => ({ device: mocks.device }));
-vi.mock('$lib/api/items', () => ({
-	items: { recent: mocks.recent, getThumbnail: vi.fn() },
-}));
+vi.mock('$lib/api/search', () => ({ search: { query: mocks.recent } }));
+vi.mock('$lib/api/items', () => ({ items: { getThumbnail: vi.fn() } }));
 vi.mock('$lib/services/tokenRefresh', () => ({ getInitPromise: () => Promise.resolve() }));
 vi.mock('$lib/utils/routeGuard', async (importOriginal) => ({
 	...(await importOriginal<typeof import('$lib/utils/routeGuard')>()),
@@ -36,7 +35,14 @@ import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 
 describe('Home shortcut row where the browser can print', () => {
 	beforeEach(() => {
-		mocks.recent.mockReset().mockResolvedValue([]);
+		mocks.recent.mockReset().mockResolvedValue({
+			hits: [],
+			total: 0,
+			offset: 0,
+			limit: 8,
+			status: { building: false, refreshing: false, indexed: 0, total: 0, updated_at: null },
+			did_you_mean: null,
+		});
 	});
 
 	it('shows on a mouse device with Print tags and the Next tag number', async () => {

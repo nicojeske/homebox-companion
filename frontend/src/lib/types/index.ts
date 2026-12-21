@@ -45,14 +45,6 @@ export interface Tag {
 	color?: string;
 }
 
-/** Item summary for selection/listing (lightweight) */
-export interface ItemSummary {
-	id: string;
-	name: string;
-	quantity: number;
-	thumbnailId?: string | null;
-}
-
 /** Core item fields shared across all item types */
 export interface ItemCore {
 	name: string;
@@ -330,37 +322,10 @@ export interface AdvancedItemDetails {
 	tag_ids?: string[] | null;
 }
 
-/** Minimal location reference embedded in an item search result */
-export interface ItemLocationRef {
-	id: string;
-	name: string;
-}
-
 /** Minimal tag reference embedded in an item search result */
 export interface ItemTagRef {
 	id: string;
 	name: string;
-}
-
-/** Item projection returned by the browse/search endpoint (GET /items) */
-export interface ItemSearchResult {
-	id: string;
-	name: string;
-	description?: string | null;
-	quantity: number;
-	assetId?: string | null;
-	thumbnailId?: string | null;
-	location?: ItemLocationRef | null;
-	tags: ItemTagRef[];
-	updatedAt?: string | null;
-}
-
-/** Paginated envelope returned by GET /items */
-export interface ItemListResponse {
-	items: ItemSearchResult[];
-	page: number;
-	pageSize: number;
-	total: number;
 }
 
 /** The item's parent (a location, or another item), with a flag for which */
@@ -391,23 +356,6 @@ export interface ItemAttachmentRef {
 export interface ItemPathSegment {
 	id: string;
 	name: string;
-}
-
-/** One entry in Home's Recently added drawer (GET /items/recent) */
-export interface RecentItem {
-	id: string;
-	name: string;
-	/** The call number */
-	assetId: string | null;
-	/** Primary photo's attachment id; null when the item has no photo */
-	thumbnailId: string | null;
-	/** Location from the top-level room down; empty when the item has none */
-	path: ItemPathSegment[];
-}
-
-/** Envelope returned by GET /items/recent: at most 8 items, newest created first */
-export interface RecentItemsResponse {
-	items: RecentItem[];
 }
 
 /** Full item projection returned by GET /items/{id} (the detail/edit page) */
@@ -518,4 +466,95 @@ export interface BatchCreateResponse {
 	errors: string[];
 	/** Summary message (e.g., "Created 2 items, 1 failed") */
 	message: string;
+}
+
+// =============================================================================
+// SEARCH (spec #41: GET /api/search through the companion's own index)
+// =============================================================================
+
+/** Where the search index stands (`server/schemas/search.py` SearchIndexStatus). */
+export interface SearchIndexStatus {
+	/** The first build runs: results come from what is indexed so far. */
+	building: boolean;
+	/** Any refresh runs. */
+	refreshing: boolean;
+	indexed: number;
+	total: number;
+	/** When the last refresh finished (ISO 8601, UTC); null before it. */
+	updated_at: string | null;
+}
+
+/** A piece of a match line; `match` pieces are what the query matched (highlighted). */
+export interface SnippetPart {
+	text: string;
+	match: boolean;
+}
+
+/**
+ * One item in the results, a drawer list row. `path`: Rooms first, the item's own location last.
+ * The match line: `matchField` is the kind of field the best match came from (`name`, `asset_id`,
+ * `tags`, `manufacturer`, `model`, `barcode`, `serial`, `location`, `description`, `notes`,
+ * `field`), `matchLabel` its name ("Serial", "Notes", a custom field's own name), `snippet` its
+ * text around the match. All null / empty for an empty query.
+ */
+export interface SearchHit {
+	id: string;
+	name: string;
+	assetId: string | null;
+	quantity: number;
+	thumbnailId: string | null;
+	path: ItemPathSegment[];
+	tags: ItemTagRef[];
+	/** At home, lent (with the loan read for the device's date) or gone. */
+	state: ItemState;
+	createdAt: string;
+	updatedAt: string;
+	matchField: string | null;
+	matchLabel: string | null;
+	snippet: SnippetPart[];
+}
+
+/** A location whose name matches the typed query; `itemCount` counts nested items, gone ones not. */
+export interface SearchPlace {
+	id: string;
+	name: string;
+	/** Rooms first, the place itself last. */
+	path: ItemPathSegment[];
+	itemCount: number;
+}
+
+/** GET /api/search: a page of hits, the total across every page and the index status. */
+export interface SearchResponse {
+	hits: SearchHit[];
+	total: number;
+	offset: number;
+	limit: number;
+	status: SearchIndexStatus;
+	/** The query with misspelt words corrected ("Did you mean: drill?"); null when none. */
+	did_you_mean: string | null;
+	/** Up to 3 matching locations; empty for an empty query. */
+	places?: SearchPlace[];
+	/** Up to 5 items similar in meaning when a typed query has few hits (Maybe you meant). */
+	maybe_meant?: SearchHit[];
+}
+
+/** An item on loan, as Home's Lent out card names it (GET /api/search/counts). */
+export interface SearchLoanRef {
+	id: string;
+	name: string;
+	lentTo: string;
+	dueBack: string | null;
+	daysOverdue: number;
+}
+
+/**
+ * GET /api/search/counts: items lent out (not gone), overdue by the device's date, and gone;
+ * the most overdue loan and the next loan due (due today counts; null when there is none).
+ */
+export interface SearchCounts {
+	lent: number;
+	overdue: number;
+	gone: number;
+	firstOverdue: SearchLoanRef | null;
+	nextDue: SearchLoanRef | null;
 }

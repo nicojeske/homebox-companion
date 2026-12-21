@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-	fromRecent,
-	fromSearch,
 	notTaggedFirst,
 	notTaggedMark,
 	titleMatchFirst,
@@ -13,8 +11,10 @@ const item = (id: string, assetId: string | null): PickerItem => ({
 	id,
 	name: id,
 	assetId,
+	quantity: 1,
 	thumbnailId: null,
-	sub: '',
+	path: [],
+	state: { status: 'home', loan: null },
 });
 
 describe('notTaggedFirst', () => {
@@ -56,50 +56,6 @@ describe('replaceQuestion', () => {
 		const q = replaceQuestion('001-312')(item('a', '001-044'));
 		expect(q?.title).toBe('Replace 001-044 with 001-312?');
 		expect(q?.message).toBe('The old tag becomes spare.');
-	});
-});
-
-describe('projections', () => {
-	it('builds a picker item from a search result and from a recent item', () => {
-		expect(
-			fromSearch({
-				id: 'x',
-				name: 'Drill',
-				quantity: 1,
-				assetId: '000-044',
-				thumbnailId: 't',
-				location: { id: 'l', name: 'Garage' },
-				tags: [],
-			})
-		).toEqual({ id: 'x', name: 'Drill', assetId: '000-044', thumbnailId: 't', sub: 'Garage' });
-		expect(
-			fromRecent({
-				id: 'y',
-				name: 'Saw',
-				assetId: null,
-				thumbnailId: null,
-				path: [
-					{ id: '1', name: 'Shed' },
-					{ id: '2', name: 'Box' },
-				],
-			})
-		).toEqual({ id: 'y', name: 'Saw', assetId: null, thumbnailId: null, sub: 'Shed › Box' });
-	});
-});
-
-describe('fromSearch with the location paths known', () => {
-	it('shows the full location path, like the recent list', () => {
-		const row = fromSearch(
-			{
-				id: 'x',
-				name: 'Cups',
-				quantity: 1,
-				location: { id: 'drawer', name: 'Drawer 2' },
-				tags: [],
-			},
-			(id) => (id === 'drawer' ? 'Kitchen › Drawer 2' : undefined)
-		);
-		expect(row.sub).toBe('Kitchen › Drawer 2');
 	});
 });
 

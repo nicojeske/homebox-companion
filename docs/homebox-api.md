@@ -14,12 +14,30 @@ Probe: `tests/test_item_state_probe_live.py` (field round-trip).
 - `soldDate` is `YYYY-MM-DD`; unset reads back `""`, and `None`, `""` or `"0001-01-01"` all clear it. `soldPrice` is a float.
 - Two-step create: `POST /items`, then a PUT for the extended fields (manufacturer, model, serial).
 
+## What a write answers
+
+Seen live against 0.26.1 while building the search index's write-through (spec #41, ticket #96; covered by `tests/test_homebox_client_writes.py` with recorded shapes, no live probe).
+
+- `POST /entities`, `PUT /entities/{id}`, `POST /entities/{id}/attachments` and `PUT /entities/{id}/attachments/{aid}` all answer with the **whole item**, as `GET /entities/{id}` returns it (`fields`, `notes`, `parent`, `tags`, and `imageId` when there is a primary photo). `DELETE` answers with nothing.
+- `GET /groups` answers with the group the request acts on (`X-Tenant`, else the user's default group); a group the user isn't in answers **403**. `GET /users/self` carries `defaultGroupId` and `groupIds`.
+- `GET /entities/tree` lists every location nested under `children` (`id`, `name`, `type: "location"`), one request for the whole tree.
+
 ## Reading items
 
-- **Item lists carry no custom fields.** `GET /entities` (lists, search, recent) returns `archived` but not `fields`. A list that needs a custom field (Lent to, Due back) costs one `GET /entities/{id}` per item, or a query on the field's value (seen while building spec #40; no probe yet).
+- **Item lists carry no custom fields.** `GET /entities` (lists, search, recent) returns `archived` but not `fields`. A list that needs a custom field (Lent to, Due back) costs one `GET /entities/{id}` per item, or a query on the field's value. Probe: `tests/test_search_index_probe_live.py`.
 - **Filter by a custom field's value:** `GET /entities?fields=<Name>=<value>&includeArchived=true`. The match is exact and case-sensitive. Probe: `tests/test_barcode_live.py`.
 - **Archived items are hidden from lists** unless `includeArchived=true`. `GET /assets/{id}` (asset ID lookup) includes them. Probe: `tests/test_entity_holders_live.py`.
+- **`GET /entities` lists items only** unless `isLocation=true` is passed (then locations only); no call returns both. Without `pageSize` the response is every match in one page (`page: -1`, `pageSize: -1`); with `pageSize` it pages from `page=1`. Probe: `tests/test_search_index_probe_live.py`.
+- **Summaries** (list entries) carry `id`, `assetId`, `name`, `description`, `quantity`, `archived`, `createdAt`, `updatedAt`, `parent` (the direct location, one level), `tags` (with names), `purchasePrice`, `soldDate`, `entityType`, and `imageId` (the primary photo's attachment id, absent without one). No `fields`, `notes`, `manufacturer`, `modelNumber` or `serialNumber`. A summary's `updatedAt` equals the full record's, to the nanosecond. Probe: `tests/test_search_index_probe_live.py`.
 - **Distinct values of a field:** `GET /entities/fields/values?field=<Name>` returns a flat `list[str]`: raw values (no trimming or case folding, `""` included), archived items included, creation order. The field name is case-sensitive. Probe: `tests/test_item_state_probe_live.py` (Borrower seed).
+
+## What moves `updatedAt`
+
+Probe: `tests/test_search_index_probe_live.py`.
+
+- **Every `PUT /entities/{id}` sets a new `updatedAt`**: a custom field added or changed, Tags added or removed, a move (`parentId`), archiving, and even a PUT that changes nothing. Every companion write is a GET-merge-PUT, so each one moves it.
+- **Photo changes don't move it.** Uploading a photo, making another one primary and deleting the primary all leave `updatedAt` as it was. The summary's **`imageId` follows the primary photo** through each of those, so a refresh that compares `updatedAt` *and* `imageId` catches every change the search index holds. Non-primary photos aren't in the index and need no re-fetch.
+- Timestamps are RFC 3339 with up to nanoseconds, trailing zeros trimmed (`…16.85469626Z`), so compare them for equality, or parse them, never as strings for order.
 
 ## Photos
 
@@ -27,4 +45,20 @@ Probe: `tests/test_item_state_probe_live.py` (photos for AI).
 
 - `attachments` (from `GET /entities/{id}`) are in upload order; the first upload becomes primary; thumbnails are nested in their photo, not separate attachments.
 - Homebox stores uploads as they come (a 12 MP camera JPEG stays ~3.5 MB). `encode_image_bytes_to_data_uri` sends ~0.7 MB per 12 MP photo; it is synchronous CPU work, so run it with `asyncio.to_thread`.
-- `get_attachment` shares the client's write rate limiter (30/s, burst 10).
+- `get_attachment` shares the client's write rate limiter (configured 30/s, burst 10; ~10/s in practice, see below).
+- **Deleting the primary photo leaves no primary**: Homebox doesn't promote the next one, and the item's `imageId` goes away. Probe: `tests/test_search_index_probe_live.py`.
+- **Hazard: deleting a photo before Homebox has made its thumbnail can wedge Homebox.** Seen by hand (no probe, since it breaks the container): upload two photos, make the second primary, delete it at once. Homebox's thumbnail job then fails (`FOREIGN KEY constraint failed`) and from then on every login and write answers `database is locked (SQLITE_BUSY)` (401 / 500) for as long as watched (over a minute; the container was then removed, so whether a restart clears it is unchecked). Uploading one photo and deleting it at once did not trigger it. Wait until the attachment has its `thumbnail` before deleting it.
+
+## Sessions and groups
+
+- **Login sets `hb.auth.token` cookies, and Homebox prefers a cookie over the `Authorization` bearer token.** A client that keeps cookies acts as whoever logged in last, for every token it sends. The companion's one shared `HomeboxClient` therefore keeps no cookies (spec #41 live review; regression test `tests/test_homebox_client_writes.py`).
+- **A group the user isn't in** (`X-Tenant`) answers 403 on `GET /groups`; the companion passes that on as 403 `FORBIDDEN`.
+- **`parent` can be an item** (a container item). The search index follows such a parent up to its location.
+
+## Request rate
+
+Probe: `tests/test_search_index_probe_live.py` (full-build cost).
+
+- **The client's shared limiter gives ~10 requests/s, not 30.** `rate_limiter.per_sec(30, burst=10)` in throttled-py refills its token bucket once per whole second and caps it at the burst, so at most 10 tokens come per second (measured 9.6 to 10.2 req/s). `per_sec(30, burst=30)` does give 30/s. Only writes and `get_attachment` go through it; reads (`get_item`, lists) are not limited.
+- Homebox itself is fast: on a local container `GET /entities/{id}` takes ~1 ms and all summaries of ~100 items come in ~3 ms (~300 items: ~10 ms, ~260 KB).
+- **Full build** (one summary request, then one `GET /entities/{id}` per item): 1,000 items take ~100 s at the limiter as configured, ~33 s at a real 30/s, ~1 s unlimited on a local container. 500 items: ~50 s / ~17 s; 2,000: ~200 s / ~67 s; 5,000: ~520 s / ~170 s.

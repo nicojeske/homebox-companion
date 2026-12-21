@@ -10,9 +10,8 @@ import { resolve } from '$app/paths';
 import { bleScanner } from '$lib/services/bleScanner.svelte';
 import { resolveScannedCode } from '$lib/services/scanResolver';
 import { showToast } from '$lib/stores/ui.svelte';
-import { browseWorkflow } from '$lib/workflows/browse.svelte';
 import { resolveNavHref } from '$lib/navigation/config';
-import { searchQuery } from '$lib/navigation/shortcuts';
+import { searchHref } from '$lib/search/params';
 import { scanFeedback } from './feedback.svelte';
 import { lookupScan } from './lookup';
 import { ScanRouter } from './router.svelte';
@@ -31,15 +30,15 @@ const ACTION_TOAST_MS = 8000;
  */
 export const SCAN_SETTLE_MS = 250;
 
-/** Carry a scan decision out. The stand-ins (spec #39) are Browse filtered or searched. */
+/** Carry a scan decision out. The stand-ins (spec #39) are Search filtered to the location or holding the raw text. */
 export async function openDecision(decision: ScanDecision): Promise<void> {
 	switch (decision.open) {
 		case 'item':
 			await goto(resolve('/items/[id]', { id: decision.itemId }));
 			return;
 		case 'location':
-			await browseWorkflow.showLocation({ id: decision.locationId, name: decision.name });
-			await goto(resolve('/browse'));
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+			await goto(resolveNavHref(searchHref({ loc: decision.locationId })));
 			return;
 		case 'tag':
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
@@ -49,11 +48,8 @@ export async function openDecision(decision: ScanDecision): Promise<void> {
 			await goto(resolve('/barcode/[code]', { code: decision.code }));
 			return;
 		case 'search':
-			browseWorkflow.reset();
-			browseWorkflow.setQuery(decision.query);
-			await browseWorkflow.search();
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, plus the query
-			await goto(resolve('/browse') + searchQuery(decision.query));
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+			await goto(resolveNavHref(searchHref({ q: decision.query })));
 			return;
 	}
 }

@@ -26,8 +26,11 @@
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { getIsDemoModeExplicit } from '$lib/api/settings';
-	import { getScanHref, headerTitle, phoneNav, sidebarNav } from '$lib/navigation/config';
+	import { getScanHref, headerTitle, navPath, phoneNav, sidebarNav } from '$lib/navigation/config';
 	import { handleShortcutKeydown } from '$lib/navigation/shortcuts';
+	import { watchFreshness } from '$lib/search/freshness';
+	import { countsKey, searchCounts } from '$lib/search/counts.svelte';
+	import { searchState } from '$lib/search/searchState.svelte';
 	// Imported for its effect: keeps <html data-theme> and theme-color in step with the system
 	// setting and the Appearance choice (the first paint is set by app.html).
 	import '$lib/stores/theme.svelte';
@@ -36,7 +39,7 @@
 
 	import { initializeAuth } from '$lib/services/tokenRefresh';
 	import { transitionNavigation } from '$lib/navigation/viewTransition';
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
 	import { browser } from '$app/environment';
 	import { afterNavigate, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -56,7 +59,7 @@
 	// 1024px up (any device kind). The login screen keeps the plain brand header at every width.
 	let phoneShell = $derived(isAuthenticated && !device.isWide);
 	let wideShell = $derived(isAuthenticated && device.isWide);
-	let path = $derived(page.url.pathname);
+	let path = $derived(navPath(page.url));
 	let navContext = $derived({
 		deviceKind: device.kind,
 		demo: getIsDemoModeExplicit(),
@@ -70,6 +73,29 @@
 	// The scan router (spec #39) is the BLE scanner's only subscriber, on every screen while
 	// signed in: settings and chat included.
 	$effect(() => (isAuthenticated ? listenToBleScanner() : undefined));
+
+	// The search index refreshes when the app opens and when the tab comes back after 10 minutes
+	// or more (spec #41); every write the companion makes updates it on the server already.
+	$effect(() => {
+		if (!isAuthenticated || !browser) return;
+		// The refresh reads and writes Search's state: not this effect's inputs.
+		return untrack(() => watchFreshness(() => void searchState.refresh(), document));
+	});
+
+	// Lent out and Gone counts (nav entries, the More tab's dot, Home's card): read when the app
+	// opens, whenever the index finished a refresh, and as a first build goes on (`countsKey`;
+	// `searchState.refresh` follows the app-open refresh to its end). Item state changes refresh
+	// them themselves (`changeItemState`, `refreshAfterChatTool`).
+	// Derived, so a search answer with the same key doesn't re-read them.
+	const countsTrigger = $derived(countsKey(searchState.status));
+	$effect(() => {
+		if (!isAuthenticated) {
+			searchCounts.reset();
+			return;
+		}
+		void countsTrigger;
+		untrack(() => void searchCounts.refresh());
+	});
 
 	// Task modes (spec #39): the strip and frame while a task holds the scans. Scanning is
 	// touch-only, so a mouse device never shows them.
@@ -132,18 +158,28 @@
 		uiStore.setOnline(false);
 	}
 
-	// Scroll to top after each navigation
+	// Scroll to top after each navigation to another screen. Back and Forward keep the position
+	// SvelteKit restores (Search comes back where it was), and a screen changing its own URL
+	// (Search as you type) stays put.
 	// Note: afterNavigate is automatically cleaned up by SvelteKit when the component unmounts
-	afterNavigate(() => {
-		if (browser) {
-			window.scrollTo({ top: 0, behavior: 'instant' });
-		}
+	afterNavigate((navigation) => {
+		if (!browser || navigation.type === 'popstate' || sameScreen(navigation)) return;
+		window.scrollTo({ top: 0, behavior: 'instant' });
 	});
 
+	function sameScreen(navigation: {
+		from: { url: URL | null } | null;
+		to: { url: URL | null } | null;
+	}): boolean {
+		// The first navigation (`enter`) has a `from` without a URL.
+		const from = navigation.from?.url?.pathname;
+		return from !== undefined && from === navigation.to?.url?.pathname;
+	}
+
 	// Global page transitions (progressive enhancement)
-	// Uses the native View Transitions API when available.
+	// Uses the native View Transitions API when available; none while a screen only changes its URL.
 	onNavigate((navigation) => {
-		if (!browser) return;
+		if (!browser || sameScreen(navigation)) return;
 		// IMPORTANT: `transitionNavigation` binds to `document` — some browsers throw if the
 		// method is called unbound. SvelteKit waits for the returned promise.
 		return transitionNavigation(document, navigation);

@@ -105,6 +105,14 @@ class HomeboxAPIError(HomeboxCompanionError):
     log_level: LogLevel = "error"
 
 
+class HomeboxForbiddenError(HomeboxAPIError):
+    """Homebox refused the request (403), e.g. a group the user isn't in: the caller's answer is 403 too."""
+
+    status_code = 403
+    error_code = "FORBIDDEN"
+    log_level: LogLevel = "warning"
+
+
 # =============================================================================
 # LLM/AI Errors
 # =============================================================================

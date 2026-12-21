@@ -23,6 +23,7 @@ from .logs import router as logs_router
 from .mcp import router as mcp_router
 from .printer import router as printer_router
 from .qr import router as qr_router
+from .search import router as search_router
 from .tags import router as tags_router
 from .tools.vision import router as vision_router
 
@@ -52,6 +53,7 @@ api_router.include_router(logs_router, tags=["logs"])
 api_router.include_router(mcp_router, tags=["mcp"])
 api_router.include_router(printer_router, tags=["printer"])
 api_router.include_router(qr_router, tags=["qr"])
+api_router.include_router(search_router, tags=["search"])
 api_router.include_router(vision_router, prefix="/tools/vision", tags=["vision"])
 
 __all__ = ["api_router"]

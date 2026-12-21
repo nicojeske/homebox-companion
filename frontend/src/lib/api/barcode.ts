@@ -7,7 +7,7 @@
  */
 
 import { request } from './client';
-import type { ItemPathSegment } from '../types';
+import type { ItemPathSegment, ItemState } from '../types';
 
 /** An item whose `Barcode` custom field holds the code. */
 export interface BarcodeMatch {
@@ -19,6 +19,9 @@ export interface BarcodeMatch {
 	archived: boolean;
 	/** Location path from the top-level room down; empty when the item has none. */
 	path: ItemPathSegment[];
+	quantity?: number;
+	/** Lent or gone, for the row's mini stamp (the server reads it on the device's date). */
+	state?: ItemState;
 }
 
 export interface BarcodeMatches {

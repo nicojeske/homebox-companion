@@ -1,6 +1,6 @@
 /**
- * Home's logic (spec #37, Home): which shortcut dividers show and how Recently added items become
- * drawer entries. Kept out of the markup so it is testable.
+ * Home's logic (spec #37, Home): which shortcut dividers show, and Recently added's size and guide
+ * words. Kept out of the markup so it is testable.
  */
 import {
 	resolveDestination,
@@ -8,7 +8,8 @@ import {
 	type NavEntry,
 	type NavId,
 } from '$lib/navigation/config';
-import type { RecentItem } from '$lib/types';
+import type { SearchCounts } from '$lib/types';
+import { localDate, shortDate } from '$lib/utils/itemState';
 
 /** The shortcut dividers on Home, in order. Destinations come from the nav config. */
 const SHORTCUT_IDS: readonly NavId[] = ['move', 'scanShelf', 'printTags'];
@@ -23,27 +24,8 @@ export function homeShortcuts(ctx: NavContext): NavEntry[] {
 	);
 }
 
-export interface RecentEntry {
-	id: string;
-	name: string;
-	/** Room > ... > container, one line; '' when the item has no location. */
-	sub: string;
-	callNumber: string | null;
-	href: string;
-	thumbnailId: string | null;
-}
-
-/** One Recently added item as a drawer entry; it opens the item page. */
-export function recentEntry(item: RecentItem): RecentEntry {
-	return {
-		id: item.id,
-		name: item.name,
-		sub: item.path.map((s) => s.name).join(' › '),
-		callNumber: item.assetId,
-		href: `/items/${item.id}`,
-		thumbnailId: item.thumbnailId,
-	};
-}
+/** How many items Home's Recently added drawer shows. */
+export const RECENT_COUNT = 8;
 
 /** Guide words for the drawer: its first and last entry, e.g. "Cable box — Wrench". */
 export function guideWords(items: readonly { name: string }[]): string | undefined {
@@ -51,4 +33,44 @@ export function guideWords(items: readonly { name: string }[]): string | undefin
 	const first = items[0].name;
 	const last = items[items.length - 1].name;
 	return items.length === 1 ? first : `${first} — ${last}`;
+}
+
+/** What Home's Lent out card shows (Needs attention). */
+export interface LentCard {
+	count: number;
+	/** The "of 5" beside an overdue count. */
+	of?: number;
+	/** The count is overdue: Late Red. */
+	late: boolean;
+	breakdown: string;
+}
+
+/**
+ * The Lent out card: "2 of 5 overdue" with the most overdue item and its borrower; when nothing
+ * is overdue, "5 lent out" with the next item due; `null` (no card) when nothing is lent.
+ */
+export function lentCard(
+	counts: SearchCounts | null,
+	today: string = localDate()
+): LentCard | null {
+	if (!counts || counts.lent === 0) return null;
+	const first = counts.firstOverdue;
+	if (counts.overdue > 0) {
+		return {
+			count: counts.overdue,
+			of: counts.lent,
+			late: true,
+			breakdown: first ? `overdue · ${first.name}, ${first.lentTo}` : 'overdue',
+		};
+	}
+	const next = counts.nextDue;
+	let breakdown = 'lent out';
+	if (next) {
+		const due =
+			next.dueBack && next.dueBack === today
+				? 'due today'
+				: `due ${shortDate(next.dueBack ?? '', today)}`;
+		breakdown = `lent out · next ${next.name}, ${next.lentTo}, ${due}`;
+	}
+	return { count: counts.lent, late: false, breakdown };
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import threading
@@ -9,6 +10,7 @@ import time
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
 import httpx
@@ -23,8 +25,14 @@ if TYPE_CHECKING:
     from homebox_companion.core.persistent_settings import CustomFieldDefinition
     from homebox_companion.mcp.executor import ToolExecutor
 
+from homebox_companion.core.config import Settings
 from homebox_companion.core.field_preferences import FieldPreferences, load_field_preferences
 from homebox_companion.core.persistent_settings import DATA_DIR
+from homebox_companion.search import SearchIndex
+from homebox_companion.search.embedder import Embedder
+from homebox_companion.search.embedding_model import default_model_dir
+from homebox_companion.search.indexes import SearchIndexes
+from homebox_companion.search.snapshot import SNAPSHOT_DIR
 from server.services.asset_id_reader import AssetIdReader
 from server.services.barcode_lookup import BARCODE_LOOKUP_CACHE_FILE, BarcodeLookup
 from server.services.borrowers import BORROWERS_FILE, Borrowers
@@ -152,6 +160,11 @@ class SessionStoreHolder:
 session_store_holder = SessionStoreHolder()
 
 
+async def _search_index_for_tools(client: HomeboxClient, token: str) -> SearchIndex:
+    """The group's search index for the chat tools (``search_items``, ``list_items``)."""
+    return await get_search_indexes().for_token(client, token)
+
+
 class ToolExecutorHolder:
     """Manages the shared ToolExecutor instance.
 
@@ -194,7 +207,11 @@ class ToolExecutorHolder:
         if self._executor is None or self._client_id != current_client_id:
             if self._executor is not None:
                 logger.debug("Client changed, recreating ToolExecutor")
-            self._executor = ToolExecutor(client, item_states=ItemStateTools(get_borrowers))
+            self._executor = ToolExecutor(
+                client,
+                item_states=ItemStateTools(get_borrowers),
+                search_index=_search_index_for_tools,
+            )
             self._client_id = current_client_id
             logger.debug("Created shared ToolExecutor instance")
 
@@ -211,6 +228,56 @@ class ToolExecutorHolder:
 
 # Singleton tool executor holder
 tool_executor_holder = ToolExecutorHolder()
+
+
+def _create_embedder(config: Settings) -> Embedder:
+    model_dir = Path(config.search_model_dir) if config.search_model_dir.strip() else default_model_dir()
+    return Embedder(model_dir, enabled=config.search_semantic)
+
+
+class EmbedderHolder:
+    """Holds the shared embedder behind "Maybe you meant" (ADR 0003).
+
+    ``start_embedder`` sets it at startup. Without a startup (tests, scripts) ``get`` creates one
+    from the settings, which loads the model on first use.
+    """
+
+    def __init__(self) -> None:
+        self._embedder: Embedder | None = None
+
+    def set(self, embedder: Embedder) -> None:
+        self._embedder = embedder
+
+    def get(self) -> Embedder:
+        if self._embedder is None:
+            self._embedder = _create_embedder(settings)
+        return self._embedder
+
+    def reset(self) -> None:
+        """Forget the embedder (for testing)."""
+        self._embedder = None
+
+
+embedder_holder = EmbedderHolder()
+
+
+async def start_embedder(config: Settings = settings) -> Embedder:
+    """Create the shared embedder and load its model off the event loop.
+
+    Never raises: a turned-off or broken model leaves the embedder unavailable with a reason.
+    """
+    embedder = _create_embedder(config)
+    await asyncio.to_thread(embedder.load)
+    embedder_holder.set(embedder)
+    return embedder
+
+
+def get_embedder() -> Embedder:
+    """The shared embedder; check ``available`` (and ``reason``) before embedding.
+
+    Can be overridden in tests using app.dependency_overrides[get_embedder].
+    """
+    return embedder_holder.get()
 
 
 class TokenValidator:
@@ -364,9 +431,31 @@ async def get_token(
     raise HTTPException(status_code=401, detail="Invalid or expired token")
 
 
+@lru_cache(maxsize=1)
+def get_search_indexes() -> SearchIndexes:
+    """Every group's search index, with snapshots in the data directory (beside settings.yaml).
+
+    The app makes its ``write_through`` the Homebox client's write listener (``server/app.py``); the
+    vectors for Maybe you meant come from the shared embedder (``embedder_holder``).
+    """
+    return SearchIndexes(DATA_DIR / SNAPSHOT_DIR, embedder=embedder_holder.get)
+
+
 # =============================================================================
 # COMPOSITE DEPENDENCIES (depend on core dependencies above)
 # =============================================================================
+
+
+async def get_search_index(
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    indexes: Annotated[SearchIndexes, Depends(get_search_indexes)],
+) -> SearchIndex:
+    """The search index of the group this request acts on (``X-Group-Id``, else the user's default).
+
+    Can be overridden in tests using app.dependency_overrides[get_search_index].
+    """
+    return await indexes.for_token(client, token)
 
 
 def get_printer_settings(

@@ -2,13 +2,23 @@
  * Tailwind plugin for the night drawer look: every DESIGN.md colour role as a CSS variable with a
  * Night value set (`:root`, `[data-theme="night"]`) and a Day value set (`[data-theme="day"]`),
  * exposed as Tailwind colours under the role name; the type, radius, spacing and shadow scales;
- * and the shared scan motion, switched off under `prefers-reduced-motion: reduce`.
+ * the desk layout widths (`max-w-detail-pane`, `grid-cols-list-detail`); and the shared scan
+ * motion, switched off under `prefers-reduced-motion: reduce`.
  *
  * The values live in tokens.js; class names are the token keys there (`bg-card-stock`,
  * `text-typed-entry`, `rounded-card`, `p-gutter`, `shadow-card-lift`, `animate-card-pull`).
  */
 import plugin from 'tailwindcss/plugin';
-import { borderRadius, colors, fontFamily, fontSize, motion, shadows, spacing } from './tokens.js';
+import {
+	borderRadius,
+	colors,
+	fontFamily,
+	fontSize,
+	motion,
+	shadows,
+	spacing,
+	widths,
+} from './tokens.js';
 
 /** '#2b261e' -> '43 38 30', the channel form `rgb(var(--x) / <alpha-value>)` needs. */
 function channels(/** @type {string} */ hex) {
@@ -63,6 +73,13 @@ export default plugin(
 				fontSize,
 				borderRadius,
 				spacing,
+				maxWidth: {
+					'detail-pane': widths['detail-pane'],
+					'top-bar-field': widths['top-bar-field'],
+				},
+				gridTemplateColumns: {
+					'list-detail': `minmax(${widths['list-pane-min']}, ${widths['list-pane-max']}) minmax(0, 1fr)`,
+				},
 				boxShadow: shadowClasses,
 			},
 		},

@@ -279,10 +279,10 @@ export const routeGuards = {
 	},
 
 	/**
-	 * Guard for the Browse page
+	 * Guard for Search
 	 * - Requires authentication only - it's independent of the scan workflow status
 	 */
-	browse: (): boolean => {
+	search: (): boolean => {
 		const result = checkRouteAccess({ auth: true });
 
 		if (!result.allowed && result.redirectTo) {
@@ -296,7 +296,7 @@ export const routeGuards = {
 	/**
 	 * Guard for the item detail/edit page
 	 * - Requires authentication only - it's independent of the scan workflow status,
-	 *   same as Browse and Move Items (opened from a search result or a scanned QR code).
+	 *   same as Search and Move Items (opened from a search result or a scanned QR code).
 	 */
 	itemDetail: (): boolean => {
 		const result = checkRouteAccess({ auth: true });

@@ -103,11 +103,7 @@
 						// rows fall back to the direct location
 					}),
 		]);
-		return result.items.map((r) => fromSearch(r, locationPath));
-	}
-
-	function locationPath(locationId: string): string | undefined {
-		return locationStore.flatList.find((f) => f.location.id === locationId)?.path;
+		return result.items.map((r) => fromSearch(r, (id) => locationStore.pathOf(id)));
 	}
 
 	let timer: ReturnType<typeof setTimeout> | undefined;

@@ -21,6 +21,8 @@
 		similarNamesQuery,
 	} from '$lib/scan/barcodeResult';
 	import { findSimilarItems } from '$lib/scan/similarNames';
+	import { locationStore } from '$lib/stores/locations.svelte';
+	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { applyRouteGuard } from '$lib/utils/routeGuard';
 	import { setHeaderTitle } from '$lib/stores/shell.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
@@ -53,12 +55,20 @@
 			return;
 		}
 		try {
-			const found = await findSimilarItems(
-				query.title,
-				query.brand,
-				async (q) => (await itemsApi.search({ q, pageSize: SIMILAR_LIMIT })).items,
-				SIMILAR_LIMIT
-			);
+			const [found] = await Promise.all([
+				findSimilarItems(
+					query.title,
+					query.brand,
+					async (q) => (await itemsApi.search({ q, pageSize: SIMILAR_LIMIT })).items,
+					SIMILAR_LIMIT
+				),
+				// Full location paths for the rows, as the matches show them.
+				locationStore.flatList.length > 0
+					? Promise.resolve()
+					: locationNavigator.loadTree().catch(() => {
+							// rows fall back to the direct location
+						}),
+			]);
 			if (!destroyed) similar = found;
 		} catch (err) {
 			log.warn('Similar names search failed', err);
@@ -216,7 +226,9 @@
 							{#each similar as item (item.id)}
 								<DrawerEntry
 									name={item.name}
-									sub={item.location?.name}
+									sub={item.location
+										? (locationStore.pathOf(item.location.id) ?? item.location.name)
+										: undefined}
 									callNumber={item.assetId}
 									photo={thumbnails[item.id]}
 									href={resolve('/items/[id]', { id: item.id })}

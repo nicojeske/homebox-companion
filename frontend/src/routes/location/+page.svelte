@@ -26,7 +26,6 @@
 	import ItemPickerModal from '$lib/components/ItemPickerModal.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import QrScanner from '$lib/components/QrScanner.svelte';
-	import { bleScanner } from '$lib/services/bleScanner.svelte';
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
 	import RecoveryBanner from '$lib/components/RecoveryBanner.svelte';
@@ -42,9 +41,6 @@
 		ChevronRight,
 		FolderOpen,
 		Plus,
-		Bluetooth,
-		BluetoothOff,
-		BluetoothConnected,
 		Camera,
 	} from 'lucide-svelte';
 
@@ -263,14 +259,6 @@
 
 	function closeQrScanner() {
 		showQrScanner = false;
-	}
-
-	async function connectScanner() {
-		await bleScanner.connect();
-	}
-
-	async function disconnectScanner() {
-		await bleScanner.disconnect();
 	}
 
 	async function handleScan(decodedText: string) {
@@ -503,42 +491,11 @@
 		{:else}
 			<!-- SELECTION STATE -->
 
-			<!-- BLE Scanner -->
+			<!-- Scanner: the BLE scanner connects from the header pill; this is the camera. -->
 			<div class="mb-lg rounded-card border border-card-edge bg-card-stock p-lg">
 				<p class="mb-md text-stamp font-bold uppercase text-ink-faded">Scanner</p>
 
-				{#if !bleScanner.isSupported}
-					<div class="flex items-center gap-md text-ink-faded">
-						<BluetoothOff size={20} class="shrink-0" />
-						<p class="text-body">Web Bluetooth not supported. Use the camera below.</p>
-					</div>
-				{:else if bleScanner.connected}
-					<div class="flex items-center justify-between">
-						<div class="flex items-center gap-md">
-							<BluetoothConnected size={20} class="shrink-0 text-ink" />
-							<p class="text-body text-ink">Scanner connected</p>
-						</div>
-						<Button variant="text" onclick={disconnectScanner}>Disconnect</Button>
-					</div>
-				{:else}
-					<div class="flex items-center justify-between gap-md">
-						<div class="flex items-center gap-md">
-							<Bluetooth size={20} class="shrink-0 text-ink-faded" />
-							<p class="text-body text-ink-faded">
-								{bleScanner.connecting ? 'Connecting…' : 'No scanner connected'}
-							</p>
-						</div>
-						<Button variant="line" onclick={connectScanner} disabled={bleScanner.connecting}>
-							{bleScanner.connecting ? 'Connecting…' : 'Connect scanner'}
-						</Button>
-					</div>
-					{#if bleScanner.error}
-						<p class="mt-sm text-label text-late-red">{bleScanner.error}</p>
-					{/if}
-				{/if}
-
-				<!-- Camera fallback -->
-				<div class="mt-md border-t border-ruled-line pt-md">
+				<div>
 					<Button variant="text" onclick={openQrScanner} disabled={isProcessingQr}>
 						<Camera size={16} />
 						Scan with camera

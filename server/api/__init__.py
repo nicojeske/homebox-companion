@@ -10,6 +10,7 @@ from .custom_fields import router as custom_fields_router
 from .entities import router as entities_router
 from .field_preferences import router as field_preferences_router
 from .groups import router as groups_router
+from .item_asset_id import router as item_asset_id_router
 from .items import router as items_router
 from .llm_profiles import router as llm_profiles_router
 from .locations import router as locations_router
@@ -36,6 +37,7 @@ api_router.include_router(llm_profiles_router, tags=["llm"])
 api_router.include_router(locations_router, tags=["locations"])
 api_router.include_router(tags_router, tags=["tags"])
 api_router.include_router(items_router, tags=["items"])
+api_router.include_router(item_asset_id_router, tags=["items"])
 api_router.include_router(logs_router, tags=["logs"])
 api_router.include_router(mcp_router, tags=["mcp"])
 api_router.include_router(printer_router, tags=["printer"])

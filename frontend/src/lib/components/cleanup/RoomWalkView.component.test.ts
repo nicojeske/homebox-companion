@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProblemRow } from '$lib/api/cleanup';
@@ -11,6 +12,7 @@ vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
 
 import { scanRouter } from '$lib/scan/scanRouter.svelte';
 import { RoomWalk } from '$lib/workflows/roomWalk.svelte';
+import { loads } from './ItemViewStub.svelte';
 import RoomWalkView from './RoomWalkView.svelte';
 
 const row: ProblemRow = {
@@ -62,5 +64,20 @@ describe('RoomWalkView', () => {
 		render(RoomWalkView, { walk: make(), roomId: 'k' });
 		await fireEvent.click(await screen.findByText('Pan'));
 		await waitFor(() => expect(screen.getByTestId('walk-clear')).toBeTruthy());
+	});
+
+	it('does not load the open item again when a reload re-reads its problems', async () => {
+		// ItemView loads in an effect that reads its itemId prop: a prop bound to `walk.up`
+		// itself re-runs it for every new `up` object, and each load reports a change that
+		// reloads the walk (an endless loop in the app; jsdom only shows it as a count).
+		const walk = make();
+		render(RoomWalkView, { walk, roomId: 'k' });
+		await fireEvent.click(await screen.findByText('Pan'));
+		await waitFor(() => expect(screen.getByTestId('walk-clear')).toBeTruthy());
+		const before = loads.count;
+		await walk.reload();
+		await walk.reload();
+		await tick();
+		expect(loads.count).toBe(before);
 	});
 });

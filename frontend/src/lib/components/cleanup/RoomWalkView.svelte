@@ -64,6 +64,11 @@
 		untrack(() => void walk.reload());
 	});
 
+	// A derived string, not `walk.up.itemId` in the markup: ItemView loads in an effect that reads its
+	// `itemId`, and a prop bound to `walk.up` re-runs it for every new `up` object a reload makes
+	// (load, change, reload, load...: the loop of the live review).
+	const upId = $derived(walk.up?.itemId ?? null);
+
 	const oneAtATime = $derived(oneAtATimeHref({ kinds: WALK_KINDS.map((k) => k.id), room: roomId }));
 </script>
 
@@ -73,16 +78,16 @@
 	<Chip href={resolveNavHref(oneAtATime)}>{walk.name} one at a time</Chip>
 </div>
 
-{#if walk.up}
+{#if walk.up && upId}
 	<div class="mb-md flex flex-col gap-sm" data-testid="walk-up">
 		{#if walk.nothingToFix}
 			<p class="font-interface text-section-tab font-bold text-ink" data-testid="walk-clear">
 				{walk.up.name}: Nothing to fix <Check class="inline" size={18} aria-hidden="true" />
 			</p>
 		{/if}
-		{#key walk.up.itemId}
+		{#key upId}
 			<ItemView
-				itemId={walk.up.itemId}
+				itemId={upId}
 				layout="pane"
 				onchanged={() => void walk.reload()}
 				ondeleted={() => {

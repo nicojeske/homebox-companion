@@ -426,9 +426,10 @@ async def get_token(
 def get_search_indexes() -> SearchIndexes:
     """Every group's search index, with snapshots in the data directory (beside settings.yaml).
 
-    The app makes its ``write_through`` the Homebox client's write listener (``server/app.py``).
+    The app makes its ``write_through`` the Homebox client's write listener (``server/app.py``); the
+    vectors for Maybe you meant come from the shared embedder (``embedder_holder``).
     """
-    return SearchIndexes(DATA_DIR / SNAPSHOT_DIR)
+    return SearchIndexes(DATA_DIR / SNAPSHOT_DIR, embedder=embedder_holder.get)
 
 
 # =============================================================================

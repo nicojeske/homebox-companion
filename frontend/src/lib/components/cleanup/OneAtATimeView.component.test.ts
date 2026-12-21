@@ -61,6 +61,8 @@ function make() {
 		groups: async () => [group],
 		dismissals,
 		holderName: async () => 'x',
+		tagName: async () => 'x',
+		tags: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
 		scopePath: async () => ['Kitchen'],
 		counts: { adjust: vi.fn(), refresh: vi.fn(async () => undefined) },
 		undoToast: vi.fn(),

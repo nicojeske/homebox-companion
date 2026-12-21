@@ -36,7 +36,9 @@
 	import type { CleanupPage } from '$lib/workflows/cleanup.svelte';
 	import type { OneAtATime } from '$lib/workflows/oneAtATime.svelte';
 	import GroupFix from './GroupFix.svelte';
+	import LocationGroupFix from './LocationGroupFix.svelte';
 	import ScopeChip from './ScopeChip.svelte';
+	import TagGroupFix from './TagGroupFix.svelte';
 
 	interface Props {
 		page: CleanupPage;
@@ -158,7 +160,28 @@
 			<Button variant="line" size="sm" onclick={() => void queue.skip()}>Skip</Button>
 		</div>
 		{#key entry.key}
-			{#if entry.group}
+			{#if entry.group && entry.group.kind === 'location'}
+				<LocationGroupFix
+					group={entry.group}
+					dismissLabel={kindById(entry.kind)?.dismissLabel ?? 'Dismiss'}
+					ondismiss={() => void dismiss(entry)}
+					onchanged={async () => {
+						await page.reload();
+						await queue.afterChange();
+					}}
+				/>
+			{:else if entry.group && entry.group.kind === 'messy_tag'}
+				<TagGroupFix
+					group={entry.group}
+					dismissLabel={kindById(entry.kind)?.dismissLabel ?? 'Dismiss'}
+					ondismiss={() => void dismiss(entry)}
+					onrename={(tagId, name) => page.renameTag(tagId, name)}
+					ondelete={async (tagId) => {
+						await page.deleteTag(tagId);
+						await queue.afterChange();
+					}}
+				/>
+			{:else if entry.group}
 				<GroupFix
 					group={entry.group}
 					dismissLabel={kindById(entry.kind)?.dismissLabel ?? 'Dismiss'}

@@ -3,7 +3,8 @@
 	 * The fix pane of a Messy tags group (spec #45): each Tag of the set (or the one Unused tag) with
 	 * how many items carry it, **Rename** inline (the server refuses a name another Tag has) and
 	 * **Delete** (the confirm names the count: "Remove Cabels from 3 items and delete it?"), and
-	 * Leave it for the whole group. The merge buttons come with #161. On the desk the pane closes
+	 * Leave it for the whole group, and the merge buttons: **Merge these n** (a set) and **Merge with
+	 * another tag...** (any Tag, also an Unused one), which open the merge flow (`MergeFlowSheet`). On the desk the pane closes
 	 * with ×; the phone's fix is a pushed screen with Back instead.
 	 */
 	import { X } from 'lucide-svelte';
@@ -21,9 +22,11 @@
 		ondismiss: (group: ProblemGroup) => void;
 		onrename: (tagId: string, name: string) => Promise<unknown>;
 		ondelete: (tagId: string) => Promise<unknown>;
+		/** Open the merge flow with these Tags ticked. */
+		onmerge: (tagIds: string[]) => void;
 	}
 
-	let { group, dismissLabel, onclose, ondismiss, onrename, ondelete }: Props = $props();
+	let { group, dismissLabel, onclose, ondismiss, onrename, ondelete, onmerge }: Props = $props();
 
 	let renaming = $state<{ tagId: string; name: string } | null>(null);
 	let deleting = $state<TagMember | null>(null);
@@ -79,6 +82,19 @@
 		{/if}
 	</div>
 	<p class="text-label text-ink-faded">{groupReasonText(group)}</p>
+	<div class="flex flex-wrap gap-sm">
+		{#if (group.tags ?? []).length > 1}
+			<Button size="sm" onclick={() => onmerge((group.tags ?? []).map((t) => t.tagId))}
+				>Merge these {(group.tags ?? []).length}</Button
+			>
+		{/if}
+		<Button
+			variant="line"
+			size="sm"
+			onclick={() => onmerge((group.tags ?? []).slice(0, 1).map((t) => t.tagId))}
+			>Merge with another tag…</Button
+		>
+	</div>
 	<ul class="flex flex-col gap-sm" aria-label="Tags in this group">
 		{#each group.tags ?? [] as tag (tag.tagId)}
 			<li class="flex flex-col gap-sm rounded-control border border-card-edge bg-card-stock p-md">

@@ -8,7 +8,7 @@ from homebox_companion import HomeboxClient
 from homebox_companion.search import SearchIndex
 
 from ..dependencies import get_client, get_search_index, get_token
-from ..schemas.tags import CreateTagRequest, DeletedTag, RenamedTag, RenameTagRequest
+from ..schemas.tags import CreateTagRequest, DeletedTag, RenamedTag, RenameTagRequest, TagCarrier, TagCarriers
 
 router = APIRouter()
 
@@ -39,6 +39,21 @@ async def create_tag(
 def _carriers(index: SearchIndex, tag_id: str) -> int:
     """Items that carry the Tag itself (Gone ones too), not the ones carrying a child of it."""
     return sum(tag_id in item.tag_ids for item in index.items.values())
+
+
+@router.get("/tags/{tag_id}/items")
+async def items_of_tag(
+    tag_id: str,
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    index: Annotated[SearchIndex, Depends(get_search_index)],
+) -> TagCarriers:
+    """The items that carry the Tag itself, Gone ones too (what a Tag merge retags), from the index."""
+    index.ensure_fresh(client, token)
+    if not any(tag["id"] == tag_id for tag in await client.list_tags(token)):
+        raise HTTPException(status_code=404, detail="Tag not found")
+    carriers = sorted((i for i in index.items.values() if tag_id in i.tag_ids), key=lambda i: i.name.casefold())
+    return TagCarriers(items=[TagCarrier(id=i.id, name=i.name) for i in carriers])
 
 
 @router.patch("/tags/{tag_id}")

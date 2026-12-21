@@ -30,11 +30,13 @@
 		ondismiss: (id: string) => void;
 		/** Delete an Unused tag (Messy tags) straight from its row. */
 		ondeleteunused?: (tagId: string) => void;
+		/** Merge any... at the top of Messy tags: open the merge flow with nothing picked. */
+		onmergeany?: () => void;
 		/** Select, checkboxes and Select all (spec #45); without it the list is not selectable. */
 		selecting?: CleanupSelection;
 	}
 
-	let { page, openId = null, ondismiss, ondeleteunused, selecting }: Props = $props();
+	let { page, openId = null, ondismiss, ondeleteunused, onmergeany, selecting }: Props = $props();
 
 	const kind = $derived(page.kind);
 	const href = (itemId: string) =>
@@ -128,6 +130,9 @@
 			</EmptyDrawer>
 		{:else if kind.groups}
 			{@render oneByOne(null, page.groupRows.length)}
+			{#if onmergeany && kind.groups === 'messy_tag'}
+				<div><Chip onclick={onmergeany}>Merge any…</Chip></div>
+			{/if}
 			<DrawerList ariaLabel={kind.label}>
 				{#each page.groupRows as group (group.id)}
 					<GroupRow

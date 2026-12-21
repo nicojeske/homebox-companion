@@ -37,6 +37,11 @@
 		onpick: (locationId: string) => Promise<boolean>;
 		/** A move is running. */
 		busy?: boolean;
+		/** Search's Location filter uses the sheet as is, in these words. */
+		title?: string;
+		fieldLabel?: string;
+		/** The scan task's label (the touch banner), "Moving" by default. */
+		taskLabel?: string;
 	}
 
 	let {
@@ -46,6 +51,9 @@
 		herePickable = false,
 		onpick,
 		busy = false,
+		title = 'Move',
+		fieldLabel = 'Move to',
+		taskLabel = 'Moving',
 	}: Props = $props();
 
 	let query = $state('');
@@ -70,7 +78,7 @@
 		// registerTask reads and writes the router's task list: not this effect's business.
 		return untrack(() =>
 			scanRouter.registerTask({
-				label: 'Moving',
+				label: taskLabel,
 				handles: ['location', 'entity', 'asset'],
 				done: () => (open = false),
 				onCode: async (code) => {
@@ -91,11 +99,11 @@
 	});
 </script>
 
-<Sheet bind:open title="Move">
+<Sheet bind:open {title}>
 	<div class="space-y-md">
-		<p class="text-label text-ink-faded">{itemName}</p>
+		{#if itemName}<p class="text-label text-ink-faded">{itemName}</p>{/if}
 		<div class="space-y-xs">
-			<label for="move-location-search" class="block text-label font-bold">Move to</label>
+			<label for="move-location-search" class="block text-label font-bold">{fieldLabel}</label>
 			<div class="flex items-center gap-sm">
 				<input
 					id="move-location-search"

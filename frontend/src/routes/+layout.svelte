@@ -26,9 +26,10 @@
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { getIsDemoModeExplicit } from '$lib/api/settings';
-	import { getScanHref, headerTitle, phoneNav, sidebarNav } from '$lib/navigation/config';
+	import { getScanHref, headerTitle, navPath, phoneNav, sidebarNav } from '$lib/navigation/config';
 	import { handleShortcutKeydown } from '$lib/navigation/shortcuts';
 	import { watchFreshness } from '$lib/search/freshness';
+	import { searchCounts } from '$lib/search/counts.svelte';
 	import { searchState } from '$lib/search/searchState.svelte';
 	// Imported for its effect: keeps <html data-theme> and theme-color in step with the system
 	// setting and the Appearance choice (the first paint is set by app.html).
@@ -58,7 +59,7 @@
 	// 1024px up (any device kind). The login screen keeps the plain brand header at every width.
 	let phoneShell = $derived(isAuthenticated && !device.isWide);
 	let wideShell = $derived(isAuthenticated && device.isWide);
-	let path = $derived(page.url.pathname);
+	let path = $derived(navPath(page.url));
 	let navContext = $derived({
 		deviceKind: device.kind,
 		demo: getIsDemoModeExplicit(),
@@ -79,6 +80,18 @@
 		if (!isAuthenticated || !browser) return;
 		// The refresh reads and writes Search's state: not this effect's inputs.
 		return untrack(() => watchFreshness(() => void searchState.refresh(), document));
+	});
+
+	// Lent out and Gone counts (nav entries, the More tab's dot, Home's card): read when the app
+	// opens and again whenever the index finished a refresh. Item state changes refresh them
+	// themselves (`changeItemState`).
+	$effect(() => {
+		if (!isAuthenticated) {
+			searchCounts.reset();
+			return;
+		}
+		void searchState.status?.updated_at;
+		untrack(() => void searchCounts.refresh());
 	});
 
 	// Task modes (spec #39): the strip and frame while a task holds the scans. Scanning is

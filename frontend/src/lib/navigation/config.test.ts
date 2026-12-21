@@ -7,6 +7,7 @@ vi.mock('$lib/utils/routeGuard', () => ({ STATUS_TO_ROUTE: { idle: '/location' }
 import {
 	activePhoneSlot,
 	headerTitle,
+	navPath,
 	phoneNav,
 	sidebarNav,
 	type NavContext,
@@ -49,17 +50,19 @@ describe('phoneNav tab bar', () => {
 });
 
 describe('phoneNav More sheet', () => {
-	it('on touch: Move things, Scan a shelf, Chat, Settings', () => {
+	it('on touch: Move things, Scan a shelf, Lent out, Gone, Chat, Settings', () => {
 		expect(phoneNav(touch).more.map((e) => e.label)).toEqual([
 			'Move things',
 			'Scan a shelf',
+			'Lent out',
+			'Gone',
 			'Chat',
 			'Settings',
 		]);
 	});
 
-	it('on mouse: only Chat and Settings', () => {
-		expect(ids(phoneNav(mouse).more)).toEqual(['chat', 'settings']);
+	it('on mouse: Lent out, Gone, Chat and Settings', () => {
+		expect(ids(phoneNav(mouse).more)).toEqual(['lent', 'gone', 'chat', 'settings']);
 	});
 
 	it('Scan a shelf resumes the onboarding where the scan workflow is', () => {
@@ -84,11 +87,15 @@ describe('Print tags, where this browser can print', () => {
 		expect(ids(phoneNav(printing).more)).toEqual([
 			'move',
 			'scanShelf',
+			'lent',
+			'gone',
 			'printTags',
 			'chat',
 			'settings',
 		]);
 		expect(ids(phoneNav({ ...printing, deviceKind: 'mouse' }).more)).toEqual([
+			'lent',
+			'gone',
 			'printTags',
 			'chat',
 			'settings',
@@ -174,14 +181,21 @@ describe('sidebarNav', () => {
 	const shape = (ctx: NavContext) =>
 		sidebarNav(ctx).map((s) => `${s.group}:${s.entries.map((e) => e.id).join(',')}`);
 
-	it('lists only Home, Search, Chat and Settings for a mouse, hiding empty groups', () => {
-		expect(shape(mouse)).toEqual(['top:home', 'find:search', 'ask:chat', 'foot:settings']);
+	it('lists only Home, Lent out, Gone, Search, Chat and Settings for a mouse, hiding empty groups', () => {
+		expect(shape(mouse)).toEqual([
+			'top:home',
+			'check:lent,gone',
+			'find:search',
+			'ask:chat',
+			'foot:settings',
+		]);
 	});
 
 	it('adds the Do group with Scan last on a touch device', () => {
 		expect(shape(touch)).toEqual([
 			'top:home',
 			'do:move,scanShelf,scan',
+			'check:lent,gone',
 			'find:search',
 			'ask:chat',
 			'foot:settings',
@@ -189,7 +203,14 @@ describe('sidebarNav', () => {
 	});
 
 	it('labels groups with divider tabs, except Home and the foot', () => {
-		expect(sidebarNav(touch).map((s) => s.label)).toEqual([null, 'Do', 'Find', 'Ask', null]);
+		expect(sidebarNav(touch).map((s) => s.label)).toEqual([
+			null,
+			'Do',
+			'Check',
+			'Find',
+			'Ask',
+			null,
+		]);
 	});
 
 	it('marks Chat disabled in demo mode', () => {
@@ -197,5 +218,35 @@ describe('sidebarNav', () => {
 			.flatMap((s) => s.entries)
 			.find((e) => e.id === 'chat');
 		expect(chat?.disabled).toBe(true);
+	});
+});
+
+describe('Lent out and Gone, views of Search', () => {
+	const url = (href: string) => new URL(href, 'http://app.test');
+
+	it('give /search?state=… their own path, header and entry', () => {
+		expect(navPath(url('/search?state=lent'))).toBe('/search:lent');
+		expect(navPath(url('/search?q=drill&state=gone'))).toBe('/search:gone');
+		expect(headerTitle(navPath(url('/search?state=lent')))).toBe('Lent out');
+		expect(headerTitle(navPath(url('/search?state=gone')))).toBe('Gone');
+	});
+
+	it('leave other Search URLs and routes alone', () => {
+		expect(navPath(url('/search?q=drill'))).toBe('/search');
+		expect(navPath(url('/search?state=any'))).toBe('/search');
+		expect(navPath(url('/items/abc?state=lent'))).toBe('/items/abc');
+		expect(headerTitle('/search')).toBe('Search');
+	});
+
+	it('light the More tab, not the Search tab, on a Lent out view', () => {
+		const nav = phoneNav(touch);
+		expect(activePhoneSlot('/search:lent', nav)).toBe(nav.tabs.findIndex((t) => t.kind === 'more'));
+		expect(activePhoneSlot('/search', nav)).toBe(1);
+	});
+
+	it('open the Search views', () => {
+		const hrefs = Object.fromEntries(phoneNav(mouse).more.map((e) => [e.id, e.href]));
+		expect(hrefs.lent).toBe('/search?state=lent');
+		expect(hrefs.gone).toBe('/search?state=gone');
 	});
 });

@@ -1,0 +1,103 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ overview: vi.fn() }));
+
+vi.mock('$lib/api/locations', () => ({ locations: { overview: mocks.overview } }));
+vi.mock('$lib/api/items', () => ({
+	items: { getThumbnail: vi.fn(() => new Promise(() => {})) },
+}));
+vi.mock('$lib/services/tokenRefresh', () => ({ getInitPromise: () => Promise.resolve() }));
+vi.mock('$lib/utils/routeGuard', () => ({ routeGuards: { locations: () => true } }));
+
+import Locations from './+page.svelte';
+
+const place = (
+	id: string,
+	name: string,
+	parentId: string | null,
+	itemCount: number,
+	extra = {}
+) => ({
+	id,
+	name,
+	parentId,
+	path: [{ id, name }],
+	itemCount,
+	lentCount: 0,
+	directCount: 0,
+	photos: [],
+	...extra,
+});
+
+const READY = { building: false, refreshing: false, indexed: 9, total: 9, updated_at: null };
+
+beforeEach(() => {
+	mocks.overview.mockReset().mockResolvedValue({
+		status: READY,
+		locations: [
+			place('garage', 'Garage', null, 51, {
+				lentCount: 2,
+				directCount: 3,
+				photos: [{ itemId: 'i1', imageId: 'p1' }],
+			}),
+			place('attic', 'Attic', null, 0),
+			place('shelf', 'Shelf', 'garage', 10),
+			place('top', 'Top', 'shelf', 6),
+			place('box', 'Box', 'garage', 3),
+			place('lights', 'Lights bag', 'box', 5),
+		],
+	});
+});
+
+describe('Locations screen', () => {
+	it('shows one card per Room A-Z with its count line, outline and links', async () => {
+		render(Locations);
+		const garage = await screen.findByRole('link', { name: 'Garage' });
+		expect(garage).toHaveAttribute('href', '/locations/garage');
+		expect(screen.getByText('51 items · 2 lent')).toBeInTheDocument();
+		expect(screen.getByText('3 directly here')).toBeInTheDocument();
+		const names = screen.getAllByRole('link').map((a) => a.textContent?.trim());
+		expect(names.indexOf('Attic')).toBeLessThan(names.indexOf('Garage'));
+		expect(screen.getByText('No sub-locations.')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Top' })).toHaveAttribute('href', '/locations/top');
+		expect(screen.getByRole('link', { name: 'Lights bag' })).toHaveAttribute(
+			'href',
+			'/locations/lights'
+		);
+	});
+
+	it('filters over names: only Rooms with a match, strips hidden, matches marked', async () => {
+		render(Locations);
+		await screen.findByRole('link', { name: 'Garage' });
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Filter locations' }), {
+			target: { value: 'BOX' },
+		});
+		expect(screen.queryByRole('link', { name: 'Attic' })).not.toBeInTheDocument();
+		expect(screen.queryByText('3 directly here')).not.toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Shelf' })).not.toBeInTheDocument();
+		const garage = screen.getByRole('link', { name: 'Garage' }).closest('article')!;
+		expect(within(garage).getByRole('link', { name: 'Box' }).className).toContain('bg-brass-wash');
+		expect(within(garage).getByRole('link', { name: 'Garage' }).className).not.toContain(
+			'bg-brass-wash'
+		);
+	});
+
+	it('says so when nothing matches', async () => {
+		render(Locations);
+		await screen.findByRole('link', { name: 'Garage' });
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Filter locations' }), {
+			target: { value: 'zzz' },
+		});
+		expect(screen.getByText('No location called that.')).toBeInTheDocument();
+	});
+
+	it('looks again while the index builds', async () => {
+		mocks.overview.mockReset().mockResolvedValue({
+			status: { ...READY, building: true, indexed: 1, total: 9 },
+			locations: [],
+		});
+		render(Locations);
+		await waitFor(() => expect(screen.getByText('Indexing 1 of 9 items…')).toBeInTheDocument());
+	});
+});

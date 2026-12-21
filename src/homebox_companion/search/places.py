@@ -1,0 +1,73 @@
+"""What the index knows about each location (spec #43, ticket #122): the facts the Locations
+screen shows, in one pass over the items.
+
+Counts are of items, never of quantities (Homebox's own ``itemCount`` sums quantities). An item
+counts for its enclosing location through any container items (``SearchIndex.location_of``) and for
+every location above it. Gone items are in no count and no photo strip.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .index import SearchIndex
+from .loans import is_lent
+from .records import IndexedLocation, parse_time
+
+PHOTOS_PER_ROOM = 4
+
+
+@dataclass(frozen=True, slots=True)
+class PhotoRef:
+    """A photo by the item it belongs to and its attachment id (a thumbnail needs both)."""
+
+    item_id: str
+    image_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class PlaceFacts:
+    """One location: its path (Rooms first, itself last), the items in it and below it
+    (``nested_count``), of those the lent ones, the items directly in it (``direct_count``, items
+    in container items included) and, for a Room, up to four photos from inside, newest first."""
+
+    location: IndexedLocation
+    path: tuple[IndexedLocation, ...]
+    nested_count: int
+    lent_count: int
+    direct_count: int
+    photos: tuple[PhotoRef, ...]
+
+
+def place_facts(index: SearchIndex) -> dict[str, PlaceFacts]:
+    """The facts of every location, by id."""
+    nested = dict.fromkeys(index.locations, 0)
+    lent = dict.fromkeys(index.locations, 0)
+    direct = dict.fromkeys(index.locations, 0)
+    photos: dict[str, list[PhotoRef]] = {}
+    newest_first = sorted(index.items.values(), key=lambda item: parse_time(item.created_at), reverse=True)
+    for item in newest_first:
+        if item.gone:
+            continue
+        path = index.location_path(index.location_of(item))
+        if not path:
+            continue
+        direct[path[-1].id] += 1
+        for location in path:
+            nested[location.id] += 1
+            if is_lent(item):
+                lent[location.id] += 1
+        room = photos.setdefault(path[0].id, [])
+        if item.image_id and len(room) < PHOTOS_PER_ROOM:
+            room.append(PhotoRef(item.id, item.image_id))
+    return {
+        location.id: PlaceFacts(
+            location=location,
+            path=tuple(index.location_path(location.id)),
+            nested_count=nested[location.id],
+            lent_count=lent[location.id],
+            direct_count=direct[location.id],
+            photos=tuple(photos.get(location.id, ())) if location.parent_id is None else (),
+        )
+        for location in index.locations.values()
+    }

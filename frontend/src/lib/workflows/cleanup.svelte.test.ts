@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CleanupOverview, Dismissal, ProblemRow } from '$lib/api/cleanup';
+import type { CleanupOverview, Dismissal, ProblemGroup, ProblemRow } from '$lib/api/cleanup';
 import { CleanupPage, type CleanupDeps } from './cleanup.svelte';
 
 const row = (
@@ -19,34 +19,67 @@ const row = (
 	sharedWith: 0,
 });
 
-function overviewOf(rows: ProblemRow[], dismissed = 0): CleanupOverview {
+const dupGroup = (...ids: string[]): ProblemGroup => ({
+	kind: 'duplicate',
+	id: ids[0],
+	members: ids.map((itemId) => ({
+		itemId,
+		name: 'USB-C Kabel',
+		imageId: null,
+		assetId: '',
+		path: ['Garage'],
+		room: null,
+	})),
+	reasons: ['name'],
+});
+
+function overviewOf(
+	rows: ProblemRow[],
+	dismissed = 0,
+	groups: ProblemGroup[] = []
+): CleanupOverview {
 	const counts: Record<string, number> = {
 		not_tagged: 0,
 		no_photo: 0,
 		vague_name: 0,
 		catch_all: 0,
+		duplicate: groups.length,
 	};
 	for (const r of rows) counts[r.kind]++;
-	return { counts, total: rows.length, rooms: {}, dismissed, building: false };
+	return {
+		counts,
+		total: rows.length + groups.length,
+		rooms: {},
+		dismissed,
+		building: false,
+	};
 }
 
-function setup(initial: ProblemRow[]) {
+function setup(initial: ProblemRow[], initialGroups: ProblemGroup[] = []) {
 	let rows = [...initial];
+	let groups = [...initialGroups];
 	let stored: Dismissal[] = [];
 	const toasts: { message: string; run: () => Promise<unknown> }[] = [];
 	const counts = { adjust: vi.fn(), refresh: vi.fn(async () => undefined) };
 	const deps: CleanupDeps = {
-		overview: vi.fn(async () => overviewOf(rows, stored.length)),
+		overview: vi.fn(async () => overviewOf(rows, stored.length, groups)),
+		groups: vi.fn(async () => groups),
 		rows: vi.fn(async (problem) => rows.filter((r) => r.kind === problem)),
 		dismissals: {
 			list: vi.fn(async () => stored),
 			add: vi.fn(async (list: Dismissal[]) => {
 				stored.push(...list);
+				groups = initialGroups.filter(
+					(g) => !stored.some((d) => d.kind === 'duplicate' && d.subject[0] === g.id)
+				);
 				const gone = new Set(list.map((d) => d.subject[0]));
 				rows = rows.filter((r) => !gone.has(r.itemId));
 			}),
 			remove: vi.fn(async (list: Dismissal[]) => {
 				stored = stored.filter((s) => !list.some((d) => d.subject[0] === s.subject[0]));
+				groups = initialGroups.filter(
+					(g) => !stored.some((d) => d.kind === 'duplicate' && d.subject[0] === g.id)
+				);
 				rows = [...initial.filter((r) => !stored.some((s) => s.subject[0] === r.itemId))];
 			}),
 		},
@@ -165,5 +198,56 @@ describe('CleanupPage', () => {
 		release([row('a')]);
 		await slow;
 		expect(page.rows.map((r) => r.itemId)).toEqual(['b']);
+	});
+
+	describe('a desk kind of groups (Likely duplicates)', () => {
+		const GROUPS = [dupGroup('a', 'b', 'c'), dupGroup('d', 'e')];
+
+		it("loads the kind's groups and counts each group as 1", async () => {
+			const { page, deps } = setup([], GROUPS);
+			await page.open({ scope: 'loc', kind: 'duplicates' });
+			expect(deps.groups).toHaveBeenCalledWith('duplicate', 'loc');
+			expect(page.groupRows.map((g) => g.id)).toEqual(['a', 'd']);
+			expect(page.countOf('duplicates')).toBe(2);
+			expect(page.total).toBe(2);
+		});
+
+		it('dismisses a group as all its pairs in one call and names the next group', async () => {
+			const { page, deps, counts } = setup([], GROUPS);
+			await page.open({ scope: null, kind: 'duplicates' });
+			const next = await page.dismissGroup(page.groupRows[0]);
+			expect(next).toBe('d');
+			expect(deps.dismissals.add).toHaveBeenCalledWith([
+				{ kind: 'duplicate', subject: ['a', 'b'] },
+				{ kind: 'duplicate', subject: ['a', 'c'] },
+				{ kind: 'duplicate', subject: ['b', 'c'] },
+			]);
+			expect(page.groupRows.map((g) => g.id)).toEqual(['d']);
+			expect(page.countOf('duplicates')).toBe(1);
+			expect(page.total).toBe(1);
+			expect(counts.adjust).toHaveBeenCalledWith(-1);
+		});
+
+		it('says Not duplicates with an Undo that restores every pair', async () => {
+			const { page, deps, toasts } = setup([], GROUPS);
+			await page.open({ scope: null, kind: 'duplicates' });
+			await page.dismissGroup(page.groupRows[0]);
+			expect(toasts[0].message).toBe('Not duplicates: 3 items: USB-C Kabel');
+			await toasts[0].run();
+			expect(deps.dismissals.remove).toHaveBeenCalledWith(
+				vi.mocked(deps.dismissals.add).mock.calls[0][0]
+			);
+			expect(page.groupRows.map((g) => g.id)).toEqual(['a', 'd']);
+			expect(page.countOf('duplicates')).toBe(2);
+		});
+
+		it('puts the group back and throws when the server refuses', async () => {
+			const { page, deps } = setup([], GROUPS);
+			await page.open({ scope: null, kind: 'duplicates' });
+			vi.mocked(deps.dismissals.add).mockRejectedValueOnce(new Error('no'));
+			await expect(page.dismissGroup(page.groupRows[0])).rejects.toThrow('no');
+			expect(page.groupRows.map((g) => g.id)).toEqual(['a', 'd']);
+			expect(page.countOf('duplicates')).toBe(2);
+		});
 	});
 });

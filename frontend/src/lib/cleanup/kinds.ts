@@ -4,6 +4,7 @@
  * the bars. A later ticket that builds a desk kind sets `built: true` and its list; nothing else
  * here changes.
  */
+import type { GroupKind } from '$lib/api/cleanup';
 import type { ItemProblem } from '$lib/api/items';
 
 export type CleanupKindId =
@@ -27,6 +28,8 @@ export interface CleanupKind {
 	dismissLabel: string;
 	/** The server's item problem for this kind; desk kinds that are not item problems have none. */
 	problem?: ItemProblem;
+	/** The server's name of a desk kind that is a list of groups (`GET /cleanup/groups?kind=`). */
+	groups?: GroupKind;
 	/** Whether the kind's list is built; a kind not built shows a check until its ticket lands. */
 	built: boolean;
 }
@@ -65,7 +68,8 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		label: 'Likely duplicates',
 		blurb: 'Items that look like the same thing',
 		dismissLabel: 'Not duplicates',
-		built: false,
+		groups: 'duplicate',
+		built: true,
 	},
 	{
 		id: 'shared',
@@ -101,6 +105,11 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		built: false,
 	},
 ];
+
+/** The key of a kind's count in `GET /cleanup` (its item problem or its group kind). */
+export function countKey(kind: CleanupKind): string | undefined {
+	return kind.problem ?? kind.groups;
+}
 
 export const WALK_KINDS = CLEANUP_KINDS.filter((k) => k.group === 'walk');
 export const DESK_KINDS = CLEANUP_KINDS.filter((k) => k.group === 'desk');

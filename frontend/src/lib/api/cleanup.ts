@@ -38,6 +38,28 @@ export interface ProblemRow {
 	sharedWith: number;
 }
 
+/** A desk kind that is a list of groups, by the server's name (`GET /cleanup/groups?kind=`). */
+export type GroupKind = 'duplicate';
+
+/** One item of a group. */
+export interface GroupMember {
+	itemId: string;
+	name: string;
+	imageId: string | null;
+	assetId: string;
+	path: string[];
+	room: { id: string; name: string } | null;
+}
+
+/** One open group of a desk kind. `id` is the route subject; `reasons` say why the members link
+ * (Likely duplicate: `barcode`, `serial`, `name`). */
+export interface ProblemGroup {
+	kind: GroupKind;
+	id: string;
+	members: GroupMember[];
+	reasons: string[];
+}
+
 /** A Dismissal; `kind` is the server's (`not_tagged`, `no_photo`, `vague_name`, `catch_all`, ...). */
 export interface Dismissal {
 	kind: string;
@@ -69,6 +91,12 @@ export const cleanup = {
 			`/cleanup/items${query({ kind, room: opts.room, in: opts.scope })}`,
 			{ signal }
 		),
+
+	/** A desk kind's open groups, optionally only those with a member inside `scope`. */
+	groups: (kind: GroupKind, opts: { scope?: string | null } = {}, signal?: AbortSignal) =>
+		request<{ groups: ProblemGroup[] }>(`/cleanup/groups${query({ kind, in: opts.scope })}`, {
+			signal,
+		}),
 
 	dismissals: {
 		list: (signal?: AbortSignal) =>

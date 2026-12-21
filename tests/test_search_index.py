@@ -307,3 +307,21 @@ async def test_each_location_counts_its_items_and_nested_ones_but_not_gone_ones(
         "Attic": 0,
     }
     assert [loc.name for loc in entries["Box 3"].path] == ["Garage", "Shelf A", "Box 3"]
+
+
+@pytest.mark.asyncio
+async def test_a_later_refresh_is_not_a_build_and_keeps_counting_the_indexed_items() -> None:
+    homebox = _GatedHomebox()
+    homebox.add_item("drill", "Drill")
+    index = SearchIndex("group-1")
+    homebox.gate.release()
+    await index.refresh(homebox, TOKEN)
+
+    homebox.edit("drill", name="Bosch drill")
+    refresh = index.refresh(homebox, TOKEN)
+    await asyncio.sleep(0)
+
+    status = index.status
+    assert (status.building, status.refreshing, status.indexed, status.total) == (False, True, 1, 1)
+    homebox.gate.release()
+    await refresh

@@ -63,7 +63,8 @@ class HomeboxReader(Protocol):
 @dataclass(frozen=True, slots=True)
 class IndexStatus:
     """Where the index stands. ``building``: the first build is running (results come from what is
-    indexed so far, ``indexed`` of ``total``). ``refreshing``: any refresh is running.
+    indexed so far, ``indexed`` of ``total``; otherwise both are the number of items held).
+    ``refreshing``: any refresh is running.
     ``updated_at``: when the last refresh finished (ISO 8601, UTC), ``None`` before the first."""
 
     building: bool
@@ -115,12 +116,13 @@ class SearchIndex:
     @property
     def status(self) -> IndexStatus:
         refreshing = self.refreshing
-        if refreshing:
+        building = refreshing and not self.complete
+        if building:
             indexed, total = self._total - self._pending, self._total
         else:
             indexed = total = len(self.items)
         return IndexStatus(
-            building=refreshing and not self.complete,
+            building=building,
             refreshing=refreshing,
             indexed=indexed,
             total=total,

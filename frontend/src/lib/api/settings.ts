@@ -125,6 +125,14 @@ export interface ConfigResponse {
 	skip_login: boolean;
 	/** True when an LLM API key is set (profile or env), so the AI features can run */
 	llm_configured: boolean;
+	/** Whether Search has "Maybe you meant" (the local embedding model), and why not when it hasn't */
+	search_semantic: SemanticSearchStatus;
+}
+
+export interface SemanticSearchStatus {
+	available: boolean;
+	/** Why it is off, a sentence ("Turned off by HBC_SEARCH_SEMANTIC=false."); null while it is on */
+	reason: string | null;
 }
 
 export const getConfig = () => request<ConfigResponse>('/config');

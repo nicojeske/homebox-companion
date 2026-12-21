@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
 	 * AboutSection - Version info, config details, and update checking, as a drawer of key and
-	 * value rows.
+	 * value rows. The Search row says whether Maybe you meant is on, and why not when it is off
+	 * (`HBC_SEARCH_SEMANTIC=false`, or an embedding model that failed to load).
 	 */
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { settingsService } from '$lib/workflows/settings.svelte';
@@ -50,6 +51,20 @@
 				</Button>
 			{/snippet}
 		</DrawerField>
+
+		{#if service.config?.search_semantic}
+			{@const semantic = service.config.search_semantic}
+			<DrawerField label="Search">
+				<span class="block" data-testid="semantic-search">
+					{semantic.available ? 'Maybe you meant is on' : 'Maybe you meant is off'}
+				</span>
+				{#if !semantic.available && semantic.reason}
+					<span class="block font-interface text-label font-normal text-ink-faded"
+						>{semantic.reason}</span
+					>
+				{/if}
+			</DrawerField>
+		{/if}
 
 		<DrawerField label="Source">
 			<a

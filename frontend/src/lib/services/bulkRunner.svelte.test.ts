@@ -264,3 +264,18 @@ describe('closing and coming back', () => {
 		expect(reloaded.problems[0].reason).toMatch(/interrupted/i);
 	});
 });
+
+describe('a Delete run', () => {
+	it('counts deleted items as done, keeps no Undo entries and offers no Undo', async () => {
+		outcomes = { a: { kind: 'deleted' }, b: { kind: 'deleted' }, c: failed('Network down') };
+		const runner = make();
+		runner.propose(spec, [target('a'), target('b'), target('c')]);
+
+		await runner.confirm();
+
+		expect(runner.counts).toEqual({ done: 2, skipped: 0, failed: 1, notDone: 0 });
+		expect(store.bulkBatch?.entries ?? []).toHaveLength(0);
+		expect(runner.canUndo).toBe(false);
+		expect(runner.canRetry).toBe(true);
+	});
+});

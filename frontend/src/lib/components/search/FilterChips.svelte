@@ -59,24 +59,27 @@
 		{ value: 'gone', label: 'Gone', hint: 'Newest first' },
 	];
 
-	// On touch every chip, the All / Any switch and a chip's × are 44px (the touch floor); a mouse
-	// gets the 36px chips DESIGN.md draws.
+	// On touch every chip and the All / Any switch are 44px tall (the touch floor), a chip's × and
+	// each switch option 44px wide; the parts inside a 1px border reach the full 44px through
+	// their hit area. A mouse gets the 36px chips DESIGN.md draws.
 	const touch = $derived(device.isTouch);
 	const unsetClass = $derived(`label-chip ${touch ? 'min-h-touch' : ''}`);
 	const setClass = $derived(
 		`inline-flex ${touch ? 'min-h-touch' : 'min-h-9'} items-stretch rounded-control border border-brass-ink bg-brass-wash font-interface text-section-tab font-bold text-ink`
 	);
-	const setBody = `relative inline-flex min-w-0 items-center gap-sm rounded-l-control pl-gutter pr-sm ${FOCUS_RING}`;
+	const setBody = $derived(
+		`relative inline-flex min-w-0 items-center gap-sm rounded-l-control pl-gutter pr-sm ${FOCUS_RING} ${touch ? TOUCH_HIT_AREA : ''}`
+	);
 	const setRemove = $derived(
-		`relative inline-flex items-center rounded-r-control text-ink-faded hover:text-ink ${FOCUS_RING} ${
-			touch ? 'min-w-touch justify-center' : `pl-xs pr-sm ${TOUCH_HIT_AREA}`
+		`relative inline-flex items-center rounded-r-control text-ink-faded hover:text-ink ${FOCUS_RING} ${TOUCH_HIT_AREA} ${
+			touch ? 'min-w-touch justify-center' : 'pl-xs pr-sm'
 		}`
 	);
 	const switchClass = $derived(
-		`inline-flex ${touch ? 'min-h-touch' : 'min-h-9'} overflow-hidden rounded-control border border-card-edge bg-oak-raised font-interface text-label font-bold`
+		`inline-flex ${touch ? 'min-h-touch' : 'min-h-9'} rounded-control border border-card-edge bg-oak-raised font-interface text-label font-bold`
 	);
 	const switchOption = $derived(
-		`relative px-md ${FOCUS_RING} ${touch ? 'min-w-touch' : TOUCH_HIT_AREA}`
+		`relative px-md first:rounded-l-control last:rounded-r-control ${FOCUS_RING} ${TOUCH_HIT_AREA} ${touch ? 'min-w-touch' : ''}`
 	);
 </script>
 

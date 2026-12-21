@@ -51,7 +51,7 @@ describe('/tag/[assetId]', () => {
 		render(Page);
 
 		expect(await screen.findByText('2 things carry 001-044')).toBeInTheDocument();
-		expect(screen.getByText(/Shared asset ID problem/)).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Choose the one' })).toBeInTheDocument();
 		expect(screen.getByText('Garage › Shelf')).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: /Drill/ })).toHaveAttribute(
 			'href',

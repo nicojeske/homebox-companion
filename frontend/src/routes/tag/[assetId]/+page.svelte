@@ -22,6 +22,7 @@
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import Button from '$lib/components/Button.svelte';
+	import { cleanupHref } from '$lib/cleanup/kinds';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { openDecision } from '$lib/scan/scanRouter.svelte';
 	import { pathLine, tagPageView, type TagPageView } from '$lib/scan/tagPage';
@@ -113,9 +114,13 @@
 				{v.holders.length} things carry {v.assetId}
 			</h1>
 			<p class="text-label text-ink-faded">
-				A Shared asset ID problem: scanning the tag cannot say which one it belongs on. Cleanup will
-				fix these; until then this is a note only.
+				Scanning the tag cannot say which one it belongs on. Cleanup can fix this.
 			</p>
+			<div class="mt-md">
+				<Button variant="primary" onclick={() => go(cleanupHref('shared', v.assetId))}
+					>Choose the one</Button
+				>
+			</div>
 		</IndexCard>
 		<div class="mt-md">
 			<DrawerList ariaLabel="Things carrying {v.assetId}">

@@ -23,8 +23,10 @@ from __future__ import annotations
 
 import weakref
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
+
+from loguru import logger
 
 from homebox_companion.core import config
 from homebox_companion.search import SearchIndex
@@ -36,6 +38,7 @@ from .duplicate_groups import duplicate_groups
 from .item_problems import ITEM_PROBLEMS, Finding, ItemProblem, item_findings, name_counts, name_key
 from .messy_locations import messy_locations
 from .messy_tags import TagGroup, messy_tags
+from .shared_asset_ids import shared_asset_ids
 
 __all__ = [
     "GROUP_KINDS",
@@ -53,7 +56,7 @@ __all__ = [
 NO_ROOM = "none"
 """The ``room`` of items whose location chain reaches no Room (no location at all)."""
 NO_ROOM_NAME = "No room"
-GROUP_KINDS = ("duplicate", "location", "messy_tag")
+GROUP_KINDS = ("duplicate", "location", "messy_tag", "shared_asset_id")
 """The kinds of ``Cleanup.groups`` (a desk kind's groups), by the server's name for them."""
 
 
@@ -89,6 +92,9 @@ class Member:
     room_id: str | None
     room_name: str | None
     inside: frozenset[str] = frozenset()
+    is_location: bool = False
+    """Shared asset ID holders only: the member is a location (``item_id`` is its id)."""
+    gone: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +153,11 @@ class ItemState:
     open: list[Finding] = field(default_factory=list)
     dismissed: list[ItemProblem] = field(default_factory=list)
     duplicate_group: tuple[str, ...] = ()
+    shared_asset_id: str = ""
+    """The tag number (``"000-044"``) it shares, open or dismissed, held by ``shared_with`` things."""
+    shared_with: int = 0
+    shared_dismissed: bool = False
+    """Its shared number was dismissed (Leave it)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,9 +185,17 @@ class Cleanup:
     await cleanup.dismiss(index, [dismissal("no_photo", item_id)])
     """
 
-    def __init__(self, dismissals: Dismissals, catch_all: CatchAllLocations) -> None:
+    def __init__(
+        self,
+        dismissals: Dismissals,
+        catch_all: CatchAllLocations,
+        location_asset_ids: Callable[[], Awaitable[Mapping[str, str]]] | None = None,
+    ) -> None:
+        """``location_asset_ids``: reads ``{location id: asset ID}`` from Homebox (locations are not
+        in the index); called once per rebuild of a snapshot. Without it only items hold asset IDs."""
         self._dismissals = dismissals
         self._catch_all = catch_all
+        self._location_asset_ids = location_asset_ids
 
     # -- reading -----------------------------------------------------------------------------
 
@@ -228,6 +247,15 @@ class Cleanup:
 
     # -- computing ---------------------------------------------------------------------------
 
+    async def _read_locations(self) -> Mapping[str, str]:
+        if self._location_asset_ids is None:
+            return {}
+        try:
+            return await self._location_asset_ids()
+        except Exception as e:  # noqa: BLE001 - a Homebox hiccup leaves location holders out until the next rebuild
+            logger.warning(f"Could not read the locations' asset IDs for Shared asset ID: {e!r}")
+            return {}
+
     async def _snapshot(self, index: SearchIndex) -> Snapshot:
         stored = await self._dismissals.all(index.group_id, existing_in(index))
         flagged = await flagged_in(self._catch_all, index)
@@ -235,7 +263,7 @@ class Cleanup:
         cached = _caches.setdefault(self._dismissals, {}).get(index.group_id)
         if cached and cached[0]() is index and cached[1] == key:
             return cached[2]
-        snapshot = _build(index, flagged, stored)
+        snapshot = _build(index, flagged, stored, await self._read_locations())
         _caches[self._dismissals][index.group_id] = (weakref.ref(index), key, snapshot)
         return snapshot
 
@@ -255,7 +283,9 @@ def _in_effect(index: SearchIndex, entry: Dismissal) -> bool:
     return item is not None and name_key(item.name) == entry.note
 
 
-def _build(index: SearchIndex, flagged: frozenset[str], stored: list[Dismissal]) -> Snapshot:
+def _build(
+    index: SearchIndex, flagged: frozenset[str], stored: list[Dismissal], locations: Mapping[str, str]
+) -> Snapshot:
     dismissed = [entry for entry in stored if _in_effect(index, entry)]
     held = {entry.key for entry in dismissed}
     names = name_counts(index)
@@ -276,11 +306,30 @@ def _build(index: SearchIndex, flagged: frozenset[str], stored: list[Dismissal])
         "duplicate": list(duplicates),
         "location": list(_location_groups(index, flagged, held)),
         "messy_tag": list(messy_tags(index, held)),
+        "shared_asset_id": [],
     }
     for group in duplicates:
         ids = tuple(member.item_id for member in group.members)
         for member in ids:
             items[member] = replace(items.get(member, ItemState()), duplicate_group=ids)
+    for asset_id, holders in shared_asset_ids(index, locations).items():
+        is_dismissed = ("shared_asset_id", (asset_id,)) in held
+        members = tuple(
+            sorted(
+                (_holder(index, h.id, h.is_location, asset_id) for h in holders),
+                key=lambda m: (m.name.casefold(), m.item_id),
+            )
+        )
+        if not is_dismissed:
+            groups["shared_asset_id"].append(Group("shared_asset_id", asset_id, members))
+        for member in members:
+            if not member.is_location:
+                items[member.item_id] = replace(
+                    items.get(member.item_id, ItemState()),
+                    shared_asset_id=asset_id,
+                    shared_with=len(members),
+                    shared_dismissed=is_dismissed,
+                )
     return Snapshot(rows, groups, items, dismissed)
 
 
@@ -290,6 +339,25 @@ def _duplicate_groups(index: SearchIndex, held: set[tuple[str, tuple[str, ...]]]
     return [
         Group("duplicate", g.id, tuple(_member(index, index.items[i]) for i in g.members), g.reasons) for g in found
     ]
+
+
+def _holder(index: SearchIndex, holder_id: str, is_location: bool, asset_id: str) -> Member:
+    """A holder of a shared asset ID as a list shows it."""
+    if not is_location:
+        return _member(index, index.items[holder_id])
+    chain = index.location_path(holder_id)
+    room = chain[0] if chain else None
+    return Member(
+        item_id=holder_id,
+        name=index.locations[holder_id].name,
+        image_id=None,
+        asset_id=asset_id,
+        path=tuple(place.name for place in chain[:-1]),
+        room_id=room.id if room else None,
+        room_name=room.name if room else None,
+        inside=frozenset(place.id for place in chain),
+        is_location=True,
+    )
 
 
 def _location_groups(
@@ -326,6 +394,7 @@ def _member(index: SearchIndex, item) -> Member:
         room_id=room.id if room else None,
         room_name=room.name if room else None,
         inside=frozenset(place.id for place in chain),
+        gone=item.gone,
     )
 
 

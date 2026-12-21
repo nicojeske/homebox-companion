@@ -42,6 +42,8 @@ export class NeedsALook {
 	vagueReason = $state<VagueReason | null>(null);
 	/** The ids of the Likely duplicate group the item is in (itself included); empty when in none. */
 	duplicateGroup = $state<string[]>([]);
+	/** The tag number the item shares (behind `shared_asset_id`) and how many things hold it. */
+	sharedAssetId = $state<{ assetId: string; count: number } | null>(null);
 	status = $state<'idle' | 'ready' | 'error'>('idle');
 
 	/** Bumped by each load so an answer that comes late is dropped. */
@@ -65,6 +67,7 @@ export class NeedsALook {
 			this.catchAll = answer.catchAll ?? null;
 			this.vagueReason = answer.vagueReason ?? null;
 			this.duplicateGroup = answer.duplicateGroup ?? [];
+			this.sharedAssetId = answer.sharedAssetId ?? null;
 			this.status = 'ready';
 		} catch {
 			if (mine !== this.#generation) return;
@@ -79,6 +82,7 @@ export class NeedsALook {
 		this.catchAll = null;
 		this.vagueReason = null;
 		this.duplicateGroup = [];
+		this.sharedAssetId = null;
 		this.status = 'idle';
 	}
 
@@ -89,7 +93,7 @@ export class NeedsALook {
 	async dismiss(problem: ItemProblem, itemName: string): Promise<void> {
 		const itemId = this.itemId;
 		if (!itemId) return;
-		const entry: Dismissal = { kind: problem, subject: [itemId] };
+		const entry = this.#dismissal(problem, itemId);
 		const [open, dismissed] = [this.open, this.dismissed];
 		this.open = open.filter((p) => p !== problem);
 		this.dismissed = [...dismissed, problem];
@@ -145,8 +149,15 @@ export class NeedsALook {
 	async restore(problem: ItemProblem): Promise<void> {
 		const itemId = this.itemId;
 		if (!itemId) return;
-		await this.deps.dismissals.remove([{ kind: problem, subject: [itemId] }]);
+		await this.deps.dismissals.remove([this.#dismissal(problem, itemId)]);
 		await this.#reloadAfterWrite(itemId);
+	}
+
+	/** A Shared asset ID dismissal is about the number, any other about the item. */
+	#dismissal(problem: ItemProblem, itemId: string): Dismissal {
+		return problem === 'shared_asset_id' && this.sharedAssetId
+			? { kind: problem, subject: [this.sharedAssetId.assetId] }
+			: { kind: problem, subject: [itemId] };
 	}
 
 	async #reloadAfterWrite(itemId: string): Promise<void> {

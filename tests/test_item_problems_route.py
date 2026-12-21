@@ -44,6 +44,7 @@ async def test_returns_the_open_hints_of_one_item() -> None:
         "dismissed": [],
         "vagueReason": {"kind": "generic_word", "text": "generic word", "sharedWith": 0},
         "duplicateGroup": [],
+        "sharedAssetId": None,
     }
     assert http.get("/items/ok/problems").json() == {
         "problems": [],
@@ -51,6 +52,7 @@ async def test_returns_the_open_hints_of_one_item() -> None:
         "dismissed": [],
         "vagueReason": None,
         "duplicateGroup": [],
+        "sharedAssetId": None,
     }
 
 
@@ -124,12 +126,12 @@ async def test_catch_all_hint_names_the_flagged_location_for_items_in_or_below_i
     homebox.add_location("loc", "Garage misc")
     homebox.add_location("shelf", "Shelf", parent="loc")
     homebox.add_location("other", "Attic")
-    for item_id, name, parent in (
-        ("a", "Bosch drill 18V", "loc"),
-        ("b", "Hedge trimmer", "shelf"),
-        ("c", "Soldering iron", "other"),
+    for item_id, name, parent, asset_id in (
+        ("a", "Bosch drill 18V", "loc", "000-123"),
+        ("b", "Hedge trimmer", "shelf", "000-124"),
+        ("c", "Soldering iron", "other", "000-125"),
     ):
-        homebox.add_item(item_id, name, parent=parent, image_id="x", assetId="000-123")
+        homebox.add_item(item_id, name, parent=parent, image_id="x", assetId=asset_id)
     store = CatchAllLocations(tmp_path / "catch-all.json")
     await store.set_flag("group-1", "loc", True)
     http = await _client(homebox)
@@ -141,6 +143,7 @@ async def test_catch_all_hint_names_the_flagged_location_for_items_in_or_below_i
         "dismissed": [],
         "vagueReason": None,
         "duplicateGroup": [],
+        "sharedAssetId": None,
     }
     assert http.get("/items/b/problems").json()["catchAll"] == {"id": "loc", "name": "Garage misc"}
     assert http.get("/items/c/problems").json() == {
@@ -149,4 +152,5 @@ async def test_catch_all_hint_names_the_flagged_location_for_items_in_or_below_i
         "dismissed": [],
         "vagueReason": None,
         "duplicateGroup": [],
+        "sharedAssetId": None,
     }

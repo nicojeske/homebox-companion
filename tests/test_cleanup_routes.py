@@ -52,6 +52,7 @@ async def test_counts_rooms_and_the_dismissed_count(tmp_path: Path) -> None:
         "vague_name": 1,
         "catch_all": 0,
         "duplicate": 0,
+        "shared_asset_id": 0,
         "location": 0,
         "messy_tag": 0,
     }

@@ -39,7 +39,7 @@ export interface ProblemRow {
 }
 
 /** A desk kind that is a list of groups, by the server's name (`GET /cleanup/groups?kind=`). */
-export type GroupKind = 'duplicate' | 'location' | 'messy_tag';
+export type GroupKind = 'duplicate' | 'location' | 'messy_tag' | 'shared_asset_id';
 
 /** One item of a group. */
 export interface GroupMember {
@@ -49,6 +49,18 @@ export interface GroupMember {
 	assetId: string;
 	path: string[];
 	room: { id: string; name: string } | null;
+	/** Shared asset ID: the holder is a location (`itemId` is its id). */
+	isLocation?: boolean;
+	/** Shared asset ID: a Gone item (it still holds the number). */
+	gone?: boolean;
+}
+
+/** A holder whose number a Shared asset ID fix cleared: `assetId` (a number) is what Undo puts back. */
+export interface ClearedHolder {
+	id: string;
+	name: string;
+	isLocation: boolean;
+	assetId: number;
 }
 
 /** One location of a Messy locations group: `path` names, Rooms first, itself last; `itemCount`
@@ -157,6 +169,21 @@ export const cleanup = {
 	/** Keep one item of a Likely duplicate group and delete the others (always 200: read `steps`). */
 	keep: (body: KeepRequestBody) =>
 		request<KeepResult>('/cleanup/duplicates/keep', { method: 'POST', body: JSON.stringify(body) }),
+
+	sharedAssetId: {
+		/** Tag is on this one (`carrierId`) or On none of them (`null`): clear the other holders. */
+		fix: (assetId: string, carrierId: string | null) =>
+			request<{ assetId: string; cleared: ClearedHolder[] }>('/cleanup/shared-asset-id', {
+				method: 'POST',
+				body: JSON.stringify({ assetId, carrierId }),
+			}),
+		/** Undo: put the numbers back. */
+		restore: (restore: { id: string; assetId: number }[]) =>
+			request<unknown>('/cleanup/shared-asset-id/restore', {
+				method: 'POST',
+				body: JSON.stringify({ restore }),
+			}),
+	},
 
 	dismissals: {
 		list: (signal?: AbortSignal) =>

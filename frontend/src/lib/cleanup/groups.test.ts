@@ -144,4 +144,24 @@ describe('pairDismissals', () => {
 		]);
 		expect(pairDismissals(['a'])).toEqual([]);
 	});
+
+	describe('Shared asset ID', () => {
+		const shared = (): ProblemGroup => ({
+			kind: 'shared_asset_id',
+			id: '000-044',
+			members: [member('a', 'Drill'), member('b', 'Saw'), member('c', 'Cellar')],
+			reasons: [],
+			places: [],
+		});
+
+		it('is titled by its number and size', () => {
+			expect(groupTitle(shared())).toBe('000-044 on 3 things');
+		});
+
+		it('dismisses the number, not pairs of holders', () => {
+			expect(groupDismissals(shared())).toEqual([
+				{ kind: 'shared_asset_id', subject: ['000-044'] },
+			]);
+		});
+	});
 });

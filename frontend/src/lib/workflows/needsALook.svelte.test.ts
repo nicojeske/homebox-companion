@@ -135,4 +135,19 @@ describe('NeedsALook', () => {
 			expect(block.duplicateGroup).toEqual(['i1', 'i2', 'i3']);
 		});
 	});
+
+	it('knows the tag number it shares, and dismisses it by the number', async () => {
+		const { block, deps } = setup({
+			problems: ['shared_asset_id'],
+			sharedAssetId: { assetId: '000-044', count: 3 },
+		});
+		await block.load('i1');
+
+		expect(block.sharedAssetId).toEqual({ assetId: '000-044', count: 3 });
+		await block.dismiss('shared_asset_id', 'Drill');
+
+		expect(deps.dismissals.add).toHaveBeenCalledWith([
+			{ kind: 'shared_asset_id', subject: ['000-044'] },
+		]);
+	});
 });

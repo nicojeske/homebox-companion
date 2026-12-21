@@ -171,7 +171,12 @@ export interface FromDraftBody {
 }
 
 /** One of an item's open hints (`server/services/item_problems.py`), in the server's order. */
-export type ItemProblem = 'no_photo' | 'not_tagged' | 'vague_name' | 'catch_all';
+export type ItemProblem =
+	| 'no_photo'
+	| 'not_tagged'
+	| 'vague_name'
+	| 'catch_all'
+	| 'shared_asset_id';
 
 /** Why a name is Vague (`server/services/item_problems.py`): "generic word", "shared with 3 items". */
 export interface VagueReason {
@@ -191,6 +196,8 @@ export interface ItemProblems {
 	vagueReason?: VagueReason | null;
 	/** The item ids of the Likely duplicate group it is in (itself included); empty when in none. */
 	duplicateGroup?: string[];
+	/** Behind `shared_asset_id`: the tag number it shares and how many things hold it (itself included). */
+	sharedAssetId?: { assetId: string; count: number } | null;
 }
 
 /** `POST /items/quick-add`'s answer: the created item and, with Move tag here, the old holder. */

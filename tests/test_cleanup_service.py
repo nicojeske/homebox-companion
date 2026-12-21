@@ -62,6 +62,7 @@ async def test_counts_and_rows_for_the_four_item_kinds(tmp_path: Path) -> None:
         "vague_name": 3,
         "catch_all": 3,
         "duplicate": 1,
+        "shared_asset_id": 1,
         "location": 0,
         "messy_tag": 0,
     }
@@ -127,6 +128,7 @@ async def test_in_scopes_counts_and_rows_to_a_location_and_everything_under_it(t
         "vague_name": 1,
         "catch_all": 0,
         "duplicate": 1,
+        "shared_asset_id": 1,
         "location": 0,
         "messy_tag": 0,
     }

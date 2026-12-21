@@ -39,6 +39,7 @@ from server.services.borrowers import BORROWERS_FILE, Borrowers
 from server.services.catch_all import CATCH_ALL_FILE, CatchAllLocations
 from server.services.cleanup import Cleanup
 from server.services.dismissals import DISMISSALS_FILE, Dismissals
+from server.services.location_asset_ids import read_location_asset_ids
 from server.services.printer_settings import CeilingCheck, PrinterSettingsService, get_ceiling_check
 
 
@@ -413,9 +414,12 @@ def get_dismissals() -> Dismissals:
 def get_cleanup(
     dismissals: Annotated[Dismissals, Depends(get_dismissals)],
     catch_all: Annotated[CatchAllLocations, Depends(get_catch_all)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    token: Annotated[str, Depends(get_token)],
 ) -> Cleanup:
-    """The problems service over the process-wide stores (its result cache lives with the dismissal store)."""
-    return Cleanup(dismissals, catch_all)
+    """The problems service over the process-wide stores (its result cache lives with the dismissal
+    store); the request's Homebox access reads the locations' asset IDs for Shared asset ID."""
+    return Cleanup(dismissals, catch_all, lambda: read_location_asset_ids(client, token))
 
 
 async def get_token(

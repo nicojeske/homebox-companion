@@ -80,7 +80,8 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		label: 'Shared asset ID',
 		blurb: 'One tag number on several things',
 		dismissLabel: 'Leave it',
-		built: false,
+		groups: 'shared_asset_id',
+		built: true,
 	},
 	{
 		id: 'vague',
@@ -127,7 +128,7 @@ export function kindById(id: string | undefined): CleanupKind | undefined {
 
 /** The kind of a server item problem. */
 export function kindOfProblem(problem: ItemProblem): CleanupKind {
-	return CLEANUP_KINDS.find((k) => k.problem === problem) as CleanupKind;
+	return CLEANUP_KINDS.find((k) => k.problem === problem || k.groups === problem) as CleanupKind;
 }
 
 /** A count in the tab, sidebar and home badge: "99+" from a hundred. */

@@ -26,9 +26,8 @@ from pydantic import Field, field_validator
 
 from ..homebox.payloads import entity_update_payload
 from ..homebox.views import ItemView, LocationView, add_tree_urls
-from ..search import SearchQuery, search
-from ..search.query import StateFilter, TagMode
-from .item_search import SearchRefused, current_search_index, item_entry, resolve_location, resolve_tags
+from ..search import SearchIndex, search
+from .item_search import SearchFilterParams, SearchRefused, build_query, current_search_index, item_entry
 from .item_states import GoneDetails, GoneReason, ItemStateRefused, ItemStates, StateChanged, current_item_states
 from .types import Tool, ToolParams, ToolPermission, ToolResult, current_today
 
@@ -94,7 +93,7 @@ def _with_state(view: dict, raw: dict) -> dict:
     return {**view, "state": state} if state else view
 
 
-def _building(index: Any) -> dict[str, Any]:
+def _building(index: SearchIndex) -> dict[str, Any]:
     """A note for the assistant while the index is still being built (results may be incomplete)."""
     return (
         {"index_note": "The search index is still being built: results may be incomplete."}
@@ -277,7 +276,7 @@ class ListItemsTool:
     )
     permission: ToolPermission = ToolPermission.READ
 
-    class Params(ToolParams):
+    class Params(SearchFilterParams):
         location_name: str | None = Field(
             default=None,
             description=(
@@ -292,14 +291,6 @@ class ListItemsTool:
         tag_ids: list[str] | None = Field(
             default=None,
             description="Optional list of tags (ids or names) to filter items by",
-        )
-        tag_mode: TagMode = Field(
-            default="all",
-            description="With several tags: 'all' = items carrying every tag, 'any' = at least one.",
-        )
-        state: StateFilter = Field(
-            default="any",
-            description="'any' (default; gone items included, listed last), 'lent' (lent out) or 'gone' (archived).",
         )
         page: int | None = Field(
             default=None,
@@ -325,16 +316,14 @@ class ListItemsTool:
     ) -> ToolResult:
         try:
             index = await current_search_index(client, token)
-            location = params.location_id or params.location_name
             page = max(params.page or 1, 1)
-            query = SearchQuery(
-                offset=(page - 1) * params.page_size,
-                limit=max(params.page_size, 1),
-                tags=resolve_tags(index, params.tag_ids or []),
-                tag_mode=params.tag_mode,
-                location=resolve_location(index, location) if location else None,
-                state=params.state,
-                today=current_today(),
+            query = build_query(
+                index,
+                params,
+                tags=params.tag_ids,
+                location=params.location_id or params.location_name,
+                page=page,
+                page_size=max(params.page_size, 1),
                 order="az",
             )
         except SearchRefused as refused:
@@ -378,23 +367,15 @@ class SearchItemsTool:
     )
     permission: ToolPermission = ToolPermission.READ
 
-    class Params(ToolParams):
+    class Params(SearchFilterParams):
         query: str = Field(description="Search query string (searches name, description, etc.)")
         tags: list[str] | None = Field(
             default=None,
             description="Optional tags (names or ids) to narrow the search to",
         )
-        tag_mode: TagMode = Field(
-            default="all",
-            description="With several tags: 'all' = items carrying every tag, 'any' = at least one.",
-        )
         location: str | None = Field(
             default=None,
             description="Optional location (name or id) to narrow the search to; nested locations included.",
-        )
-        state: StateFilter = Field(
-            default="any",
-            description="'any' (default), 'lent' (lent out) or 'gone' (archived).",
         )
         limit: int = Field(
             default=25,
@@ -423,19 +404,16 @@ class SearchItemsTool:
         try:
             index = await current_search_index(client, token)
             page = max(params.page or 1, 1)
-            result = search(
+            query = build_query(
                 index,
-                SearchQuery(
-                    q=params.query,
-                    offset=(page - 1) * params.limit,
-                    limit=params.limit,
-                    tags=resolve_tags(index, params.tags or []),
-                    tag_mode=params.tag_mode,
-                    location=resolve_location(index, params.location) if params.location else None,
-                    state=params.state,
-                    today=current_today(),
-                ),
+                params,
+                q=params.query,
+                tags=params.tags,
+                location=params.location,
+                page=page,
+                page_size=params.limit,
             )
+            result = search(index, query)
         except SearchRefused as refused:
             return ToolResult(success=False, error=str(refused))
 

@@ -9,15 +9,20 @@ and, while a tool runs, ``current_search_index()`` returns it, as ``item_states`
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
+from pydantic import Field
+
 from ..core.config import settings
-from ..search import SearchHit, SearchIndex
+from ..homebox.views import CompactItemView, ItemView
+from ..search import SearchHit, SearchIndex, SearchQuery
 from ..search.matching import fold
+from ..search.query import ListOrder, StateFilter, TagMode
 from .item_states import current_item_states
-from .types import current_today
+from .types import ToolParams, current_today
 
 if TYPE_CHECKING:
     from ..homebox.client import HomeboxClient
@@ -29,6 +34,30 @@ _search_index_provider: ContextVar[SearchIndexProvider | None] = ContextVar("sea
 
 FIRST_BUILD_WAIT = 30.0
 """Seconds a tool waits for the very first index build (an index loaded from a snapshot answers at once)."""
+
+
+@contextmanager
+def use_search_index(provider: SearchIndexProvider | None) -> Iterator[None]:
+    """While a tool runs: ``current_search_index`` reads through ``provider``."""
+    token = _search_index_provider.set(provider)
+    try:
+        yield
+    finally:
+        _search_index_provider.reset(token)
+
+
+class SearchFilterParams(ToolParams):
+    """The filter parameters ``search_items`` and ``list_items`` share (besides their Tags and
+    location, which the two tools name differently)."""
+
+    tag_mode: TagMode = Field(
+        default="all",
+        description="With several tags: 'all' = items carrying every tag, 'any' = at least one.",
+    )
+    state: StateFilter = Field(
+        default="any",
+        description="'any' (default; gone items included, after the rest), 'lent' (lent out) or 'gone' (archived).",
+    )
 
 
 class SearchRefused(Exception):
@@ -80,17 +109,41 @@ def resolve_tags(index: SearchIndex, tags: list[str]) -> tuple[str, ...]:
     return tuple(ids)
 
 
+def build_query(
+    index: SearchIndex,
+    filters: SearchFilterParams,
+    *,
+    tags: list[str] | None,
+    location: str | None,
+    page: int,
+    page_size: int,
+    q: str = "",
+    order: ListOrder = "default",
+) -> SearchQuery:
+    """The ``SearchQuery`` of a tool call: Tags and location resolved from names or ids, the page
+    (1-indexed) as offset and limit. Raises ``SearchRefused`` for a Tag or location it can't name."""
+    return SearchQuery(
+        q=q,
+        offset=(page - 1) * page_size,
+        limit=page_size,
+        tags=resolve_tags(index, tags or []),
+        tag_mode=filters.tag_mode,
+        location=resolve_location(index, location) if location else None,
+        state=filters.state,
+        today=current_today(),
+        order=order,
+    )
+
+
 def item_entry(index: SearchIndex, hit: SearchHit, *, compact: bool) -> dict[str, Any]:
     """An index item as a tool result entry: the compact or full item view plus its path and state."""
-    from ..homebox.views import CompactItemView, ItemView
-
     item = hit.item
     path = index.path(item)
     parent = path[-1] if path else None
     raw = {
         **item.as_homebox(),
         "parent": {"id": parent.id, "name": parent.name} if parent else None,
-        "tags": [{"id": tag_id, "name": index.tags[tag_id]} for tag_id in item.tag_ids if tag_id in index.tags],
+        "tags": [{"id": tag_id, "name": name} for tag_id, name in index.tag_refs(item)],
         "manufacturer": item.manufacturer,
     }
     view = (CompactItemView if compact else ItemView).from_dict(raw).model_dump(by_alias=True)

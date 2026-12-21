@@ -7,13 +7,15 @@ answers at once from what the index holds.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from dataclasses import asdict
 from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
 from homebox_companion import HomeboxClient
-from homebox_companion.search import IndexStatus, LocationEntry, SearchIndex, SearchQuery, search
+from homebox_companion.search import IndexedLocation, IndexStatus, LocationEntry, SearchIndex, SearchQuery, search
 from homebox_companion.search import SearchHit as IndexHit
 from homebox_companion.search.counts import LoanRef, counts
 from homebox_companion.search.query import StateFilter, TagMode
@@ -35,22 +37,16 @@ router = APIRouter()
 
 
 def _status(status: IndexStatus) -> SearchIndexStatus:
-    return SearchIndexStatus(
-        building=status.building,
-        refreshing=status.refreshing,
-        indexed=status.indexed,
-        total=status.total,
-        updated_at=status.updated_at,
-    )
+    return SearchIndexStatus.model_validate(asdict(status))
+
+
+def _segments(locations: Iterable[IndexedLocation]) -> list[ItemPathSegment]:
+    return [ItemPathSegment(id=location.id, name=location.name) for location in locations]
 
 
 def _place(entry: LocationEntry) -> SearchPlace:
-    return SearchPlace(
-        id=entry.location.id,
-        name=entry.location.name,
-        path=[ItemPathSegment(id=location.id, name=location.name) for location in entry.path],
-        itemCount=entry.item_count,
-    )
+    location = entry.location
+    return SearchPlace(id=location.id, name=location.name, path=_segments(entry.path), itemCount=entry.item_count)
 
 
 def get_search_today(
@@ -64,15 +60,14 @@ def get_search_today(
 
 def _hit(index: SearchIndex, hit: IndexHit, today: date) -> SearchHit:
     item = hit.item
-    tags = [ItemTagRef(id=tag_id, name=index.tags[tag_id]) for tag_id in item.tag_ids if tag_id in index.tags]
     return SearchHit(
         id=item.id,
         name=item.name,
         assetId=item.asset_id or None,
         quantity=item.quantity,
         thumbnailId=item.image_id,
-        path=[ItemPathSegment(id=location.id, name=location.name) for location in index.path(item)],
-        tags=tags,
+        path=_segments(index.path(item)),
+        tags=[ItemTagRef(id=tag_id, name=name) for tag_id, name in index.tag_refs(item)],
         state=read_item_state(item.as_homebox(), today),
         createdAt=item.created_at,
         updatedAt=item.updated_at,

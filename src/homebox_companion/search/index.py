@@ -216,9 +216,13 @@ class SearchIndex:
             location_id = location.parent_id
         return path[::-1]
 
+    def tag_refs(self, item: IndexedItem) -> list[tuple[str, str]]:
+        """The item's Tags as (id, name) from the tag list (Tags Homebox no longer has are left out)."""
+        return [(tag_id, self.tags[tag_id]) for tag_id in item.tag_ids if tag_id in self.tags]
+
     def tag_names(self, item: IndexedItem) -> list[str]:
-        """The item's Tag names from the tag list (Tags Homebox no longer has are left out)."""
-        return [self.tags[tag_id] for tag_id in item.tag_ids if tag_id in self.tags]
+        """The item's Tag names (see ``tag_refs``)."""
+        return [name for _, name in self.tag_refs(item)]
 
     def location_entries(self) -> list[LocationEntry]:
         """Every location with its path and item count (nested items included, gone ones not)."""

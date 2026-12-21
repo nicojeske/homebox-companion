@@ -1137,33 +1137,6 @@ class HomeboxClient:
         values = response.json()
         return [v for v in values if isinstance(v, str)] if isinstance(values, list) else []
 
-    async def search_items(
-        self,
-        token: str,
-        *,
-        query: str,
-        limit: int = 50,
-    ) -> list[dict[str, Any]]:
-        """Search items by text query with optional limit.
-
-        This is a convenience wrapper around list_items that defaults to
-        a reasonable page size for search results.
-
-        Args:
-            token: The bearer token from login.
-            query: Search query string.
-            limit: Maximum number of items to return (default 50).
-
-        Returns:
-            List of item dictionaries matching the search query.
-        """
-        response = await self.list_items(
-            token,
-            query=query,
-            page_size=limit,
-        )
-        return response.get("items", [])
-
     async def get_item(self, token: str, item_id: str) -> dict[str, Any]:
         """Get full item details by ID.
 

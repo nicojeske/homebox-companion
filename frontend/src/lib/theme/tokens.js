@@ -160,6 +160,8 @@ export const spacing = {
 	pair: '10px',
 	/** A search field's text inset, past its magnifier. */
 	'field-icon': '42px',
+	/** The round selection check on a drawer entry (DESIGN.md, Selection). */
+	check: '22px',
 	/** The notification dot (DESIGN.md, Tab bar). */
 	'badge-dot': '9px',
 };

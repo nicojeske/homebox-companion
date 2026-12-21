@@ -6,6 +6,8 @@
 	import Toast from '$lib/components/Toast.svelte';
 	import SessionExpiredModal from '$lib/components/SessionExpiredModal.svelte';
 	import PhoneHeader from '$lib/components/shell/PhoneHeader.svelte';
+	import PhoneSelectionBar from '$lib/components/selection/PhoneSelectionBar.svelte';
+	import { selectionBar } from '$lib/selection/phoneBar.svelte';
 	import TabBar from '$lib/components/shell/TabBar.svelte';
 	import MoreSheet from '$lib/components/shell/MoreSheet.svelte';
 	import Sidebar from '$lib/components/shell/Sidebar.svelte';
@@ -403,7 +405,11 @@
 
 	<!-- Phone tab bar and More sheet -->
 	{#if phoneShell}
-		<TabBar {nav} {path} />
+		{#if selectionBar.bar}
+			<PhoneSelectionBar {...selectionBar.bar} />
+		{:else}
+			<TabBar {nav} {path} />
+		{/if}
 		<MoreSheet entries={nav.more} {path} />
 	{/if}
 

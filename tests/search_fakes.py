@@ -181,7 +181,7 @@ class FakeEmbedder:
     """A fast stand-in for ``Embedder`` (spec #41, Maybe you meant): words that mean the same
     across languages share an axis (``CONCEPTS``), every other word gets an axis of its own, and a
     vector is the normalised sum of its words' axes. So "Wasserkocher" scores 1/sqrt(3) ≈ 0.58
-    against "Electric kettle · Kitchen" (above the 0.36 floor) and 0 against a drill.
+    against "Electric kettle · Kitchen" (above the 0.45 floor) and 0 against a drill.
 
     ``embedded`` lists every text embedded with ``embed_texts`` (queries not included);
     ``available=False`` makes it behave like a turned-off embedder."""

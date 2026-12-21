@@ -9,7 +9,8 @@ came from with a snippet of it, and the result carries a corrected query when a 
 misspelt (Did you mean). When a typed query has fewer than ``MAYBE_MEANT_BELOW`` hits, the
 result also carries up to ``MAX_MAYBE_MEANT`` items found by meaning (**Maybe you meant**, ADR
 0003): the query's vector against the item vectors (``vectors``), at least ``SIMILARITY_FLOOR``
-similar, the filters applied, the hits left out. Without an available embedder there are none.
+similar, the filters applied, the hits left out. A query without a real word (only codes such as
+``XK22`` or ``001-281``) gets none, nor does one without an available embedder.
 """
 
 from __future__ import annotations
@@ -30,6 +31,9 @@ MAX_PLACES = 3
 MAYBE_MEANT_BELOW = 5
 """A typed query with fewer hits than this gets Maybe you meant."""
 MAX_MAYBE_MEANT = 5
+MEANING_WORD_LETTERS = 3
+"""Maybe you meant needs a query word of at least this many letters and no digit: a query of codes
+only (an asset ID, a serial, "m8") has no meaning to look for."""
 
 # The state fields the companion writes (mirrors ``server/services/companion_fields.py``; the
 # library never imports ``server/``).
@@ -201,6 +205,12 @@ def _maybe_meant(index: SearchIndex, q: str, allowed: set[str] | None, shown: se
     return [SearchHit(index.items[item_id], score=score) for item_id, score in ordered[:MAX_MAYBE_MEANT]]
 
 
+def _wants_meaning(terms: list[Term], hits: int) -> bool:
+    """Few hits, and a word with a meaning (see ``MEANING_WORD_LETTERS``)."""
+    has_word = any(len(term.text) >= MEANING_WORD_LETTERS and term.text.isalpha() for term in terms)
+    return hits < MAYBE_MEANT_BELOW and has_word
+
+
 def search(index: SearchIndex, query: SearchQuery) -> SearchResult:
     """Answer ``query`` from ``index`` (whatever it holds so far while a first build runs)."""
     terms = terms_of(query.q)
@@ -248,5 +258,5 @@ def search(index: SearchIndex, query: SearchQuery) -> SearchResult:
         total=len(ranked),
         did_you_mean=did_you_mean(corpus, query.q, terms),
         places=_places(index, terms),
-        maybe_meant=_maybe_meant(index, query.q, allowed, found) if len(found) < MAYBE_MEANT_BELOW else [],
+        maybe_meant=_maybe_meant(index, query.q, allowed, found) if _wants_meaning(terms, len(found)) else [],
     )

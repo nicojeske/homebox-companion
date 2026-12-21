@@ -26,8 +26,9 @@ if TYPE_CHECKING:
     import onnxruntime
     from tokenizers import Tokenizer
 
-# The lowest cosine similarity a "Maybe you meant" item may have (measured in ADR 0003).
-SIMILARITY_FLOOR = 0.36
+# The lowest cosine similarity a "Maybe you meant" item may have (ADR 0003: measured at 0.36,
+# raised to 0.45 after the live review showed mostly noise between the two).
+SIMILARITY_FLOOR = 0.45
 
 _MAX_TOKENS = 128  # the model's max sequence length
 _MAX_THREADS = 4  # more threads than this make a batch slower, not faster (ADR 0003)

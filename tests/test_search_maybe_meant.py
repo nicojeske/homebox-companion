@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import threading
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 from fastapi import FastAPI
@@ -52,7 +53,7 @@ async def test_a_german_query_finds_the_english_kettle_by_meaning() -> None:
 
     assert result.hits == []
     assert _ids(result.maybe_meant) == ["kettle"]
-    assert result.maybe_meant[0].score > 0.36
+    assert result.maybe_meant[0].score > 0.45
 
 
 @pytest.mark.asyncio
@@ -111,6 +112,48 @@ async def test_only_items_above_the_floor_come_most_similar_first_and_gone_last(
     assert _ids(result.maybe_meant)[-1] == "old-drill"
     scores = [hit.score for hit in result.maybe_meant[:-1]]
     assert scores == sorted(scores, reverse=True)
+
+
+@pytest.mark.asyncio
+async def test_items_below_the_0_45_floor_are_not_offered() -> None:
+    h = _homebox()
+    h.add_item("stand", "kettle stand red metal shiny")  # 1 shared word of 5: cosine 0.447
+    h.add_item("lid", "kettle lid red metal")  # 1 of 4: cosine 0.5
+    index = await _index(h)
+
+    offered = _ids(search(index, SearchQuery(q="Wasserkocher")).maybe_meant)
+
+    assert "lid" in offered and "kettle" in offered
+    assert "stand" not in offered
+
+
+class _CodeEmbedder(FakeEmbedder):
+    """Puts code-like words on the same axis as "gizmo", so a code query would find the gizmo by meaning."""
+
+    CONCEPTS: ClassVar[dict[str, int]] = {
+        **FakeEmbedder.CONCEPTS,
+        **dict.fromkeys(["gizmo", "xk22", "90311", "001", "281", "000", "016", "4006381333931", "m8"], 5),
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("q", ["XK22", "001-281", "000-016", "4006381333931", "XK22 90311", "m8"])
+async def test_a_query_that_looks_like_a_code_gets_no_maybe_meant(q: str) -> None:
+    h = _homebox()
+    h.add_item("gizmo", "Gizmo")
+    index = await _index(h, _CodeEmbedder())
+
+    assert search(index, SearchQuery(q=q)).maybe_meant == []
+    assert _ids(search(index, SearchQuery(q=f"thing {q}")).maybe_meant)[0] == "gizmo"  # a real word beside it
+
+
+@pytest.mark.asyncio
+async def test_a_query_with_one_real_word_beside_a_code_still_gets_maybe_meant() -> None:
+    h = _homebox()
+    h.add_item("k2", "Kettle")
+    index = await _index(h)
+
+    assert _ids(search(index, SearchQuery(q="Wasserkocher 2000W")).maybe_meant)[0] == "k2"
 
 
 @pytest.mark.asyncio

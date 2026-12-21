@@ -253,7 +253,7 @@
 		}
 	}
 
-	// Scanner (BLE + camera): one read, which the scan router hands to this task
+	// The camera (and the BLE scanner): every code goes through the scan router to this task
 	function openCamera() {
 		cameraScan.open('continuous');
 	}
@@ -501,7 +501,7 @@
 
 			<!-- Scanner: the BLE scanner connects from the header pill; this is the camera. -->
 			<div class="mb-lg rounded-card border border-card-edge bg-card-stock p-lg">
-				<p class="mb-md text-stamp font-bold uppercase text-ink-faded">Scanner</p>
+				<p class="mb-md text-stamp font-bold uppercase text-ink-faded">Camera</p>
 
 				<div>
 					<Button variant="text" onclick={openCamera} disabled={isProcessingQr}>

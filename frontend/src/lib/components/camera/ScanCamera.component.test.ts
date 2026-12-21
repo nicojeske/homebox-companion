@@ -157,7 +157,7 @@ describe('ScanCamera', () => {
 		unmount();
 		mocks.ble.status = 'lost';
 		open('single');
-		expect(screen.getByTestId('camera-ble')).toHaveTextContent('Scanner disconnected');
+		expect(screen.getByTestId('camera-ble')).toHaveTextContent('BLE scanner disconnected');
 	});
 
 	it('without HTTPS offers a photo instead', async () => {

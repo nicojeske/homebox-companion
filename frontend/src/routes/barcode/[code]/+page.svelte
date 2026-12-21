@@ -96,7 +96,7 @@
 		} catch (err) {
 			if (destroyed) return;
 			log.error('Barcode page load failed', err);
-			error = err instanceof Error ? err.message : 'Could not load this barcode';
+			error = err instanceof Error ? err.message : 'Could not load this product barcode';
 			matches ??= [];
 		}
 	}
@@ -168,7 +168,7 @@
 		{:else if matches.length > 0}
 			<div>
 				<SectionTab label={matches.length > 1 ? matchCountLine(matches.length) : 'Items'} flush />
-				<DrawerList ariaLabel="Items carrying this barcode">
+				<DrawerList ariaLabel="Items carrying this product barcode">
 					{#each matches as match (match.id)}
 						<DrawerEntry
 							name={match.name}

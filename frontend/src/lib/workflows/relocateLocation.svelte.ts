@@ -165,7 +165,7 @@ class RelocateLocationWorkflow {
 	 */
 	async processLocationScan(locationId: string): Promise<boolean> {
 		if (!this.targetLocation) {
-			showToast('Scan a location QR code first to set the destination.', 'warning');
+			showToast('Scan a location first to set the destination.', 'warning');
 			return false;
 		}
 

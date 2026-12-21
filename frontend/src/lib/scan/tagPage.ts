@@ -7,7 +7,7 @@ import type { EntityHolder } from '$lib/api/entities';
 import { classifyEmptyAssetId } from './rule';
 
 export type TagPageView =
-	/** Two or more things carry the asset ID (a Shared asset ID problem). */
+	/** Two or more things carry the asset ID (a Data-quality problem: a shared Asset ID). */
 	| { view: 'shared'; assetId: string; holders: EntityHolder[] }
 	/** A printed tag number that nothing holds yet: the spare asset tag page. */
 	| { view: 'spare'; assetId: string }

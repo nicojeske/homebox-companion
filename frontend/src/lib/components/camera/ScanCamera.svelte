@@ -85,18 +85,26 @@
 	/** The BLE scanner's state, read only (the header pill and Settings connect it). */
 	const ble = $derived.by(() => {
 		if (!bleScanner.isSupported) return null;
-		const name = bleScanner.deviceName ?? 'Scanner';
+		const name = bleScanner.deviceName ?? 'BLE scanner';
 		switch (bleScanner.status) {
 			case 'connected':
 				return { icon: BluetoothConnected, text: `${name} connected`, tone: 'text-ink' };
 			case 'connecting':
-				return { icon: BluetoothSearching, text: 'Scanner connecting…', tone: 'text-ink-faded' };
+				return {
+					icon: BluetoothSearching,
+					text: 'BLE scanner connecting…',
+					tone: 'text-ink-faded',
+				};
 			case 'reconnecting':
-				return { icon: BluetoothSearching, text: 'Scanner reconnecting…', tone: 'text-ink-faded' };
+				return {
+					icon: BluetoothSearching,
+					text: 'BLE scanner reconnecting…',
+					tone: 'text-ink-faded',
+				};
 			case 'lost':
-				return { icon: BluetoothOff, text: 'Scanner disconnected', tone: 'text-late-red' };
+				return { icon: BluetoothOff, text: 'BLE scanner disconnected', tone: 'text-late-red' };
 			default:
-				return { icon: Bluetooth, text: 'Scanner off', tone: 'text-ink-faded' };
+				return { icon: Bluetooth, text: 'BLE scanner off', tone: 'text-ink-faded' };
 		}
 	});
 

@@ -45,7 +45,7 @@ export function describeDecision(lookup: ScanLookup, decision: ScanDecision): st
 		case 'tag':
 			return lookup.kind === 'asset' && lookup.holders.length > 1
 				? `${lookup.holders.length} things`
-				: 'spare tag';
+				: 'spare asset tag';
 		case 'search':
 			return describeSearch(lookup);
 		default:

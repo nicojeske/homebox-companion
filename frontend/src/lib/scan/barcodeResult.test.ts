@@ -82,6 +82,6 @@ describe('canLookUpAgain', () => {
 
 describe('matchCountLine', () => {
 	it('counts the items', () => {
-		expect(matchCountLine(3)).toBe('3 items carry this barcode');
+		expect(matchCountLine(3)).toBe('3 items carry this product barcode');
 	});
 });

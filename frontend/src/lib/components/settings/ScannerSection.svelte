@@ -37,16 +37,16 @@
 			case 'off':
 				return name
 					? 'Not connected.'
-					: 'No scanner is set up in this browser. Switch the scanner on, then connect it here or with the Bluetooth button in the header.';
+					: 'No BLE scanner is set up in this browser. Switch it on, then connect it here or with the Bluetooth button in the header.';
 		}
 	});
 </script>
 
 {#if shown}
 	<section aria-labelledby="settings-scanner" class="font-interface">
-		<SectionTab id="settings-scanner" label="Scanner" />
+		<SectionTab id="settings-scanner" label="BLE scanner" />
 
-		<IndexCard lift={false} title="BLE scanner">
+		<IndexCard lift={false} title="Connection">
 			{#snippet aside()}
 				{#if name}
 					<span class="shrink-0 font-record text-call-number text-ink">{name}</span>
@@ -86,9 +86,10 @@
 				{/if}
 				{#if !scanner.canRestore}
 					<p class="mt-sm text-label text-ink-faded">
-						After a reload, the scanner needs a tap on the header button to reconnect. To have it
-						reconnect by itself, open <span class="font-record">chrome://flags</span> on this phone
-						and enable <span class="font-semibold">Web Bluetooth new permissions backend</span>.
+						After a reload, the BLE scanner needs a tap on the header button to reconnect. To have
+						it reconnect by itself, open <span class="font-record">chrome://flags</span> on this
+						phone and enable
+						<span class="font-semibold">Web Bluetooth new permissions backend</span>.
 					</p>
 				{/if}
 			{/if}

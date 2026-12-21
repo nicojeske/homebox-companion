@@ -160,7 +160,7 @@ class RelocateWorkflow {
 		scannedAssetId: string
 	): Promise<boolean> {
 		if (!this.targetLocation) {
-			showToast('Scan a location QR code first to set the destination.', 'warning');
+			showToast('Scan a location first to set the destination.', 'warning');
 			return false;
 		}
 

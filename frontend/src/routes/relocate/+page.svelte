@@ -288,7 +288,7 @@
 		</div>
 
 		<div>
-			<SectionTab label="Scanner" flush />
+			<SectionTab label="Camera" flush />
 			<Card>
 				<!-- The BLE scanner connects from the header pill; this is the camera. -->
 				<div>
@@ -335,8 +335,8 @@
 						<MapPin size={20} class="shrink-0" />
 						<p class="font-interface text-body">
 							{mode === 'items'
-								? 'Scan a location QR code to set the destination.'
-								: 'Scan a location QR code to set the destination, then scan another location to move it here.'}
+								? 'Scan a location to set the destination.'
+								: 'Scan a location to set the destination, then scan another location to move it here.'}
 						</p>
 					</div>
 				{/if}
@@ -416,7 +416,7 @@
 						{#if relocateWorkflow.targetLocation}
 							Scan an item QR code to move it.
 						{:else}
-							Scan a location QR code first.
+							Scan a location first.
 						{/if}
 					</p>
 				</div>
@@ -487,9 +487,9 @@
 					<p class="font-interface text-body">No locations moved yet.</p>
 					<p class="font-interface text-label text-ink-pencil">
 						{#if relocateLocationWorkflow.targetLocation}
-							Scan a location QR code to move it here.
+							Scan a location to move it here.
 						{:else}
-							Scan a location QR code first.
+							Scan a location first.
 						{/if}
 					</p>
 				</div>

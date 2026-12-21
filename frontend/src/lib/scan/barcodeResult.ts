@@ -5,9 +5,9 @@
 
 import type { BarcodeLookup } from '$lib/api/barcode';
 
-/** "3 items carry this barcode" (two or more matches). */
+/** "3 items carry this product barcode" (two or more matches). */
 export function matchCountLine(count: number): string {
-	return `${count} items carry this barcode`;
+	return `${count} items carry this product barcode`;
 }
 
 /**

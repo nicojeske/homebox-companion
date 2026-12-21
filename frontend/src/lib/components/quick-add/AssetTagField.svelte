@@ -2,9 +2,12 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Button from '$lib/components/Button.svelte';
+	import { Printer } from 'lucide-svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { searchHref } from '$lib/search/params';
 	import { device } from '$lib/stores/device.svelte';
+	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
+	import { tagPrint, describeTags } from '$lib/workflows/tagPrint.svelte';
 	import { FIELD_LABELS } from '$lib/workflows/quickAddForm.svelte';
 	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
 	import SourceChip from './SourceChip.svelte';
@@ -22,6 +25,9 @@
 	const field = $derived(form.field('assetTag'));
 	const notice = $derived(add.assetTag.notice);
 	const moveFrom = $derived(form.moveFrom);
+
+	const canShowPrint = $derived(printerSettings.printingAvailable);
+	const lastPrint = $derived(tagPrint.lastPrint);
 
 	/** What is being typed (mouse) until it is read; null shows the form's value. */
 	let typing = $state<string | null>(null);
@@ -70,6 +76,34 @@
 			/>
 			{#if field.source && field.value}<SourceChip source={field.source} />{/if}
 		</div>
+		{#if canShowPrint}
+			<div class="flex flex-wrap items-center gap-sm">
+				{#if add.printTag.visible}
+					<Button
+						variant="text"
+						size="sm"
+						onclick={() => void add.printTag.print()}
+						disabled={printerSettings.printDisabledReason !== null}
+						loading={add.printTag.isPrinting}
+					>
+						<Printer size={16} />
+						Print tag
+					</Button>
+				{/if}
+				{#if lastPrint}
+					<Button
+						variant="text"
+						size="sm"
+						onclick={() => void tagPrint.reprintLast().catch(() => {})}
+					>
+						Reprint last ({describeTags(lastPrint)})
+					</Button>
+				{/if}
+			</div>
+			{#if add.printTag.visible && printerSettings.printDisabledReason}
+				<p class="text-caption text-ink-faded">{printerSettings.printDisabledReason}</p>
+			{/if}
+		{/if}
 		{#if moveFrom}
 			<p
 				id="qa-assetTag-note"

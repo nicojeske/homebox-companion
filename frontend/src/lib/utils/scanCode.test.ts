@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isExactCode, parseScannedCode } from './scanCode';
+import { parseScannedCode } from './scanCode';
 
 describe('parseScannedCode', () => {
 	describe('legacy URL tags', () => {
@@ -38,6 +38,11 @@ describe('parseScannedCode', () => {
 				kind: 'asset',
 				assetId: '000-042',
 			});
+		});
+
+		it('reads an asset URL whose ID is no number as unknown text (Search with it)', () => {
+			const raw = 'https://homebox.example.com/a/b';
+			expect(parseScannedCode(raw)).toEqual({ kind: 'unknown', raw });
 		});
 
 		it('terminates an asset URL at a query string', () => {
@@ -240,18 +245,5 @@ describe('product barcodes', () => {
 
 	it('trims whitespace around a barcode', () => {
 		expect(parseScannedCode(' 4006381333931 ').kind).toBe('barcode');
-	});
-});
-
-describe('isExactCode', () => {
-	it.each(['a1281', '001-281', '4006381333931', 'https://hb.example.com/a/001-281'])(
-		'%s is a code',
-		(q) => {
-			expect(isExactCode(q)).toBe(true);
-		}
-	);
-
-	it.each(['drill', '1110', '', 'abc-def'])('%j is not a code', (q) => {
-		expect(isExactCode(q)).toBe(false);
 	});
 });

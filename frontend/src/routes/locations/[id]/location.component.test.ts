@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '$lib/api/client';
 
-const mocks = vi.hoisted(() => ({ page: vi.fn(), id: 'shelf' }));
+const mocks = vi.hoisted(() => ({ page: vi.fn(), create: vi.fn(), id: 'shelf' }));
 
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
 vi.mock('$app/state', () => ({
@@ -12,7 +12,13 @@ vi.mock('$app/state', () => ({
 		},
 	},
 }));
-vi.mock('$lib/api/locations', () => ({ locations: { page: mocks.page } }));
+vi.mock('$lib/api/locations', () => ({
+	locations: { page: mocks.page, create: mocks.create },
+}));
+vi.mock('$lib/services/locationNavigator.svelte', () => ({
+	locationNavigator: { loadTree: vi.fn().mockResolvedValue(undefined) },
+}));
+vi.mock('$lib/search/searchState.svelte', () => ({ searchState: { revalidate: vi.fn() } }));
 vi.mock('$lib/api/items', () => ({
 	items: { getThumbnail: vi.fn(() => new Promise(() => {})) },
 }));
@@ -146,5 +152,36 @@ describe('Location page', () => {
 		mocks.page.mockResolvedValue(page({ items: [], subLocations: [] }));
 		render(LocationPage);
 		await waitFor(() => expect(screen.getByText('Nothing directly here.')).toBeInTheDocument());
+	});
+
+	it('+ New tile creates inside this location and the tile appears', async () => {
+		mocks.create.mockResolvedValue({ id: 'mid' });
+		render(LocationPage);
+		await screen.findByRole('heading', { name: 'Shelf B' });
+		mocks.page.mockResolvedValue(
+			page({
+				subLocations: [
+					{ id: 'bin', name: 'Bin', nestedCount: 0, photos: [] },
+					{ id: 'mid', name: 'Middle', nestedCount: 0, photos: [] },
+					{ id: 'top', name: 'Top', nestedCount: 6, photos: [] },
+				],
+			})
+		);
+		await fireEvent.click(screen.getByRole('button', { name: '+ New' }));
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Name' }), {
+			target: { value: 'Middle' },
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+		expect(mocks.create).toHaveBeenCalledWith({ name: 'Middle', parent_id: 'shelf' });
+		expect(await screen.findByRole('link', { name: /Middle/ })).toHaveAttribute(
+			'href',
+			'/locations/mid'
+		);
+	});
+
+	it('shows the + New tile even with no sub-locations', async () => {
+		mocks.page.mockResolvedValue(page({ subLocations: [] }));
+		render(LocationPage);
+		expect(await screen.findByRole('button', { name: '+ New' })).toBeInTheDocument();
 	});
 });

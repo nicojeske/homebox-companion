@@ -10,6 +10,7 @@
 	import EmptyDrawer from '$lib/components/EmptyDrawer.svelte';
 	import IndexingNote from '$lib/components/IndexingNote.svelte';
 	import ItemGrid from '$lib/components/location-page/ItemGrid.svelte';
+	import NewPlace from '$lib/components/locations/NewPlace.svelte';
 	import LocationHero from '$lib/components/location-page/LocationHero.svelte';
 	import LocationMissing from '$lib/components/location-page/LocationMissing.svelte';
 	import SubLocationTiles from '$lib/components/location-page/SubLocationTiles.svelte';
@@ -49,7 +50,16 @@
 			<IndexingNote status={data.status} class="text-label text-ink-faded" />
 		{/if}
 		<LocationHero location={data.location} counts={data.counts} />
-		<SubLocationTiles tiles={data.subLocations} />
+		<SubLocationTiles tiles={data.subLocations}>
+			{#snippet extra()}
+				<NewPlace
+					label="+ New"
+					parentId={data.location.id}
+					oncreated={() => loader.reload()}
+					class="h-full"
+				/>
+			{/snippet}
+		</SubLocationTiles>
 		<ItemGrid items={data.items} />
 	{:else if loader.status === 'failed'}
 		<EmptyDrawer icon={MapPin}>

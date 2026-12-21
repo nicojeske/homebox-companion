@@ -4,6 +4,7 @@ dismissals applied, against ``FakeHomebox`` (tests/search_fakes.py)."""
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from search_fakes import FakeHomebox
@@ -13,7 +14,7 @@ from server.services.catch_all import CatchAllLocations
 from server.services.cleanup import NO_ROOM, Cleanup
 from server.services.dismissals import Dismissals, dismissal
 
-GOOD = {"image_id": "att", "assetId": "000-123"}
+GOOD: dict[str, Any] = {"image_id": "att", "assetId": "000-123"}
 """A photo and a tag number in range: only what a test changes can fire."""
 
 

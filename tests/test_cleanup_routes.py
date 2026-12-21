@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -13,7 +14,7 @@ from homebox_companion.search import SearchIndex
 from server.services.catch_all import CatchAllLocations
 from server.services.dismissals import Dismissals
 
-GOOD = {"image_id": "att", "assetId": "000-123"}
+GOOD: dict[str, Any] = {"image_id": "att", "assetId": "000-123"}
 
 
 async def _http(tmp_path: Path) -> TestClient:

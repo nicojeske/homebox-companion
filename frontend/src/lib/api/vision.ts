@@ -152,10 +152,11 @@ export const vision = {
 	},
 
 	/**
-	 * Correct an item based on user feedback
+	 * Correct an item based on user feedback. `image` is every photo of the item (the first is
+	 * the primary one; the rest go as `additional_images`).
 	 */
 	correct: async (
-		image: File,
+		image: File | File[],
 		currentItem: MergeItem,
 		correctionInstructions: string,
 		options: CorrectOptions = {}
@@ -166,7 +167,9 @@ export const vision = {
 		);
 
 		const formData = new FormData();
-		formData.append('image', image);
+		const [first, ...rest] = Array.isArray(image) ? image : [image];
+		formData.append('image', first);
+		for (const extra of rest) formData.append('additional_images', extra);
 		formData.append('current_item', JSON.stringify(currentItem));
 		formData.append('correction_instructions', correctionInstructions);
 

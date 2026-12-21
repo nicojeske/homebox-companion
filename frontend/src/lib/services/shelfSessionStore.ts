@@ -11,6 +11,7 @@
  */
 import { openDB, type IDBPDatabase } from 'idb';
 import type { FormSnapshot } from '$lib/workflows/quickAddForm.svelte';
+import type { ThumbnailTransform } from '$lib/types';
 import type { ThisIsItLine } from '$lib/workflows/quickAddThisIsIt.svelte';
 import { createLogger } from '$lib/utils/logger';
 
@@ -40,6 +41,14 @@ export interface ShelfTileRecord {
 	outcome?: 'failed' | 'empty';
 }
 
+export interface ShelfCardCrop {
+	originalId: string;
+	/** The cropped photo's id; null until the session has stored it. */
+	photoId: string | null;
+	/** Where the crop editor left its handles (without the image data), to reopen it there. */
+	transform: Omit<ThumbnailTransform, 'dataUrl'>;
+}
+
 /**
  * A card on Review (spec #46, decisions): the item's form as Quick-add's plain-data
  * `FormSnapshot` (fields with their source chips and pills, location, Tags and "+ Tag" offers,
@@ -59,6 +68,12 @@ export interface ShelfCardRecord {
 	photoIds: string[];
 	/** The AI's custom field values (display name to text), carried to Submit all (#171). */
 	customFields?: Record<string, string>;
+	/**
+	 * A several-things card the person cropped (#174): `photoId` is the crop, a photo the card
+	 * owns, which stands where the shelf photo `originalId` (the tile's) was. Use whole photo
+	 * puts the original back.
+	 */
+	crop?: ShelfCardCrop;
 	/** What Submit all did with the card (#171); absent until the run reaches it. */
 	submit?: ShelfCardSubmit;
 	/** Earlier cards the person answered "Two of them" to (#178): the pair's warning stays cleared. */

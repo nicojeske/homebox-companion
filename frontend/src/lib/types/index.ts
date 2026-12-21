@@ -305,6 +305,8 @@ export interface DetectedItem extends ItemCore, ItemExtended {
 	custom_fields?: Record<string, string> | null;
 	/** Duplicate match info if serial matches an existing item */
 	duplicate_match?: DuplicateMatch | null;
+	/** New Tag names the AI suggested (not yet in Homebox) */
+	suggested_tags?: string[] | null;
 }
 
 /** Details of an existing item that matches a detected item's serial number */

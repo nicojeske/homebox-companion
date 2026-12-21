@@ -26,10 +26,10 @@ export interface CardContext {
 	defaultTag: TagLike | null;
 }
 
-type DetectedWithTags = DetectedItem & { suggested_tags?: string[] | null };
+export type DetectedWithTags = DetectedItem & { suggested_tags?: string[] | null };
 
 /** The answer's text fields, in the order they are applied (as Quick-add's AI does). */
-function answerFields(item: DetectedItem): [FieldName, string][] {
+export function answerFields(item: DetectedItem): [FieldName, string][] {
 	const price = item.purchase_price;
 	return [
 		['name', item.name ?? ''],

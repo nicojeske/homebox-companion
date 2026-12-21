@@ -77,6 +77,8 @@ class CorrectedItemResponse(ItemBaseMixin, ItemExtendedFieldsMixin):
     """A corrected item from AI analysis."""
 
     custom_fields: dict[str, str] | None = None
+    # AI-suggested new tag names (not yet in Homebox), as in a detection
+    suggested_tags: list[str] | None = None
 
 
 class CorrectionResponse(BaseModel):

@@ -33,9 +33,11 @@
 		ondismiss?: () => void;
 		/** A dismissal or restore happened: the host's own lists read again. */
 		onchange?: () => void;
+		/** A duplicate keep deleted this item (another one was kept): the host leaves the item. */
+		onitemdeleted?: () => void;
 	}
 
-	let { item, highlight, ondismiss, onchange }: Props = $props();
+	let { item, highlight, ondismiss, onchange, onitemdeleted }: Props = $props();
 
 	const look = new NeedsALook(undefined, () => onchange?.());
 	let showDismissed = $state(false);
@@ -146,6 +148,14 @@
 
 {#if comparing && hasGroup}
 	<Sheet open title="Compare" onclose={() => (comparing = false)}>
-		<CompareView ids={[item.id, ...others]} {onchange} />
+		<CompareView
+			ids={[item.id, ...others]}
+			{onchange}
+			onkept={(keptId) => {
+				comparing = false;
+				if (keptId === item.id) onchange?.();
+				else onitemdeleted?.();
+			}}
+		/>
 	</Sheet>
 {/if}

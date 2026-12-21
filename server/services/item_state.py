@@ -194,8 +194,27 @@ class MergeTags:
     merged_ids: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class Keep:
+    """The duplicate keep's one write on the kept item (spec #45, Cleanup): fills, takes, Tags, Asset ID.
+
+    ``fills`` / ``field_fills`` (``EntityUpdate`` keys / custom field names) only go on what is empty
+    on the item now; ``takes`` / ``field_takes`` replace what is there (a taken location is
+    ``{"parentId": id}``: the item keeps its loan or gone state, unlike ``Move``). ``add_tag_ids``
+    join the Tags it carries (the union). ``asset_id`` is a number the caller has already cleared
+    from the deleted items. Nothing to write is not an error: the write is a plain echo.
+    """
+
+    fills: dict[str, Any] = dataclass_field(default_factory=dict)
+    takes: dict[str, Any] = dataclass_field(default_factory=dict)
+    field_fills: dict[str, str] = dataclass_field(default_factory=dict)
+    field_takes: dict[str, str] = dataclass_field(default_factory=dict)
+    add_tag_ids: list[str] = dataclass_field(default_factory=list)
+    asset_id: str | None = None
+
+
 type StateChange = (
-    Lend | Returned | Gone | NotGone | Move | MoveGone | FromDraft | AddTag | RemoveTag | MergeTags | Undo
+    Lend | Returned | Gone | NotGone | Move | MoveGone | FromDraft | AddTag | RemoveTag | MergeTags | Keep | Undo
 )
 
 GONE_REASONS: tuple[str, ...] = get_args(GoneReason.__value__)
@@ -457,6 +476,20 @@ def _merge_tags(item: dict[str, Any], change: MergeTags) -> tuple[StateWrite, st
     return StateWrite(entity={"tagIds": [*kept, change.survivor_id]}), "Tags merged"
 
 
+def _keep(item: dict[str, Any], change: Keep) -> tuple[StateWrite, str]:
+    entity: dict[str, Any] = {key: value for key, value in change.fills.items() if _is_blank(item.get(key))}
+    entity.update(change.takes)
+    fields = {name: value for name, value in change.field_fills.items() if not _text(item, name)}
+    fields.update(change.field_takes)
+    ids = _tag_ids(item)
+    added = [tag for tag in dict.fromkeys(change.add_tag_ids) if tag not in ids]
+    if added:
+        entity["tagIds"] = [*ids, *added]
+    if change.asset_id:
+        entity["assetId"] = change.asset_id
+    return StateWrite(fields=fields, entity=entity), "Kept"
+
+
 def _undo(item: dict[str, Any], snapshot: StateUndo, *, force: bool = False) -> tuple[StateWrite, str]:
     for write in (snapshot.before, snapshot.after):
         if not (write.fields.keys() <= UNDOABLE_FIELDS and write.entity.keys() <= UNDOABLE_ENTITY_KEYS):
@@ -491,6 +524,8 @@ def _plan(item: dict[str, Any], change: StateChange, today: date) -> tuple[State
             write, message = _remove_tag(item, change)
         case MergeTags():
             write, message = _merge_tags(item, change)
+        case Keep():
+            write, message = _keep(item, change)
         case Undo():
             return _undo(item, change.snapshot, force=change.force)
     return _drop_stale_gone(item, write), message

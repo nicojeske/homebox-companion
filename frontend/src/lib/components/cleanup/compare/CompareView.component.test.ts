@@ -1,12 +1,18 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), add: vi.fn(), remove: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+	get: vi.fn(),
+	add: vi.fn(),
+	remove: vi.fn(),
+	keep: vi.fn(),
+}));
 vi.mock('$lib/api/items', () => ({ items: { get: mocks.get } }));
 vi.mock('$lib/api/cleanup', () => ({
-	cleanup: { dismissals: { add: mocks.add, remove: mocks.remove } },
+	cleanup: { dismissals: { add: mocks.add, remove: mocks.remove }, keep: mocks.keep },
 }));
 vi.mock('$lib/cleanup/counts.svelte', () => ({ cleanupCounts: { refresh: vi.fn() } }));
+vi.mock('$lib/services/itemStateChange', () => ({ refreshAfterItemWrite: vi.fn() }));
 vi.mock('$lib/services/undoableToast', () => ({ undoableToast: vi.fn() }));
 vi.mock('$lib/stores/device.svelte', () => ({ device: { isWide: true } }));
 
@@ -33,6 +39,7 @@ beforeEach(() => {
 	mocks.get.mockReset();
 	mocks.add.mockReset().mockResolvedValue({});
 	mocks.remove.mockReset().mockResolvedValue({});
+	mocks.keep.mockReset();
 	const all = ['a', 'b', 'c', 'd', 'e'].map((id) =>
 		item(id, id === 'a' ? { notes: 'mine' } : id === 'c' ? { notes: 'sea' } : {})
 	);
@@ -68,5 +75,42 @@ describe('CompareView', () => {
 		const summary = await screen.findByLabelText('Keep summary');
 		expect(summary.textContent).toContain('Take Notes from');
 		expect(summary.textContent).toContain('Then delete');
+	});
+
+	const steps = (failed?: string) =>
+		['attachments', 'asset_ids', 'write', 'delete'].map((step) => ({
+			step,
+			status: failed === step ? 'failed' : 'done',
+			detail: failed === step ? 'Homebox is busy' : '',
+			copied: [],
+		}));
+
+	it('Delete B and C writes the keep and tells the host', async () => {
+		mocks.keep.mockResolvedValue({ ok: true, steps: steps() });
+		const onkept = vi.fn();
+		render(CompareView, { ids: ['a', 'b', 'c'], onkept });
+		await fireEvent.click((await screen.findAllByRole('button', { name: 'Keep this one' }))[0]);
+		await fireEvent.click(await screen.findByRole('button', { name: /^Delete / }));
+		await waitFor(() => expect(onkept).toHaveBeenCalledWith('a'));
+		expect(mocks.keep).toHaveBeenCalledWith(
+			expect.objectContaining({ keptId: 'a', deleteIds: ['b', 'c'] })
+		);
+	});
+
+	it('a failed step is named and Retry sends the keep again', async () => {
+		mocks.keep
+			.mockResolvedValueOnce({ ok: false, steps: steps('write') })
+			.mockResolvedValueOnce({ ok: true, steps: steps() });
+		const onkept = vi.fn();
+		render(CompareView, { ids: ['a', 'b', 'c'], onkept });
+		await fireEvent.click((await screen.findAllByRole('button', { name: 'Keep this one' }))[0]);
+		await fireEvent.click(await screen.findByRole('button', { name: /^Delete / }));
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent).toContain('writing the kept item');
+		expect(alert.textContent).toContain('Homebox is busy');
+		expect(onkept).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		await waitFor(() => expect(onkept).toHaveBeenCalledWith('a'));
+		expect(mocks.keep.mock.calls[1][0].done).toEqual(['attachments', 'asset_ids', 'delete']);
 	});
 });

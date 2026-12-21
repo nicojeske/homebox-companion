@@ -25,7 +25,14 @@ from homebox_companion import (
 )
 
 from .api import api_router
-from .dependencies import client_holder, get_search_indexes, session_store_holder, tool_executor_holder
+from .dependencies import (
+    client_holder,
+    embedder_holder,
+    get_search_indexes,
+    session_store_holder,
+    start_embedder,
+    tool_executor_holder,
+)
 from .middleware import (
     GroupContextMiddleware,
     RequestIDMiddleware,
@@ -308,6 +315,10 @@ async def lifespan(app: FastAPI):
     # The asset ID ceiling check (ADR 0002), when the server has a Homebox credential of its own
     await check_ceiling_at_startup(AssetIdReader(client), settings.homebox_api_key.strip() or None, get_ceiling_check())
 
+    # The embedding model for "Maybe you meant" (ADR 0003): a model that is turned off or fails
+    # to load leaves search without it, never the server without a start
+    await start_embedder()
+
     # Session store and executor are lazily initialized on first use
     # (see their .get() methods in dependencies.py)
 
@@ -320,6 +331,7 @@ async def lifespan(app: FastAPI):
     tool_executor_holder.reset()
     session_store_holder.reset()
     await get_search_indexes().save_all()
+    embedder_holder.reset()
     await client_holder.close()
     logger.info("Shutdown complete")
 

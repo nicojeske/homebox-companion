@@ -5,6 +5,7 @@
 - ``snapshot``: saving and loading an index (format-versioned) in the data directory.
 - ``indexes``: ``SearchIndexes``, one index per Homebox group, and the client's write listener.
 - ``query``: ``search(index, SearchQuery)``, the one search function.
+- ``embedder`` / ``embedding_model``: the local embedder behind "Maybe you meant" (ADR 0003).
 """
 
 from .index import HomeboxReader, IndexStatus, SearchIndex

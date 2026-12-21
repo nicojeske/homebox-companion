@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import threading
@@ -9,6 +10,7 @@ import time
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
 import httpx
@@ -23,9 +25,12 @@ if TYPE_CHECKING:
     from homebox_companion.core.persistent_settings import CustomFieldDefinition
     from homebox_companion.mcp.executor import ToolExecutor
 
+from homebox_companion.core.config import Settings
 from homebox_companion.core.field_preferences import FieldPreferences, load_field_preferences
 from homebox_companion.core.persistent_settings import DATA_DIR
 from homebox_companion.search import SearchIndex
+from homebox_companion.search.embedder import Embedder
+from homebox_companion.search.embedding_model import default_model_dir
 from homebox_companion.search.indexes import SearchIndexes
 from homebox_companion.search.snapshot import SNAPSHOT_DIR
 from server.services.asset_id_reader import AssetIdReader
@@ -214,6 +219,56 @@ class ToolExecutorHolder:
 
 # Singleton tool executor holder
 tool_executor_holder = ToolExecutorHolder()
+
+
+def _create_embedder(config: Settings) -> Embedder:
+    model_dir = Path(config.search_model_dir) if config.search_model_dir.strip() else default_model_dir()
+    return Embedder(model_dir, enabled=config.search_semantic)
+
+
+class EmbedderHolder:
+    """Holds the shared embedder behind "Maybe you meant" (ADR 0003).
+
+    ``start_embedder`` sets it at startup. Without a startup (tests, scripts) ``get`` creates one
+    from the settings, which loads the model on first use.
+    """
+
+    def __init__(self) -> None:
+        self._embedder: Embedder | None = None
+
+    def set(self, embedder: Embedder) -> None:
+        self._embedder = embedder
+
+    def get(self) -> Embedder:
+        if self._embedder is None:
+            self._embedder = _create_embedder(settings)
+        return self._embedder
+
+    def reset(self) -> None:
+        """Forget the embedder (for testing)."""
+        self._embedder = None
+
+
+embedder_holder = EmbedderHolder()
+
+
+async def start_embedder(config: Settings = settings) -> Embedder:
+    """Create the shared embedder and load its model off the event loop.
+
+    Never raises: a turned-off or broken model leaves the embedder unavailable with a reason.
+    """
+    embedder = _create_embedder(config)
+    await asyncio.to_thread(embedder.load)
+    embedder_holder.set(embedder)
+    return embedder
+
+
+def get_embedder() -> Embedder:
+    """The shared embedder; check ``available`` (and ``reason``) before embedding.
+
+    Can be overridden in tests using app.dependency_overrides[get_embedder].
+    """
+    return embedder_holder.get()
 
 
 class TokenValidator:

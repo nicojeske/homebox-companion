@@ -5,6 +5,7 @@ import { parseScannedCode } from '$lib/utils/scanCode';
 const mocks = vi.hoisted(() => ({ items: vi.fn(), lookup: vi.fn() }));
 vi.mock('$lib/api/barcode', () => ({ barcode: { items: mocks.items, lookup: mocks.lookup } }));
 
+import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
 import { QuickAddScan, QUICK_ADD_HANDLES } from './quickAddScan.svelte';
@@ -26,7 +27,13 @@ function setup() {
 	const barcode = new QuickAddBarcode(form, vi.fn());
 	const notes: { message: string; undo?: () => void }[] = [];
 	const lookups = { get: vi.fn(), holdersOf: vi.fn() };
+	const assetTag = new QuickAddAssetTag(form, {
+		holdersOf: (id) => lookups.holdersOf(id),
+		nextTag: async () => 2000,
+		notify: (message, undo) => notes.push({ message, undo }),
+	});
 	const scan = new QuickAddScan(form, barcode, {
+		assetTag,
 		lookups,
 		pathOf: (id) => PATHS[id],
 		notify: (message, undo) => notes.push({ message, undo }),
@@ -37,7 +44,7 @@ function setup() {
 				? { kind: 'location', locationId: text.slice(1) }
 				: parseScannedCode(text)
 		);
-	return { form, barcode, scan, notes, lookups, send };
+	return { form, barcode, scan, assetTag, notes, lookups, send };
 }
 
 /** Let the un-awaited lookup finish. */
@@ -49,8 +56,8 @@ beforeEach(() => {
 });
 
 describe('QuickAddScan: what the task handles', () => {
-	it('takes location, entity and barcode codes (asset IDs come with the next ticket)', () => {
-		expect([...QUICK_ADD_HANDLES].sort()).toEqual(['barcode', 'entity', 'location']);
+	it('takes asset, location, entity and barcode codes', () => {
+		expect([...QUICK_ADD_HANDLES].sort()).toEqual(['asset', 'barcode', 'entity', 'location']);
 	});
 });
 
@@ -178,8 +185,23 @@ describe('QuickAddScan: a product barcode', () => {
 	});
 });
 
-describe('QuickAddScan: other kinds', () => {
-	it('answers an asset ID with the router warning (kind not handled yet)', () => {
-		expect(QUICK_ADD_HANDLES).not.toContain('asset');
+describe('QuickAddScan: an asset tag', () => {
+	it('a spare tag sets Asset tag with the Scan chip', async () => {
+		const { form, lookups, send } = setup();
+		lookups.holdersOf.mockResolvedValue({ assetId: '001-044', holders: [] });
+		expect(await send('001-044')).toBe(true);
+		expect(form.field('assetTag')).toMatchObject({ value: '001-044', source: 'scan' });
+	});
+
+	it('a held tag is a failed scan that leaves the field alone and raises the block', async () => {
+		const { form, lookups, assetTag, send } = setup();
+		lookups.holdersOf.mockResolvedValue({
+			assetId: '001-044',
+			holders: [{ id: 'l1', name: 'Garage', isLocation: true }],
+		});
+		expect(await send('001-044')).toBe(false);
+		expect(form.field('assetTag').value).toBe('');
+		expect(assetTag.notice?.kind).toBe('held');
+		expect(form.location).toBeNull();
 	});
 });

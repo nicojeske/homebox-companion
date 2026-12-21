@@ -9,6 +9,7 @@
 	import { showToast } from '$lib/stores/ui.svelte';
 	import type { DuplicateCandidate } from '$lib/api/items';
 	import LookupCard from './LookupCard.svelte';
+	import AssetTagField from './AssetTagField.svelte';
 	import ConfirmationCard from './ConfirmationCard.svelte';
 	import DuplicateSheet from './DuplicateSheet.svelte';
 	import LocationField from './LocationField.svelte';
@@ -173,6 +174,7 @@
 				<LocationField {form} />
 				<QuickField {form} name="quantity" inputmode="numeric" />
 				<TagsField {form} />
+				<AssetTagField {add} />
 				<QuickField {form} name="description" multiline wide />
 				<details class="group border-b border-ruled-line py-xs lg:col-span-2">
 					<summary

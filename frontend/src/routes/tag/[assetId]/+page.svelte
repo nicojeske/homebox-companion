@@ -146,8 +146,10 @@
 			<p class="text-label text-ink-faded">
 				This tag is printed but no item carries {v.assetId}.
 			</p>
-			<!-- "New item with this tag" stays hidden until Quick-add. -->
-			<div class="mt-md">
+			<div class="mt-md flex flex-wrap gap-sm">
+				<Button variant="primary" onclick={() => go(`/add?tag=${encodeURIComponent(v.assetId)}`)}
+					>New item with this tag</Button
+				>
 				<Button variant="line" onclick={() => go(`/tag/${v.assetId}/put-on`)}
 					>Tag an existing item</Button
 				>

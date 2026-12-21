@@ -432,3 +432,35 @@ describe('QuickAdd: ?barcode= (Add as new item)', () => {
 		);
 	});
 });
+
+describe('QuickAdd: ?tag= (New item with this tag)', () => {
+	it('presets Asset tag with the Scan chip', () => {
+		const add = new QuickAdd();
+		add.open({ tag: '001-312' });
+		expect(add.form.field('assetTag')).toMatchObject({ value: '001-312', source: 'scan' });
+		expect(add.form.moveFrom).toBeNull();
+	});
+
+	it('reads a compact tag and ignores one that is no tag number', () => {
+		const add = new QuickAdd();
+		add.open({ tag: 'a312' });
+		expect(add.form.field('assetTag').value).toBe('000-312');
+		const other = new QuickAdd();
+		other.open({ tag: '999-001' });
+		other.open({ tag: 'hello' });
+		expect(other.form.field('assetTag').value).toBe('');
+	});
+
+	it('waits for Add to current draft while a draft exists, and Undo restores the old tag', () => {
+		const add = new QuickAdd();
+		add.form.type('name', 'Marker');
+		add.form.set('assetTag', '001-100', 'scan');
+		add.open({ tag: '001-312' });
+		expect(add.pendingPreset).toEqual({ param: 'tag', value: '001-312' });
+		const applied = add.addToDraft();
+		expect(applied?.message).toBe('Asset tag: 001-100 → 001-312');
+		expect(add.form.field('assetTag').value).toBe('001-312');
+		applied?.undo();
+		expect(add.form.field('assetTag').value).toBe('001-100');
+	});
+});

@@ -16,7 +16,7 @@
 	 * Quick-add (spec #42): one screen to add one new thing, on touch and mouse devices alike.
 	 * Query parameters are read once and dropped from the URL, so a reload does not apply them
 	 * again; `?location=<id>` presets the Location (chip From location page), `?barcode=<gtin>` the
-	 * Product barcode and its lookup (chip Lookup).
+	 * Product barcode and its lookup (chip Lookup), `?tag=001-312` the Asset tag (chip Scan).
 	 */
 	$effect(() => useFullWidth());
 
@@ -26,6 +26,7 @@
 		let gone = false;
 		const preset = page.url.searchParams.get('location');
 		const barcode = page.url.searchParams.get('barcode');
+		const tag = page.url.searchParams.get('tag');
 		let stopWatching = () => {};
 		let stopScanning = () => {};
 		void (async () => {
@@ -45,7 +46,7 @@
 			// the empty form over a draft that is still to be read.
 			await quickAdd.restoreDraft();
 			if (gone) return;
-			quickAdd.open({ location: preset, barcode });
+			quickAdd.open({ location: preset, barcode, tag });
 			stopWatching = quickAdd.watchDraft();
 			// Scans fill this form on a touch device; a mouse device has no scan task. Registered
 			// last and only while the page is up, so no task outlives it.

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 	get: vi.fn(),
 	holdersOf: vi.fn(),
 	toast: vi.fn(),
+	openCamera: vi.fn(),
 	touch: true,
 }));
 
@@ -38,6 +39,7 @@ vi.mock('$lib/scan/scanRouter.svelte', async () => {
 vi.mock('$lib/api/entities', () => ({
 	entities: { get: mocks.get, holdersOf: mocks.holdersOf },
 }));
+vi.mock('$lib/scan/camera/cameraScan.svelte', () => ({ cameraScan: { open: mocks.openCamera } }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
 vi.mock('$lib/services/locationNavigator.svelte', () => ({
 	locationNavigator: { loadTree: vi.fn() },
@@ -83,6 +85,7 @@ describe('LocationPickerSheet', () => {
 		mocks.get.mockReset();
 		mocks.holdersOf.mockReset();
 		mocks.toast.mockReset();
+		mocks.openCamera.mockReset();
 		onpick.mockReset().mockResolvedValue(true);
 		locationStore.setFlatList([
 			node('g', 'Garage', [node('w', 'Workbench'), node('s', 'Shelf')]),
@@ -168,6 +171,15 @@ describe('LocationPickerSheet', () => {
 		expect(await lastTask().onCode({ kind: 'location', locationId: 'w' }, 'x')).toBe(true);
 	});
 
+	it('on touch, its camera button opens the camera with the Moving task holding the scans', async () => {
+		mount();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Scan a location tag' }));
+
+		expect(mocks.openCamera).toHaveBeenCalledOnce();
+		expect(lastTask().label).toBe('Moving');
+	});
+
 	it('takes no scans and shows no scan hint when closed or on a mouse device', () => {
 		mount({ open: false });
 		expect(mocks.tasks).toHaveLength(0);
@@ -176,5 +188,6 @@ describe('LocationPickerSheet', () => {
 		mount();
 		expect(mocks.tasks).toHaveLength(0);
 		expect(screen.queryByText('Or scan a location tag.')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Scan a location tag' })).toBeNull();
 	});
 });

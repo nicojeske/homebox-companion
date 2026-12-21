@@ -56,6 +56,13 @@ export class QuickAddBarcode {
 		await this.run(code.gtin);
 	}
 
+	/** Drop a running match or lookup: its answer is never applied (an Undo, a discarded form). */
+	cancel(): void {
+		this.controller?.abort();
+		this.controller = null;
+		this._loading = false;
+	}
+
 	/** Look the code up again: skip the server's cache once. */
 	again(): Promise<void> {
 		const code = this.form.lookup?.code ?? this.form.field('barcode').value;

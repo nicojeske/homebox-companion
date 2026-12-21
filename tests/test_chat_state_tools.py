@@ -216,18 +216,12 @@ def test_get_item_on_a_gone_item_says_why() -> None:
     assert result.data["state"]["gone"]["reason"] == "Lost"
 
 
-def test_list_results_show_gone_but_say_a_loan_needs_get_item() -> None:
-    executor = _executor(_ChatHomebox(_gone_item()))
-    lent = _executor(_ChatHomebox(_item(**LENT)))
+def test_search_and_list_descriptions_say_every_item_carries_its_state() -> None:
+    descriptions = {t.name: t.description for t in _executor(_Homebox(_item())).list_tools()}
 
-    gone_entry = _run(executor, "list_items", {}).data["items"][0]
-    lent_entry = _run(lent, "search_items", {"query": "x"}).data["items"][0]
-
-    assert gone_entry["state"] == {"status": "gone"}
-    assert "state" not in lent_entry  # Homebox's list has no custom fields
-    descriptions = {t.name: t.description for t in lent.list_tools()}
-    assert "get_item" in descriptions["list_items"]
-    assert "get_item" in descriptions["search_items"]
+    assert "state" in descriptions["list_items"]
+    assert "state" in descriptions["search_items"]
+    assert "related" in descriptions["search_items"]
 
 
 # ---- update_item keeps the state ------------------------------------------------------------

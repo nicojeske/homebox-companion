@@ -48,7 +48,7 @@ async def test_counts_are_of_items_nested_without_gone_with_lent_and_direct() ->
 
 
 @pytest.mark.asyncio
-async def test_a_room_has_its_four_newest_photos_from_inside_and_others_none() -> None:
+async def test_every_location_has_its_four_newest_photos_from_inside() -> None:
     facts = await _facts()
     # Newest first; the gone saw's photo is left out; Rope has no photo.
     assert facts["garage"].photos == (
@@ -58,7 +58,21 @@ async def test_a_room_has_its_four_newest_photos_from_inside_and_others_none() -
         PhotoRef("i3", "p3"),
     )
     assert facts["attic"].photos == ()
-    assert facts["shelf"].photos == ()
+    assert facts["shelf"].photos == (
+        PhotoRef("i8", "p8"),
+        PhotoRef("i7", "p7"),
+        PhotoRef("i4", "p4"),
+        PhotoRef("i3", "p3"),
+    )
+    assert facts["top"].photos == (PhotoRef("i7", "p7"), PhotoRef("i4", "p4"))
+    assert facts["bottom"].photos == ()  # its only photo is the gone saw's
+
+
+@pytest.mark.asyncio
+async def test_gone_items_are_counted_apart_for_every_location_above_them() -> None:
+    facts = await _facts()
+    assert (facts["garage"].gone_count, facts["shelf"].gone_count, facts["bottom"].gone_count) == (1, 1, 1)
+    assert (facts["top"].gone_count, facts["attic"].gone_count) == (0, 0)
 
 
 @pytest.mark.asyncio

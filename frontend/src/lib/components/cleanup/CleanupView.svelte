@@ -30,10 +30,7 @@
 	import CleanupPanes from './CleanupPanes.svelte';
 	import DismissedSection from './DismissedSection.svelte';
 	import FixPane from './FixPane.svelte';
-	import GroupFix from './GroupFix.svelte';
-	import CompareView from './compare/CompareView.svelte';
-	import LocationGroupFix from './LocationGroupFix.svelte';
-	import TagGroupFix from './TagGroupFix.svelte';
+	import GroupFixHost from './GroupFixHost.svelte';
 	import { locationMergeFlow } from '$lib/workflows/locationMerge.svelte';
 	import { tagMergeFlow } from '$lib/workflows/tagMerge.svelte';
 	import KindDrawers from './KindDrawers.svelte';
@@ -253,56 +250,19 @@
 			<BackLink href={listHref} label={page.kind?.label ?? 'Back'} />
 		{/if}
 		{#if page.kind?.groups}
-			{#if openGroup && openGroup.kind === 'location'}
-				<LocationGroupFix
-					onrename={(id, name) => page.renameLocation(id, name)}
-					ondelete={(id) => page.deleteLocation(id)}
+			{#if openGroup}
+				<GroupFixHost
+					{page}
 					group={openGroup}
 					dismissLabel={page.kind.dismissLabel}
 					onclose={device.isWide ? () => go(listHref) : undefined}
-					ondismiss={(group) => void dismiss(group.id)}
-					onchanged={async () => {
-						await page.reload();
+					ondismiss={() => void dismiss(openGroup.id)}
+					onafterchange={() => {
+						// A group that is gone (its last Tag deleted, a set merged) leaves nothing to open.
 						if (!page.groupRows.some((g) => g.id === subject)) go(listHref);
 					}}
-					onmerge={(ids) => void locationMergeFlow.start(ids)}
+					onkept={() => void kept(openGroup.id)}
 				/>
-			{:else if openGroup && openGroup.kind === 'messy_tag'}
-				<TagGroupFix
-					group={openGroup}
-					dismissLabel={page.kind.dismissLabel}
-					onclose={device.isWide ? () => go(listHref) : undefined}
-					ondismiss={(group) => void dismiss(group.id)}
-					onrename={(tagId, name) => page.renameTag(tagId, name)}
-					onmerge={(ids) => void tagMergeFlow.start(ids)}
-					ondelete={async (tagId) => {
-						await page.deleteTag(tagId);
-						// Deleting the last Tag of a set leaves nothing to open.
-						if (!page.groupRows.some((g) => g.id === subject)) go(listHref);
-					}}
-				/>
-			{:else if openGroup}
-				<GroupFix
-					group={openGroup}
-					dismissLabel={page.kind.dismissLabel}
-					onclose={device.isWide ? () => go(listHref) : undefined}
-					ondismiss={(group) => void dismiss(group.id)}
-					onchanged={async () => {
-						await page.reload();
-						if (!page.groupRows.some((g) => g.id === subject)) go(listHref);
-					}}
-				>
-					{#snippet body(group)}
-						{#if group.kind === 'duplicate'}
-							<CompareView
-								ids={group.members.map((m) => m.itemId)}
-								onchange={() => void page.reload()}
-								onnotduplicates={() => void dismiss(group.id)}
-								onkept={() => void kept(group.id)}
-							/>
-						{/if}
-					{/snippet}
-				</GroupFix>
 			{/if}
 		{:else}<FixPane
 				itemId={subject}

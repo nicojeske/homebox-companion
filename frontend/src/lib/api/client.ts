@@ -6,6 +6,7 @@ import { authStore } from '../stores/auth.svelte';
 import { abortSignalAny, abortSignalTimeout } from '../utils/abortSignal';
 import { apiLogger as log } from '../utils/logger';
 import { refreshToken } from '../services/tokenRefresh';
+import { localDate } from '../utils/itemState';
 
 const BASE_URL = '/api';
 
@@ -38,10 +39,11 @@ function getActiveGroupId(): string | null {
 
 /**
  * Build auth + context headers for all API requests.
- * Single source of truth for Authorization and X-Group-Id injection.
+ * Single source of truth for Authorization, X-Group-Id and X-Local-Date injection. X-Local-Date
+ * is the device's calendar day: the server reads item state (overdue, a Lend's start) for it.
  */
 function buildAuthHeaders(extra?: Record<string, string>): Record<string, string> {
-	const headers: Record<string, string> = {};
+	const headers: Record<string, string> = { 'X-Local-Date': localDate() };
 	const token = authStore.token;
 	if (token) headers['Authorization'] = `Bearer ${token}`;
 	const groupId = getActiveGroupId();

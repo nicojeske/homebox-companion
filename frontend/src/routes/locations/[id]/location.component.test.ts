@@ -8,7 +8,11 @@ const mocks = vi.hoisted(() => ({
 	device: { isWide: false, isTouch: true, isMouse: false, kind: 'touch' },
 }));
 
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(),
+	pushState: vi.fn(),
+	beforeNavigate: vi.fn(),
+}));
 vi.mock('$lib/stores/device.svelte', () => ({ device: mocks.device }));
 vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
 	default: (await import('./ItemViewStub.svelte')).default,
@@ -16,7 +20,7 @@ vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
 vi.mock('$app/state', async () => {
 	const { params } = await import('./routeParams.svelte');
-	return { page: { params } };
+	return { page: { params, state: {}, url: new URL('http://app.test/locations/x') } };
 });
 vi.mock('$lib/api/locations', () => ({
 	locations: { page: mocks.page, create: mocks.create, update: vi.fn() },
@@ -32,6 +36,7 @@ vi.mock('$lib/services/tokenRefresh', () => ({ getInitPromise: () => Promise.res
 vi.mock('$lib/utils/routeGuard', () => ({ routeGuards: { locations: () => true } }));
 
 import LocationPage from './+page.svelte';
+import { selectionBar } from '$lib/selection/phoneBar.svelte';
 import { params } from './routeParams.svelte';
 
 const READY = { building: false, refreshing: false, indexed: 9, total: 9, updated_at: null };
@@ -60,8 +65,26 @@ const page = (extra = {}) => ({
 		{ id: 'bin', name: 'Bin', nestedCount: 0, catchAll: false, photos: [] },
 	],
 	items: [
-		{ id: 'i1', name: 'Drill', imageId: 'p1', assetId: '000-007', state: home, subLocation: null },
-		{ id: 'i2', name: 'Saw', imageId: null, assetId: null, state: home, subLocation: null },
+		{
+			id: 'i1',
+			name: 'Drill',
+			imageId: 'p1',
+			assetId: '000-007',
+			state: home,
+			subLocation: null,
+			tags: [],
+			locationId: 'shelf',
+		},
+		{
+			id: 'i2',
+			name: 'Saw',
+			imageId: null,
+			assetId: null,
+			state: home,
+			subLocation: null,
+			tags: [],
+			locationId: 'shelf',
+		},
 	],
 	status: READY,
 	...extra,
@@ -69,6 +92,7 @@ const page = (extra = {}) => ({
 
 beforeEach(() => {
 	mocks.device.isWide = false;
+	mocks.device.isTouch = true;
 	Element.prototype.scrollIntoView = vi.fn();
 	window.scrollTo = vi.fn() as typeof window.scrollTo;
 	localStorage.clear();
@@ -483,5 +507,91 @@ describe('Location page', () => {
 		mocks.page.mockResolvedValue(page({ subLocations: [] }));
 		render(LocationPage);
 		expect(await screen.findByRole('button', { name: '+ New' })).toBeInTheDocument();
+	});
+
+	describe('Move here', () => {
+		it('opens the move task with this location as the Destination, on touch devices', async () => {
+			render(LocationPage);
+			expect(await screen.findByRole('link', { name: 'Move here' })).toHaveAttribute(
+				'href',
+				'/move?to=shelf'
+			);
+		});
+
+		it('is absent on mouse devices', async () => {
+			mocks.device.isTouch = false;
+			render(LocationPage);
+			await screen.findByRole('link', { name: 'Add here' });
+			expect(screen.queryByRole('link', { name: 'Move here' })).toBeNull();
+			mocks.device.isTouch = true;
+		});
+	});
+
+	describe('Selection', () => {
+		it('Select turns select mode on: cells toggle instead of opening, with round checks and the phone bar', async () => {
+			render(LocationPage);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Select' }));
+			expect(screen.queryByRole('link', { name: /Drill/ })).toBeNull();
+			await fireEvent.click(screen.getByRole('button', { name: /Drill/ }));
+			expect(screen.getByRole('button', { name: /Drill/ })).toHaveAttribute('aria-pressed', 'true');
+			expect(selectionBar.bar?.count).toBe(1);
+			await fireEvent.click(screen.getByRole('button', { name: /Drill/ }));
+			expect(selectionBar.bar?.count).toBe(0);
+		});
+
+		it('a long press on a cell enters select mode with it ticked', async () => {
+			vi.useFakeTimers();
+			try {
+				render(LocationPage);
+				const cell = await vi.waitFor(() => screen.getByRole('link', { name: /Saw/ }));
+				await fireEvent.mouseDown(cell);
+				vi.advanceTimersByTime(600);
+				await fireEvent.mouseUp(cell);
+				expect(screen.getByRole('button', { name: /Saw/ })).toHaveAttribute('aria-pressed', 'true');
+				expect(selectionBar.bar?.count).toBe(1);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('Select all takes the items the grid shows, then reads Clear all', async () => {
+			render(LocationPage);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Select' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
+			expect(selectionBar.bar?.count).toBe(2);
+			await fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+			expect(selectionBar.bar?.count ?? 0).toBe(0);
+		});
+
+		it('Select all follows what the grid shows after Show gone', async () => {
+			const goneItem = {
+				id: 'g1',
+				name: 'Lamp',
+				imageId: null,
+				assetId: null,
+				state: { status: 'gone', loan: null },
+				subLocation: null,
+				tags: [],
+				locationId: 'shelf',
+			};
+			mocks.page.mockImplementation(async (_id, options) =>
+				page(options.showGone ? { items: [...page().items, goneItem] } : {})
+			);
+			render(LocationPage);
+			await fireEvent.click(await screen.findByRole('button', { name: '1 gone' }));
+			await screen.findByRole('button', { name: /Showing gone/ });
+			await fireEvent.click(await screen.findByRole('button', { name: 'Select' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
+			expect(selectionBar.bar?.count).toBe(3);
+		});
+
+		it('is cleared on leaving the page', async () => {
+			const { unmount } = render(LocationPage);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Select' }));
+			await fireEvent.click(screen.getByRole('button', { name: /Drill/ }));
+			expect(selectionBar.bar).not.toBeNull();
+			unmount();
+			expect(selectionBar.bar).toBeNull();
+		});
 	});
 });

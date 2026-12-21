@@ -175,3 +175,25 @@ def test_the_route_refuses_a_held_asset_id_a_bad_barcode_and_unknown_keys() -> N
     assert client.post(url, json={"barcode": "nope"}).status_code == 422
     assert client.post(url, json={"values": {"name": "Other"}}).status_code == 422
     assert stub.update_calls == []
+
+
+def test_forced_undo_writes_the_snapshot_back_though_the_item_changed_since() -> None:
+    stub = _Place(_untagged(**BLANK))
+    done = _run(stub, FromDraft(values={"serialNumber": "S-9"}))
+    stub.item = {**stub.item, "serialNumber": "edited"}
+
+    _run(stub, Undo(done.undo, force=True))
+
+    assert stub.item["serialNumber"] == ""
+
+
+def test_the_undo_route_forces_only_when_asked() -> None:
+    client, stub = _make(_untagged(**BLANK))
+    done = client.post("/items/item-1/state/from-draft", json={"values": {"serialNumber": "S-9"}})
+    stub.item = {**stub.item, "serialNumber": "edited"}
+
+    assert client.post("/items/item-1/state/undo", json=done.json()["undo"]).status_code == 409
+    forced = client.post("/items/item-1/state/undo?force=true", json=done.json()["undo"])
+
+    assert forced.status_code == 200
+    assert stub.item["serialNumber"] == ""

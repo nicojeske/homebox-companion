@@ -10,7 +10,7 @@
 	 * without a query) carries the guide words of the rows in view; under Lent out the third line reads
 	 * the loan. Those rules are `resultsView` (lib/search); this renders them.
 	 */
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { PackageSearch, RefreshCw } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
@@ -19,6 +19,7 @@
 	import IndexingNote from '$lib/components/IndexingNote.svelte';
 	import Loader from '$lib/components/Loader.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
+	import SelectionHeaderButton from '$lib/components/selection/SelectionHeaderButton.svelte';
 	import ItemRow from '$lib/components/items/ItemRow.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { resolveNavHref } from '$lib/navigation/config';
@@ -29,15 +30,29 @@
 	import { searchCounts } from '$lib/search/counts.svelte';
 	import { searchState } from '$lib/search/searchState.svelte';
 	import { device } from '$lib/stores/device.svelte';
+	import { showToast } from '$lib/stores/ui.svelte';
+	import { search } from '$lib/api/search';
+	import { collectSelectAll } from '$lib/search/selectAll';
+	import { searchKey } from '$lib/search/params';
+	import type { Selection } from '$lib/selection/selection.svelte';
+	import type { SearchHit } from '$lib/types';
+	import type { EntryCheck } from '$lib/components/DrawerEntry.svelte';
 
 	interface Props {
+		/**
+		 * The screen's selection (spec #44). Phone: Select (or a long press) turns select mode on,
+		 * rows toggle and Select all sits on the header. From 1024px: a checkbox column, with
+		 * Select all in its header cell. Search only draws it: what the bars' actions do is the
+		 * screen's.
+		 */
+		selection: Selection<SearchHit>;
 		/** Open a row in place instead of going to the item page (the desktop detail pane, #101). */
 		onopen?: (id: string) => void;
 		/** The row open in place (brass wash). */
 		openId?: string | null;
 	}
 
-	let { onopen, openId = null }: Props = $props();
+	let { selection, onopen, openId = null }: Props = $props();
 
 	const params = $derived(searchState.params);
 	const status = $derived(searchState.status);
@@ -127,7 +142,92 @@
 		observer.observe(sentinel);
 		return () => observer.disconnect();
 	});
+
+	// ---- Selection (spec #44) ----
+	/** From 1024px the desk's checkbox column; below it select mode with round checks. */
+	const desk = $derived(device.isWide);
+	/** The phone's select mode: rows toggle instead of opening. */
+	const phoneSelecting = $derived(!desk && selection.active);
+
+	/** What a row can be ticked by hand: every loaded hit (gone ones too). */
+	function checkFor(item: SearchHit): EntryCheck | undefined {
+		if (desk) {
+			return {
+				kind: 'box',
+				ticked: selection.has(item.id),
+				ontoggle: (shift) =>
+					shift ? selection.range(searchState.hits, item.id) : selection.toggle(item),
+			};
+		}
+		if (selection.active) {
+			return {
+				kind: 'round',
+				ticked: selection.has(item.id),
+				ontoggle: () => selection.toggle(item),
+			};
+		}
+		return undefined;
+	}
+
+	/** The ids Select all took for the query on screen: what Clear all unticks. */
+	let selectedAll = $state<{ key: string; ids: string[] } | null>(null);
+	let selectingAll = $state(false);
+	const queryKey = $derived(searchKey(params));
+
+	/** The query's items Select all takes: all of them once taken, else the loaded rows when that is the whole list. */
+	const queryIds = $derived.by(() => {
+		if (selectedAll?.key === queryKey) return selectedAll.ids;
+		if (searchState.hasMore) return [];
+		const gone = params.state === 'gone';
+		return searchState.hits.filter((h) => gone || h.state.status !== 'gone').map((h) => h.id);
+	});
+	const allTicked = $derived(selection.isAllTicked(queryIds));
+
+	async function toggleSelectAll(): Promise<void> {
+		if (allTicked) {
+			selection.untickAll(queryIds);
+			selectedAll = null;
+			return;
+		}
+		if (selectingAll) return;
+		selectingAll = true;
+		const key = queryKey;
+		try {
+			const all = await collectSelectAll(searchState.params, (req) => search.query(req));
+			selection.selectAll(all);
+			selectedAll = { key, ids: all.map((h) => h.id) };
+		} catch {
+			showToast('Could not select all. Check the connection and try again.', 'error');
+		} finally {
+			selectingAll = false;
+		}
+	}
 </script>
+
+{#snippet selectAllButton()}
+	<SelectionHeaderButton
+		label={selectingAll ? 'Selecting…' : allTicked ? 'Clear all' : 'Select all'}
+		onclick={() => void toggleSelectAll()}
+		disabled={selectingAll}
+	/>
+{/snippet}
+
+{#snippet headerActions()}
+	{#if !desk}
+		{#if selection.active}
+			{@render selectAllButton()}
+		{:else if searchState.hits.length > 0}
+			<button
+				type="button"
+				onclick={() => selection.enter()}
+				class="min-h-touch rounded-control px-sm font-interface text-section-tab text-brass-ink {FOCUS_RING}"
+			>
+				Select
+			</button>
+		{/if}
+	{/if}
+	{@render refreshAction()}
+{/snippet}
 
 {#snippet refreshAction()}
 	{#if device.isMouse}
@@ -150,7 +250,7 @@
 <section aria-busy={searchState.loading}>
 	{#if status?.building}<IndexingNote {status} class="mb-sm text-label text-ink-faded" />{/if}
 
-	<SectionTab {label} {guideWords} flush actions={refreshAction} />
+	<SectionTab {label} {guideWords} flush actions={headerActions} />
 
 	{#if waiting && !searchState.error}
 		<DrawerSkeleton rows={6} label="Searching" />
@@ -179,6 +279,26 @@
 			{/if}
 		</EmptyDrawer>
 	{:else}
+		{#if desk}
+			<!-- The desk's header cell over the checkbox column. -->
+			<div class="mb-sm flex items-center gap-md font-interface text-label text-ink-faded">
+				<input
+					type="checkbox"
+					class="h-4 w-4 shrink-0 cursor-pointer accent-brass-fill {FOCUS_RING}"
+					aria-label={allTicked ? 'Clear all' : 'Select all'}
+					checked={allTicked}
+					disabled={selectingAll}
+					onclick={(e) => {
+						// Show what the selection says once it has answered, not the click.
+						const box = e.currentTarget;
+						void toggleSelectAll()
+							.then(() => tick())
+							.then(() => (box.checked = allTicked));
+					}}
+				/>
+				{selectingAll ? 'Selecting…' : allTicked ? 'Clear all' : 'Select all'}
+			</div>
+		{/if}
 		<div bind:this={listEl}>
 			<DrawerList ariaLabel={label}>
 				{#each searchState.hits as item (item.id)}
@@ -195,8 +315,14 @@
 					<ItemRow
 						{item}
 						pathLinks
-						href={onopen ? undefined : resolveNavHref(`/items/${item.id}`)}
-						onclick={onopen ? () => onopen(item.id) : undefined}
+						href={onopen || phoneSelecting ? undefined : resolveNavHref(`/items/${item.id}`)}
+						onclick={phoneSelecting
+							? () => selection.toggle(item)
+							: onopen
+								? () => onopen(item.id)
+								: undefined}
+						check={checkFor(item)}
+						onlongpress={!desk && !selection.active ? () => selection.toggle(item) : undefined}
 						selected={openId === item.id}
 						detail={view.loanLines && item.state.loan ? loan : undefined}
 					/>

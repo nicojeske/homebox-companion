@@ -173,14 +173,14 @@ describe('activePhoneSlot', () => {
 	});
 
 	it('More is active on any screen listed in the More sheet', () => {
-		expect(active('/relocate')).toBe('more');
+		expect(active('/move')).toBe('more');
 		expect(active('/capture')).toBe('more');
 		expect(active('/chat')).toBe('more');
 		expect(active('/settings')).toBe('more');
 	});
 
 	it('on mouse, screens that only exist on touch light no tab', () => {
-		expect(active('/relocate', mouse)).toBeNull();
+		expect(active('/move', mouse)).toBeNull();
 		expect(active('/chat', mouse)).toBe('more');
 	});
 });
@@ -189,7 +189,7 @@ describe('headerTitle', () => {
 	it('names the destination the screen belongs to', () => {
 		expect(headerTitle('/')).toBe('Home');
 		expect(headerTitle('/search')).toBe('Search');
-		expect(headerTitle('/relocate')).toBe('Move things');
+		expect(headerTitle('/move')).toBe('Move things');
 		expect(headerTitle('/review')).toBe('Scan a shelf');
 		expect(headerTitle('/settings')).toBe('Settings');
 	});

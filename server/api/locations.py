@@ -13,7 +13,7 @@ from homebox_companion.search import SearchIndex
 from homebox_companion.search.places import place_facts
 
 from ..dependencies import get_catch_all, get_client, get_local_date, get_search_index, get_token
-from ..schemas.items import ItemPathSegment
+from ..schemas.items import ItemPathSegment, ItemTagRef
 from ..schemas.location_overview import LocationOverviewEntry, LocationOverviewResponse, LocationPhoto
 from ..schemas.location_page import (
     LocationPageCounts,
@@ -142,6 +142,8 @@ async def get_location_page(
                     assetId=item.asset_id or None,
                     state=read_item_state(item.as_homebox(), today),
                     subLocation=sub,
+                    tags=[ItemTagRef(id=tag_id, name=name) for tag_id, name in index.tag_refs(item)],
+                    locationId=in_location,
                 ),
             )
         )

@@ -44,6 +44,8 @@
 		hrefFor: (id: string) => string;
 		/** Esc with no detail open. */
 		onclear?: () => void;
+		/** x on the open row: tick or untick it (the screen's selection). */
+		ontoggle?: (id: string) => void;
 		/** The control that returns from the detail to the list (1024–1280px). */
 		backLabel?: string;
 		/**
@@ -63,6 +65,7 @@
 		listScroll = $bindable(0),
 		hrefFor,
 		onclear,
+		ontoggle,
 		backLabel = 'Back to results',
 		listPane = 'narrow',
 		list,
@@ -155,6 +158,9 @@
 				break;
 			case 'clear':
 				onclear?.();
+				break;
+			case 'toggle':
+				ontoggle?.(action.id);
 				break;
 			case 'search':
 				void close().then(() => focusSearch());

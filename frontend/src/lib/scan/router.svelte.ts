@@ -79,6 +79,12 @@ export interface ScanTask {
 	onCode(code: ScannedCode, raw: string): TaskOutcome | Promise<TaskOutcome>;
 	/** Leaves the task: when given, the task strip shows **Done**, which calls it. */
 	done?: () => void;
+	/**
+	 * The task's own camera (the Move task's strip): the Scan button calls it instead of opening
+	 * the full-screen camera. The strip it opens submits its codes through `scanRouter.submit`, like
+	 * any other scanner.
+	 */
+	openCamera?: () => void;
 }
 
 /** A queued code; `rule` codes skip the task (Open on the foreign-code warning). */

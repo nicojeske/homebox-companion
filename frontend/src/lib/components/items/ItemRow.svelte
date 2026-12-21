@@ -10,7 +10,7 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
-	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
+	import DrawerEntry, { type EntryCheck } from '$lib/components/DrawerEntry.svelte';
 	import { matchLineFor, miniStampFor, pathLine, type RowItem } from './itemRow';
 	import { thumbnailUrl } from './thumbnails.svelte';
 
@@ -26,6 +26,10 @@
 		mark?: string | null;
 		/** The path's segments are links to their location pages (Search); the item's path is locations only. */
 		pathLinks?: boolean;
+		/** The selection check (Search, spec #44). */
+		check?: EntryCheck;
+		/** Press and hold (enters select mode on the phone). */
+		onlongpress?: () => void;
 	}
 
 	let {
@@ -36,6 +40,8 @@
 		detail,
 		mark = null,
 		pathLinks = false,
+		check,
+		onlongpress,
 	}: Props = $props();
 
 	const stamp = $derived(miniStampFor(item.state));
@@ -79,6 +85,8 @@
 	{selected}
 	{mark}
 	{stamp}
+	{check}
+	{onlongpress}
 	struck={item.state.status === 'gone'}
 	detail={detail || match ? matchLine : undefined}
 />

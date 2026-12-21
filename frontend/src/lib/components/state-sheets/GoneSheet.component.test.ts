@@ -31,6 +31,14 @@ describe('GoneSheet', () => {
 		expect(button('Mark gone').disabled).toBe(false);
 	});
 
+	it('asks Sold for the buyer only, no price, when the price is left out (bulk Gone)', async () => {
+		mount({ withPrice: false });
+		await fireEvent.click(button('Sold'));
+
+		expect(screen.getByLabelText('Buyer')).toBeTruthy();
+		expect(screen.queryByLabelText('Price')).toBeNull();
+	});
+
 	it('asks Sold for buyer and price and sends them with the date', async () => {
 		mount();
 		await fireEvent.click(button('Sold'));

@@ -30,9 +30,8 @@
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
 	import { cameraScan, type CameraMode } from '$lib/scan/camera/cameraScan.svelte';
-	import { loadCodeReader, type CodeReader } from '$lib/scan/camera/codeReader';
-	import { decodeRegion } from '$lib/scan/camera/region';
-	import { RepeatGate } from '$lib/scan/camera/repeatGate';
+	import { CameraSession, cameraErrorKind } from '$lib/scan/camera/cameraSession.svelte';
+	import { loadCodeReader } from '$lib/scan/camera/codeReader';
 	import { createLogger } from '$lib/utils/logger';
 
 	interface Props {
@@ -43,43 +42,28 @@
 
 	const log = createLogger({ prefix: 'ScanCamera' });
 
-	/** One entry of `applyConstraints({ advanced })`. */
-	type ConstraintSet = NonNullable<
-		NonNullable<Parameters<MediaStreamTrack['applyConstraints']>[0]>['advanced']
-	>[number];
-
 	/** After this long without a read, the hint says how to hold the phone. */
 	const HINT_AFTER_MS = 8000;
-	/** In continuous mode, a code read again after this long out of view counts again. */
-	const REPEAT_PAUSE_MS = 1500;
-	/** The decoded area reaches this share of the finder past its corners on each side. */
-	const FINDER_MARGIN = 0.15;
-	/** How long the finder corners stay green after a read in continuous mode. */
-	const READ_MARK_MS = 400;
-
 	let video = $state<HTMLVideoElement>();
 	let finder = $state<HTMLDivElement>();
 	let closeButton = $state<HTMLButtonElement>();
 	let fileInput = $state<HTMLInputElement>();
 
-	let starting = $state(true);
-	let failure = $state<string | null>(null);
-	/** No HTTPS: retrying the camera can't help, only a photo. */
-	let insecure = $state(false);
-	let torchAvailable = $state(false);
-	let torchOn = $state(false);
-	let justRead = $state(false);
+	/** Why there is no camera picture (or why the photo failed); the page then offers a photo. */
+	let photoFailure = $state<string | null>(null);
 	let showHint = $state(false);
 	let readingPhoto = $state(false);
 
-	let stream: MediaStream | null = null;
-	let reader: CodeReader | null = null;
-	let running = false;
-	let destroyed = false;
 	let hintTimer: ReturnType<typeof setTimeout> | undefined;
-	let readMarkTimer: ReturnType<typeof setTimeout> | undefined;
-	const canvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
-	const gate = new RepeatGate(REPEAT_PAUSE_MS);
+	const session = new CameraSession({
+		video: () => video,
+		finder: () => finder,
+		onCode: (raw) => handleCode(raw),
+	});
+	const starting = $derived(session.starting);
+	/** No HTTPS: retrying the camera can't help, only a photo. */
+	const insecure = $derived(session.failure?.kind === 'insecure');
+	const failure = $derived(photoFailure ?? cameraFailureText());
 	const opener = typeof document !== 'undefined' ? document.activeElement : null;
 
 	/** The BLE scanner's state, read only (the header pill and Settings connect it). */
@@ -108,16 +92,19 @@
 		}
 	});
 
-	function cameraFailure(err: unknown): string {
-		const name = err instanceof Error ? err.name : '';
-		switch (name) {
-			case 'NotAllowedError':
-			case 'SecurityError':
+	function cameraFailureText(): string | null {
+		const f = session.failure;
+		if (!f) return null;
+		if (f.kind === 'insecure') return 'The camera needs HTTPS. Take a photo instead.';
+		if (f.kind === 'reader')
+			return 'The code reader did not load. Check the connection and try again.';
+		const err = f.error;
+		switch (cameraErrorKind(err)) {
+			case 'denied':
 				return 'Camera permission denied. Allow it in the browser settings, or take a photo.';
-			case 'NotFoundError':
-			case 'OverconstrainedError':
+			case 'notFound':
 				return 'No camera found. Take a photo instead.';
-			case 'NotReadableError':
+			case 'busy':
 				return 'The camera is in use by another app. Close it, or take a photo.';
 			default:
 				return `The camera did not start${err instanceof Error && err.message ? ` (${err.message})` : ''}. Take a photo instead.`;
@@ -125,136 +112,18 @@
 	}
 
 	async function start(): Promise<void> {
-		failure = null;
-		starting = true;
-		await tick(); // the video element is drawn again after a failure
-		const readerReady = loadCodeReader();
-		readerReady.catch(() => {}); // reported below, after the camera
-
-		if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-			insecure = true;
-			failure = 'The camera needs HTTPS. Take a photo instead.';
-			starting = false;
-			return;
-		}
-
-		try {
-			stream = await navigator.mediaDevices.getUserMedia({
-				audio: false,
-				video: {
-					facingMode: { ideal: 'environment' },
-					width: { ideal: 1920 },
-					height: { ideal: 1080 },
-				},
-			});
-			if (destroyed) return stopStream();
-			if (!video) throw new Error('No video element');
-			video.srcObject = stream;
-			await video.play();
-			await prepareTrack(stream.getVideoTracks()[0]);
-		} catch (err) {
-			log.warn('Camera did not start:', err);
-			stopStream();
-			failure = cameraFailure(err);
-			starting = false;
-			return;
-		}
-
-		try {
-			reader = await readerReady;
-		} catch (err) {
-			log.error('Code reader did not load:', err);
-			stopStream();
-			failure = 'The code reader did not load. Check the connection and try again.';
-			starting = false;
-			return;
-		}
-		if (destroyed) return;
-		starting = false;
-		armHint();
-		running = true;
-		scheduleFrame();
-	}
-
-	/** Torch when the track has one; continuous focus for small tags held close. */
-	async function prepareTrack(track: MediaStreamTrack | undefined): Promise<void> {
-		// Torch and focus mode are camera extensions the DOM typings don't list.
-		const caps = (track?.getCapabilities?.() ?? {}) as { torch?: boolean; focusMode?: string[] };
-		torchAvailable = caps.torch === true;
-		if (track && caps.focusMode?.includes('continuous')) {
-			await track
-				.applyConstraints({ advanced: [{ focusMode: 'continuous' } as ConstraintSet] })
-				.catch(() => {});
-		}
-	}
-
-	async function toggleTorch(): Promise<void> {
-		const track = stream?.getVideoTracks()[0];
-		if (!track) return;
-		const next = !torchOn;
-		try {
-			await track.applyConstraints({ advanced: [{ torch: next } as ConstraintSet] });
-			torchOn = next;
-		} catch (err) {
-			log.warn('Torch failed:', err);
-		}
-	}
-
-	function scheduleFrame(): void {
-		if (!running || !video) return;
-		if ('requestVideoFrameCallback' in video) {
-			video.requestVideoFrameCallback(() => void decodeFrame());
-		} else {
-			requestAnimationFrame(() => void decodeFrame());
-		}
-	}
-
-	async function decodeFrame(): Promise<void> {
-		if (!running || !video || !reader || !canvas) return;
-		try {
-			if (video.videoWidth > 0 && video.videoHeight > 0) {
-				const view = video.getBoundingClientRect();
-				const box = finder?.getBoundingClientRect();
-				const r = decodeRegion(
-					{ width: video.videoWidth, height: video.videoHeight },
-					{ width: view.width, height: view.height },
-					box
-						? {
-								x: box.left - view.left,
-								y: box.top - view.top,
-								width: box.width,
-								height: box.height,
-							}
-						: { x: 0, y: 0, width: 0, height: 0 },
-					FINDER_MARGIN
-				);
-				canvas.width = r.dw;
-				canvas.height = r.dh;
-				const ctx = canvas.getContext('2d', { willReadFrequently: true });
-				if (ctx) {
-					ctx.drawImage(video, r.sx, r.sy, r.sw, r.sh, 0, 0, r.dw, r.dh);
-					const codes = await reader.read(ctx.getImageData(0, 0, r.dw, r.dh));
-					if (running && codes.length > 0) handleCode(codes[0]);
-				}
-			}
-		} catch (err) {
-			log.debug('Frame not decoded:', err);
-		}
-		scheduleFrame();
+		photoFailure = null;
+		if (await session.start()) armHint();
 	}
 
 	function handleCode(raw: string): void {
 		if (mode === 'single') {
-			running = false;
-			stopStream();
+			session.stop();
 			// The camera's history entry goes first, so what the code opens takes its place.
 			void leaveHistory().then(() => cameraScan.read(raw));
 			return;
 		}
-		if (!gate.pass(raw, performance.now())) return;
-		justRead = true;
-		clearTimeout(readMarkTimer);
-		readMarkTimer = setTimeout(() => (justRead = false), READ_MARK_MS);
+		if (!session.accept(raw)) return;
 		armHint();
 		cameraScan.read(raw);
 	}
@@ -263,13 +132,6 @@
 		showHint = false;
 		clearTimeout(hintTimer);
 		hintTimer = setTimeout(() => (showHint = true), HINT_AFTER_MS);
-	}
-
-	function stopStream(): void {
-		running = false;
-		stream?.getTracks().forEach((t) => t.stop());
-		stream = null;
-		if (video) video.srcObject = null;
 	}
 
 	function close(): void {
@@ -309,7 +171,7 @@
 	});
 
 	async function retry(): Promise<void> {
-		stopStream();
+		session.stop();
 		await start();
 	}
 
@@ -332,13 +194,13 @@
 			const photoReader = await loadCodeReader();
 			const codes = await photoReader.read(await decodablePhoto(file));
 			if (codes.length === 0) {
-				failure = 'No code found in the photo. Try again, closer and sharper.';
+				photoFailure = 'No code found in the photo. Try again, closer and sharper.';
 				return;
 			}
 			cameraScan.read(codes[0]);
 		} catch (err) {
 			log.warn('Photo not read:', err);
-			failure = 'The photo could not be read. Try again.';
+			photoFailure = 'The photo could not be read. Try again.';
 		} finally {
 			readingPhoto = false;
 		}
@@ -360,10 +222,8 @@
 	});
 
 	onDestroy(() => {
-		destroyed = true;
-		stopStream();
+		session.destroy();
 		clearTimeout(hintTimer);
-		clearTimeout(readMarkTimer);
 		if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
 	});
 </script>
@@ -426,7 +286,9 @@
 			<div
 				bind:this={finder}
 				data-testid="camera-finder"
-				class="finder relative aspect-[4/3] w-[84%] max-w-md {justRead ? 'finder-read' : ''}"
+				class="finder relative aspect-[4/3] w-[84%] max-w-md {session.justRead
+					? 'finder-read'
+					: ''}"
 			>
 				<span class="corner left-0 top-0 border-l-4 border-t-4"></span>
 				<span class="corner right-0 top-0 border-r-4 border-t-4"></span>
@@ -458,17 +320,17 @@
 			</span>
 		{/if}
 		<span class="flex-1"></span>
-		{#if torchAvailable && !failure}
+		{#if session.torchAvailable && !failure}
 			<button
 				type="button"
-				onclick={toggleTorch}
-				aria-label={torchOn ? 'Torch off' : 'Torch on'}
-				aria-pressed={torchOn}
-				class="grid min-h-touch min-w-touch place-items-center rounded-control {torchOn
+				onclick={() => void session.toggleTorch()}
+				aria-label={session.torchOn ? 'Torch off' : 'Torch on'}
+				aria-pressed={session.torchOn}
+				class="grid min-h-touch min-w-touch place-items-center rounded-control {session.torchOn
 					? 'text-brass-ink'
 					: 'text-ink-faded'} {FOCUS_RING}"
 			>
-				{#if torchOn}<Flashlight size={22} />{:else}<FlashlightOff size={22} />{/if}
+				{#if session.torchOn}<Flashlight size={22} />{:else}<FlashlightOff size={22} />{/if}
 			</button>
 		{/if}
 		<button

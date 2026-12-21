@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	touch: true,
 	inTask: false,
+	openCamera: undefined as undefined | (() => void),
 	submit: vi.fn(() => Promise.resolve()),
 }));
 
@@ -17,7 +18,7 @@ vi.mock('$lib/scan/scanRouter.svelte', () => ({
 	scanRouter: {
 		submit: mocks.submit,
 		get activeTask() {
-			return mocks.inTask ? { label: 'Moving' } : undefined;
+			return mocks.inTask ? { label: 'Moving', openCamera: mocks.openCamera } : undefined;
 		},
 	},
 }));
@@ -28,6 +29,7 @@ describe('cameraScan', () => {
 	beforeEach(() => {
 		mocks.touch = true;
 		mocks.inTask = false;
+		mocks.openCamera = undefined;
 		mocks.submit.mockClear();
 		cameraScan.close();
 	});
@@ -41,6 +43,14 @@ describe('cameraScan', () => {
 		mocks.inTask = true;
 		cameraScan.open();
 		expect(cameraScan.mode).toBe('continuous');
+	});
+
+	it('a task that has its own camera opens it instead of the full-screen camera', () => {
+		mocks.inTask = true;
+		mocks.openCamera = vi.fn();
+		cameraScan.open();
+		expect(mocks.openCamera).toHaveBeenCalledOnce();
+		expect(cameraScan.mode).toBeNull();
 	});
 
 	it('an asked-for mode wins over the task', () => {

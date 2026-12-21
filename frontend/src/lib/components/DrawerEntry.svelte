@@ -1,5 +1,17 @@
+<script lang="ts" module>
+	/** A selection check (spec #44): `round` is the phone's select mode (the row toggles), `box` the desk's checkbox column. */
+	export interface EntryCheck {
+		kind: 'round' | 'box';
+		ticked: boolean;
+		/** The desk checkbox was clicked; `shift` asks for the range. (`round`: the row's `onclick` toggles.) */
+		ontoggle: (shift: boolean) => void;
+	}
+</script>
+
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { Check } from 'lucide-svelte';
+	import { longpress } from '$lib/actions/longpress';
+	import { tick, type Snippet } from 'svelte';
 	import ItemPhoto from './ItemPhoto.svelte';
 	import Stamp from './Stamp.svelte';
 	import { isAutoCallNumber } from './callNumber';
@@ -44,6 +56,10 @@
 		subLinks?: { name: string; href: string }[];
 		/** A third line under the sub-line, e.g. a search's match line. */
 		detail?: Snippet;
+		/** The selection check: a round one inside the row (phone select mode) or a checkbox beside it (desk). */
+		check?: EntryCheck;
+		/** Press and hold (the phone's way into select mode); the click that ends the press is swallowed. */
+		onlongpress?: () => void;
 	}
 
 	let {
@@ -62,13 +78,15 @@
 		subFromLeft = false,
 		subLinks,
 		detail,
+		check,
+		onlongpress,
 	}: Props = $props();
 
 	const tag = $derived(href ? 'a' : onclick ? 'button' : 'div');
 	/** Path links need the row split: a div holds the content, the name carries the entry's link. */
 	const split = $derived(!!subLinks && subLinks.length > 0 && tag !== 'div');
 	const rowClass = $derived(
-		`flex w-full items-center gap-md px-md py-[10px] text-left ${selected ? 'bg-brass-wash' : ''} ${
+		`flex w-full items-center gap-md px-md py-[10px] text-left ${selected || check?.ticked ? 'bg-brass-wash' : ''} ${
 			tag === 'div' ? '' : `transition-colors hover:bg-oak-raised/60 ${split ? '' : FOCUS_RING}`
 		}`
 	);
@@ -91,16 +109,48 @@
 	{/each}
 {/snippet}
 
-<li class="-mx-md">
+<li class="-mx-md {check?.kind === 'box' ? 'flex items-center' : ''}">
+	{#if check?.kind === 'box'}
+		<!-- A real checkbox beside the row, so no control nests in the link or button. -->
+		<input
+			type="checkbox"
+			checked={check.ticked}
+			aria-label="Select {name}"
+			class="mx-md h-4 w-4 shrink-0 cursor-pointer accent-brass-fill {FOCUS_RING}"
+			onclick={(e) => {
+				const box = e.currentTarget;
+				check.ontoggle(e.shiftKey);
+				// A range keeps a ticked box ticked: show what the selection says, not the click.
+				void tick().then(() => (box.checked = check.ticked));
+			}}
+		/>
+	{/if}
 	<svelte:element
 		this={split ? 'div' : tag}
 		href={!split ? href || undefined : undefined}
 		type={!split && tag === 'button' ? 'button' : undefined}
 		onclick={split ? undefined : onclick}
+		use:longpress={{
+			onLongPress: () => onlongpress?.(),
+			disabled: !onlongpress,
+			swallowClick: true,
+		}}
 		role={!split && tag === 'button' ? 'button' : !split && tag === 'a' ? 'link' : undefined}
 		aria-current={!split && selected && tag !== 'div' ? 'true' : undefined}
-		class="{rowClass} {split ? 'relative' : ''}"
+		aria-pressed={check?.kind === 'round' && tag === 'button' ? check.ticked : undefined}
+		class="{rowClass} {split ? 'relative' : ''} {check?.kind === 'box' ? 'min-w-0 flex-1' : ''}"
 	>
+		{#if check?.kind === 'round'}
+			<span
+				data-check="round"
+				aria-hidden="true"
+				class="grid size-check shrink-0 place-items-center rounded-round border-2 {check.ticked
+					? 'border-brass-fill bg-brass-fill text-on-brass'
+					: 'border-card-edge'}"
+			>
+				{#if check.ticked}<Check size={14} strokeWidth={3} />{/if}
+			</span>
+		{/if}
 		<ItemPhoto src={photo} alt="" size="entry" icon={photoIcon} />
 		<span class="min-w-0 flex-1">
 			<span class="line-clamp-2 font-record text-typed-entry text-ink">

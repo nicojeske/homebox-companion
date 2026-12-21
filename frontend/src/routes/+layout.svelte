@@ -4,8 +4,12 @@
 	import '../app.css';
 	import '$lib/theme/fonts.css';
 	import Toast from '$lib/components/Toast.svelte';
+	import BulkPrintSheet from '$lib/components/selection/BulkPrintSheet.svelte';
+	import BulkRunSheets from '$lib/components/selection/BulkRunSheets.svelte';
 	import SessionExpiredModal from '$lib/components/SessionExpiredModal.svelte';
 	import PhoneHeader from '$lib/components/shell/PhoneHeader.svelte';
+	import PhoneSelectionBar from '$lib/components/selection/PhoneSelectionBar.svelte';
+	import { selectionBar } from '$lib/selection/phoneBar.svelte';
 	import TabBar from '$lib/components/shell/TabBar.svelte';
 	import MoreSheet from '$lib/components/shell/MoreSheet.svelte';
 	import Sidebar from '$lib/components/shell/Sidebar.svelte';
@@ -403,13 +407,23 @@
 
 	<!-- Phone tab bar and More sheet -->
 	{#if phoneShell}
-		<TabBar {nav} {path} />
+		{#if selectionBar.bar}
+			<PhoneSelectionBar {...selectionBar.bar} />
+		{:else}
+			<TabBar {nav} {path} />
+		{/if}
 		<MoreSheet entries={nav.more} {path} />
 	{/if}
 
 	<!-- The full-screen camera scan (Scan button), over the shell; toasts and the flash stay above -->
 	{#if isAuthenticated && cameraScan.mode}
 		<ScanCamera mode={cameraScan.mode} />
+	{/if}
+
+	<!-- The bulk runner's confirm and result sheets (spec #44) -->
+	{#if isAuthenticated}
+		<BulkRunSheets />
+		<BulkPrintSheet />
 	{/if}
 
 	<!-- Toast notifications -->

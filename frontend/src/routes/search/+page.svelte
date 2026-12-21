@@ -10,10 +10,16 @@
 	 * From 1024px the list and detail (`ListDetail`, #101) wraps them: a result opens in the
 	 * detail pane, the item page in one column (`ItemView`). Lent out and Gone are this route with
 	 * `?state=lent|gone`, so they get the same panes.
+	 *
+	 * Selection (spec #44, #139): the screen owns one `Selection`, cleared when it is left. The
+	 * phone's bar replaces the tabs (through `selectionBar`), the desk's sits above the results;
+	 * both report presses to `bulk.handle`, which hands the action to the bulk runner (the
+	 * confirm and result sheets are mounted in the layout).
 	 */
 	import { onMount, untrack } from 'svelte';
 	import type { Snapshot } from '@sveltejs/kit';
 	import { page } from '$app/state';
+	import DeskSelectionBar from '$lib/components/selection/DeskSelectionBar.svelte';
 	import OpenCodeRow from '$lib/components/OpenCodeRow.svelte';
 	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
 	import ItemView from '$lib/components/item-page/ItemView.svelte';
@@ -28,6 +34,12 @@
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { device } from '$lib/stores/device.svelte';
 	import { searchKey } from '$lib/search/params';
+	import BulkActionSheets from '$lib/components/selection/BulkActionSheets.svelte';
+	import type { BulkTarget } from '$lib/services/bulkActions';
+	import { BulkActions } from '$lib/selection/bulkActions.svelte';
+	import { useSelectionScreen } from '$lib/selection/selectionScreen.svelte';
+	import { Selection } from '$lib/selection/selection.svelte';
+	import type { SearchHit } from '$lib/types';
 	import { searchState } from '$lib/search/searchState.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
 
@@ -40,6 +52,36 @@
 		capture: () => ({ openId, listScroll }),
 		restore: (value) => ({ openId, listScroll } = value),
 	};
+
+	const selection = new Selection<SearchHit>();
+
+	/** A hit as the bulk runner's target: what the confirm sheet can say before anything is written. */
+	function targetOf(hit: SearchHit): BulkTarget {
+		return {
+			id: hit.id,
+			name: hit.name,
+			photoId: hit.thumbnailId,
+			state: hit.state,
+			parentId: hit.path.at(-1)?.id ?? null,
+			tags: hit.tags,
+			assetId: hit.assetId,
+		};
+	}
+
+	const bulk = new BulkActions(selection, targetOf, {
+		order: () =>
+			[...searchState.hits, ...(searchState.settled ? searchState.maybeMeant : [])].map(
+				(h) => h.id
+			),
+	});
+
+	function hitOf(id: string): SearchHit | undefined {
+		return (
+			searchState.hits.find((h) => h.id === id) ?? searchState.maybeMeant.find((h) => h.id === id)
+		);
+	}
+
+	useSelectionScreen(selection, bulk.handle);
 
 	onMount(() => {
 		let gone = false;
@@ -79,6 +121,10 @@
 	key={searchKey(searchState.params)}
 	hrefFor={(id) => resolveNavHref(`/items/${id}`)}
 	onclear={() => searchState.clear()}
+	ontoggle={(id) => {
+		const hit = hitOf(id);
+		if (hit) selection.toggle(hit);
+	}}
 >
 	{#snippet list({ onopen, openId })}
 		<PullToRefresh onRefresh={() => searchState.refresh()} enabled={device.isTouch}>
@@ -88,7 +134,14 @@
 				<OpenCodeRow query={searchState.text} />
 				<DidYouMean />
 				<Places />
-				<SearchResults {onopen} {openId} />
+				{#if device.isWide && selection.count > 0}
+					<DeskSelectionBar
+						count={selection.count}
+						onaction={bulk.handle}
+						onclear={() => selection.clear()}
+					/>
+				{/if}
+				<SearchResults {selection} {onopen} {openId} />
 				<MaybeMeant {onopen} {openId} />
 			</div>
 		</PullToRefresh>
@@ -105,3 +158,5 @@
 		/>
 	{/snippet}
 </ListDetail>
+
+<BulkActionSheets {bulk} {selection} />

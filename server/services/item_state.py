@@ -72,9 +72,9 @@ if TYPE_CHECKING:
 UNDOABLE_FIELDS = frozenset({*STATE_FIELDS, BARCODE_FIELD})
 """Custom fields an Undo may write back: the ones state changes touch, and ``Barcode`` (FromDraft)."""
 UNDOABLE_ENTITY_KEYS = frozenset(
-    {"archived", "soldDate", "soldTo", "soldPrice", "soldNotes", "notes", "parentId", "assetId", *DRAFT_KEYS}
+    {"archived", "soldDate", "soldTo", "soldPrice", "soldNotes", "notes", "parentId", "assetId", "tagIds", *DRAFT_KEYS}
 )
-"""``EntityUpdate`` keys an Undo may write back (Gone, Not gone after all, Move and FromDraft use them)."""
+"""``EntityUpdate`` keys an Undo may write back (the state changes and the tag change use them)."""
 
 
 @dataclass(frozen=True)
@@ -99,9 +99,14 @@ class Returned:
 
 @dataclass(frozen=True)
 class Undo:
-    """Write a change's snapshot back, while the item still carries what that change wrote."""
+    """Write a change's snapshot back, while the item still carries what that change wrote.
+
+    ``force`` skips that check (the Move task's and bulk actions' Undo: it touches only the
+    snapshot's fields and does not ask whether anything else changed them since).
+    """
 
     snapshot: StateUndo
+    force: bool = False
 
 
 @dataclass(frozen=True)
@@ -164,7 +169,21 @@ class FromDraft:
     location_name: str = ""
 
 
-type StateChange = Lend | Returned | Gone | NotGone | Move | MoveGone | FromDraft | Undo
+@dataclass(frozen=True)
+class AddTag:
+    """Put a Tag on the item (bulk Add tag, spec #44). 409 when it carries the Tag already."""
+
+    tag_id: str
+
+
+@dataclass(frozen=True)
+class RemoveTag:
+    """Take a Tag off the item, the others stay. 409 when it does not carry the Tag."""
+
+    tag_id: str
+
+
+type StateChange = Lend | Returned | Gone | NotGone | Move | MoveGone | FromDraft | AddTag | RemoveTag | Undo
 
 GONE_REASONS: tuple[str, ...] = get_args(GoneReason.__value__)
 _LINE_REASONS = ("Given away", "Thrown away", "Lost")
@@ -398,11 +417,30 @@ def _from_draft(item: dict[str, Any], change: FromDraft) -> tuple[StateWrite, st
     return StateWrite(fields=fields, entity=entity), "Updated from your draft"
 
 
-def _undo(item: dict[str, Any], snapshot: StateUndo) -> tuple[StateWrite, str]:
+def _tag_ids(item: dict[str, Any]) -> list[str]:
+    return list(entity_update_payload(item)["tagIds"])
+
+
+def _add_tag(item: dict[str, Any], change: AddTag) -> tuple[StateWrite, str]:
+    ids = _tag_ids(item)
+    if change.tag_id in ids:
+        raise HTTPException(status_code=409, detail=f"{_name(item)} has that tag already")
+    return StateWrite(entity={"tagIds": [*ids, change.tag_id]}), "Tag added"
+
+
+def _remove_tag(item: dict[str, Any], change: RemoveTag) -> tuple[StateWrite, str]:
+    ids = _tag_ids(item)
+    if change.tag_id not in ids:
+        raise HTTPException(status_code=409, detail=f"{_name(item)} does not have that tag")
+    return StateWrite(entity={"tagIds": [i for i in ids if i != change.tag_id]}), "Tag removed"
+
+
+def _undo(item: dict[str, Any], snapshot: StateUndo, *, force: bool = False) -> tuple[StateWrite, str]:
     for write in (snapshot.before, snapshot.after):
         if not (write.fields.keys() <= UNDOABLE_FIELDS and write.entity.keys() <= UNDOABLE_ENTITY_KEYS):
             raise HTTPException(status_code=422, detail="This change cannot be undone")
-    require_unchanged(_values_of(item, snapshot.after) == _values_of_write(snapshot.after), _CHANGED_SINCE)
+    if not force:
+        require_unchanged(_values_of(item, snapshot.after) == _values_of_write(snapshot.after), _CHANGED_SINCE)
     return snapshot.before, "Undone"
 
 
@@ -425,8 +463,12 @@ def _plan(item: dict[str, Any], change: StateChange, today: date) -> tuple[State
             write, message = _move_gone(item, change)
         case FromDraft():
             write, message = _from_draft(item, change)
+        case AddTag():
+            write, message = _add_tag(item, change)
+        case RemoveTag():
+            write, message = _remove_tag(item, change)
         case Undo():
-            return _undo(item, change.snapshot)
+            return _undo(item, change.snapshot, force=change.force)
     return _drop_stale_gone(item, write), message
 
 
@@ -458,7 +500,7 @@ def _values_of_write(write: StateWrite) -> tuple[dict[str, Any], dict[str, Any]]
     """A write's values compared loosely: blank, ``None``, ``0`` and ``False`` all mean unset."""
     return (
         {name: (value or "").strip() or None for name, value in write.fields.items()},
-        {key: value or None for key, value in write.entity.items()},
+        {key: (sorted(value) if key == "tagIds" else value) or None for key, value in write.entity.items()},
     )
 
 

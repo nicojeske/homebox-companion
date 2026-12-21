@@ -34,6 +34,11 @@
 		 * Everything else, Recent and keys included, is as in the item page.
 		 */
 		filter?: boolean;
+		/**
+		 * One Tag only (bulk Add tag): picking or creating a Tag replaces the chip and saves at
+		 * once, so `onsave` gets a single id.
+		 */
+		single?: boolean;
 		saving?: boolean;
 		error?: string | null;
 		/** The chosen Tag ids, in order (check, Enter on a closed box with no rows, press outside). */
@@ -47,6 +52,7 @@
 		suggestions = [],
 		initialName,
 		filter = false,
+		single = false,
 		saving = false,
 		error = null,
 		onsave,
@@ -107,6 +113,12 @@
 	});
 
 	function pick(tag: TagLike): void {
+		if (single) {
+			chosen = [tag];
+			picked = [tag];
+			void save();
+			return;
+		}
 		if (!chosenIds.has(tag.id)) {
 			chosen = [...chosen, tag];
 			picked = [...picked.filter((p) => p.id !== tag.id), tag];
@@ -165,6 +177,7 @@
 
 	async function save(): Promise<void> {
 		if (saving || creating) return;
+		if (single && chosen.length === 0) return;
 		creating = true;
 		createError = null;
 		const made = await createNewTags();

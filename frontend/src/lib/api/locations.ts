@@ -74,6 +74,9 @@ export interface LocationPageItem {
 	assetId: string | null;
 	state: ItemState;
 	subLocation: { id: string; name: string } | null;
+	/** For the bulk actions: what the item carries and the location it is in itself. */
+	tags: { id: string; name: string }[];
+	locationId: string | null;
 }
 
 export interface LocationPageOptions {

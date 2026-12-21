@@ -8,6 +8,8 @@ declare global {
 		interface PageState {
 			/** The full-screen camera is open: its same-page history entry (Back closes it). */
 			scanCamera?: boolean;
+			/** The phone's select mode is on: its same-page history entry (Back leaves select mode). */
+			selecting?: boolean;
 		}
 		// interface Platform {}
 	}

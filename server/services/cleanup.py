@@ -21,6 +21,7 @@ scope, counts (each group counts 1, under its kind) and Dismissals here stay as 
 
 from __future__ import annotations
 
+import time
 import weakref
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable, Mapping
@@ -32,6 +33,7 @@ from homebox_companion.core import config
 from homebox_companion.search import SearchIndex
 from homebox_companion.search.places import place_facts
 
+from . import location_asset_ids as location_ids
 from .catch_all import CatchAllLocations, flagged_in
 from .dismissals import Dismissal, Dismissals, existing_in
 from .duplicate_groups import duplicate_groups
@@ -179,6 +181,16 @@ _caches: weakref.WeakKeyDictionary[Dismissals, dict[str, tuple[weakref.ref[Searc
 the index it was built from: a different index object (a rebuilt one) never reads it."""
 
 
+_LOCATION_IDS_TTL = 30.0
+_location_ids: weakref.WeakKeyDictionary[
+    Dismissals, dict[str, tuple[float, frozenset[str], int, Mapping[str, str]]]
+] = weakref.WeakKeyDictionary()
+"""The locations' asset IDs per group, with when they were read and which locations existed then. They
+are read from Homebox (not in the index), and every item write rebuilds the snapshot: without this a
+bulk run of N writes would read them N times. A new or deleted location reads them again at once;
+otherwise they are up to ``_LOCATION_IDS_TTL`` seconds old (only a location's own tag changes them)."""
+
+
 class Cleanup:
     """Usage:
     cleanup = Cleanup(dismissals, catch_all)
@@ -194,7 +206,7 @@ class Cleanup:
         location_asset_ids: Callable[[], Awaitable[Mapping[str, str]]] | None = None,
     ) -> None:
         """``location_asset_ids``: reads ``{location id: asset ID}`` from Homebox (locations are not
-        in the index); called once per rebuild of a snapshot. Without it only items hold asset IDs."""
+        in the index); cached (see ``_location_ids``). Without it only items hold asset IDs."""
         self._dismissals = dismissals
         self._catch_all = catch_all
         self._location_asset_ids = location_asset_ids
@@ -254,14 +266,22 @@ class Cleanup:
 
     # -- computing ---------------------------------------------------------------------------
 
-    async def _read_locations(self) -> Mapping[str, str]:
+    async def _read_locations(self, index: SearchIndex) -> Mapping[str, str]:
         if self._location_asset_ids is None:
             return {}
+        known = frozenset(index.locations)
+        cached = _location_ids.setdefault(self._dismissals, {}).get(index.group_id)
+        fresh = cached and cached[1] == known and cached[2] == location_ids.generation()
+        if cached and fresh and time.monotonic() - cached[0] < _LOCATION_IDS_TTL:
+            return cached[3]
+        generation = location_ids.generation()
         try:
-            return await self._location_asset_ids()
+            found = await self._location_asset_ids()
         except Exception as e:  # noqa: BLE001 - a Homebox hiccup leaves location holders out until the next rebuild
             logger.warning(f"Could not read the locations' asset IDs for Shared asset ID: {e!r}")
             return {}
+        _location_ids[self._dismissals][index.group_id] = (time.monotonic(), known, generation, found)
+        return found
 
     async def _snapshot(self, index: SearchIndex) -> Snapshot:
         stored = await self._dismissals.all(index.group_id, existing_in(index))
@@ -270,7 +290,7 @@ class Cleanup:
         cached = _caches.setdefault(self._dismissals, {}).get(index.group_id)
         if cached and cached[0]() is index and cached[1] == key:
             return cached[2]
-        snapshot = _build(index, flagged, stored, await self._read_locations())
+        snapshot = _build(index, flagged, stored, await self._read_locations(index))
         _caches[self._dismissals][index.group_id] = (weakref.ref(index), key, snapshot)
         return snapshot
 

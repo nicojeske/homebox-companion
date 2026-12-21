@@ -11,6 +11,19 @@ from homebox_companion import HomeboxClient
 
 PAGE_SIZE = 500
 
+_generation = 0
+
+
+def generation() -> int:
+    """Bumped whenever a location's asset ID is written: what the problems service cached is stale."""
+    return _generation
+
+
+def forget() -> None:
+    """A location's asset ID was written (Tag is on this one / On none of them, Move tag here)."""
+    global _generation
+    _generation += 1
+
 
 async def read_location_asset_ids(client: HomeboxClient, token: str) -> dict[str, str]:
     """``{location id: asset ID as printed}`` for every location that has one."""

@@ -27,6 +27,7 @@ from homebox_companion.core.field_preferences import FieldPreferences, load_fiel
 from homebox_companion.core.persistent_settings import DATA_DIR
 from server.services.asset_id_reader import AssetIdReader
 from server.services.barcode_lookup import BARCODE_LOOKUP_CACHE_FILE, BarcodeLookup
+from server.services.borrowers import BORROWERS_FILE, Borrowers
 from server.services.printer_settings import CeilingCheck, PrinterSettingsService, get_ceiling_check
 
 
@@ -307,6 +308,15 @@ def get_barcode_lookup() -> BarcodeLookup:
     Can be overridden in tests using app.dependency_overrides[get_barcode_lookup].
     """
     return BarcodeLookup(DATA_DIR / BARCODE_LOOKUP_CACHE_FILE)
+
+
+@lru_cache(maxsize=1)
+def get_borrowers() -> Borrowers:
+    """The process-wide Borrower list, kept in the data directory.
+
+    Can be overridden in tests using app.dependency_overrides[get_borrowers].
+    """
+    return Borrowers(DATA_DIR / BORROWERS_FILE)
 
 
 async def get_token(

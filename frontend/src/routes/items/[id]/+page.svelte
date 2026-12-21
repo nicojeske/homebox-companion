@@ -10,6 +10,7 @@
 	import ItemDetails from '$lib/components/item-page/ItemDetails.svelte';
 	import ItemFoot from '$lib/components/item-page/ItemFoot.svelte';
 	import ItemStatusCard from '$lib/components/item-page/ItemStatusCard.svelte';
+	import LendSheet from '$lib/components/state-sheets/LendSheet.svelte';
 	import ItemTagRow from '$lib/components/item-page/ItemTagRow.svelte';
 	import { items as itemsApi } from '$lib/api/items';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
@@ -36,6 +37,7 @@
 	const item = $derived(itemDetailWorkflow.item);
 
 	let homeboxUrl = $state<string | null>(null);
+	let lendOpen = $state(false);
 
 	$effect(() => useFullWidth());
 
@@ -138,8 +140,8 @@
 		>
 			<div class="flex flex-col gap-md">
 				<ItemCard {item} photoUrl={cardPhotoUrl} stamp={stamp ? cardStamp : undefined} />
-				<ItemStatusCard state={item.state} />
-				<ItemActions {item} />
+				<ItemStatusCard state={item.state} onedit={() => (lendOpen = true)} />
+				<ItemActions {item} onlend={() => (lendOpen = true)} />
 			</div>
 			<div class="flex min-w-0 flex-col gap-section">
 				<ItemDetails {item} />
@@ -147,5 +149,12 @@
 				<ItemFoot {item} {homeboxUrl} />
 			</div>
 		</div>
+		<LendSheet
+			bind:open={lendOpen}
+			itemName={item.name}
+			loan={item.state.loan}
+			busy={itemDetailWorkflow.stateChanging}
+			onlend={(input) => itemDetailWorkflow.changeState((id) => itemsApi.lend(id, input))}
+		/>
 	{/if}
 </div>

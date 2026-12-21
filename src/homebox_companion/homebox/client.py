@@ -1014,6 +1014,21 @@ class HomeboxClient:
         # Return full pagination response: {items, page, pageSize, total}
         return response.json()
 
+    async def get_field_values(self, token: str, field: str) -> list[str]:
+        """Every value any entity holds under the custom field ``field`` (exact, case-sensitive name).
+
+        Raw, as Homebox returns it (confirmed live, ``tests/test_item_state_probe_live.py``): only
+        exact duplicates collapse, blanks are included and archived entities count.
+        """
+        response = await self.client.get(
+            f"{self.base_url}/entities/fields/values",
+            headers=self._auth_headers(token),
+            params={"field": field},
+        )
+        self._ensure_success(response, "Get custom field values")
+        values = response.json()
+        return [v for v in values if isinstance(v, str)] if isinstance(values, list) else []
+
     async def search_items(
         self,
         token: str,

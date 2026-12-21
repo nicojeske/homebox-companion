@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import tempfile
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
@@ -12,15 +15,18 @@ from tests.test_item_state import LENT, _Homebox, _item, _texts
 DEVICE_TODAY = {"X-Local-Date": "2026-12-19"}
 
 
-def _make(item: dict[str, Any]) -> tuple[TestClient, _Homebox]:
+def _make(item: dict[str, Any], borrowers_file: Path | None = None) -> tuple[TestClient, _Homebox]:
     from server.api import item_state as module
-    from server.dependencies import get_client, get_token
+    from server.dependencies import get_borrowers, get_client, get_token
+    from server.services.borrowers import Borrowers
 
     stub = _Homebox(item)
     app = FastAPI()
     app.include_router(module.router)
     app.dependency_overrides[get_client] = lambda: stub
     app.dependency_overrides[get_token] = lambda: "t"
+    borrowers = Borrowers(borrowers_file or Path(tempfile.mkdtemp()) / "borrowers.json")
+    app.dependency_overrides[get_borrowers] = lambda: borrowers
     return TestClient(app), stub
 
 
@@ -106,3 +112,26 @@ def test_item_detail_carries_the_state_for_the_device_date() -> None:
     assert due_today["loan"]["dueToday"] is True
     assert due_today["loan"]["overdue"] is False
     assert (late["loan"]["overdue"], late["loan"]["daysOverdue"]) == (True, 2)
+
+
+def test_lend_writes_the_known_spelling_and_remembers_the_name(tmp_path: Path) -> None:
+    file = tmp_path / "borrowers.json"
+    client, stub = _make(_item(), file)
+    stub.seed_values = ["Jonas"]
+
+    response = client.post("/items/item-1/state/lend", json={"borrower": " jonas "}, headers=DEVICE_TODAY)
+    client.post("/items/item-1/state/lend", json={"borrower": "Ben"}, headers=DEVICE_TODAY)
+
+    assert response.json()["message"] == "Lent to Jonas"
+    assert [b["name"] for b in json.loads(file.read_text())["borrowers"]] == ["Jonas", "Ben"]
+
+
+def test_a_refused_lend_is_not_remembered(tmp_path: Path) -> None:
+    file = tmp_path / "borrowers.json"
+    client, stub = _make(_item(), file)
+    stub.seed_values = ["Jonas"]
+
+    assert client.post("/items/item-1/state/lend", json={"borrower": "  "}).status_code == 422
+
+    assert [b["name"] for b in json.loads(file.read_text())["borrowers"]] == ["Jonas"]  # only the seed
+    assert all(b["used"] is None for b in json.loads(file.read_text())["borrowers"])

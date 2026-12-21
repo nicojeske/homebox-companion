@@ -79,11 +79,12 @@ async def correct_item(
         f"{language_instr}\n"
         # 3. Critical correction rules
         "CORRECTION RULES:\n"
-        "- The note says there are several things (separate or different items, or 'these are two X': "
-        "a number of things named as a count) → return one item per thing in the array, each with "
-        "its own name and description and quantity 1, unless the note says they are the same item "
-        "or gives a quantity ('two of the same', 'quantity 2')\n"
-        "- Name/description fix → return single corrected item\n"
+        "- ONLY when the note says the card holds several things ('these are two cables', 'two "
+        "separate items', 'split them') → one item per thing, each with its own name and "
+        "description and quantity 1, unless the note says they are the same item or gives a "
+        "quantity ('two of the same', 'quantity 2')\n"
+        "- Any other note (a name, brand, size or detail fix) → exactly one item, the current "
+        "one corrected; never add items the note does not mention\n"
         "- Extract price→purchasePrice, store→purchaseFrom, brand→manufacturer\n"
         "- Always verify against the image\n\n"
         # 4. Schema

@@ -2,7 +2,7 @@
 	/**
 	 * One item in the grid: square photo, name, asset ID or "no tag", a mini stamp when lent or
 	 * gone (a gone cell's text fades, never its photo), the sub-location when it is not directly
-	 * here. The whole cell opens the item page.
+	 * here. The whole cell opens the item page, or the detail pane when `onopen` is given.
 	 */
 	import Stamp from '$lib/components/Stamp.svelte';
 	import { miniStampFor } from '$lib/components/items/itemRow';
@@ -14,9 +14,19 @@
 
 	interface Props {
 		item: LocationPageItem;
+		/** Open the item in the detail pane (wide screens); without it the cell is a plain link. */
+		onopen?: (id: string) => void;
+		/** This cell's item is the one open in the detail pane. */
+		open?: boolean;
 	}
 
-	let { item }: Props = $props();
+	let { item, onopen, open = false }: Props = $props();
+
+	function onclick(e: MouseEvent): void {
+		if (!onopen || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+		e.preventDefault();
+		onopen(item.id);
+	}
 
 	const stamp = $derived(miniStampFor(item.state));
 	const gone = $derived(item.state.status === 'gone');
@@ -25,7 +35,11 @@
 <!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
 <a
 	href={resolveNavHref(`/items/${item.id}`)}
-	class="relative flex min-w-0 flex-col gap-xs rounded-tag p-xs hover:bg-brass-wash {FOCUS_RING}"
+	{onclick}
+	aria-current={open ? 'true' : undefined}
+	class="relative flex min-w-0 flex-col gap-xs rounded-tag p-xs hover:bg-brass-wash {FOCUS_RING} {open
+		? 'bg-brass-wash'
+		: ''}"
 >
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	<span class="relative block">

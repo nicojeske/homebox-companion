@@ -5,9 +5,13 @@
 	 * `LocationPageState`, the parts live in `lib/components/location-page/`.
 	 */
 	import { onMount, untrack } from 'svelte';
-	import { MapPin, Settings } from 'lucide-svelte';
+	import type { Snapshot } from '@sveltejs/kit';
+	import { MapPin, Settings, X } from 'lucide-svelte';
 	import { page } from '$app/state';
+	import Chip from '$lib/components/Chip.svelte';
 	import EmptyDrawer from '$lib/components/EmptyDrawer.svelte';
+	import ItemView from '$lib/components/item-page/ItemView.svelte';
+	import ListDetail from '$lib/components/panes/ListDetail.svelte';
 	import IndexingNote from '$lib/components/IndexingNote.svelte';
 	import ItemGrid from '$lib/components/location-page/ItemGrid.svelte';
 	import NewPlace from '$lib/components/locations/NewPlace.svelte';
@@ -16,7 +20,10 @@
 	import LocationMissing from '$lib/components/location-page/LocationMissing.svelte';
 	import SubLocationTiles from '$lib/components/location-page/SubLocationTiles.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
+	import ItemGridSwitch from '$lib/components/location-page/ItemGridSwitch.svelte';
 	import { LocationPageState } from '$lib/locations/locationPage.svelte';
+	import { loadIncludeSub, saveIncludeSub } from '$lib/locations/pagePrefs';
+	import { resolveNavHref } from '$lib/navigation/config';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { recordRecentPlace } from '$lib/locations/recentPlaces';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
@@ -25,6 +32,14 @@
 	const loader = new LocationPageState();
 	const locationId = $derived(page.params.id);
 	let ready = $state(false);
+	/** Remembered on this device for every location page; Show gone is not. */
+	let includeSub = $state(loadIncludeSub());
+	let showGone = $state(false);
+
+	function setIncludeSub(on: boolean): void {
+		includeSub = on;
+		saveIncludeSub(on);
+	}
 	let settingsOpen = $state(false);
 
 	onMount(() => {
@@ -36,8 +51,32 @@
 
 	$effect(() => {
 		const id = locationId;
-		if (ready && id) untrack(() => void loader.load(id));
+		const options = { includeSub, showGone };
+		if (ready && id) untrack(() => void loader.load(id, options));
 	});
+
+	/** The item open in the detail pane (wide screens). */
+	let openId = $state<string | null>(null);
+	let listScroll = $state(0);
+
+	// Back from the item page comes back to the same open item.
+	export const snapshot: Snapshot<{ openId: string | null; listScroll: number }> = {
+		capture: () => ({ openId, listScroll }),
+		restore: (value) => ({ openId, listScroll } = value),
+	};
+
+	// Another location starts with no item open.
+	let shownId: string | undefined;
+	$effect(() => {
+		if (shownId !== undefined && shownId !== locationId) openId = null;
+		shownId = locationId;
+	});
+
+	/** The items count: everything inside. The gone count: that too, with the gone ones. */
+	function showGoneToo(): void {
+		setIncludeSub(true);
+		showGone = true;
+	}
 
 	const data = $derived(loader.data);
 
@@ -46,55 +85,114 @@
 		const id = data?.location.id;
 		if (id) recordRecentPlace(id);
 	});
+
+	const emptyText = $derived.by(() => {
+		if (!data) return undefined;
+		const { counts, subLocations } = data;
+		if (counts.items + counts.gone === 0 && subLocations.length === 0)
+			return 'Empty. Delete it from the settings (gear)';
+		if (!includeSub && counts.items > 0) return 'Nothing directly here. Tick Include sub-locations';
+		return 'Nothing here.';
+	});
 </script>
 
 <svelte:head>
 	<title>{data ? `${data.location.name} - ` : ''}Locations - Homebox Companion</title>
 </svelte:head>
 
-<div class="flex flex-col gap-lg pb-section pt-sm font-interface text-ink">
-	{#if loader.status === 'missing'}
-		<LocationMissing />
-	{:else if data}
-		{#if data.status.building}
-			<IndexingNote status={data.status} class="text-label text-ink-faded" />
+{#snippet content(onopen?: (id: string) => void, openIdNow: string | null = null)}
+	<div class="flex flex-col gap-lg pb-section pt-sm font-interface text-ink">
+		{#if data}
+			{#if data.status.building}
+				<IndexingNote status={data.status} class="text-label text-ink-faded" />
+			{/if}
+			<LocationHero
+				location={data.location}
+				counts={data.counts}
+				onshowitems={() => setIncludeSub(true)}
+				onshowgone={showGoneToo}
+			>
+				{#snippet gear()}
+					<button
+						type="button"
+						class="relative shrink-0 rounded-tag p-xs text-ink-faded hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+						aria-label="Location settings"
+						onclick={() => (settingsOpen = true)}
+					>
+						<Settings size={18} aria-hidden="true" />
+					</button>
+				{/snippet}
+			</LocationHero>
+			<LocationSettingsSheet
+				bind:open={settingsOpen}
+				location={data.location}
+				onchanged={() => loader.reload()}
+			/>
+			<SubLocationTiles tiles={data.subLocations}>
+				{#snippet extra()}
+					<NewPlace
+						label="+ New"
+						parentId={data.location.id}
+						oncreated={() => loader.reload()}
+						class="h-full"
+					/>
+				{/snippet}
+			</SubLocationTiles>
+			<ItemGrid items={data.items} {emptyText} {onopen} openId={openIdNow}>
+				{#snippet header()}
+					<ItemGridSwitch
+						label="Include sub-locations"
+						checked={includeSub}
+						onchange={setIncludeSub}
+					/>
+					{#if showGone}
+						<div class="flex">
+							<Chip icon={X} onclick={() => (showGone = false)}>Showing gone</Chip>
+						</div>
+					{/if}
+				{/snippet}
+			</ItemGrid>
 		{/if}
-		<LocationHero location={data.location} counts={data.counts}>
-			{#snippet gear()}
-				<button
-					type="button"
-					class="relative shrink-0 rounded-tag p-xs text-ink-faded hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
-					aria-label="Location settings"
-					onclick={() => (settingsOpen = true)}
-				>
-					<Settings size={18} aria-hidden="true" />
-				</button>
-			{/snippet}
-		</LocationHero>
-		<LocationSettingsSheet
-			bind:open={settingsOpen}
-			location={data.location}
-			onchanged={() => loader.reload()}
-		/>
-		<SubLocationTiles tiles={data.subLocations}>
-			{#snippet extra()}
-				<NewPlace
-					label="+ New"
-					parentId={data.location.id}
-					oncreated={() => loader.reload()}
-					class="h-full"
-				/>
-			{/snippet}
-		</SubLocationTiles>
-		<ItemGrid items={data.items} />
-	{:else if loader.status === 'failed'}
-		<EmptyDrawer icon={MapPin}>
-			<p class="text-body text-ink">Could not load this location.</p>
-		</EmptyDrawer>
-	{:else}
-		<div class="flex flex-col gap-lg" role="status" aria-label="Loading location">
-			<Skeleton width="100%" height="160px" />
-			<Skeleton width="100%" height="120px" />
-		</div>
-	{/if}
-</div>
+	</div>
+{/snippet}
+
+{#if data}
+	<ListDetail
+		ids={data.items.map((item) => item.id)}
+		bind:openId
+		bind:listScroll
+		key={`${locationId}:${includeSub}:${showGone}`}
+		hrefFor={(id) => resolveNavHref(`/items/${id}`)}
+		backLabel="Back to items"
+	>
+		{#snippet list({ onopen, openId: openIdNow })}
+			{@render content(onopen, openIdNow)}
+		{/snippet}
+		{#snippet detail(id)}
+			<ItemView
+				itemId={id}
+				layout="pane"
+				onchanged={() => void loader.reload()}
+				ondeleted={() => {
+					openId = null;
+					void loader.reload();
+				}}
+			/>
+		{/snippet}
+	</ListDetail>
+{:else}
+	<div class="flex flex-col gap-lg pb-section pt-sm font-interface text-ink">
+		{#if loader.status === 'missing'}
+			<LocationMissing />
+		{:else if loader.status === 'failed'}
+			<EmptyDrawer icon={MapPin}>
+				<p class="text-body text-ink">Could not load this location.</p>
+			</EmptyDrawer>
+		{:else}
+			<div class="flex flex-col gap-lg" role="status" aria-label="Loading location">
+				<Skeleton width="100%" height="160px" />
+				<Skeleton width="100%" height="120px" />
+			</div>
+		{/if}
+	</div>
+{/if}

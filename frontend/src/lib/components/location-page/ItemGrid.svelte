@@ -13,17 +13,22 @@
 		header?: Snippet;
 		/** The words when `items` is empty. */
 		emptyText?: string;
+		/** Open a cell in the detail pane (wide screens). */
+		onopen?: (id: string) => void;
+		openId?: string | null;
 	}
 
-	let { items, header, emptyText = 'Nothing directly here.' }: Props = $props();
+	let { items, header, emptyText = 'Nothing here.', onopen, openId = null }: Props = $props();
 </script>
 
 <section class="flex flex-col gap-sm" aria-label="Items here">
 	{@render header?.()}
 	{#if items.length > 0}
-		<ul class="grid grid-cols-3 gap-sm lg:grid-cols-4">
+		<ul class="grid grid-cols-3 gap-sm lg:grid-cols-4 [[data-pane-mode=split]_&]:lg:grid-cols-3">
 			{#each items as item (item.id)}
-				<li class="flex min-w-0 flex-col"><ItemCell {item} /></li>
+				<li class="flex min-w-0 flex-col">
+					<ItemCell {item} {onopen} open={openId === item.id} />
+				</li>
 			{/each}
 		</ul>
 	{:else}

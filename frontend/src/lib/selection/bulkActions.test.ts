@@ -120,7 +120,7 @@ describe('BulkActions', () => {
 		// printed a moment ago: the selection still holds the old, untagged hit
 		fresh = { a: { assetId: '001-040' } };
 		await bulk.handle('print');
-		const printed = h.start.mock.calls[0][0] as { id: string; assetId: string | null }[];
+		const printed = (await h.start.mock.calls[0][0]) as { id: string; assetId: string | null }[];
 		expect(printed.find((t) => t.id === 'a')?.assetId).toBe('001-040');
 	});
 
@@ -131,5 +131,25 @@ describe('BulkActions', () => {
 		settled(['a', 'c']);
 		expect(selection.ids).toEqual(['b']);
 		expect(onsettled).toHaveBeenCalledOnce();
+	});
+
+	it('starts Print tags in the click, before the items are re-read', async () => {
+		const { bulk, selection } = setup();
+		let resolveRead!: () => void;
+		const slow = new Promise<null>((r) => (resolveRead = () => r(null)));
+		const slowBulk = new BulkActions(
+			selection,
+			(i) => ({ id: i.id, name: i.name, photoId: null }),
+			{
+				read: () => slow,
+			}
+		);
+		void bulk;
+		const pressed = slowBulk.handle('print');
+		expect(h.start).toHaveBeenCalledOnce();
+		expect(h.start.mock.calls[0][2]).toBe(3);
+		resolveRead();
+		await pressed;
+		expect(await h.start.mock.calls[0][0]).toHaveLength(3);
 	});
 });

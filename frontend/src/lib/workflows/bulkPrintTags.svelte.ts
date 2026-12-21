@@ -113,26 +113,33 @@ export class BulkPrintTagsService {
 	}
 
 	/** Start from the user's click (the printer picker needs the gesture). */
+	/**
+	 * `targets` may be a promise (the items re-read from the server): the printer request still
+	 * starts in the click, and the numbers are counted and reserved once the targets are there.
+	 * Then `count` is the number of items, for the refusals that need no reads.
+	 */
 	async start(
-		targets: readonly PrintTarget[],
-		onsettled?: (printedIds: string[]) => void
+		targets: readonly PrintTarget[] | Promise<readonly PrintTarget[]>,
+		onsettled?: (printedIds: string[]) => void,
+		count: number = Array.isArray(targets) ? targets.length : 0
 	): Promise<void> {
-		if (this.printing || targets.length === 0) return;
+		if (this.printing || count === 0) return;
 		this.refusal = null;
 		this.#onsettled = onsettled;
-		if (targets.length > MAX_ITEMS) return this.#refuse(TOO_MANY_MESSAGE, false);
+		if (count > MAX_ITEMS) return this.#refuse(TOO_MANY_MESSAGE, false);
 		const reason = this.#deps.settings.printDisabledReason;
 		if (reason) return this.#refuse(reason, reason === PRINT_DISABLED_NOT_SET);
 
-		const untagged = targets.filter((t) => !isTagged(t.assetId)).length;
-		const spares = targets.length % 2;
 		this.run = { phase: 'printing', entries: null, pairs: null, printed: 0, error: null };
 		// Read it back: only the state proxy is reactive.
 		const run = this.run;
 		this.open = true;
-		const numbers = untagged + spares > 0 ? this.#deps.settings.reserve(untagged + spares) : [];
-		const pairs = Promise.resolve(numbers).then((reserved) => {
-			run.entries = entriesFor(targets, reserved);
+		const pairs = Promise.resolve(targets).then(async (known) => {
+			const untagged = known.filter((t) => !isTagged(t.assetId)).length;
+			const spares = known.length % 2;
+			const reserved =
+				untagged + spares > 0 ? await this.#deps.settings.reserve(untagged + spares) : [];
+			run.entries = entriesFor(known, reserved);
 			run.pairs = pairUp(run.entries.map((e) => e.number));
 			return run.pairs;
 		});

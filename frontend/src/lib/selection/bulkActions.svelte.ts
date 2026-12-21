@@ -87,9 +87,34 @@ export class BulkActions<T extends { id: string }> {
 		});
 	};
 
+	/**
+	 * Print tags starts in the click (the printer picker needs the gesture): the items are re-read
+	 * while it runs, and the numbers come from what they carry now.
+	 */
+	#print(): void {
+		const count = this.selection.count;
+		const targets = this.refresh().then(() =>
+			this.targets.map((t) => ({
+				id: t.id,
+				name: t.name,
+				photoId: t.photoId,
+				assetId: t.assetId ?? null,
+			}))
+		);
+		void bulkPrintTags.start(
+			targets,
+			(printed) => {
+				this.selection.retain(this.selection.ids.filter((x) => !printed.includes(x)));
+				this.options.onsettled?.();
+			},
+			count
+		);
+	}
+
 	/** The bars' `onaction`. */
 	handle: BulkActionHandler = async (id) => {
 		if (bulkRunner.running || this.reading) return;
+		if (id === 'print') return this.#print();
 		if (id === 'returned') return this.propose(returnedSpec());
 		if (id === 'notGone') return this.propose(notGoneSpec());
 		// The sheets that follow name what the items carry now.
@@ -100,19 +125,5 @@ export class BulkActions<T extends { id: string }> {
 		if (id === 'gone') this.goneOpen = true;
 		if (id === 'lend') this.lendOpen = true;
 		if (id === 'delete') this.deleting = true;
-		if (id === 'print') {
-			void bulkPrintTags.start(
-				this.targets.map((t) => ({
-					id: t.id,
-					name: t.name,
-					photoId: t.photoId,
-					assetId: t.assetId ?? null,
-				})),
-				(printed) => {
-					this.selection.retain(this.selection.ids.filter((x) => !printed.includes(x)));
-					this.options.onsettled?.();
-				}
-			);
-		}
 	};
 }

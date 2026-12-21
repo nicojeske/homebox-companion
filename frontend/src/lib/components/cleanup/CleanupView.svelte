@@ -31,6 +31,7 @@
 	import GroupFix from './GroupFix.svelte';
 	import CompareView from './compare/CompareView.svelte';
 	import LocationGroupFix from './LocationGroupFix.svelte';
+	import TagGroupFix from './TagGroupFix.svelte';
 	import KindDrawers from './KindDrawers.svelte';
 	import KindList from './KindList.svelte';
 	import ScopeChip from './ScopeChip.svelte';
@@ -96,6 +97,15 @@
 		}
 		if (id !== subject) return;
 		go(device.isWide && next ? cleanupHref(kind, next, page.scope) : listHref);
+	}
+
+	/** An Unused tag's Delete from the list: one tap, refused if an item carries it since. */
+	async function deleteUnused(tagId: string): Promise<void> {
+		try {
+			await page.deleteTag(tagId, { onlyIfUnused: true });
+		} catch (err) {
+			showToast(errorMessage(err, 'Could not delete the Tag'), 'error');
+		}
 	}
 
 	function onkeydown(e: KeyboardEvent): void {
@@ -179,7 +189,13 @@
 			/>
 		</div>
 	{/if}
-	<KindList {page} openId={subject ?? null} ondismiss={(id) => void dismiss(id)} {selecting} />
+	<KindList
+		{page}
+		openId={subject ?? null}
+		ondismiss={(id) => void dismiss(id)}
+		ondeleteunused={(tagId) => void deleteUnused(tagId)}
+		{selecting}
+	/>
 {/snippet}
 
 {#snippet fix()}
@@ -196,6 +212,19 @@
 					ondismiss={(group) => void dismiss(group.id)}
 					onchanged={async () => {
 						await page.reload();
+						if (!page.groupRows.some((g) => g.id === subject)) go(listHref);
+					}}
+				/>
+			{:else if openGroup && openGroup.kind === 'messy_tag'}
+				<TagGroupFix
+					group={openGroup}
+					dismissLabel={page.kind.dismissLabel}
+					onclose={device.isWide ? () => go(listHref) : undefined}
+					ondismiss={(group) => void dismiss(group.id)}
+					onrename={(tagId, name) => page.renameTag(tagId, name)}
+					ondelete={async (tagId) => {
+						await page.deleteTag(tagId);
+						// Deleting the last Tag of a set leaves nothing to open.
 						if (!page.groupRows.some((g) => g.id === subject)) go(listHref);
 					}}
 				/>

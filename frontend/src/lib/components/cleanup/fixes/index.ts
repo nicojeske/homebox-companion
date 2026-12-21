@@ -3,14 +3,16 @@
  * this entry plus its component: the sentence in `text`, the buttons in `fix`. The row, its
  * Dismissal (words from `lib/cleanup/kinds.ts`), the highlight and the refresh are the block's.
  */
+import NotTaggedFix from './NotTaggedFix.svelte';
+import NoPhotoFix from './NoPhotoFix.svelte';
 import MoveFix from './MoveFix.svelte';
 import RenameFix from './RenameFix.svelte';
 import SharedAssetIdFix from './SharedAssetIdFix.svelte';
 import type { FixRegistry } from './types';
 
 export const FIXES: FixRegistry = {
-	no_photo: { text: () => 'Nobody has photographed this yet.' },
-	not_tagged: { text: () => 'This has no asset tag yet.' },
+	no_photo: { text: () => 'Nobody has photographed this yet.', fix: NoPhotoFix },
+	not_tagged: { text: () => 'This has no asset tag yet.', fix: NotTaggedFix },
 	vague_name: {
 		text: (look) =>
 			look.vagueReason

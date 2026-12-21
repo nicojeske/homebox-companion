@@ -15,10 +15,12 @@
 	import { showToast } from '$lib/stores/ui.svelte';
 	import type { ItemDetail } from '$lib/types';
 	import { errorMessage } from '$lib/utils/errorMessage';
+	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { NeedsALook } from '$lib/workflows/needsALook.svelte';
 	import CompareView from './compare/CompareView.svelte';
 	import { FIXES } from './fixes';
+	import PhotoFixResult from './PhotoFixResult.svelte';
 
 	interface Props {
 		item: ItemDetail;
@@ -37,6 +39,8 @@
 
 	const look = new NeedsALook(undefined, () => onchange?.());
 	let showDismissed = $state(false);
+	// A Photo fix started from here keeps its result on show, even after its problem is gone.
+	const photoFix = $derived(itemDetailWorkflow.fillInBlock);
 	let comparing = $state(false);
 
 	/** The group the item is in, this item first (the strip's Likely duplicate row). */
@@ -77,7 +81,7 @@
 	}
 </script>
 
-{#if count > 0 || look.dismissed.length > 0}
+{#if count > 0 || look.dismissed.length > 0 || photoFix}
 	<section class="flex flex-col gap-sm" aria-label="Needs a look">
 		{#if count > 0}
 			<h2 class="font-interface text-label font-bold text-ink-faded">
@@ -102,6 +106,7 @@
 				</div>
 			{/each}
 		{/if}
+		{#if photoFix}<PhotoFixResult {item} />{/if}
 		{#if hasGroup}
 			<div class="rounded-card" data-problem="duplicate">
 				<NeedsLookNote>

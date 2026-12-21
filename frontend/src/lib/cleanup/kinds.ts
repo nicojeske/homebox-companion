@@ -98,7 +98,9 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		label: 'Messy tags',
 		blurb: 'Tags that overlap or are not used',
 		dismissLabel: 'Leave it',
-		built: false,
+		groups: 'messy_tag',
+		dismissals: ['messy_tag', 'unused_tag'],
+		built: true,
 	},
 	{
 		id: 'locations',

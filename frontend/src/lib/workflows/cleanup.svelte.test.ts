@@ -44,7 +44,8 @@ function overviewOf(
 		no_photo: 0,
 		vague_name: 0,
 		catch_all: 0,
-		duplicate: groups.length,
+		duplicate: groups.filter((g) => g.kind === 'duplicate').length,
+		messy_tag: groups.filter((g) => g.kind === 'messy_tag').length,
 	};
 	for (const r of rows) counts[r.kind]++;
 	return {
@@ -85,6 +86,8 @@ function setup(initial: ProblemRow[], initialGroups: ProblemGroup[] = []) {
 			}),
 		},
 		holderName: vi.fn(async (id: string) => `Name of ${id}`),
+		tagName: vi.fn(async (id: string) => `Tag ${id}`),
+		tags: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
 		scopePath: vi.fn(async () => ['Kitchen', 'Shelf A']),
 		counts,
 		undoToast: (message, undo) => {
@@ -262,6 +265,78 @@ describe('CleanupPage', () => {
 			await expect(page.dismissGroup(page.groupRows[0])).rejects.toThrow('no');
 			expect(page.groupRows.map((g) => g.id)).toEqual(['a', 'd']);
 			expect(page.countOf('duplicates')).toBe(2);
+		});
+	});
+
+	describe('Messy tags', () => {
+		const tagGroups = (): ProblemGroup[] => [
+			{
+				kind: 'messy_tag',
+				id: 't1',
+				members: [],
+				tags: [
+					{ tagId: 't1', name: 'Cabels', itemCount: 3 },
+					{ tagId: 't2', name: 'Cables', itemCount: 1 },
+				],
+				reasons: ['name'],
+				places: [],
+			},
+			{
+				kind: 'messy_tag',
+				id: 't4',
+				members: [],
+				tags: [{ tagId: 't4', name: 'Orphan', itemCount: 0 }],
+				reasons: ['unused'],
+				places: [],
+			},
+		];
+
+		it('loads sets and unused Tags as groups and counts each as 1', async () => {
+			const { page, deps } = setup([], tagGroups());
+			await page.open({ scope: null, kind: 'tags' });
+			expect(deps.groups).toHaveBeenCalledWith('messy_tag', null);
+			expect(page.groupRows.map((g) => g.id)).toEqual(['t1', 't4']);
+			expect(page.countOf('tags')).toBe(2);
+		});
+
+		it('says Leave it for an unused Tag with an Undo', async () => {
+			const { page, deps, toasts } = setup([], tagGroups());
+			await page.open({ scope: null, kind: 'tags' });
+			await page.dismissGroup(page.groupRows[1]);
+			expect(deps.dismissals.add).toHaveBeenCalledWith([{ kind: 'unused_tag', subject: ['t4'] }]);
+			expect(toasts[0].message).toBe('Leave it: Unused tag: Orphan');
+		});
+
+		it('renames a Tag, then reads the list again; a refusal throws', async () => {
+			const { page, deps } = setup([], tagGroups());
+			await page.open({ scope: null, kind: 'tags' });
+			await page.renameTag('t1', 'Cables 2');
+			expect(deps.tags.rename).toHaveBeenCalledWith('t1', 'Cables 2');
+			expect(deps.groups).toHaveBeenCalledTimes(2);
+			vi.mocked(deps.tags.rename).mockRejectedValueOnce(new Error('There is already a Tag'));
+			await expect(page.renameTag('t1', 'Cables')).rejects.toThrow('already');
+		});
+
+		it('deletes a Tag in use, and an unused one only if still unused', async () => {
+			const { page, deps } = setup([], tagGroups());
+			await page.open({ scope: null, kind: 'tags' });
+			await page.deleteTag('t1');
+			expect(deps.tags.remove).toHaveBeenLastCalledWith('t1', { onlyIfUnused: false });
+			await page.deleteTag('t4', { onlyIfUnused: true });
+			expect(deps.tags.remove).toHaveBeenLastCalledWith('t4', { onlyIfUnused: true });
+		});
+
+		it('names dismissed Tag pairs by their Tags', async () => {
+			const { page, deps } = setup([], tagGroups());
+			vi.mocked(deps.dismissals.list).mockResolvedValueOnce([
+				{ kind: 'messy_tag', subject: ['t1', 't2'] },
+				{ kind: 'unused_tag', subject: ['t4'] },
+			]);
+			await page.loadDismissed();
+			expect(page.dismissedEntries.map((e) => [e.kind?.id, e.name])).toEqual([
+				['tags', 'Tag t1 and Tag t2'],
+				['tags', 'Tag t4'],
+			]);
 		});
 	});
 });

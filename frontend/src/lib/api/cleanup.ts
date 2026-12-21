@@ -39,7 +39,7 @@ export interface ProblemRow {
 }
 
 /** A desk kind that is a list of groups, by the server's name (`GET /cleanup/groups?kind=`). */
-export type GroupKind = 'duplicate' | 'location' | 'shared_asset_id';
+export type GroupKind = 'duplicate' | 'location' | 'messy_tag' | 'shared_asset_id';
 
 /** One item of a group. */
 export interface GroupMember {
@@ -73,6 +73,13 @@ export interface GroupPlace {
 	goneCount: number;
 }
 
+/** One Tag of a Messy tags set and how many items carry it (Gone ones included). */
+export interface TagMember {
+	tagId: string;
+	name: string;
+	itemCount: number;
+}
+
 /** One open group of a desk kind. `id` is the route subject; `reasons` say why the members link
  * (Likely duplicate: `barcode`, `serial`, `name`; Messy locations: `name` for a set, `empty`).
  * Likely duplicates list `members` (items), Messy locations `places`. */
@@ -80,6 +87,8 @@ export interface ProblemGroup {
 	kind: GroupKind;
 	id: string;
 	members: GroupMember[];
+	/** Messy tags: the Tags of a set (`reasons` `name`) or the one Unused tag (`unused`); `members` is empty. */
+	tags?: TagMember[];
 	reasons: string[];
 	places: GroupPlace[];
 }

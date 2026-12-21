@@ -64,6 +64,7 @@ async def test_counts_and_rows_for_the_four_item_kinds(tmp_path: Path) -> None:
         "duplicate": 1,
         "shared_asset_id": 1,
         "location": 0,
+        "messy_tag": 0,
     }
     assert await _ids(cleanup, index, "no_photo") == ["kabel", "lent"]
     assert await _ids(cleanup, index, "not_tagged") == ["kabel"]
@@ -129,6 +130,7 @@ async def test_in_scopes_counts_and_rows_to_a_location_and_everything_under_it(t
         "duplicate": 1,
         "shared_asset_id": 1,
         "location": 0,
+        "messy_tag": 0,
     }
     assert await _ids(cleanup, index, "vague_name", scope="shelf") == ["twin1"]
     assert (await cleanup.overview(index, scope="misc")).counts[

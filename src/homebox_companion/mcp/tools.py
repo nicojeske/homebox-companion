@@ -17,13 +17,14 @@ from __future__ import annotations
 import base64
 import binascii
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from datetime import date
+from typing import TYPE_CHECKING, Any, Literal
 
 from loguru import logger
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from ..homebox.views import CompactItemView, ItemView, LocationView, add_tree_urls
-from .types import Tool, ToolParams, ToolPermission, ToolResult
+from .types import Tool, ToolParams, ToolPermission, ToolResult, current_today
 
 if TYPE_CHECKING:
     from ..homebox.client import HomeboxClient
@@ -86,6 +87,92 @@ def _sort_items_by_location_and_name(items: list[dict]) -> list[dict]:
             item.get("name", "").lower(),
         ),
     )
+
+
+# =============================================================================
+# ITEM STATE (spec #40): lent / gone, read from the item and written by the item state service
+# =============================================================================
+
+STATE_TOOL_NAMES = ("lend_item", "return_item", "mark_gone", "undo_gone")
+
+
+def _state_dict(item: dict) -> dict[str, Any]:
+    """The state of a full item (GET /entities/{id}) for a tool result: status, loan or gone block."""
+    from server.services.item_state import read_item_state
+
+    return read_item_state(item, current_today()).model_dump(exclude_none=True)
+
+
+def _with_state(view: dict, raw: dict) -> dict:
+    """``view`` plus the item's ``state``, read from the full item ``raw``."""
+    return {**view, "state": _state_dict(raw)}
+
+
+def _with_list_state(view: dict, raw: dict) -> dict:
+    """A list entry plus what a list can tell: Homebox's list carries no custom fields, so a loan is
+    not in it; ``archived`` is, and archived means Gone. The rest of the state needs ``get_item``."""
+    if raw.get("archived"):
+        return {**view, "state": {"status": "gone"}}
+    return view
+
+
+def _short_date(iso: str, today: date) -> str:
+    """'1 Dec' (with the year when it isn't this year's)."""
+    try:
+        day = date.fromisoformat(iso)
+    except ValueError:
+        return iso
+    text = f"{day.day} {day.strftime('%b')}"
+    return text if day.year == today.year else f"{text} {day.year}"
+
+
+def _gone_words(params: Any, today: date) -> str:
+    reason = params.reason
+    if reason == "Sold":
+        text = "sold"
+        if params.buyer:
+            text += f" to {params.buyer.strip()}"
+        if params.price is not None:
+            text += f" for {params.price:g}"
+    elif reason == "Given away":
+        text = "given away" + (f" to {params.recipient.strip()}" if params.recipient else "")
+    else:
+        text = reason.lower()
+    if params.date:
+        text += f", {_short_date(params.date, today)}"
+    return text
+
+
+def state_tool_summary(tool_name: str, args: dict[str, Any], item: dict, today: date) -> str | None:
+    """The effect of a state tool in words, for its approval card ("Lend Drill to Jonas, due back 1 Dec")."""
+    name = item.get("name") or "item"
+    try:
+        match tool_name:
+            case "lend_item":
+                params = LendItemTool.Params(**args)
+                text = f"Lend {name} to {params.borrower.strip()}"
+                if params.due_back:
+                    text += f", due back {_short_date(params.due_back, today)}"
+                return text
+            case "return_item":
+                lent_to = _state_dict(item).get("loan", {}).get("lentTo")
+                return f"Mark {name} as returned" + (f" from {lent_to}" if lent_to else "")
+            case "mark_gone":
+                return f"Mark {name} as gone: {_gone_words(MarkGoneTool.Params(**args), today)}"
+            case "undo_gone":
+                return f"Bring {name} back: not gone after all"
+    except Exception as e:
+        logger.debug(f"state_tool_summary({tool_name}) failed: {e}")
+    return None
+
+
+def _iso_date(value: str | None) -> str | None:
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(value.strip()).isoformat()
+    except ValueError as e:
+        raise ValueError("must be a date written YYYY-MM-DD") from e
 
 
 # =============================================================================
@@ -196,7 +283,9 @@ class ListItemsTool:
     description: str = (
         "List items in the inventory with optional filtering. "
         "Set page_size to the user's requested count (e.g., 'list 100 items' -> page_size=100). "
-        "For text-based searches, prefer using search_items instead."
+        "For text-based searches, prefer using search_items instead. Gone (archived) items are not listed. "
+        "A list cannot show who an item is lent to (Homebox lists carry no custom fields): "
+        "call get_item for the loan."
     )
     permission: ToolPermission = ToolPermission.READ
 
@@ -282,10 +371,12 @@ class ListItemsTool:
         items = response.get("items", [])
 
         if params.compact:
-            items = [CompactItemView.from_dict(item).model_dump(by_alias=True) for item in items]
+            items = [
+                _with_list_state(CompactItemView.from_dict(item).model_dump(by_alias=True), item) for item in items
+            ]
         else:
             # Use ItemView for consistent URL generation
-            items = [ItemView.from_dict(item).model_dump(by_alias=True) for item in items]
+            items = [_with_list_state(ItemView.from_dict(item).model_dump(by_alias=True), item) for item in items]
 
         # Sort by location name, then item name for easier AI parsing
         items = _sort_items_by_location_and_name(items)
@@ -314,7 +405,8 @@ class SearchItemsTool:
     name: str = "search_items"
     description: str = (
         "Search items by text query. Use for semantic searches like 'find rope'. "
-        "Set page_size to the user's requested count if specified."
+        "Set page_size to the user's requested count if specified. A list cannot show who an item "
+        "is lent to: call get_item for the loan."
     )
     permission: ToolPermission = ToolPermission.READ
 
@@ -353,10 +445,12 @@ class SearchItemsTool:
         items = response.get("items", [])
 
         if params.compact:
-            items = [CompactItemView.from_dict(item).model_dump(by_alias=True) for item in items]
+            items = [
+                _with_list_state(CompactItemView.from_dict(item).model_dump(by_alias=True), item) for item in items
+            ]
         else:
             # Use ItemView for consistent URL generation
-            items = [ItemView.from_dict(item).model_dump(by_alias=True) for item in items]
+            items = [_with_list_state(ItemView.from_dict(item).model_dump(by_alias=True), item) for item in items]
 
         # Sort by location name, then item name for easier AI parsing
         items = _sort_items_by_location_and_name(items)
@@ -383,7 +477,10 @@ class GetItemTool:
     """Get full item details by ID."""
 
     name: str = "get_item"
-    description: str = "Get full item details by ID"
+    description: str = (
+        "Get full item details by ID, including its state: home, lent (to whom, since when, due back, "
+        "overdue) or gone (reason, date)."
+    )
     permission: ToolPermission = ToolPermission.READ
 
     class Params(ToolParams):
@@ -397,7 +494,7 @@ class GetItemTool:
     ) -> ToolResult:
         item = await client.get_item(token, params.item_id)
         # Use ItemView for consistent URL generation
-        item_view = ItemView.from_dict(item).model_dump(by_alias=True)
+        item_view = _with_state(ItemView.from_dict(item).model_dump(by_alias=True), item)
         logger.debug(f"get_item returned item: {item.get('name', 'unknown')}")
         return ToolResult(success=True, data=item_view)
 
@@ -450,8 +547,11 @@ class GetItemByAssetIdTool:
         params: Params,
     ) -> ToolResult:
         item = await client.get_item_by_asset_id(token, params.asset_id)
+        if item.get("id"):
+            # The asset search answer is a summary without custom fields: read the full item for its state
+            item = await client.get_item(token, item["id"])
         # Use ItemView for consistent URL generation
-        item_view = ItemView.from_dict(item).model_dump(by_alias=True)
+        item_view = _with_state(ItemView.from_dict(item).model_dump(by_alias=True), item)
         logger.debug(f"get_item_by_asset_id({params.asset_id}) returned: {item.get('name', 'unknown')}")
         return ToolResult(success=True, data=item_view)
 
@@ -601,6 +701,172 @@ class GetAttachmentTool:
 
 
 # =============================================================================
+# ITEM STATE TOOLS (write; they call the item state service the item page uses)
+# =============================================================================
+
+
+def _state_error(e: Exception) -> ToolResult:
+    """The service's reason (HTTPException.detail) is what the user reads."""
+    return ToolResult(success=False, error=str(getattr(e, "detail", None) or e))
+
+
+def _state_result(result: Any) -> ToolResult:
+    return ToolResult(
+        success=True, data={"message": result.message, "state": result.state.model_dump(exclude_none=True)}
+    )
+
+
+@register_tool
+@dataclass(frozen=True)
+class LendItemTool:
+    """Lend an item to someone."""
+
+    name: str = "lend_item"
+    description: str = (
+        "Record that an item is lent to someone (a loan). Use this for 'I lent the drill to Jonas "
+        "until Friday', not update_item. Writes the same fields as the item page's Lend sheet. "
+        "Resolve a weekday or 'next week' to a date from today's date in the system message."
+    )
+    permission: ToolPermission = ToolPermission.WRITE
+
+    class Params(ToolParams):
+        item_id: str = Field(description="ID of the item that is lent")
+        borrower: str = Field(description="Who has it, as the user said it (a first name is fine)")
+        due_back: str | None = Field(default=None, description="Optional day it is due back, YYYY-MM-DD")
+
+        @field_validator("borrower")
+        @classmethod
+        def _borrower(cls, v: str) -> str:
+            if not v.strip():
+                raise ValueError("Who is it lent to?")
+            return v
+
+        @field_validator("due_back")
+        @classmethod
+        def _due(cls, v: str | None) -> str | None:
+            return _iso_date(v)
+
+    async def execute(self, client: HomeboxClient, token: str, params: Params) -> ToolResult:
+        from fastapi import HTTPException
+
+        from server.dependencies import get_borrowers
+        from server.services.item_state import Lend, lend_with_borrowers
+
+        due = date.fromisoformat(params.due_back) if params.due_back else None
+        try:
+            result = await lend_with_borrowers(
+                client,
+                token,
+                params.item_id,
+                Lend(params.borrower, due_back=due),
+                get_borrowers(),
+                today=current_today(),
+            )
+        except HTTPException as e:
+            return _state_error(e)
+        logger.info(f"lend_item: {result.message}")
+        return _state_result(result)
+
+
+@register_tool
+@dataclass(frozen=True)
+class ReturnItemTool:
+    """Mark a lent item as returned."""
+
+    name: str = "return_item"
+    description: str = "Record that a lent item is back (returned). Use it for 'Jonas brought the drill back'."
+    permission: ToolPermission = ToolPermission.WRITE
+
+    class Params(ToolParams):
+        item_id: str = Field(description="ID of the item that came back")
+
+    async def execute(self, client: HomeboxClient, token: str, params: Params) -> ToolResult:
+        from fastapi import HTTPException
+
+        from server.services.item_state import Returned, change_item_state
+
+        try:
+            result = await change_item_state(client, token, params.item_id, Returned(), today=current_today())
+        except HTTPException as e:
+            return _state_error(e)
+        logger.info(f"return_item: {result.message}")
+        return _state_result(result)
+
+
+@register_tool
+@dataclass(frozen=True)
+class MarkGoneTool:
+    """Mark an item as gone (sold, given away, thrown away or lost)."""
+
+    name: str = "mark_gone"
+    description: str = (
+        "Mark an item as gone: it left the household (sold, given away, thrown away or lost). Use this "
+        "for 'I threw the old kettle away' or 'I sold the bike to Max for 40', NOT delete_item: the item "
+        "stays in the inventory as a record and can be brought back with undo_gone."
+    )
+    permission: ToolPermission = ToolPermission.WRITE
+
+    class Params(ToolParams):
+        item_id: str = Field(description="ID of the item that is gone")
+        reason: Literal["Sold", "Given away", "Thrown away", "Lost"] = Field(description="Why it is gone")
+        date: str | None = Field(default=None, description="Optional day it left, YYYY-MM-DD (default today)")
+        buyer: str | None = Field(default=None, description="Who bought it (Sold only)")
+        price: float | None = Field(default=None, ge=0, description="What it sold for (Sold only)")
+        recipient: str | None = Field(default=None, description="Who got it (Given away only)")
+        note: str | None = Field(default=None, description="Optional short note")
+
+        @field_validator("date")
+        @classmethod
+        def _date(cls, v: str | None) -> str | None:
+            return _iso_date(v)
+
+    async def execute(self, client: HomeboxClient, token: str, params: Params) -> ToolResult:
+        from fastapi import HTTPException
+
+        from server.services.item_state import Gone, change_item_state
+
+        change = Gone(
+            reason=params.reason,
+            gone_date=date.fromisoformat(params.date) if params.date else None,
+            buyer=params.buyer,
+            price=params.price,
+            recipient=params.recipient,
+            note=params.note,
+        )
+        try:
+            result = await change_item_state(client, token, params.item_id, change, today=current_today())
+        except HTTPException as e:
+            return _state_error(e)
+        logger.info(f"mark_gone: {result.message}")
+        return _state_result(result)
+
+
+@register_tool
+@dataclass(frozen=True)
+class UndoGoneTool:
+    """Bring a gone item back."""
+
+    name: str = "undo_gone"
+    description: str = "Bring a gone item back: 'not gone after all' (it was found, or marked gone by mistake)."
+    permission: ToolPermission = ToolPermission.WRITE
+
+    class Params(ToolParams):
+        item_id: str = Field(description="ID of the gone item")
+
+    async def execute(self, client: HomeboxClient, token: str, params: Params) -> ToolResult:
+        from fastapi import HTTPException
+
+        from server.services.item_state import NotGone, change_item_state
+
+        try:
+            result = await change_item_state(client, token, params.item_id, NotGone(), today=current_today())
+        except HTTPException as e:
+            return _state_error(e)
+        logger.info(f"undo_gone: {result.message}")
+        return _state_result(result)
+
+
+# =============================================================================
 # WRITE TOOLS
 # =============================================================================
 
@@ -659,6 +925,8 @@ class UpdateItemTool:
         "Update an existing item. Automatically fetches current values, so do NOT call "
         "get_item first. Only provide fields you want to change. For tag_ids, pass the "
         "complete list of tag IDs (existing + new) since it replaces all tags. "
+        "To mark an item lent, returned or gone use lend_item, return_item, mark_gone or undo_gone, "
+        "not this tool. "
         "IMPORTANT: You MUST explain the reason for this update in the message content "
         "BEFORE calling this tool."
     )
@@ -683,7 +951,9 @@ class UpdateItemTool:
         )
         notes: str | None = Field(default=None, description="Optional new notes text")
         insured: bool | None = Field(default=None, description="Optional insurance status")
-        archived: bool | None = Field(default=None, description="Optional archive status")
+        archived: bool | None = Field(
+            default=None, description="Raw archive flag; to mark an item gone or bring it back use mark_gone/undo_gone"
+        )
         manufacturer: str | None = Field(default=None, description="Optional new manufacturer")
         model_number: str | None = Field(default=None, alias="modelNumber", description="Optional new model number")
         serial_number: str | None = Field(default=None, alias="serialNumber", description="Optional new serial number")
@@ -707,6 +977,12 @@ class UpdateItemTool:
     ) -> ToolResult:
         # First get the current item to preserve unchanged fields
         current = await client.get_item(token, params.item_id)
+
+        # Homebox's PUT is a full replace: start from the item as it is, so what this tool has no
+        # parameter for survives (custom fields such as the loan, the sold fields, warranty, ...).
+        from server.services.entity_writes import entity_update_payload
+
+        base = entity_update_payload(current)
 
         # Build update payload preserving unchanged fields from current item
         update_data = {
@@ -755,7 +1031,7 @@ class UpdateItemTool:
         else:
             update_data["parentId"] = current.get("parent", {}).get("id")
 
-        result = await client.update_item(token, params.item_id, update_data)
+        result = await client.update_item(token, params.item_id, {**base, **update_data})
         logger.info(f"update_item updated item: {result.get('name', 'unknown')}")
         return ToolResult(success=True, data=result)
 
@@ -971,7 +1247,10 @@ class DeleteItemTool:
     """Delete an item from Homebox."""
 
     name: str = "delete_item"
-    description: str = "Delete an item from Homebox. This action cannot be undone."
+    description: str = (
+        "Delete an item from Homebox. This action cannot be undone. Only for mistakes and duplicates: "
+        "an item that left the household (thrown away, sold, given away, lost) is mark_gone instead."
+    )
     permission: ToolPermission = ToolPermission.DESTRUCTIVE
 
     class Params(ToolParams):

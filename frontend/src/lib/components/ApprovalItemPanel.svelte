@@ -184,6 +184,9 @@
 		const info = approval.display_info;
 		const params = approval.parameters;
 
+		// Lend / return / gone cards read as one sentence
+		if (info?.summary) return info.summary;
+
 		// Use generic target_name if available (unified field from backend)
 		if (info?.target_name) return info.target_name;
 
@@ -539,6 +542,11 @@
 						</div>
 					</div>
 				{/if}
+			{:else if approval.display_info?.summary}
+				<!-- Lend / return / gone: the sentence in the header is the whole change -->
+				<p class="text-label text-ink-faded">
+					{approval.display_info.summary}. Approve to apply it, or reject.
+				</p>
 			{:else if actionType === 'update'}
 				<!-- Update Entity: Using extracted UpdateFieldEditor component -->
 				<UpdateFieldEditor

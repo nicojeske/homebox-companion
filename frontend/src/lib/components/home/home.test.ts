@@ -14,7 +14,7 @@ describe('homeShortcuts', () => {
 	it('holds Move things and Scan a shelf on touch', () => {
 		const rows = homeShortcuts(ctx('touch'));
 		expect(rows.map((r) => [r.id, r.label, r.href])).toEqual([
-			['move', 'Move things', '/relocate'],
+			['move', 'Move things', '/move'],
 			['scanShelf', 'Scan a shelf', '/location'],
 		]);
 	});

@@ -18,6 +18,8 @@ import { showToast } from '$lib/stores/ui.svelte';
 import { untrack } from 'svelte';
 import { tagStore } from '$lib/stores/tags.svelte';
 import type { DetectedItem } from '$lib/types';
+import { printerSettings } from './printerSettings.svelte';
+import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddAi } from './quickAddAi.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
@@ -31,6 +33,16 @@ const DRAFT_DEBOUNCE_MS = 600;
 export type DraftStatus = 'none' | 'saving' | 'saved' | 'failed';
 import { ThisIsIt } from './quickAddThisIsIt.svelte';
 import { QuickAddScan, QUICK_ADD_HANDLES } from './quickAddScan.svelte';
+
+/** A toast naming what a scan replaced, with Undo when it can be taken back. */
+function notify(message: string, undo?: () => void): void {
+	showToast(
+		message,
+		'success',
+		UNDO_TOAST_MS,
+		undo ? { action: { label: 'Undo', run: undo } } : undefined
+	);
+}
 
 /** The confirmation card's content. */
 export interface SavedItem {
@@ -57,17 +69,21 @@ export class QuickAdd {
 	});
 	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
 	readonly thisIsIt = new ThisIsIt(this.form, this.photos, () => this.discardDraft());
-	/** What a scanned location or product barcode does to the form (#117). */
+	/** The Asset tag field's rules: spare, held (Move tag here), refused (#118). */
+	readonly assetTag = new QuickAddAssetTag(this.form, {
+		holdersOf: (id) => entities.holdersOf(id),
+		nextTag: async () => {
+			await printerSettings.ensureLoaded();
+			return printerSettings.state?.next_tag_number ?? null;
+		},
+		notify: (message, undo) => notify(message, undo),
+	});
+	/** What a scanned location, product barcode or asset tag does to the form (#117, #118). */
 	readonly scan = new QuickAddScan(this.form, this.barcode, {
+		assetTag: this.assetTag,
 		lookups: { get: (id) => entities.get(id), holdersOf: (id) => entities.holdersOf(id) },
 		pathOf: (id) => locationStore.pathOf(id),
-		notify: (message, undo) =>
-			showToast(
-				message,
-				'success',
-				UNDO_TOAST_MS,
-				undo ? { action: { label: 'Undo', run: undo } } : undefined
-			),
+		notify: (message, undo) => notify(message, undo),
 	});
 	private _scanning = $state(false);
 	private _phase = $state<'form' | 'saved'>('form');
@@ -238,7 +254,7 @@ export class QuickAdd {
 	}
 
 	/**
-	 * Start with what the way in knows (`?location=<id>`, later `?tag=`, `?barcode=`; see
+	 * Start with what the way in knows (`?location=<id>`, `?barcode=`, `?tag=`; see
 	 * `quickAddPresets.ts`). On an empty form each preset applies at once; while a draft exists
 	 * the first usable one waits as `pendingPreset` for Add to current draft / Start new. Then
 	 * the Location falls back to the last one used on this device (chip Last used). Call once the

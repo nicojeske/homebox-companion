@@ -1,6 +1,6 @@
 /**
  * Quick-add's presets (spec #42, ticket #111): the ways into `/add` that arrive with something
- * already known (`?location=<id>`, `?barcode=<gtin>`; `?tag=` in a later ticket). Each preset
+ * already known (`?location=<id>`, `?barcode=<gtin>`, `?tag=001-312`). Each preset
  * registers here once and the workflow handles the rest: applying at once on an empty form, or
  * offering "Add to current draft" / "Start new" when a draft exists.
  *
@@ -8,6 +8,7 @@
  * the value can be applied at all (so a stale link offers nothing); `apply` sets the form as a
  * scan would (always sets, with its source chip) and returns the toast's text naming the change.
  */
+import { AUTOMATIC_ZONE_START, assetIdNumber, formatAssetId } from '$lib/utils/assetId';
 import { parseScannedCode } from '$lib/utils/scanCode';
 import type { QuickAddForm } from './quickAddForm.svelte';
 
@@ -48,7 +49,27 @@ const barcodePreset: QuickAddPreset = {
 	},
 };
 
-export const PRESETS: readonly QuickAddPreset[] = [locationPreset, barcodePreset];
+/**
+ * `?tag=001-312` (New item with this tag on the spare asset tag page): sets Asset tag with the
+ * Scan chip. That page already checked the tag is spare; the server checks again on save.
+ */
+const tagPreset: QuickAddPreset = {
+	param: 'tag',
+	accepts(value) {
+		const n = assetIdNumber(value);
+		return n > 0 && n < AUTOMATIC_ZONE_START;
+	},
+	apply(form, value) {
+		const assetId = formatAssetId(assetIdNumber(value));
+		const before = form.field('assetTag').value.trim();
+		form.set('assetTag', assetId, 'scan');
+		return before && before !== assetId
+			? `Asset tag: ${before} → ${assetId}`
+			: `Asset tag: ${assetId}`;
+	},
+};
+
+export const PRESETS: readonly QuickAddPreset[] = [locationPreset, barcodePreset, tagPreset];
 
 /** The preset waiting for the person's choice. */
 export interface PendingPreset {

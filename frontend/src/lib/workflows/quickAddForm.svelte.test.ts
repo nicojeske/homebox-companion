@@ -409,3 +409,38 @@ describe('QuickAddForm: AI Tags (#116)', () => {
 		expect(b.isAiTag('t1')).toBe(false);
 	});
 });
+
+describe('QuickAddForm: moving an Asset tag (#118)', () => {
+	const holder = { id: 'i1', name: 'Drill', isLocation: false };
+
+	it('the save carries moveTagFrom with the Asset tag', () => {
+		const form = new QuickAddForm();
+		form.type('name', 'Saw');
+		form.setLocation({ id: 'l1', path: 'Garage' }, null);
+		form.set('assetTag', '001-044', 'scan');
+		form.setMoveFrom(holder);
+		expect(form.request()).toMatchObject({ assetId: '001-044', moveTagFrom: 'i1' });
+	});
+
+	it('a changed or cleared Asset tag forgets the move', () => {
+		const form = new QuickAddForm();
+		form.set('assetTag', '001-044', 'scan');
+		form.setMoveFrom(holder);
+		form.set('assetTag', '001-045', 'scan');
+		expect(form.moveFrom).toBeNull();
+	});
+
+	it('survives the draft and counts as something in the form; reset drops it', () => {
+		const form = new QuickAddForm();
+		form.set('assetTag', '001-044', 'scan');
+		form.setMoveFrom(holder);
+		const copy = new QuickAddForm();
+		copy.restore(form.snapshot());
+		expect(copy.moveFrom).toEqual(holder);
+		form.reset();
+		expect(form.moveFrom).toBeNull();
+		const old = new QuickAddForm();
+		old.restore({ ...form.snapshot(), moveFrom: undefined });
+		expect(old.moveFrom).toBeNull();
+	});
+});

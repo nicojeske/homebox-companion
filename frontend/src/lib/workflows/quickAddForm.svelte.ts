@@ -12,6 +12,7 @@
  * Pages stay thin views: they call these methods and read the getters.
  */
 import type { BarcodeLookup } from '$lib/api/barcode';
+import type { HolderRef } from '$lib/api/entities';
 import type { QuickAddRequest } from '$lib/api/items';
 import { matchKey, resolveTagName, type TagLike } from '$lib/utils/tagMatch';
 
@@ -96,6 +97,8 @@ export interface FormSnapshot {
 	/** Ids in `tags` the AI filled (they carry the AI chip) and the "+ Tag" names it offered (#116). */
 	aiTagIds?: string[];
 	tagOffers?: string[];
+	/** Who the Asset tag moves from on save (#118); absent in drafts from before. */
+	moveFrom?: HolderRef | null;
 }
 
 function emptyField(name: FieldName): FieldState {
@@ -113,6 +116,7 @@ export class QuickAddForm {
 	private _lookup = $state<BarcodeLookup | null>(null);
 	private _aiTagIds = $state<string[]>([]);
 	private _tagOffers = $state<string[]>([]);
+	private _moveFrom = $state<HolderRef | null>(null);
 
 	field(name: FieldName): FieldState {
 		return this.fields[name];
@@ -215,11 +219,26 @@ export class QuickAddForm {
 		this._lookup = null;
 	}
 
+	/**
+	 * Who holds the Asset tag now and loses it on save (Move tag here, #118); null for a spare
+	 * tag. Nothing is written to that holder before Save.
+	 */
+	get moveFrom(): HolderRef | null {
+		return this._moveFrom;
+	}
+
+	setMoveFrom(holder: HolderRef | null): void {
+		this._moveFrom = holder
+			? { id: holder.id, name: holder.name, isLocation: holder.isLocation }
+			: null;
+	}
+
 	/** The user typing: sets the value and drops the chip. */
 	type(name: FieldName, value: string): void {
 		const f = this.fields[name];
 		f.value = value;
 		f.source = null;
+		if (name === 'assetTag') this._moveFrom = null;
 	}
 
 	/** A source's answer: fills an empty field, otherwise a different value becomes its pill. */
@@ -243,6 +262,7 @@ export class QuickAddForm {
 		const f = this.fields[name];
 		f.value = value;
 		f.source = source;
+		if (name === 'assetTag') this._moveFrom = null;
 	}
 
 	/** "use" on a pill: its value goes in the field with that source's chip. */
@@ -328,6 +348,7 @@ export class QuickAddForm {
 		for (const [key, value] of Object.entries(optional)) {
 			if (value !== undefined) Object.assign(body, { [key]: value });
 		}
+		if (body.assetId && this._moveFrom) body.moveTagFrom = this._moveFrom.id;
 		return body;
 	}
 
@@ -340,6 +361,7 @@ export class QuickAddForm {
 			lookup: this._lookup,
 			aiTagIds: this._aiTagIds,
 			tagOffers: this._tagOffers,
+			moveFrom: this._moveFrom,
 		}) as FormSnapshot;
 	}
 
@@ -359,6 +381,7 @@ export class QuickAddForm {
 		this._lookup = snapshot.lookup ? { ...snapshot.lookup } : null;
 		this._aiTagIds = [...(snapshot.aiTagIds ?? [])];
 		this._tagOffers = [...(snapshot.tagOffers ?? [])];
+		this._moveFrom = snapshot.moveFrom ? { ...snapshot.moveFrom } : null;
 	}
 
 	/**
@@ -387,6 +410,7 @@ export class QuickAddForm {
 		this._aiTagIds = [];
 		this._tagOffers = [];
 		this._lookup = null;
+		this._moveFrom = null;
 		if (options.keepLocation && this._location) this._location.source = 'lastUsed';
 		else this._location = null;
 	}

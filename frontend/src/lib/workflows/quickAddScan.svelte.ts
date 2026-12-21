@@ -9,19 +9,21 @@
  *   "old → new" and Undo. A barcode rescan takes back only what the previous lookup filled and
  *   you did not touch (`QuickAddForm.dropLookupValues`).
  *
- * Asset tags arrive with ticket #118: add `'asset'` to `QUICK_ADD_HANDLES` and a case to
- * `onCode` (it gets the same router handler); until then the router warns with Open.
+ * - **Asset tag** (#118): goes to `QuickAddAssetTag.enter` (spare / held / refused rules).
  */
 import type { CodeKind, TaskOutcome } from '$lib/scan/router.svelte';
 import { locationFromCode, type LocationLookups } from '$lib/scan/locationTask';
 import type { ScannedCode } from '$lib/utils/scanCode';
+import type { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import type { QuickAddBarcode } from './quickAddBarcode.svelte';
 import type { QuickAddForm } from './quickAddForm.svelte';
 
 /** The code kinds the task takes. `entity` is here so an item label gets a worded refusal. */
-export const QUICK_ADD_HANDLES: readonly CodeKind[] = ['location', 'entity', 'barcode'];
+export const QUICK_ADD_HANDLES: readonly CodeKind[] = ['location', 'entity', 'barcode', 'asset'];
 
 export interface QuickAddScanDeps {
+	/** Takes asset tags (spare, held, refused). */
+	assetTag: QuickAddAssetTag;
 	lookups: LocationLookups;
 	/** The full path of a location, `undefined` when Homebox has no such location. */
 	pathOf(id: string): string | undefined;
@@ -43,6 +45,10 @@ export class QuickAddScan {
 				return this.location(code);
 			case 'barcode':
 				return this.product(code.gtin);
+			case 'asset':
+				// A tag held by a location is the Asset tag field's block ("Already on Garage"), not
+				// a location scan: here a tag is only ever a tag for the new item.
+				return this.deps.assetTag.enter(code.assetId);
 			default:
 				return { notForTask: null };
 		}

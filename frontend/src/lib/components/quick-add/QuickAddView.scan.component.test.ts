@@ -85,7 +85,7 @@ describe('Quick-add as a scan task', () => {
 		expect(screen.getByText(LISTENING)).toBeInTheDocument();
 		expect(scanRouter.activeTask).toMatchObject({
 			label: 'Adding',
-			handles: ['location', 'entity', 'barcode'],
+			handles: ['location', 'entity', 'barcode', 'asset'],
 		});
 	});
 

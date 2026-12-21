@@ -70,6 +70,7 @@
 	const item = $derived(itemDetailWorkflow.item);
 
 	let homeboxUrl = $state<string | null>(null);
+	let notTaggedDismissed = $state(false);
 	let moveOpen = $state(false);
 	let lendOpen = $state(false);
 	let goneOpen = $state(false);
@@ -219,6 +220,7 @@
 				ondismiss={ondismissproblem}
 				onchange={() => onchanged?.(item)}
 				onitemdeleted={() => void ondeleted()}
+				ondismissedchange={(dismissed) => (notTaggedDismissed = dismissed.includes('not_tagged'))}
 			/>
 			<ItemActions
 				{item}
@@ -229,7 +231,7 @@
 		</div>
 		<div class="flex min-w-0 flex-col gap-section">
 			<ItemDetails {item} oneColumn={layout === 'pane'} />
-			<ItemTagRow {item} />
+			<ItemTagRow {item} printWhenUntagged={notTaggedDismissed} />
 			<ItemFoot {item} {homeboxUrl} ondelete={() => (deleteOpen = true)} />
 		</div>
 	</div>

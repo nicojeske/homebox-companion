@@ -71,9 +71,9 @@ class Lend:
     """Lend the item (at home: a new loan; lent out: replaces the loan).
 
     ``lent_since`` omitted: kept when the borrower stays the same (``borrower_key``: case and
-    spaces ignored), else today. ``due_back`` omitted: no due date; before Lent since: 422. The
-    borrower is written as given (trimmed); the Borrower list's spelling rule is the caller's
-    (``lend_with_borrowers``).
+    spaces ignored), else today. ``due_back`` omitted: no due date; a past one, even before Lent
+    since, is allowed (the loan reads overdue). The borrower is written as given (trimmed); the
+    Borrower list's spelling rule is the caller's (``lend_with_borrowers``).
     """
 
     borrower: str

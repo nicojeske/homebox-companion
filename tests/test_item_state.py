@@ -125,6 +125,15 @@ def test_an_explicit_lent_since_wins() -> None:
     assert _texts(stub.item)["Lent since"] == "2026-12-01"
 
 
+def test_a_due_back_before_lent_since_is_allowed_and_reads_overdue() -> None:
+    stub = _Homebox(_item())
+
+    result = _run(stub, Lend(borrower="Jonas", lent_since=date(2026, 12, 19), due_back=date(2026, 12, 1)))
+
+    assert result.state.loan is not None
+    assert (result.state.loan.overdue, result.state.loan.daysOverdue) == (True, 18)
+
+
 def test_lend_needs_a_borrower() -> None:
     stub = _Homebox(_item())
 

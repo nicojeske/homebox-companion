@@ -5,9 +5,20 @@
  */
 
 import { ApiError } from '$lib/api/client';
+import { barcode } from '$lib/api/barcode';
 import { entities, type EntityHolder } from '$lib/api/entities';
+import { printer } from '$lib/api/printer';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import type { ScanLookup } from './rule';
+
+/** The Next tag number, or null while unset or when the printer settings cannot be read. */
+async function readNextTag(): Promise<number | null> {
+	try {
+		return (await printer.get()).next_tag_number;
+	} catch {
+		return null;
+	}
+}
 
 async function findEntity(id: string): Promise<EntityHolder | null> {
 	try {
@@ -22,7 +33,9 @@ export async function lookupScan(code: ScannedCode, raw: string): Promise<ScanLo
 	switch (code.kind) {
 		case 'asset': {
 			const { holders } = await entities.holdersOf(code.assetId);
-			return { kind: 'asset', raw, assetId: code.assetId, holders };
+			// Only a number nobody holds needs the Next tag number (spare, or never printed).
+			const nextTag = holders.length === 0 ? await readNextTag() : null;
+			return { kind: 'asset', raw, assetId: code.assetId, holders, nextTag };
 		}
 		case 'location':
 			return {
@@ -39,7 +52,12 @@ export async function lookupScan(code: ScannedCode, raw: string): Promise<ScanLo
 				entity: await findEntity(code.entityId),
 			};
 		case 'barcode':
-			return { kind: 'barcode', raw, gtin: code.gtin };
+			return {
+				kind: 'barcode',
+				raw,
+				gtin: code.gtin,
+				matches: (await barcode.items(code.gtin)).items,
+			};
 		case 'unknown':
 			return { kind: 'unknown', raw };
 	}

@@ -22,6 +22,7 @@ async function fakeLookup(code: ScannedCode, raw: string): Promise<ScanLookup> {
 			raw,
 			assetId: code.assetId,
 			holders: [{ ...drill, id: `item-${code.assetId}`, assetId: code.assetId }],
+			nextTag: null,
 		};
 	}
 	return { kind: 'unknown', raw };

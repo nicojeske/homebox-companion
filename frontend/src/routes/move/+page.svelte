@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import AppContainer from '$lib/components/AppContainer.svelte';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import DestinationDivider from '$lib/components/move/DestinationDivider.svelte';
 	import DestinationPickerSheet from '$lib/components/move/DestinationPickerSheet.svelte';
 	import MoveLogRow from '$lib/components/move/MoveLogRow.svelte';
+	import WaitingRow from '$lib/components/move/WaitingRow.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import { entities } from '$lib/api/entities';
 	import { printer } from '$lib/api/printer';
@@ -55,6 +57,26 @@
 		if (from) task.openedFrom(from.url.pathname + from.url.search);
 	});
 
+	/**
+	 * Leaving with items waiting asks first (Done, a tab, Back, any link). Leave writes nothing.
+	 * A reload or closing the tab just drops them: waiting items are never stored.
+	 */
+	let leaveTo = $state<string | null>(null);
+	let leaving = false;
+	beforeNavigate((navigation) => {
+		if (leaving || navigation.willUnload || task.waitingCount === 0 || !navigation.to) return;
+		navigation.cancel();
+		leaveTo = navigation.to.url.pathname + navigation.to.url.search + navigation.to.url.hash;
+	});
+
+	function leave() {
+		const target = leaveTo;
+		leaveTo = null;
+		leaving = true;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+		if (target) void goto(resolveNavHref(target));
+	}
+
 	onMount(async () => {
 		await getInitPromise();
 		if (!routeGuards.move()) return;
@@ -88,6 +110,17 @@
 
 		<DestinationDivider path={task.destinationPath} onclick={() => (pickerOpen = true)} />
 
+		{#if task.waitingCount > 0}
+			<div>
+				<SectionTab label="Waiting for a destination" flush />
+				<ul class="flex flex-col" aria-label="Waiting for a destination">
+					{#each task.waitingRows as row (row.key)}
+						<WaitingRow {row} />
+					{/each}
+				</ul>
+			</div>
+		{/if}
+
 		{#if task.visitRows.length > 0}
 			<div>
 				<SectionTab label="{task.doneCount} done this session" flush />
@@ -102,7 +135,7 @@
 					{/each}
 				</ul>
 			</div>
-		{:else if task.earlierRows.length === 0}
+		{:else if task.earlierRows.length === 0 && task.waitingCount === 0}
 			<p class="font-interface text-body text-ink-faded">
 				{task.destination ? 'Scan an item to file it here.' : 'Scan a location first.'}
 			</p>
@@ -129,4 +162,16 @@
 	bind:open={pickerOpen}
 	currentId={task.destination?.id ?? null}
 	onpick={pick}
+/>
+
+<ConfirmDialog
+	open={leaveTo !== null}
+	title="Items still waiting"
+	message="{task.waitingCount} {task.waitingCount === 1
+		? 'item is'
+		: 'items are'} still waiting for a destination. Leave without moving them?"
+	confirmLabel="Leave"
+	cancelLabel="Stay"
+	onConfirm={leave}
+	onCancel={() => (leaveTo = null)}
 />

@@ -35,7 +35,9 @@
 		{/if}
 		<span class="flex items-center gap-xs font-interface text-caption text-ink-pencil">
 			<Pencil size={12} aria-hidden="true" />
-			{path ? 'Scan another location, or tap to switch' : 'Scan a location, or tap to choose'}
+			{path
+				? 'Scan another location, or tap to switch'
+				: 'Scan a location code · or tap to pick a location, Lend to… or Gone'}
 		</span>
 	</button>
 </div>

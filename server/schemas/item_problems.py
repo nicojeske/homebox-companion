@@ -48,4 +48,4 @@ class ItemProblemsResponse(BaseModel):
     duplicateGroup: list[str] = []
     """The item ids of the Likely duplicate group it is in (itself included), else empty."""
     sharedAssetId: SharedAssetIdModel | None = None
-    """Set while ``shared_asset_id`` is among ``problems``."""
+    """Set while ``shared_asset_id`` is among ``problems`` or ``dismissed``."""

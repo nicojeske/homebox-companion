@@ -164,6 +164,7 @@
 					group={entry.group}
 					dismissLabel={kindById(entry.kind)?.dismissLabel ?? 'Dismiss'}
 					ondismiss={() => void dismiss(entry)}
+					onchanged={() => queue.afterChange()}
 				>
 					{#snippet body(group)}
 						{#if group.kind === 'duplicate'}

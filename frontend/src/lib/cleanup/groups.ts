@@ -21,6 +21,7 @@ export function isEmptyLocation(group: ProblemGroup): boolean {
 
 /** "3 items: USB-C Kabel": the size and the first member's name; "2 locations: Garage"; an empty one by name. */
 export function groupTitle(group: ProblemGroup): string {
+	if (group.kind === 'shared_asset_id') return `${group.id} on ${group.members.length} things`;
 	if (group.kind === 'location') {
 		return isEmptyLocation(group)
 			? (group.places[0]?.name ?? '')
@@ -45,6 +46,7 @@ export function pairDismissals(ids: string[], kind: Dismissal['kind'] = 'duplica
  * an empty location dismisses itself.
  */
 export function groupDismissals(group: ProblemGroup): Dismissal[] {
+	if (group.kind === 'shared_asset_id') return [{ kind: group.kind, subject: [group.id] }];
 	if (isEmptyLocation(group)) return [{ kind: 'empty_location', subject: [group.id] }];
 	const kind = group.kind === 'location' ? 'messy_location' : group.kind;
 	const ids =

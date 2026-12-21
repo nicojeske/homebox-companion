@@ -102,7 +102,7 @@ async def test_leave_it_dismisses_the_number_and_the_item_knows(tmp_path: Path) 
 
     assert await cleanup.groups(index, "shared_asset_id") == []
     state = await cleanup.item(index, "a")
-    assert state is not None and state.shared_asset_id == "" and state.shared_dismissed
+    assert state is not None and state.shared_asset_id == "000-044" and state.shared_dismissed
 
 
 @pytest.mark.asyncio

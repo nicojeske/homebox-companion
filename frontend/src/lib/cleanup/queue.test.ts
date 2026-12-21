@@ -100,9 +100,9 @@ describe('the queue URL', () => {
 			room: 'k',
 			in: 'loc 1',
 		});
-		const all = parseQueueScope(new URLSearchParams('kinds=bogus,shared'));
+		const all = parseQueueScope(new URLSearchParams('kinds=bogus,tags'));
 		expect(all).toEqual({ kinds: queueableKinds(), room: null, in: null });
 		expect(all.kinds).toContain('notTagged');
-		expect(all.kinds).not.toContain('shared');
+		expect(all.kinds).not.toContain('tags');
 	});
 });

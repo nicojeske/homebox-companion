@@ -286,6 +286,7 @@ export class CleanupPage {
 		// A pair (Likely duplicate, Messy locations) is named by both its subjects; others by their first subject.
 		const names = await Promise.all(
 			list.map(async (d) => {
+				if (d.kind === 'shared_asset_id') return d.subject[0]; // the number names itself
 				const found = await Promise.all(
 					(PAIR_KINDS.has(d.kind) ? d.subject : d.subject.slice(0, 1)).map((id) =>
 						this.deps.holderName(id).catch(() => null)

@@ -205,6 +205,10 @@
 					dismissLabel={page.kind.dismissLabel}
 					onclose={device.isWide ? () => go(listHref) : undefined}
 					ondismiss={(group) => void dismiss(group.id)}
+					onchanged={async () => {
+						await page.reload();
+						if (!page.groupRows.some((g) => g.id === subject)) go(listHref);
+					}}
 				>
 					{#snippet body(group)}
 						{#if group.kind === 'duplicate'}

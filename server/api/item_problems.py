@@ -47,9 +47,7 @@ async def get_item_problems(
     problems: list[ItemProblemKind] = [finding.kind for finding in state.open]
     dismissed: list[ItemProblemKind] = [*state.dismissed]
     if state.shared_asset_id:
-        problems.append("shared_asset_id")
-    if state.shared_dismissed:
-        dismissed.append("shared_asset_id")
+        (dismissed if state.shared_dismissed else problems).append("shared_asset_id")
     place = catch_all_place(index, item, await flagged_in(store, index)) if "catch_all" in problems else None
     reason = next((finding.reason for finding in state.open if finding.reason), None)
     return ItemProblemsResponse(

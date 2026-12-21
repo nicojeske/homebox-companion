@@ -153,7 +153,7 @@ class ItemState:
     dismissed: list[ItemProblem] = field(default_factory=list)
     duplicate_group: tuple[str, ...] = ()
     shared_asset_id: str = ""
-    """The tag number (``"000-044"``) it shares while that is open, held by ``shared_with`` things."""
+    """The tag number (``"000-044"``) it shares, open or dismissed, held by ``shared_with`` things."""
     shared_with: int = 0
     shared_dismissed: bool = False
     """Its shared number was dismissed (Leave it)."""
@@ -323,7 +323,7 @@ def _build(
             if not member.is_location:
                 items[member.item_id] = replace(
                     items.get(member.item_id, ItemState()),
-                    shared_asset_id="" if is_dismissed else asset_id,
+                    shared_asset_id=asset_id,
                     shared_with=len(members),
                     shared_dismissed=is_dismissed,
                 )

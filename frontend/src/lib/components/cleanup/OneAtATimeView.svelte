@@ -113,7 +113,10 @@
 </script>
 
 {#snippet chips()}
-	<div class="mb-sm flex flex-wrap items-center gap-sm">
+	<div
+		class="mb-sm flex items-center gap-sm overflow-x-auto pb-xs [&>*]:shrink-0"
+		data-testid="oaat-chips"
+	>
 		{#if scope.in}
 			<ScopeChip path={page.scopePath} clearHref={oneAtATimeHref({ ...scope, in: null })} />
 		{/if}

@@ -94,6 +94,13 @@ beforeEach(() => {
 });
 
 describe('One at a time card', () => {
+	it('keeps the Room and kind chips in one scrollable row, so the card stays on screen', async () => {
+		await show();
+		const row = screen.getByTestId('oaat-chips');
+		expect(row.className).toContain('overflow-x-auto');
+		expect(row.className).not.toContain('flex-wrap');
+	});
+
 	it('shows "k of n", the kind, and skips and goes back', async () => {
 		await show();
 		expect(screen.getByText('1 of 4')).toBeInTheDocument();

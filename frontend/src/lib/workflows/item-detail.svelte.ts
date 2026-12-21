@@ -33,6 +33,9 @@ const SPARE = '·\u00a0spare\u00a0';
 /** How long the printed toast stays, so there is time to press Reprint last. */
 const PRINTED_TOAST_MS = 10_000;
 
+/** The open-row key of the Tag picker: it counts as the page's one open row. */
+export const TAGS_ROW = 'tags';
+
 export class ItemDetailWorkflow {
 	readonly #tagPrint: Pick<TagPrintService, 'print' | 'reprintLastAction'>;
 	readonly #printer: Pick<PrinterSettingsService, 'reserve'>;
@@ -209,6 +212,34 @@ export class ItemDetailWorkflow {
 			await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
 		}
 		if (this._openRow === key) this._openRow = null;
+		this._rowError = null;
+		return true;
+	}
+
+	/**
+	 * Save the Tag picker's chip list: `tagIds` is the exact list (PUT /items/{id}, which sets it
+	 * as is). An unchanged list just closes the picker. Failures stay on the row.
+	 */
+	async saveTags(ids: string[]): Promise<boolean> {
+		const item = this._item;
+		if (!item || this._rowSaving) return false;
+		const before = item.tags.map((tag) => tag.id);
+		const unchanged = ids.length === before.length && ids.every((id, i) => id === before[i]);
+		if (!unchanged) {
+			this._rowSaving = true;
+			this._rowError = null;
+			try {
+				await itemsApi.update(item.id, { tagIds: ids });
+			} catch (error) {
+				log.error('Failed to save tags', error);
+				this._rowError = 'Could not save. Try again.';
+				return false;
+			} finally {
+				this._rowSaving = false;
+			}
+			await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+		}
+		if (this._openRow === TAGS_ROW) this._openRow = null;
 		this._rowError = null;
 		return true;
 	}

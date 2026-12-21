@@ -21,6 +21,7 @@
 	import LLMProfilesSection from '$lib/components/settings/LLMProfilesSection.svelte';
 	import LogsSection from '$lib/components/settings/LogsSection.svelte';
 	import PrinterSection from '$lib/components/settings/PrinterSection.svelte';
+	import ScannerSection from '$lib/components/settings/ScannerSection.svelte';
 	import Button from '$lib/components/Button.svelte';
 
 	onMount(async () => {
@@ -60,6 +61,7 @@
 	<AppearanceSection />
 	<LLMProfilesSection />
 	<FieldPrefsSection />
+	<ScannerSection />
 	<PrinterSection />
 	<InstallSection />
 	<LogsSection />

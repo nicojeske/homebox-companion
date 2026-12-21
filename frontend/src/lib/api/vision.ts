@@ -18,6 +18,10 @@ export interface DetectOptions {
 	extraInstructions?: string;
 	extractExtendedFields?: boolean;
 	additionalImages?: File[];
+	/** The Quick-add form's call: one item, no duplicate matching, no compressed copies. */
+	quickAdd?: boolean;
+	/** Request timeout in milliseconds (default: the client's). */
+	timeout?: number;
 	signal?: AbortSignal;
 }
 
@@ -77,6 +81,9 @@ export const vision = {
 				`Extra instructions: ${options.extraInstructions.substring(0, 100)}${options.extraInstructions.length > 100 ? '...' : ''}`
 			);
 		}
+		if (options.quickAdd) {
+			formData.append('quick_add', 'true');
+		}
 		if (options.extractExtendedFields !== undefined) {
 			formData.append('extract_extended_fields', String(options.extractExtendedFields));
 		}
@@ -91,6 +98,7 @@ export const vision = {
 		return requestFormData<DetectionResponse>('/tools/vision/detect', formData, {
 			errorMessage: 'Detection failed',
 			signal: options.signal,
+			timeout: options.timeout,
 			headers,
 		});
 	},

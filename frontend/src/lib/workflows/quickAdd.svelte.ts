@@ -16,6 +16,7 @@ import { scanRouter } from '$lib/scan/scanRouter.svelte';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 import { showToast } from '$lib/stores/ui.svelte';
 import { untrack } from 'svelte';
+import { QuickAddAi } from './quickAddAi.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
@@ -48,6 +49,8 @@ export class QuickAdd {
 	});
 	/** The photos on the form; they upload after the item is created. */
 	readonly photos = new QuickAddPhotos();
+	/** The photo AI: looks at the photos whenever one is added or removed (#115). */
+	readonly ai = new QuickAddAi(this.form, this.photos);
 	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
 	readonly thisIsIt = new ThisIsIt(this.form, this.photos, () => this.discardDraft());
 	/** What a scanned location or product barcode does to the form (#117). */
@@ -189,6 +192,11 @@ export class QuickAdd {
 		}
 		this._draftStatus = 'saving';
 		this.draftTimer = setTimeout(() => void this.flushDraft(), debounceMs);
+	}
+
+	/** Start the photo AI watching the photos (not while saving or on the confirmation). Returns stop. */
+	watchAi(): () => void {
+		return this.ai.watch(() => !this._saving && this._phase === 'form');
 	}
 
 	/** Write the draft now (the tab is going to the background). */

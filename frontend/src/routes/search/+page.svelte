@@ -36,7 +36,14 @@
 	import { device } from '$lib/stores/device.svelte';
 	import { searchKey } from '$lib/search/params';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
-	import { moveSpec, type BulkActionSpec, type BulkTarget } from '$lib/services/bulkActions';
+	import {
+		moveSpec,
+		notGoneSpec,
+		returnedSpec,
+		type BulkActionSpec,
+		type BulkTarget,
+	} from '$lib/services/bulkActions';
+	import BulkStateSheets from '$lib/components/selection/BulkStateSheets.svelte';
 	import { bulkRunner } from '$lib/services/bulkRunner.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import type { BulkActionHandler } from '$lib/selection/actions';
@@ -59,6 +66,8 @@
 	const selection = new Selection<SearchHit>();
 
 	let movePicking = $state(false);
+	let lending = $state(false);
+	let marking = $state(false);
 
 	/** A hit as the bulk runner's target: what the confirm sheet can say before anything is written. */
 	function targetOf(hit: SearchHit): BulkTarget {
@@ -82,6 +91,10 @@
 	const onBulkAction: BulkActionHandler = (id) => {
 		if (bulkRunner.running) return;
 		if (id === 'move') movePicking = true;
+		else if (id === 'lend') lending = true;
+		else if (id === 'gone') marking = true;
+		else if (id === 'returned') propose(returnedSpec());
+		else if (id === 'notGone') propose(notGoneSpec());
 	};
 
 	function hitOf(id: string): SearchHit | undefined {
@@ -196,6 +209,13 @@
 		/>
 	{/snippet}
 </ListDetail>
+
+<BulkStateSheets
+	bind:lend={lending}
+	bind:gone={marking}
+	count={selection.count}
+	onpropose={propose}
+/>
 
 <LocationPickerSheet
 	bind:open={movePicking}

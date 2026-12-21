@@ -25,9 +25,18 @@
 		ongone: (input: GoneInput) => Promise<boolean>;
 		/** The change is being written (button loading). */
 		busy?: boolean;
+		/** No price field for Sold (bulk Gone: set a price on the item page). */
+		noPrice?: boolean;
 	}
 
-	let { open = $bindable(), itemName, lentTo = null, ongone, busy = false }: Props = $props();
+	let {
+		open = $bindable(),
+		itemName,
+		lentTo = null,
+		ongone,
+		busy = false,
+		noPrice = false,
+	}: Props = $props();
 
 	let reason = $state<GoneReason | null>(null);
 	let date = $state('');
@@ -85,7 +94,7 @@
 		</div>
 
 		{#if reason === 'Sold'}
-			<div class="grid grid-cols-2 gap-md">
+			<div class={noPrice ? '' : 'grid grid-cols-2 gap-md'}>
 				<div class="space-y-xs">
 					<label for="gone-buyer" class="block text-label font-bold">Buyer</label>
 					<input
@@ -97,20 +106,22 @@
 						bind:value={buyer}
 					/>
 				</div>
-				<div class="space-y-xs">
-					<label for="gone-price" class="block text-label font-bold">Price</label>
-					<input
-						id="gone-price"
-						class="input"
-						type="text"
-						inputmode="decimal"
-						autocomplete="off"
-						placeholder="Optional"
-						aria-invalid={badPrice}
-						aria-describedby={badPrice ? 'gone-price-error' : undefined}
-						bind:value={price}
-					/>
-				</div>
+				{#if !noPrice}
+					<div class="space-y-xs">
+						<label for="gone-price" class="block text-label font-bold">Price</label>
+						<input
+							id="gone-price"
+							class="input"
+							type="text"
+							inputmode="decimal"
+							autocomplete="off"
+							placeholder="Optional"
+							aria-invalid={badPrice}
+							aria-describedby={badPrice ? 'gone-price-error' : undefined}
+							bind:value={price}
+						/>
+					</div>
+				{/if}
 			</div>
 			{#if badPrice}
 				<p id="gone-price-error" class="text-label text-late-red">

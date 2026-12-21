@@ -151,6 +151,24 @@ async def test_places_list_matching_locations_with_path_and_count_gone_excluded(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("q", "places"),
+    [
+        ("garge", ["Garage"]),  # a typo within the budget
+        ("gar", ["Garage"]),  # the word being typed
+        ("shelf a", ["Shelf A"]),
+        ("basment shelf", []),  # every word must match the one location's name
+        ("arag", []),  # inside a word is not a match, as for items
+        ("box", ["Box 3"]),
+    ],
+)
+async def test_places_match_location_names_by_the_same_word_rules_as_items(q: str, places: list[str]) -> None:
+    index = await _index(_homebox())
+
+    assert [p.location.name for p in search(index, SearchQuery(q=q)).places] == places
+
+
+@pytest.mark.asyncio
 async def test_places_are_at_most_three_and_not_for_an_empty_query() -> None:
     h = FakeHomebox()
     for number in range(5):

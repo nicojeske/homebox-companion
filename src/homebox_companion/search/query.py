@@ -23,7 +23,19 @@ from loguru import logger
 
 from .embedder import SIMILARITY_FLOOR
 from .index import SearchIndex
-from .matching import SnippetPart, Term, did_you_mean, fold, highlights, match_term, snippet, terms_of
+from .matching import (
+    Quality,
+    SnippetPart,
+    Term,
+    did_you_mean,
+    fold,
+    highlights,
+    match_term,
+    match_words,
+    snippet,
+    terms_of,
+    words_of,
+)
 from .records import IndexedItem, LocationEntry, parse_time
 
 PAGE_SIZE = 50
@@ -171,16 +183,19 @@ def _gone_order(items: list[IndexedItem]) -> list[IndexedItem]:
 
 
 def _places(index: SearchIndex, terms: list[Term]) -> list[LocationEntry]:
-    """Up to ``MAX_PLACES`` locations whose name holds every term: exact names first, then names
-    starting with the query, then the rest, the fuller ones first."""
-    wanted = [term.text for term in terms]
+    """Up to ``MAX_PLACES`` locations whose name matches every term by the same word rules as
+    items (exact, prefix for short terms and the last one, typos within the budget): exact names
+    first, then names starting with the query, then names without a typo, the fuller ones first."""
+    phrase = " ".join(term.text for term in terms)
     scored: list[tuple[tuple[int, int, str], LocationEntry]] = []
     for entry in index.location_entries():
         name = fold(entry.location.name)
-        if not all(word in name for word in wanted):
+        words = list(dict.fromkeys(word.text for word in words_of(entry.location.name)))
+        matched = [match_words(term, words) for term in terms]
+        if not all(matched):
             continue
-        phrase = " ".join(wanted)
-        rank = 0 if name == phrase else 1 if name.startswith(phrase) else 2
+        typo = any(all(m.quality == Quality.FUZZY for m in found.values()) for found in matched)
+        rank = 0 if name == phrase else 1 if name.startswith(phrase) else 3 if typo else 2
         scored.append(((rank, -entry.item_count, name), entry))
     scored.sort(key=lambda pair: pair[0])
     return [entry for _, entry in scored[:MAX_PLACES]]

@@ -32,6 +32,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter, defaultdict
+from collections.abc import Container
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING
@@ -260,27 +261,31 @@ class WordMatch:
 
 def _word_matches(corpus: Corpus, term: Term) -> dict[str, WordMatch]:
     """Every word of the corpus the term matches, and how well."""
+    return match_words(term, corpus.vocabulary, corpus.postings)
+
+
+def match_words(term: Term, vocabulary: list[str], known: Container[str] | None = None) -> dict[str, WordMatch]:
+    """Every word of ``vocabulary`` (folded, no repeats) the term matches by the word rules above,
+    and how well. ``known``: the same words, for a fast exact lookup."""
     text = term.text
     prefix = term.last or len(text) < 4
     found: dict[str, WordMatch] = {}
-    if text in corpus.postings:
+    if text in (vocabulary if known is None else known):
         found[text] = WordMatch(Quality.EXACT)
     if prefix:
-        for word in corpus.vocabulary:
+        for word in vocabulary:
             if word != text and word.startswith(text):
                 found[word] = WordMatch(Quality.PREFIX)
     budget = typo_budget(text)
     if budget:
-        for word, edits, _ in process.extract(
-            text, corpus.vocabulary, scorer=OSA.distance, score_cutoff=budget, limit=None
-        ):
+        for word, edits, _ in process.extract(text, vocabulary, scorer=OSA.distance, score_cutoff=budget, limit=None):
             found.setdefault(word, WordMatch(Quality.FUZZY, int(edits)))
         if term.last:
-            starts = [word[: len(text)] for word in corpus.vocabulary]
+            starts = [word[: len(text)] for word in vocabulary]
             for _, edits, position in process.extract(
                 text, starts, scorer=OSA.distance, score_cutoff=budget, limit=None
             ):
-                word = corpus.vocabulary[position]
+                word = vocabulary[position]
                 if len(word) > len(text):
                     found.setdefault(word, WordMatch(Quality.FUZZY, int(edits)))
     return found

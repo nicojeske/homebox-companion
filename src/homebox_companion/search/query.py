@@ -1,5 +1,5 @@
-"""The one search function every caller goes through: the API, later the chat tools, pickers
-and the quick-add duplicate check.
+"""The one search function every caller goes through: the Search API (and with it the pickers),
+the counts and the chat tools.
 
 ``search(index, query)`` reads a ``SearchIndex`` and answers a ``SearchQuery``. An empty query
 lists **Recently added** (newest first). A typed query is matched typo-tolerantly and ranked
@@ -23,6 +23,7 @@ from loguru import logger
 
 from .embedder import SIMILARITY_FLOOR
 from .index import SearchIndex
+from .loans import GONE_DATE, day, is_lent, lent_order
 from .matching import (
     Quality,
     SnippetPart,
@@ -46,13 +47,6 @@ MAX_MAYBE_MEANT = 5
 MEANING_WORD_LETTERS = 3
 """Maybe you meant needs a query word of at least this many letters and no digit: a query of codes
 only (an asset ID, a serial, "m8") has no meaning to look for."""
-
-# The state fields the companion writes (mirrors ``server/services/companion_fields.py``; the
-# library never imports ``server/``).
-_LENT_TO = "Lent to"
-_LENT_SINCE = "Lent since"
-_DUE_BACK = "Due back"
-_GONE_DATE = "Gone date"
 
 type TagMode = Literal["all", "any"]
 type StateFilter = Literal["any", "lent", "gone"]
@@ -118,13 +112,6 @@ def _newest_first(items: list[IndexedItem]) -> list[IndexedItem]:
     return sorted(items, key=lambda item: parse_time(item.created_at), reverse=True)
 
 
-def _day(text: str | None) -> date | None:
-    try:
-        return date.fromisoformat(text) if text else None
-    except ValueError:
-        return None
-
-
 def _filter(index: SearchIndex, query: SearchQuery) -> set[str] | None:
     """Ids of the items passing the filters, or ``None`` when no filter is set."""
     if not query.filtered:
@@ -147,7 +134,7 @@ def _filter(index: SearchIndex, query: SearchQuery) -> set[str] | None:
                 continue
         if query.state == "gone" and not item.gone:
             continue
-        if query.state == "lent" and (item.gone or not item.field(_LENT_TO)):
+        if query.state == "lent" and not is_lent(item):
             continue
         keep.add(item.id)
     return keep
@@ -157,26 +144,11 @@ def _az(items: list[IndexedItem]) -> list[IndexedItem]:
     return sorted(items, key=lambda item: (fold(item.name), item.name, item.id))
 
 
-def _lent_order(items: list[IndexedItem], today: date) -> list[IndexedItem]:
-    """Overdue first (most overdue on top), then by due date, then undated loans by Lent since
-    (oldest first; no date last)."""
-    far = date.max
-
-    def key(item: IndexedItem) -> tuple[int, date, date, str]:
-        due = _day(item.field(_DUE_BACK))
-        since = _day(item.field(_LENT_SINCE)) or far
-        if due is None:
-            return (2, far, since, fold(item.name))
-        return (0 if due < today else 1, due, since, fold(item.name))
-
-    return sorted(items, key=key)
-
-
 def _gone_order(items: list[IndexedItem]) -> list[IndexedItem]:
     """Newest Gone date first; gone items without a date last."""
 
     def key(item: IndexedItem) -> tuple[int, int]:
-        gone_on = _day(item.field(_GONE_DATE))
+        gone_on = day(item.field(GONE_DATE))
         return (0, -gone_on.toordinal()) if gone_on else (1, 0)
 
     return sorted(_newest_first(items), key=key)
@@ -237,7 +209,7 @@ def search(index: SearchIndex, query: SearchQuery) -> SearchResult:
         elif allowed is None:
             items = _newest_first(items)
         elif query.state == "lent":
-            items = _lent_order(items, query.today or date.today())
+            items = lent_order(items, query.today or date.today())
         elif query.state == "gone":
             items = _gone_order(items)
         else:

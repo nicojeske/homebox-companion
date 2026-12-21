@@ -13,12 +13,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from homebox_companion import HomeboxClient
 from homebox_companion.search import SearchIndex
+from server.services.asset_id_reader import AssetIdReader
 from server.services.cleanup import Cleanup, Group, Member, ProblemRow
 from server.services.item_problems import ItemProblem
+from server.services.shared_asset_id_writes import clear_holders, restore
 
-from ..dependencies import get_cleanup, get_client, get_search_index, get_token
+from ..dependencies import get_asset_id_reader, get_cleanup, get_client, get_search_index, get_token
 from ..schemas.cleanup import (
     CleanupOverview,
+    ClearedHolder,
     DismissalCount,
     DismissalList,
     DismissalModel,
@@ -30,6 +33,9 @@ from ..schemas.cleanup import (
     ProblemRows,
     RoomCountModel,
     RoomRef,
+    SharedAssetIdRequest,
+    SharedAssetIdRestore,
+    SharedAssetIdResult,
 )
 
 router = APIRouter()
@@ -108,6 +114,8 @@ def _member(member: Member) -> MemberModel:
         assetId=member.asset_id,
         path=list(member.path),
         room=RoomRef(id=member.room_id, name=member.room_name or "") if member.room_id else None,
+        isLocation=member.is_location,
+        gone=member.gone,
     )
 
 
@@ -130,6 +138,36 @@ async def cleanup_groups(
     """A desk kind's open groups with their members; under ``in`` those with a member inside."""
     _check_scope(index, scope)
     return GroupList(groups=[_group(group) for group in await cleanup.groups(index, kind, scope=scope)])
+
+
+@router.post("/cleanup/shared-asset-id")
+async def fix_shared_asset_id(
+    body: SharedAssetIdRequest,
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    reader: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
+) -> SharedAssetIdResult:
+    """Tag is on this one (``carrierId``) or On none of them (none): clear the other holders' asset
+    IDs, items and locations alike. ``cleared`` is what Undo posts to ``.../restore``."""
+    cleared = await clear_holders(client, reader, token, body.assetId, body.carrierId)
+    return SharedAssetIdResult(
+        assetId=body.assetId,
+        cleared=[
+            ClearedHolder(id=c.holder.id, name=c.holder.name, isLocation=c.holder.is_location, assetId=c.number)
+            for c in cleared
+        ],
+    )
+
+
+@router.post("/cleanup/shared-asset-id/restore")
+async def restore_shared_asset_id(
+    body: SharedAssetIdRestore,
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+) -> dict[str, str]:
+    """Undo: put the numbers back on what the fix cleared (409, nothing written, if one has a number again)."""
+    await restore(client, token, [(entry.id, entry.assetId) for entry in body.restore])
+    return {"message": "Shared asset ID fix undone"}
 
 
 @router.get("/cleanup/dismissals")

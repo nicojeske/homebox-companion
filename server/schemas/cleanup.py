@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from server.services.asset_ids import AUTOMATIC_ZONE_START, asset_id_number, normalize_asset_id
 from server.services.dismissals import Dismissal, dismissal
 from server.services.item_problems import ItemProblem
 
-GroupKind = Literal["duplicate"]
+GroupKind = Literal["duplicate", "shared_asset_id"]
 """The desk kinds that are lists of groups (``services.cleanup.GROUP_KINDS``); a new one is added here."""
 
 
@@ -67,6 +68,9 @@ class MemberModel(BaseModel):
     assetId: str
     path: list[str]
     room: RoomRef | None
+    isLocation: bool = False
+    """Shared asset ID: the holder is a location (``itemId`` is the location id)."""
+    gone: bool = False
 
 
 class GroupModel(BaseModel):
@@ -81,6 +85,50 @@ class GroupModel(BaseModel):
 
 class GroupList(BaseModel):
     groups: list[GroupModel]
+
+
+class SharedAssetIdRequest(BaseModel):
+    """Fix a Shared asset ID: ``carrierId`` keeps the number (Tag is on this one), ``None`` clears every
+    holder (On none of them)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    assetId: str
+    carrierId: str | None = None
+
+    @field_validator("assetId", mode="before")
+    @classmethod
+    def _tag_number(cls, value: str) -> str:
+        normalized = normalize_asset_id(value)
+        number = asset_id_number(normalized) if normalized else 0
+        if normalized is None or not 0 < number < AUTOMATIC_ZONE_START:
+            raise ValueError("A tag number (000-001 to 998-999) is required")
+        return normalized
+
+
+class ClearedHolder(BaseModel):
+    """A holder whose number was cleared; ``assetId`` (a number) is what to put back."""
+
+    id: str
+    name: str
+    isLocation: bool
+    assetId: int
+
+
+class SharedAssetIdResult(BaseModel):
+    assetId: str
+    cleared: list[ClearedHolder]
+
+
+class PutBack(BaseModel):
+    id: str
+    assetId: int = Field(gt=0, lt=AUTOMATIC_ZONE_START)
+
+
+class SharedAssetIdRestore(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    restore: list[PutBack]
 
 
 class DismissalModel(BaseModel):

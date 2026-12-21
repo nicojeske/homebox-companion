@@ -18,7 +18,13 @@ from server.services.cleanup import Cleanup
 from server.services.item_problems import catch_all_place
 
 from ..dependencies import get_catch_all, get_cleanup, get_client, get_search_index, get_token
-from ..schemas.item_problems import CatchAllPlace, ItemProblemsResponse, VagueReasonModel
+from ..schemas.item_problems import (
+    CatchAllPlace,
+    ItemProblemKind,
+    ItemProblemsResponse,
+    SharedAssetIdModel,
+    VagueReasonModel,
+)
 
 router = APIRouter()
 
@@ -38,15 +44,23 @@ async def get_item_problems(
     state = await cleanup.item(index, item_id)
     if item is None or state is None:
         raise HTTPException(status_code=404, detail="Item not found")
-    problems = [finding.kind for finding in state.open]
+    problems: list[ItemProblemKind] = [finding.kind for finding in state.open]
+    dismissed: list[ItemProblemKind] = [*state.dismissed]
+    if state.shared_asset_id:
+        problems.append("shared_asset_id")
+    if state.shared_dismissed:
+        dismissed.append("shared_asset_id")
     place = catch_all_place(index, item, await flagged_in(store, index)) if "catch_all" in problems else None
     reason = next((finding.reason for finding in state.open if finding.reason), None)
     return ItemProblemsResponse(
         problems=problems,
         catchAll=CatchAllPlace(id=place.id, name=place.name) if place else None,
-        dismissed=state.dismissed,
+        dismissed=dismissed,
         vagueReason=VagueReasonModel(kind=reason.kind, text=reason.text, sharedWith=reason.shared_with)
         if reason
         else None,
         duplicateGroup=list(state.duplicate_group),
+        sharedAssetId=SharedAssetIdModel(assetId=state.shared_asset_id, count=state.shared_with)
+        if state.shared_asset_id
+        else None,
     )

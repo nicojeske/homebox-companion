@@ -164,7 +164,12 @@ class FakeHomebox:
         self.calls["list_items"] += 1
         if is_location:
             entries = [
-                {"id": loc["id"], "name": loc["name"], "parent": self._parent(loc["parent"])}
+                {
+                    "id": loc["id"],
+                    "name": loc["name"],
+                    "assetId": loc.get("assetId", ""),
+                    "parent": self._parent(loc["parent"]),
+                }
                 for loc in self.locations.values()
                 if location_id is None or loc["parent"] == location_id
             ]
@@ -177,6 +182,20 @@ class FakeHomebox:
             ]
         total = len(entries)
         return {"items": entries[:page_size], "page": -1, "pageSize": -1, "total": total}
+
+    async def find_by_asset_id(self, token: str, asset_id: str) -> list[dict[str, Any]]:
+        """``GET /assets/{id}``: every item and location holding it, archived ones too."""
+        found = [
+            {"id": i, "name": item["name"], "assetId": item["assetId"], "entityType": {"isLocation": False}}
+            for i, item in self.items.items()
+            if item["assetId"] == asset_id
+        ]
+        found += [
+            {"id": i, "name": loc["name"], "assetId": loc.get("assetId", ""), "entityType": {"isLocation": True}}
+            for i, loc in self.locations.items()
+            if loc.get("assetId", "") == asset_id
+        ]
+        return found
 
     async def get_item(self, token: str, item_id: str) -> dict[str, Any]:
         self.calls["get_item"] += 1

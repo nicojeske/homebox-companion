@@ -22,7 +22,7 @@ import {
 	type CustomFieldDefinition,
 } from '$lib/api/settings';
 import { dismissToast, showToast } from '$lib/stores/ui.svelte';
-import { changeItemState } from '$lib/services/itemStateChange';
+import { changeItemState, refreshAfterItemWrite } from '$lib/services/itemStateChange';
 import { createLogger } from '$lib/utils/logger';
 import { itemRow, rowChange } from '$lib/utils/itemRows';
 import {
@@ -289,6 +289,8 @@ export class ItemDetailWorkflow {
 				this._rowSaving = false;
 			}
 			await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+			// A renamed item may have left Vague names: Cleanup's counts and list read again.
+			refreshAfterItemWrite();
 		}
 		if (this._openRow === key) this._openRow = null;
 		this._rowError = null;

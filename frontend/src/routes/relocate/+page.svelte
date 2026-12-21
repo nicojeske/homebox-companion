@@ -1,16 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import {
-		Bluetooth,
-		BluetoothOff,
-		BluetoothConnected,
-		Camera,
-		ChevronRight,
-		MapPin,
-		RotateCcw,
-		Trash2,
-		Package,
-	} from 'lucide-svelte';
+	import { Camera, ChevronRight, MapPin, RotateCcw, Trash2, Package } from 'lucide-svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import QrScanner from '$lib/components/QrScanner.svelte';
 	import Button from '$lib/components/Button.svelte';
@@ -20,7 +10,6 @@
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { device } from '$lib/stores/device.svelte';
-	import { bleScanner } from '$lib/services/bleScanner.svelte';
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { relocateWorkflow, type MoveLogEntry } from '$lib/workflows/relocate.svelte';
 	import { relocateLocationWorkflow } from '$lib/workflows/relocateLocation.svelte';
@@ -224,14 +213,6 @@
 	// Actions
 	// ---------------------------------------------------------------------------
 
-	async function connectScanner(): Promise<void> {
-		await bleScanner.connect();
-	}
-
-	async function disconnectScanner(): Promise<void> {
-		await bleScanner.disconnect();
-	}
-
 	function openCamera(): void {
 		showQrScanner = true;
 	}
@@ -294,44 +275,11 @@
 			<Chip selected={mode === 'locations'} onclick={() => (mode = 'locations')}>Locations</Chip>
 		</div>
 
-		<!-- BLE Scanner status -->
 		<div>
 			<SectionTab label="Scanner" flush />
 			<Card>
-				{#if !bleScanner.isSupported}
-					<div class="flex items-center gap-md text-ink-faded">
-						<BluetoothOff size={20} class="shrink-0" />
-						<p class="font-interface text-body">
-							Web Bluetooth not supported in this browser. Use the camera below.
-						</p>
-					</div>
-				{:else if bleScanner.connected}
-					<div class="flex items-center justify-between gap-md">
-						<div class="flex items-center gap-md">
-							<BluetoothConnected size={20} class="shrink-0 text-ink" />
-							<p class="font-interface text-body text-ink">Scanner connected</p>
-						</div>
-						<Button variant="text" onclick={disconnectScanner}>Disconnect</Button>
-					</div>
-				{:else}
-					<div class="flex items-center justify-between gap-md">
-						<div class="flex items-center gap-md">
-							<Bluetooth size={20} class="shrink-0 text-ink-faded" />
-							<p class="font-interface text-body text-ink-faded">
-								{bleScanner.connecting ? 'Connecting…' : 'No scanner connected'}
-							</p>
-						</div>
-						<Button variant="line" onclick={connectScanner} disabled={bleScanner.connecting}>
-							{bleScanner.connecting ? 'Connecting…' : 'Connect Scanner'}
-						</Button>
-					</div>
-					{#if bleScanner.error}
-						<p class="mt-sm font-interface text-label text-late-red">{bleScanner.error}</p>
-					{/if}
-				{/if}
-
-				<!-- Camera fallback -->
-				<div class="mt-md border-t border-ruled-line pt-md">
+				<!-- The BLE scanner connects from the header pill; this is the camera. -->
+				<div>
 					<Button
 						variant="line"
 						full

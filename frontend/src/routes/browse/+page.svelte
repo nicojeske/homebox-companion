@@ -7,7 +7,6 @@
 	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
 	import Loader from '$lib/components/Loader.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
-	import BleScannerChip from '$lib/components/BleScannerChip.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Chip from '$lib/components/Chip.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
@@ -146,7 +145,6 @@
 				</div>
 				{#if device.isTouch}
 					<div class="flex shrink-0 items-center gap-sm">
-						<BleScannerChip />
 						<a
 							href={resolve('/scan')}
 							aria-label="Scan a tag"

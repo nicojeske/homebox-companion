@@ -214,7 +214,7 @@ export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[])
 			}
 			return {
 				title: spec.name,
-				headline: `${items} · ${spec.tag.name}`,
+				headline: `${count} · ${spec.tag.name}`,
 				lines,
 				button: `${spec.verb} ${n}`,
 			};

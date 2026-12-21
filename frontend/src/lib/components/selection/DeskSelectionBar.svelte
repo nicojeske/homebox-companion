@@ -13,6 +13,7 @@
 		type BulkActionHandler,
 		type BulkActionId,
 	} from '$lib/selection/actions';
+	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { ACTION_ICONS } from './actionIcons';
 
@@ -24,27 +25,22 @@
 	}
 
 	let { count, onaction, onclear, disabled }: Props = $props();
-
-	const BUTTON = `inline-flex min-h-8 items-center gap-xs rounded-control border-[1.5px] border-brass-ink px-sm font-interface text-label text-brass-ink transition-colors enabled:hover:bg-brass-wash disabled:opacity-50 ${FOCUS_RING}`;
 </script>
 
 <div
 	role="toolbar"
 	aria-label="Selection"
-	class="flex flex-wrap items-center gap-sm rounded-control border-2 border-brass-fill bg-brass-wash px-[10px] py-[8px] font-interface"
+	class="flex flex-wrap items-center gap-sm rounded-control border-2 border-brass-fill bg-brass-wash px-pair py-sm font-interface"
 >
 	<strong class="mr-xs text-body text-ink">{selectedLabel(count)}</strong>
 	{#each DESK_BAR_ACTIONS as id (id)}
 		{@const Icon = ACTION_ICONS[id]}
-		<button
-			type="button"
-			class={BUTTON}
-			disabled={disabled?.has(id)}
-			onclick={() => onaction?.(id)}
-		>
-			<Icon size={14} aria-hidden="true" />
-			{actionLabel(id, 'desk')}
-		</button>
+		<Button variant="line" size="sm" disabled={disabled?.has(id)} onclick={() => onaction?.(id)}>
+			<span class="inline-flex items-center gap-xs">
+				<Icon size={14} aria-hidden="true" />
+				{actionLabel(id, 'desk')}
+			</span>
+		</Button>
 	{/each}
 	<span class="flex-1"></span>
 	{#snippet del()}

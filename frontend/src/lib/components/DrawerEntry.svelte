@@ -156,7 +156,7 @@
 			<span
 				data-check="round"
 				aria-hidden="true"
-				class="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-round border-[1.5px] {check.ticked
+				class="grid size-check shrink-0 place-items-center rounded-round border-2 {check.ticked
 					? 'border-brass-fill bg-brass-fill text-on-brass'
 					: 'border-card-edge'}"
 			>

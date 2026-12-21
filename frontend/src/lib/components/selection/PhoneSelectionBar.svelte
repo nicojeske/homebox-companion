@@ -36,7 +36,7 @@
 		onaction?.(id);
 	}
 
-	const BUTTON = `flex min-h-12 min-w-12 flex-1 flex-col items-center justify-center gap-[3px] rounded-control text-caption text-brass-ink disabled:opacity-50 ${FOCUS_RING}`;
+	const BUTTON = `flex min-h-12 min-w-12 flex-1 flex-col items-center justify-center gap-xs rounded-control text-caption text-brass-ink disabled:opacity-50 ${FOCUS_RING}`;
 </script>
 
 <div
@@ -54,9 +54,7 @@
 		>
 			<X size={22} aria-hidden="true" />
 		</button>
-		<strong class="mr-sm shrink-0 text-[16px] font-extrabold text-ink"
-			>{selectedLabel(count)}</strong
-		>
+		<strong class="mr-sm shrink-0 text-button-label text-ink">{selectedLabel(count)}</strong>
 		{#each PHONE_BAR_ACTIONS as id (id)}
 			{@const Icon = ACTION_ICONS[id]}
 			<button type="button" class={BUTTON} disabled={disabled?.has(id)} onclick={() => press(id)}>

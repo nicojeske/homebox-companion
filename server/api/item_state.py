@@ -8,6 +8,7 @@
 - ``POST /items/{id}/state/move``: move to a location; ends a loan, brings a gone item back.
 - ``POST /items/{id}/state/from-draft``: Quick-add's This is it: a draft's values, Asset ID and
   location on an existing item, nothing overwritten (spec #42).
+- ``POST /items/{id}/state/add-tag`` / ``remove-tag``: one Tag on or off, the others stay (bulk, spec #44).
 - ``POST /items/{id}/state/undo``: write back the ``undo`` snapshot any of these answered with.
 
 Each answers ``StateChangeResponse``: the toast's words, the snapshot for its Undo and the new
@@ -29,16 +30,19 @@ from server.schemas.item_state import (
     MoveRequest,
     StateChangeResponse,
     StateUndo,
+    TagRequest,
 )
 from server.services.asset_id_reader import AssetIdReader
 from server.services.asset_id_refusal import check_asset_id
 from server.services.borrowers import Borrowers
 from server.services.item_state import (
+    AddTag,
     FromDraft,
     Gone,
     Lend,
     Move,
     NotGone,
+    RemoveTag,
     Returned,
     StateChange,
     Undo,
@@ -105,6 +109,18 @@ async def not_gone(item_id: str, ctx: Context) -> StateChangeResponse:
 async def move_item(item_id: str, request: MoveRequest, ctx: Context) -> StateChangeResponse:
     """Move: sets the location; a lent item's loan ends, a gone item comes back (409 when already there)."""
     return await ctx.change(item_id, Move(request.location_id))
+
+
+@router.post("/items/{item_id}/state/add-tag")
+async def add_tag(item_id: str, request: TagRequest, ctx: Context) -> StateChangeResponse:
+    """Add one Tag, keeping the others (409 when the item carries it already)."""
+    return await ctx.change(item_id, AddTag(request.tag_id))
+
+
+@router.post("/items/{item_id}/state/remove-tag")
+async def remove_tag(item_id: str, request: TagRequest, ctx: Context) -> StateChangeResponse:
+    """Remove one Tag, keeping the others (409 when the item does not carry it)."""
+    return await ctx.change(item_id, RemoveTag(request.tag_id))
 
 
 @router.post("/items/{item_id}/state/from-draft")

@@ -13,7 +13,9 @@
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { barcode, type BarcodeLookup, type BarcodeMatch } from '$lib/api/barcode';
 	import { items as itemsApi } from '$lib/api/items';
-	import type { ItemSearchResult } from '$lib/types';
+	import ItemRow from '$lib/components/items/ItemRow.svelte';
+	import { search } from '$lib/api/search';
+	import type { SearchHit } from '$lib/types';
 	import {
 		canLookUpAgain,
 		lookupLineParts,
@@ -21,8 +23,6 @@
 		similarNamesQuery,
 	} from '$lib/scan/barcodeResult';
 	import { findSimilarItems } from '$lib/scan/similarNames';
-	import { locationStore } from '$lib/stores/locations.svelte';
-	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { applyRouteGuard } from '$lib/utils/routeGuard';
 	import { setHeaderTitle } from '$lib/stores/shell.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
@@ -40,7 +40,7 @@
 	let authorised = $state(false);
 	let matches = $state<BarcodeMatch[] | null>(null);
 	let lookup = $state<BarcodeLookup | null>(null);
-	let similar = $state<ItemSearchResult[]>([]);
+	let similar = $state<SearchHit[]>([]);
 	let error = $state<string | null>(null);
 	let refreshing = $state(false);
 	let thumbnails = $state<Record<string, string>>({});
@@ -55,20 +55,12 @@
 			return;
 		}
 		try {
-			const [found] = await Promise.all([
-				findSimilarItems(
-					query.title,
-					query.brand,
-					async (q) => (await itemsApi.search({ q, pageSize: SIMILAR_LIMIT })).items,
-					SIMILAR_LIMIT
-				),
-				// Full location paths for the rows, as the matches show them.
-				locationStore.flatList.length > 0
-					? Promise.resolve()
-					: locationNavigator.loadTree().catch(() => {
-							// rows fall back to the direct location
-						}),
-			]);
+			const found = await findSimilarItems(
+				query.title,
+				query.brand,
+				async (q) => (await search.query({ q, limit: SIMILAR_LIMIT })).hits,
+				SIMILAR_LIMIT
+			);
 			if (!destroyed) similar = found;
 		} catch (err) {
 			log.warn('Similar names search failed', err);
@@ -133,7 +125,6 @@
 
 	$effect(() => {
 		for (const match of matches ?? []) loadThumbnail(match.id, match.thumbnailId);
-		for (const item of similar) loadThumbnail(item.id, item.thumbnailId);
 	});
 
 	onMount(async () => {
@@ -224,15 +215,7 @@
 						<SectionTab label="Similar names in your inventory" />
 						<DrawerList ariaLabel="Similar names in your inventory">
 							{#each similar as item (item.id)}
-								<DrawerEntry
-									name={item.name}
-									sub={item.location
-										? (locationStore.pathOf(item.location.id) ?? item.location.name)
-										: undefined}
-									callNumber={item.assetId}
-									photo={thumbnails[item.id]}
-									href={resolve('/items/[id]', { id: item.id })}
-								/>
+								<ItemRow {item} href={resolve('/items/[id]', { id: item.id })} />
 							{/each}
 						</DrawerList>
 					</div>

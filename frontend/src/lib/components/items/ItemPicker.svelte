@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * The item picker (spec #39): a search field and a drawer of items to choose one from. Empty
-	 * query lists the recently added items, otherwise Homebox's own search. Reused by "Tag an
+	 * query lists the recently added items, otherwise the search index (typos tolerated). Reused by "Tag an
 	 * existing item" and "Put on an existing item" (barcodes); what differs is passed in:
 	 * - `rank`: orders the list (default: not-Tagged items first).
 	 * - `mark`: a short label drawn on a row (default: "not tagged").
@@ -11,18 +11,14 @@
 	 */
 	import { onMount } from 'svelte';
 	import { Search } from 'lucide-svelte';
-	import { items as itemsApi } from '$lib/api/items';
-	import { locationStore } from '$lib/stores/locations.svelte';
-	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
+	import { search } from '$lib/api/search';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
+	import ItemRow from './ItemRow.svelte';
 	import NeedsLookNote from '$lib/components/NeedsLookNote.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { errorMessage } from '$lib/utils/errorMessage';
 	import {
-		fromRecent,
-		fromSearch,
 		notTaggedFirst,
 		notTaggedMark,
 		type PickerConfirmFor,
@@ -45,11 +41,12 @@
 		rank = notTaggedFirst,
 		mark = notTaggedMark,
 		confirmFor = () => null,
-		startItems = async (signal) => (await itemsApi.recent(signal)).map(fromRecent),
+		startItems = async (signal) => (await search.query({ limit: LIST_LIMIT }, signal)).hits,
 		onpick,
 	}: Props = $props();
 
 	const SEARCH_DELAY_MS = 250;
+	const LIST_LIMIT = 25;
 
 	let query = $state('');
 	let results = $state<PickerItem[] | null>(null);
@@ -57,57 +54,28 @@
 	let pending = $state<PickerItem | null>(null);
 	let busy = $state(false);
 	let pickError = $state<string | null>(null);
-	let thumbs = $state<Record<string, string>>({});
 
 	const ranked = $derived(results ? rank(results, query.trim()) : null);
 	const question = $derived(pending ? confirmFor(pending) : null);
 
 	let controller: AbortController | null = null;
-	const revokers: (() => void)[] = [];
 
 	async function load(text: string) {
 		controller?.abort();
 		const mine = (controller = new AbortController());
 		failed = null;
 		try {
-			// Search results name only their direct location: the tree gives `fromSearch` full paths.
-			const [found] = await Promise.all([
-				text
-					? itemsApi
-							.search({ q: text, pageSize: 25, signal: mine.signal })
-							.then((r) => r.items.map((item) => fromSearch(item)))
-					: startItems(mine.signal),
-				locationPaths,
-			]);
+			const found = text
+				? (await search.query({ q: text, limit: LIST_LIMIT }, mine.signal)).hits
+				: await startItems(mine.signal);
 			if (mine.signal.aborted) return;
 			results = found;
-			for (const item of found) {
-				if (!item.thumbnailId || thumbs[item.id]) continue;
-				itemsApi
-					.getThumbnail(item.id, item.thumbnailId, { signal: mine.signal, width: 256 })
-					.then((res) => {
-						if (mine.signal.aborted) return res.revoke();
-						revokers.push(res.revoke);
-						thumbs[item.id] = res.url;
-					})
-					.catch(() => {
-						// the stand-in tile stays
-					});
-			}
 		} catch (err) {
 			if (mine.signal.aborted) return;
 			failed = errorMessage(err, 'Something went wrong');
 			results = [];
 		}
 	}
-
-	/** The location tree, loaded once, for full paths on search rows. */
-	const locationPaths: Promise<void> =
-		locationStore.flatList.length > 0
-			? Promise.resolve()
-			: locationNavigator.loadTree().catch(() => {
-					// rows fall back to the direct location
-				});
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function onInput() {
@@ -120,7 +88,6 @@
 		return () => {
 			clearTimeout(timer);
 			controller?.abort();
-			revokers.forEach((r) => r());
 		};
 	});
 
@@ -183,14 +150,7 @@
 	{:else}
 		<DrawerList {ariaLabel}>
 			{#each ranked as item (item.id)}
-				<DrawerEntry
-					name={item.name}
-					sub={item.sub}
-					callNumber={item.assetId}
-					mark={mark(item)}
-					photo={thumbs[item.id]}
-					onclick={() => pick(item)}
-				/>
+				<ItemRow {item} mark={mark(item)} onclick={() => pick(item)} />
 			{/each}
 		</DrawerList>
 	{/if}

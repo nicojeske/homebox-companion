@@ -88,3 +88,21 @@ describe('tiles', () => {
 		expect(roomFor(5, limits)).toBe(0);
 	});
 });
+
+describe('markTile', () => {
+	it('moves the mark to a one-thing tile only', async () => {
+		const { markTile, addTile, setTileKind } = await import('./tiles');
+		const r = {
+			tiles: [],
+			marks: { tile: null, card: null },
+		} as unknown as import('$lib/services/shelfSessionStore').ShelfSessionRecord;
+		const a = addTile(r, 'p1');
+		const b = addTile(r, 'p2');
+		expect(r.marks.tile).toBe(b.id);
+		expect(markTile(r, a.id)).toBe(true);
+		expect(r.marks.tile).toBe(a.id);
+		setTileKind(r, b.id, 'several');
+		expect(markTile(r, b.id)).toBe(false);
+		expect(r.marks.tile).toBe(a.id);
+	});
+});

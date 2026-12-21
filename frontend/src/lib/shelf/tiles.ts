@@ -87,6 +87,14 @@ export function setTileKind(
 	return true;
 }
 
+/** Send scans here: false unless the tile is a one-thing tile. */
+export function markTile(record: ShelfSessionRecord, tileId: string): boolean {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile || tile.kind !== 'one') return false;
+	record.marks.tile = tileId;
+	return true;
+}
+
 /** Give a one-thing tile its tag number; false when the tile is gone, several things or numbered. */
 export function setTileNumber(record: ShelfSessionRecord, tileId: string, number: string): boolean {
 	const tile = record.tiles.find((t) => t.id === tileId);

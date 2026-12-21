@@ -148,6 +148,11 @@
 			</span>
 		</div>
 	{/if}
+	{#if add.scanning}
+		<p class="mb-md text-label text-ink-faded">
+			Listening: a spare tag, location tag or product barcode fills this form
+		</p>
+	{/if}
 	<div
 		class="grid grid-cols-1 items-start gap-section lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)]"
 	>

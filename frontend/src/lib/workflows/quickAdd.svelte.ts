@@ -11,6 +11,10 @@ import { locationStore } from '$lib/stores/locations.svelte';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { defaultLocation, loadLastLocation, saveLastLocation } from '$lib/utils/quickAddLocation';
 import { idbDraftStore, type DraftStore } from '$lib/services/quickAddDraftStore';
+import { entities } from '$lib/api/entities';
+import { scanRouter } from '$lib/scan/scanRouter.svelte';
+import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+import { showToast } from '$lib/stores/ui.svelte';
 import { untrack } from 'svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
@@ -23,6 +27,7 @@ const DRAFT_DEBOUNCE_MS = 600;
 /** The save bar's "Draft saved on this device" is real: what the stored draft is doing. */
 export type DraftStatus = 'none' | 'saving' | 'saved' | 'failed';
 import { ThisIsIt } from './quickAddThisIsIt.svelte';
+import { QuickAddScan, QUICK_ADD_HANDLES } from './quickAddScan.svelte';
 
 /** The confirmation card's content. */
 export interface SavedItem {
@@ -45,6 +50,19 @@ export class QuickAdd {
 	readonly photos = new QuickAddPhotos();
 	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
 	readonly thisIsIt = new ThisIsIt(this.form, this.photos, () => this.discardDraft());
+	/** What a scanned location or product barcode does to the form (#117). */
+	readonly scan = new QuickAddScan(this.form, this.barcode, {
+		lookups: { get: (id) => entities.get(id), holdersOf: (id) => entities.holdersOf(id) },
+		pathOf: (id) => locationStore.pathOf(id),
+		notify: (message, undo) =>
+			showToast(
+				message,
+				'success',
+				UNDO_TOAST_MS,
+				undo ? { action: { label: 'Undo', run: undo } } : undefined
+			),
+	});
+	private _scanning = $state(false);
 	private _phase = $state<'form' | 'saved'>('form');
 	private _saving = $state(false);
 	private _error = $state<string | null>(null);
@@ -95,6 +113,35 @@ export class QuickAdd {
 	/** A preset way in that waits for "Add to current draft" or "Start new". */
 	get pendingPreset(): PendingPreset | null {
 		return this._pending;
+	}
+
+	/** `/add` is registered as a scan task (touch devices only): the Listening line shows. */
+	get scanning(): boolean {
+		return this._scanning;
+	}
+
+	/**
+	 * Take the scans over while `/add` is open (touch devices; the page decides). The task stays
+	 * registered through Save and Add another. Returns the function that ends it.
+	 */
+	startScanning(): () => void {
+		const unregister = scanRouter.registerTask({
+			label: 'Adding',
+			handles: QUICK_ADD_HANDLES,
+			onCode: (code) => {
+				// The confirmation card is not a form: a scan there would fill a form nobody sees.
+				if (this._phase === 'saved') {
+					showToast('Tap Add another to scan the next item', 'info');
+					return false;
+				}
+				return this.scan.onCode(code);
+			},
+		});
+		this._scanning = true;
+		return () => {
+			unregister();
+			this._scanning = false;
+		};
 	}
 
 	/** Load the stored draft into the form and photos. Resolves true when there was one. */

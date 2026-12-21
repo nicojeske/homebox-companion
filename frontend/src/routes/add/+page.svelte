@@ -7,6 +7,7 @@
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
+	import { device } from '$lib/stores/device.svelte';
 	import { useFullWidth } from '$lib/stores/shell.svelte';
 	import { applyRouteGuard } from '$lib/utils/routeGuard';
 	import { quickAdd } from '$lib/workflows/quickAdd.svelte';
@@ -26,6 +27,7 @@
 		const preset = page.url.searchParams.get('location');
 		const barcode = page.url.searchParams.get('barcode');
 		let stopWatching = () => {};
+		let stopScanning = () => {};
 		void (async () => {
 			await getInitPromise();
 			if (gone || !applyRouteGuard({ auth: true })) return;
@@ -45,12 +47,16 @@
 			if (gone) return;
 			quickAdd.open({ location: preset, barcode });
 			stopWatching = quickAdd.watchDraft();
+			// Scans fill this form on a touch device; a mouse device has no scan task. Registered
+			// last and only while the page is up, so no task outlives it.
+			if (device.isTouch) stopScanning = quickAdd.startScanning();
 			ready = true;
 		})();
 		return () => {
 			gone = true;
 			void quickAdd.flushDraft();
 			stopWatching();
+			stopScanning();
 		};
 	});
 </script>

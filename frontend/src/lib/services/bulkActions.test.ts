@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	addTagSpec,
 	confirmFor,
+	dismissSpec,
 	goneSpec,
 	lendSpec,
 	moveSpec,
@@ -151,5 +152,18 @@ describe('Mark gone', () => {
 
 		expect(spec).toMatchObject({ kind: 'destination', destination: { kind: 'gone', input } });
 		expect(confirmFor(spec, [t('a', home), t('b', lent)]).button).toBe('Mark gone 2');
+	});
+});
+
+describe('Dismiss', () => {
+	it("names the batch with the list kind's reason and confirms the count", () => {
+		const spec = dismissSpec('not_tagged', "Won't tag this");
+		expect(spec.name).toBe("Dismiss · Won't tag this");
+		const c = confirmFor(spec, [t('a', home), t('b', home)]);
+		expect(c).toMatchObject({
+			title: "Dismiss · Won't tag this",
+			headline: '2 items',
+			button: 'Dismiss 2',
+		});
 	});
 });

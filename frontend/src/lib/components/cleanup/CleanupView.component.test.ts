@@ -6,12 +6,14 @@ const { goto, device } = vi.hoisted(() => ({
 	goto: vi.fn(),
 	device: { isWide: false, isTouch: true, isMouse: false, kind: 'touch' },
 }));
-vi.mock('$app/navigation', () => ({ goto }));
+vi.mock('$app/navigation', () => ({ goto, pushState: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('http://localhost/cleanup') } }));
 vi.mock('$lib/stores/device.svelte', () => ({ device }));
 vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
 	default: (await import('./ItemViewStub.svelte')).default,
 }));
 
+import { bulkRunner } from '$lib/services/bulkRunner.svelte';
 import { CleanupPage, type CleanupDeps } from '$lib/workflows/cleanup.svelte';
 import CleanupView from './CleanupView.svelte';
 
@@ -262,5 +264,35 @@ describe('layout', () => {
 		await show({ kind: 'noPhoto', subject: 'd' });
 		await fireEvent.keyDown(document.body, { key: 'Escape' });
 		expect(goto).toHaveBeenCalledWith('/cleanup/noPhoto');
+	});
+});
+
+describe('selection in a list', () => {
+	it("on the desk Select all in a Room ticks it and the bar offers Dismiss with the kind's reason", async () => {
+		device.isWide = true;
+		matchMediaAt(1400);
+		await show({ kind: 'notTagged' });
+		const header = screen.getByRole('heading', { level: 3, name: /Kitchen/ }).parentElement!;
+		await fireEvent.click(within(header).getByRole('button', { name: 'Select all' }));
+
+		expect(screen.getByText('1 selected')).toBeInTheDocument();
+		expect(screen.getByRole('checkbox', { name: 'Select Thing a' })).toBeChecked();
+		expect(screen.getByRole('checkbox', { name: 'Select Thing b' })).not.toBeChecked();
+
+		await fireEvent.click(screen.getByRole('button', { name: "Dismiss · Won't tag this" }));
+		await waitFor(() => expect(bulkRunner.pending).not.toBeNull());
+		expect(bulkRunner.pending?.spec).toMatchObject({ kind: 'dismiss', problem: 'not_tagged' });
+		expect(bulkRunner.pending?.targets.map((t) => t.id)).toEqual(['a']);
+		bulkRunner.cancelPending();
+	});
+
+	it('on the phone Select turns on round checks and rows toggle instead of opening', async () => {
+		await show({ kind: 'vague' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+		const rowButton = screen.getByRole('button', { name: /Thing e/ });
+		await fireEvent.click(rowButton);
+		expect(rowButton).toHaveAttribute('aria-pressed', 'true');
+		expect(goto).not.toHaveBeenCalled();
+		expect(screen.getByRole('button', { name: 'Clear all' })).toBeInTheDocument();
 	});
 });

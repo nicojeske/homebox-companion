@@ -2,12 +2,19 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ undoState: vi.fn(), showToast: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+	undoState: vi.fn(),
+	showToast: vi.fn(),
+	restoreDismissals: vi.fn(),
+}));
 vi.mock('$lib/api/items', () => ({ items: { undoState: mocks.undoState } }));
+vi.mock('$lib/api/cleanup', () => ({
+	cleanup: { dismissals: { remove: mocks.restoreDismissals } },
+}));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.showToast }));
 
 import type { StateUndo } from '$lib/api/items';
-import { moveSpec, type BulkTarget } from './bulkActions';
+import { dismissSpec, moveSpec, type BulkTarget } from './bulkActions';
 import { BulkRunner } from './bulkRunner.svelte';
 import type { BulkOutcome } from './bulkActions';
 import { UndoStore } from './undoStore.svelte';
@@ -278,5 +285,44 @@ describe('a Delete run', () => {
 		expect(store.bulkBatch?.entries ?? []).toHaveLength(0);
 		expect(runner.canUndo).toBe(false);
 		expect(runner.canRetry).toBe(true);
+	});
+});
+
+describe('a Dismiss run', () => {
+	const dismissSpecNotTagged = dismissSpec('not_tagged', "Won't tag this");
+
+	it('dismisses every item in one call, files one batch entry and Undo restores all in one call', async () => {
+		const add = vi.fn(async () => ({ count: 3 }));
+		mocks.restoreDismissals.mockResolvedValue({ count: 0 });
+		const one = vi.fn();
+		const runner = new BulkRunner({ store, refresh, perform: () => one, dismiss: add });
+		runner.propose(dismissSpecNotTagged, ['a', 'b', 'c'].map(target));
+		await runner.confirm();
+
+		const list = ['a', 'b', 'c'].map((id) => ({ kind: 'not_tagged', subject: [id] }));
+		expect(add).toHaveBeenCalledTimes(1);
+		expect(add).toHaveBeenCalledWith(list);
+		expect(one).not.toHaveBeenCalled();
+		expect(runner.counts).toEqual({ done: 3, skipped: 0, failed: 0, notDone: 0 });
+		expect(store.bulkBatch?.entries).toHaveLength(1);
+		expect(runner.canUndo).toBe(true);
+
+		await runner.undo();
+		expect(mocks.restoreDismissals).toHaveBeenCalledTimes(1);
+		expect(mocks.restoreDismissals).toHaveBeenCalledWith(list);
+		expect(runner.counts).toEqual({ undone: 3, failed: 0 });
+	});
+
+	it('a refused call fails every row and Retry failed dismisses them', async () => {
+		const add = vi.fn().mockRejectedValueOnce(new Error('Server said no')).mockResolvedValue({});
+		const runner = new BulkRunner({ store, refresh, dismiss: add });
+		runner.propose(dismissSpecNotTagged, ['a', 'b'].map(target));
+		await runner.confirm();
+		expect(runner.counts).toMatchObject({ done: 0, failed: 2 });
+		expect(runner.problems[0].reason).toContain('Server said no');
+
+		await runner.retry();
+		expect(runner.counts).toMatchObject({ done: 2, failed: 0 });
+		expect(add).toHaveBeenCalledTimes(2);
 	});
 });

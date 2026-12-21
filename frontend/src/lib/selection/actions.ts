@@ -13,7 +13,9 @@ export type BulkActionId =
 	| 'addTag'
 	| 'removeTag'
 	| 'print'
-	| 'delete';
+	| 'delete'
+	/** Cleanup lists only: Dismiss · reason, labelled by the list's kind (`dismissLabel`). */
+	| 'dismiss';
 
 /** Called with the pressed action; the screen decides what runs on its selection. */
 export type BulkActionHandler = (id: BulkActionId) => void | Promise<void>;
@@ -49,6 +51,7 @@ const LABELS: Record<BulkActionId, string> = {
 	removeTag: 'Remove tag',
 	print: 'Print',
 	delete: 'Delete',
+	dismiss: 'Dismiss',
 };
 
 /** The button label; the desk bar says "Print tags" where the phone says "Print". */

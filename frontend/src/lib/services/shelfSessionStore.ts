@@ -58,6 +58,19 @@ export interface ShelfCardRecord {
 	photoIds: string[];
 	/** The AI's custom field values (display name to text), carried to Submit all (#171). */
 	customFields?: Record<string, string>;
+	/** Earlier cards the person answered "Two of them" to (#178): the pair's warning stays cleared. */
+	notSame?: string[];
+}
+
+/**
+ * What "Same thing" added to the earlier card (#178), so Put back can undo exactly that: the
+ * photo ids it appended, the empty fields it filled (with the value written) and the tag number
+ * it moved over (with its Move tag here holder).
+ */
+export interface ShelfCardMerge {
+	photoIds: string[];
+	fields: { name: string; value: string }[];
+	tag: string | null;
 }
 
 /**
@@ -69,7 +82,7 @@ export interface ShelfCardRecord {
 export type ShelfLeftOutReason =
 	| { kind: 'removed' }
 	| { kind: 'have'; itemId: string; itemName: string; will: string; plan?: unknown }
-	| { kind: 'same'; cardId: string };
+	| { kind: 'same'; cardId: string; merged?: ShelfCardMerge };
 
 /**
  * A left-out entry keeps the whole card (it is no longer in `cards`, so Submit all, Print n and

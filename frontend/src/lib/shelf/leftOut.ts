@@ -7,6 +7,7 @@
  * `{kind:'have', ...}` ("already have it · will update: ..."), #178 `{kind:'same', cardId}`
  * ("same as card 3"). `reasonText` words every reason for the list.
  */
+import { undoMerge } from '$lib/shelf/mergeCards';
 import type {
 	ShelfCardRecord,
 	ShelfLeftOutReason,
@@ -46,6 +47,8 @@ export function putBack(record: ShelfSessionRecord, cardId: string): boolean {
 	const entry = record.leftOut.find((e) => e.id === cardId);
 	if (!entry) return false;
 	record.leftOut = record.leftOut.filter((e) => e !== entry);
+	if (entry.reason.kind === 'same' && entry.reason.merged)
+		undoMerge(record, entry.reason.cardId, entry.reason.merged);
 	record.cards.splice(insertAt(record, entry.card, entry.slot), 0, entry.card);
 	return true;
 }

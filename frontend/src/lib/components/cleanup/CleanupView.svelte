@@ -11,10 +11,11 @@
 	import BackLink from '$lib/components/BackLink.svelte';
 	import { cleanupHref } from '$lib/cleanup/kinds';
 	import { oneAtATimeHref } from '$lib/cleanup/queue';
+	import { walkHref, walkRooms } from '$lib/cleanup/rooms';
 	import Chip from '$lib/components/Chip.svelte';
 	import { CleanupSelection } from '$lib/cleanup/cleanupSelection.svelte';
 	import { cleanupScreen } from '$lib/cleanup/layout';
-	import { CLEANUP_KINDS, type CleanupKindId } from '$lib/cleanup/kinds';
+	import { CLEANUP_KINDS, WALK_KINDS, countKey, type CleanupKindId } from '$lib/cleanup/kinds';
 	import BulkActionSheets from '$lib/components/selection/BulkActionSheets.svelte';
 	import DeskSelectionBar from '$lib/components/selection/DeskSelectionBar.svelte';
 	import { useSelectionScreen } from '$lib/selection/selectionScreen.svelte';
@@ -68,6 +69,12 @@
 		untrack(() => void page.reload());
 	});
 
+	const walkable = $derived(
+		walkRooms(
+			page.overview?.rooms ?? {},
+			WALK_KINDS.flatMap((k) => (countKey(k) ? [countKey(k) as string] : []))
+		)
+	);
 	const screen = $derived(cleanupScreen({ kind, subject }));
 	const homeHref = $derived(cleanupHref(undefined, undefined, page.scope));
 	const listHref = $derived(cleanupHref(kind, undefined, page.scope));
@@ -148,6 +155,15 @@
 				<Chip href={resolveNavHref(oneAtATimeHref({ in: page.scope }))}
 					>Go through them one at a time</Chip
 				>
+			</div>
+		{/if}
+		{#if device.isTouch && walkable.length > 0}
+			<div class="flex flex-wrap gap-sm" data-testid="walk-chips">
+				{#each walkable as room (room.id)}
+					<Chip href={resolveNavHref(walkHref(room.id))} ariaLabel="Walk {room.name}"
+						>Walk {room.name} · {room.count}</Chip
+					>
+				{/each}
 			</div>
 		{/if}
 		{#if withKinds}

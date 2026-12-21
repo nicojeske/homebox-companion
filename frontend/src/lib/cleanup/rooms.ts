@@ -1,4 +1,4 @@
-import { NO_ROOM, type ProblemRow } from '$lib/api/cleanup';
+import { NO_ROOM, type ProblemRow, type RoomCount } from '$lib/api/cleanup';
 
 /** A Room's header in a walk kind's list, with its rows. */
 export interface RoomGroup {
@@ -35,5 +35,29 @@ export function groupByRoom(rows: readonly ProblemRow[]): RoomGroup[] {
 			: b.id === NO_ROOM
 				? -1
 				: a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+	);
+}
+
+/** `/cleanup/walk/<room id>`: the Room walk (touch devices only). */
+export function walkHref(roomId: string): string {
+	return `/cleanup/walk/${encodeURIComponent(roomId)}`;
+}
+
+/** The Rooms with open walk problems and how many each has (all walk kinds), A to Z; "No room" is not walkable. */
+export function walkRooms(
+	rooms: Record<string, RoomCount[]>,
+	walkKeys: readonly string[]
+): { id: string; name: string; count: number }[] {
+	const byId = new Map<string, { id: string; name: string; count: number }>();
+	for (const key of walkKeys) {
+		for (const r of rooms[key] ?? []) {
+			if (r.id === NO_ROOM || r.count <= 0) continue;
+			const known = byId.get(r.id);
+			if (known) known.count += r.count;
+			else byId.set(r.id, { id: r.id, name: r.name, count: r.count });
+		}
+	}
+	return [...byId.values()].sort((a, b) =>
+		a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
 	);
 }

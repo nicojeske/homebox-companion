@@ -121,3 +121,47 @@ async def test_the_name_threshold_comes_from_the_setting(monkeypatch: pytest.Mon
     config.settings = config.get_settings()
 
     assert [c["id"] for c in _post(http, {"name": "Bosch drill"})] == ["gone", "bits"]
+
+
+def _post_batch(http: TestClient, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    response = http.post(
+        "/items/likely-duplicates/batch", json={"cards": cards}, headers={"X-Local-Date": "2026-12-21"}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["cards"]
+
+
+@pytest.mark.asyncio
+async def test_batch_answers_per_card_with_existing_candidates_and_earlier_cards() -> None:
+    http = await _client(_homebox())
+
+    answers = _post_batch(
+        http,
+        [
+            {"id": "c1", "name": "Bosch drill", "barcode": "4006381333931"},
+            {"id": "c2", "name": "Hammer"},
+            {"id": "c3", "name": "drill Bosch"},
+            {"id": "c4", "name": "Wrench", "serial": "ab 12-34"},
+        ],
+    )
+
+    assert [a["id"] for a in answers] == ["c1", "c2", "c3", "c4"]
+    first = answers[0]["candidates"][0]
+    assert (first["id"], first["reasons"], first["assetId"], first["state"]["status"]) == (
+        "gone",
+        ["barcode", "name"],
+        "000-007",
+        "gone",
+    )
+    assert answers[0]["matches"] == []
+    assert answers[1] == {"id": "c2", "candidates": [], "matches": []}
+    assert answers[2]["matches"] == [{"cardId": "c1", "reasons": ["name"]}]
+    assert [c["id"] for c in answers[3]["candidates"]] == ["lent"]
+    assert answers[3]["matches"] == []
+
+
+@pytest.mark.asyncio
+async def test_batch_with_no_cards_is_empty() -> None:
+    http = await _client(_homebox())
+
+    assert _post_batch(http, []) == []

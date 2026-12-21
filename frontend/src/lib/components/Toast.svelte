@@ -21,7 +21,7 @@
 
 {#if toasts.length > 0}
 	<div
-		class="bottom-nav-offset pointer-events-none fixed inset-x-md z-50 mb-md flex flex-col gap-sm md:left-auto md:right-lg md:w-96"
+		class="bottom-nav-offset pointer-events-none fixed inset-x-md z-overlay mb-md flex flex-col gap-sm md:left-auto md:right-lg md:w-96"
 	>
 		{#each toasts as toast (toast.id)}
 			<div

@@ -16,6 +16,7 @@
 	import { browseWorkflow } from '$lib/workflows/browse.svelte';
 	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
 	import { device } from '$lib/stores/device.svelte';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { registerSearchTarget } from '$lib/navigation/shortcuts';
@@ -155,14 +156,15 @@
 				</div>
 				{#if device.isTouch}
 					<div class="flex shrink-0 items-center gap-sm">
-						<a
-							href={resolve('/scan')}
-							aria-label="Scan a tag"
-							title="Scan a tag"
+						<button
+							type="button"
+							onclick={() => cameraScan.open()}
+							aria-label="Scan a code"
+							title="Scan a code"
 							class="flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-control border border-card-edge bg-oak-raised text-ink transition-colors hover:border-ink-pencil {FOCUS_RING}"
 						>
 							<ScanLine size={20} />
-						</a>
+						</button>
 					</div>
 				{/if}
 			</div>

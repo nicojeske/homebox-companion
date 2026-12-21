@@ -10,7 +10,9 @@
 
 **Shell:** `/login` → Home at `/` (search, shortcuts, Recently added). Phone layout below 1024px (tab bar, More sheet), desktop sidebar and top bar from 1024px.
 
-**Scan flow (touch devices only):** Location → Capture → AI Analysis → Review → Summary → Submit to Homebox. Mouse devices are redirected to Home from `/scan`, `/relocate` and the scan-flow routes.
+**Scan flow (touch devices only):** Location → Capture → AI Analysis → Review → Summary → Submit to Homebox. Mouse devices are redirected to Home from `/relocate` and the scan-flow routes.
+
+**Camera scan (touch devices only):** the Scan button opens a full-screen camera in place (`lib/components/camera/ScanCamera.svelte`, state in `lib/scan/camera/`); codes go to the scan router (`lib/scan/`). `/scan?code=` is only a redirect that applies the scan rule.
 
 ---
 

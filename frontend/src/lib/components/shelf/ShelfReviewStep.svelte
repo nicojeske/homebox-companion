@@ -7,6 +7,9 @@
 	import { shelfAnalysis } from '$lib/workflows/shelfAnalysis.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import ShelfCardRow from './ShelfCardRow.svelte';
+	import ShelfSubmitBar from './ShelfSubmitBar.svelte';
+	import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
+	import { openDone } from '$lib/shelf/navigate';
 
 	/**
 	 * Review (spec #46): the card list, with a notice on top for each tile that failed (Retry,
@@ -25,6 +28,17 @@
 	async function retry(tileId: string): Promise<void> {
 		const result = await shelfAnalysis.retry(tileId);
 		if (result === 'failed') showToast("That tile still couldn't be read.", 'warning');
+	}
+
+	function setName(cardId: string, name: string): void {
+		shelfSession.update((r) => {
+			const card = r.cards.find((c) => c.id === cardId);
+			if (card) card.form.fields.name = { value: name, source: null, pills: [] };
+		});
+	}
+
+	async function retryPhotos(cardId: string): Promise<void> {
+		if ((await shelfSubmit.retryPhotos(cardId)) === 'done') await openDone();
 	}
 
 	function remove(tileId: string): void {
@@ -79,8 +93,16 @@
 	{#if rows.length > 0}
 		<ul class="space-y-sm" aria-label="Cards">
 			{#each rows as row (row.id)}
-				<ShelfCardRow {row} />
+				<ShelfCardRow
+					{row}
+					adding={shelfSubmit.currentId === row.id}
+					retryingPhotos={shelfSubmit.retrying.includes(row.id)}
+					onname={(name) => setName(row.id, name)}
+					onretryphotos={() => void retryPhotos(row.id)}
+				/>
 			{/each}
 		</ul>
 	{/if}
+
+	<ShelfSubmitBar />
 </div>

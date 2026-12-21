@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { newSessionRecord } from '$lib/services/shelfSessionStore';
+import { buildCards } from './cards.svelte';
+import { blockerLine, cardBlockers, photoIssueText, submitState } from './submit';
+import { newTile } from './tiles';
+
+const make = (id: string, name: string) => {
+	const [c] = buildCards([{ name } as never], {
+		tile: newTile(`t${id}`, 'p'),
+		location: { id: 'l', path: 'A' },
+		lookup: null,
+		knownTags: [],
+		defaultTag: null,
+	});
+	return { ...c, id };
+};
+
+describe('submit state', () => {
+	it('a card without a name is a No name blocker until it has one', () => {
+		const c = make('a', '');
+		expect(cardBlockers(c)).toEqual(['noName']);
+		c.form.fields.name.value = 'Hinge';
+		expect(cardBlockers(c)).toEqual([]);
+	});
+
+	it('the bar line counts blocked cards and lists only the kinds that apply', () => {
+		const record = {
+			...newSessionRecord('l', 'review', 0),
+			cards: [make('a', ''), make('b', ' '), make('c', 'X')],
+		};
+		expect(blockerLine(submitState(record))).toBe('2 need a look before Submit all (No name)');
+		record.cards[0].form.fields.name.value = 'A';
+		record.cards[1].form.fields.name.value = 'B';
+		expect(blockerLine(submitState(record))).toBeNull();
+	});
+
+	it('a left-out card neither blocks nor counts', () => {
+		const record = {
+			...newSessionRecord('l', 'review', 0),
+			cards: [make('a', ''), make('b', 'X')],
+			leftOut: [{ id: 'a', reason: 'removed' }],
+		};
+		const state = submitState(record);
+		expect(state.blocked).toEqual([]);
+		expect(state.included.map((c) => c.id)).toEqual(['b']);
+	});
+
+	it('tells failed, photo-issue and finished cards apart', () => {
+		const record = {
+			...newSessionRecord('l', 'review', 0),
+			cards: [make('a', 'A'), make('b', 'B'), make('c', 'C')],
+		};
+		record.cards[0].submit = { error: 'No connection' };
+		record.cards[1].submit = {
+			item: { id: 'i', name: 'B', assetId: null },
+			photosLeft: ['p'],
+			photoTotal: 3,
+		};
+		record.cards[2].submit = { item: { id: 'j', name: 'C', assetId: null }, photosLeft: [] };
+		const state = submitState(record);
+		expect(state.failed.map((c) => c.id)).toEqual(['a']);
+		expect(state.photoIssues.map((c) => c.id)).toEqual(['b']);
+		expect(state.allAdded).toBe(false);
+		expect(photoIssueText(record.cards[1])).toBe("1 of 3 photos didn't upload");
+		expect(photoIssueText(record.cards[2])).toBeNull();
+	});
+});

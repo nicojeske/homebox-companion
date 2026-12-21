@@ -4,6 +4,7 @@
  * nothing. The components only draw these; #171 to #179 add their fields (blockers, marks) here.
  */
 import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
+import { cardBlockers, photoIssueText, type BlockerKind } from './submit';
 
 export interface CardRow {
 	id: string;
@@ -18,6 +19,16 @@ export interface CardRow {
 	number: string | null;
 	/** The card's own path when its location differs from the shelf, else null (a pin). */
 	pin: string | null;
+	/** What stops the card (#171): a red border, and for No name a field on the card. */
+	blockers: BlockerKind[];
+	/** The AI's description: the name field's placeholder. */
+	placeholder: string;
+	/** Submit all made the card's item (#171). */
+	added: boolean;
+	/** "Couldn't add: reason" after a failed try. */
+	error: string | null;
+	/** "1 of 3 photos didn't upload" while photos are owed. */
+	photoIssue: string | null;
 }
 
 export function cardRows(
@@ -36,6 +47,11 @@ export function cardRows(
 			number: fields.assetTag.value.trim() || null,
 			pin:
 				location && location.id !== record.location ? (pathOf(location.id) ?? location.path) : null,
+			blockers: cardBlockers(card),
+			placeholder: fields.description.value.trim() || 'Name it',
+			added: !!card.submit?.item,
+			error: card.submit?.item ? null : (card.submit?.error ?? null),
+			photoIssue: photoIssueText(card),
 		};
 	});
 }

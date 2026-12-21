@@ -58,6 +58,20 @@ export interface ShelfCardRecord {
 	photoIds: string[];
 	/** The AI's custom field values (display name to text), carried to Submit all (#171). */
 	customFields?: Record<string, string>;
+	/** What Submit all did with the card (#171); absent until the run reaches it. */
+	submit?: ShelfCardSubmit;
+}
+
+/**
+ * Submit all's record on a card: the item once it exists (the card then never creates again),
+ * the photo ids that still have to go up, and why the last try failed.
+ */
+export interface ShelfCardSubmit {
+	item?: { id: string; name: string; assetId: string | null; updated?: boolean };
+	photosLeft?: string[];
+	/** The card's photo count when its item was made ("1 of 3 photos didn't upload"). */
+	photoTotal?: number;
+	error?: string;
 }
 
 export interface ShelfLeftOutRecord {

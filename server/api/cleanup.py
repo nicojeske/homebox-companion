@@ -26,6 +26,7 @@ from ..schemas.cleanup import (
     GroupList,
     GroupModel,
     MemberModel,
+    PlaceModel,
     ProblemRowModel,
     ProblemRows,
     RoomCountModel,
@@ -117,6 +118,10 @@ def _group(group: Group) -> GroupModel:
         id=group.id,
         members=[_member(member) for member in group.members],
         reasons=list(group.reasons),
+        places=[
+            PlaceModel(id=p.id, name=p.name, path=list(p.path), itemCount=p.item_count, goneCount=p.gone_count)
+            for p in group.places
+        ],
     )
 
 

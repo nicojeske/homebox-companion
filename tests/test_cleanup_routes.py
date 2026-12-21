@@ -46,7 +46,14 @@ async def test_counts_rooms_and_the_dismissed_count(tmp_path: Path) -> None:
 
     body = http.get("/cleanup").json()
 
-    assert body["counts"] == {"no_photo": 2, "not_tagged": 1, "vague_name": 1, "catch_all": 0, "duplicate": 0}
+    assert body["counts"] == {
+        "no_photo": 2,
+        "not_tagged": 1,
+        "vague_name": 1,
+        "catch_all": 0,
+        "duplicate": 0,
+        "location": 0,
+    }
     assert body["total"] == 4
     assert body["rooms"]["no_photo"] == [{"id": "garage", "name": "Garage", "count": 2}]
     assert (body["dismissed"], body["building"]) == (0, False)
@@ -156,3 +163,38 @@ async def test_groups_list_a_desk_kinds_groups_and_follow_dismissals_and_scope(t
     assert http.get("/cleanup/groups", params={"kind": "duplicate"}).json() == {"groups": []}
     http.request("DELETE", "/cleanup/dismissals", json={"dismissals": [pair]})
     assert len(http.get("/cleanup/groups", params={"kind": "duplicate"}).json()["groups"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_location_groups_name_places_and_count_in_the_overview(tmp_path: Path) -> None:
+    http = await _http(tmp_path)
+    from server.dependencies import get_client, get_search_index
+
+    index = http.app.dependency_overrides[get_search_index]()
+    homebox = http.app.dependency_overrides[get_client]()
+    homebox.add_location("attic", "Attic", parent="garage")
+    homebox.add_location("loft", "Lofts", parent="garage")
+    homebox.add_location("loft2", "Loft", parent="garage")
+    homebox.add_item("fan", "Fan", parent="loft", **GOOD)
+    homebox.add_item("lamp", "Lamp", parent="loft2", **GOOD)
+    await index.refresh(homebox, "token")
+
+    body = http.get("/cleanup/groups", params={"kind": "location"}).json()
+
+    assert [(g["id"], g["reasons"], [p["id"] for p in g["places"]], g["members"]) for g in body["groups"]] == [
+        ("attic", ["empty"], ["attic"], []),
+        ("loft", ["name"], ["loft2", "loft"], []),
+    ]
+    assert body["groups"][1]["places"][0] == {
+        "id": "loft2",
+        "name": "Loft",
+        "path": ["Garage", "Loft"],
+        "itemCount": 1,
+        "goneCount": 0,
+    }
+    overview = http.get("/cleanup").json()
+    assert overview["counts"]["location"] == 2
+    assert overview["total"] == sum(overview["counts"].values())
+    assert len(http.get("/cleanup/groups", params={"kind": "location", "in": "attic"}).json()["groups"]) == 1
+    http.post("/cleanup/dismissals", json={"dismissals": [{"kind": "empty_location", "subject": ["attic"]}]})
+    assert [g["id"] for g in http.get("/cleanup/groups", params={"kind": "location"}).json()["groups"]] == ["loft"]

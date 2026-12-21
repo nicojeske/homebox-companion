@@ -12,6 +12,7 @@
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { safeReturnTo } from '$lib/navigation/returnTo';
 import type { MoveCode } from '$lib/scan/moveCode';
+import { destinationShort, destinationText, type MoveDestination } from '$lib/move/destinationText';
 import type { Destination, WriteOutcome } from '$lib/services/destinationWriter';
 import type { UndoEntry, UndoStore } from '$lib/services/undoStore.svelte';
 
@@ -53,7 +54,7 @@ interface SessionRow {
 	name: string;
 	photoId: string | null;
 	/** The Destination the row was filed under (Retry writes to this one). */
-	under: LocationDestination;
+	under: MoveDestination;
 	status: LogRow['status'];
 	label: string;
 	reason: string;
@@ -81,16 +82,28 @@ export class MoveTask {
 		this.#deps = deps;
 	}
 
-	/** The Destination (a location for now), or null before one is set. */
-	get destination(): LocationDestination | null {
+	/** The Destination (a location, Lend to or Gone), or null before one is set. */
+	get destination(): MoveDestination | null {
 		const d = this.#deps.store.destination;
+		return d?.kind === 'location' || d?.kind === 'lend' || d?.kind === 'gone' ? d : null;
+	}
+
+	/** The Destination's location, for the picker's "here"; null for Lend to and Gone. */
+	get location(): LocationDestination | null {
+		const d = this.destination;
 		return d?.kind === 'location' ? d : null;
 	}
 
 	/** "Home › Garage": the full path of the Destination. */
 	get destinationPath(): string {
+		return this.destinationText?.title ?? '';
+	}
+
+	/** The divider's words: its title and, for Lend to and Gone, the line under it. */
+	get destinationText(): { title: string; detail: string | null } | null {
 		const d = this.destination;
-		return d ? [...(d.path ?? this.#path), d.name].join(' › ') : '';
+		if (!d) return null;
+		return destinationText(d.kind === 'location' ? { ...d, path: d.path ?? this.#path } : d);
 	}
 
 	get visitRows(): LogRow[] {
@@ -154,6 +167,11 @@ export class MoveTask {
 			this.#deps.toast('Could not read that location', 'error');
 			return false;
 		}
+	}
+
+	/** Make Lend to a Borrower or Gone for a reason the Destination (the picker's other tabs). */
+	async setDestination(destination: Exclude<MoveDestination, LocationDestination>): Promise<void> {
+		await this.#deps.store.setDestination(destination);
 	}
 
 	async undo(key: string): Promise<void> {
@@ -222,7 +240,7 @@ export class MoveTask {
 				name: outcome.name,
 				photoId: outcome.photoId,
 				label: outcome.label,
-				destination: row.under.name,
+				destination: destinationShort(row.under),
 				snapshot: outcome.snapshot,
 			});
 			row.entryId = entry.id;
@@ -244,7 +262,7 @@ export class MoveTask {
 			itemId: row.itemId,
 			name: row.name,
 			photoId: row.photoId,
-			destination: row.under.name,
+			destination: destinationShort(row.under),
 			status: row.status,
 			label: row.label,
 			reason: row.reason,

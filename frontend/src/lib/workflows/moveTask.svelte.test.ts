@@ -122,6 +122,69 @@ describe('Destination', () => {
 	});
 });
 
+describe('Lend to and Gone Destinations', () => {
+	it('Lend to becomes the Destination, shown as its divider text, and survives a reload', async () => {
+		const first = makeTask();
+		await first.task.start();
+		await first.task.setDestination({ kind: 'lend', borrower: 'Jonas', dueBack: '2026-12-01' });
+		expect(first.task.destinationText).toEqual({
+			title: 'Lend to Jonas',
+			detail: 'since today · due back 1 Dec · items keep their place',
+		});
+
+		const later = makeTask(first.store);
+		await later.task.start();
+		expect(later.task.destination).toMatchObject({ kind: 'lend', borrower: 'Jonas' });
+	});
+
+	it('files a scanned item under it and names the Borrower in the row', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.setDestination({ kind: 'lend', borrower: 'Jonas' });
+		outcomes = [done('lent')];
+		expect(await task.handleCode(code('drill'))).toBe(true);
+		await task.whenIdle();
+		expect(fileUnder).toHaveBeenCalledWith('i1', { kind: 'lend', borrower: 'Jonas' });
+		expect(task.visitRows[0]).toMatchObject({ destination: 'Jonas', label: 'lent', canUndo: true });
+	});
+
+	it('a no-op row (already lent) has no Undo', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.setDestination({ kind: 'lend', borrower: 'Jonas' });
+		outcomes = [{ kind: 'noop', label: 'already lent to Jonas', name: 'Drill', photoId: null }];
+		await task.handleCode(code('drill'));
+		await task.whenIdle();
+		expect(task.visitRows[0]).toMatchObject({
+			status: 'noop',
+			label: 'already lent to Jonas',
+			canUndo: false,
+		});
+	});
+
+	it('changing the Destination never touches items already filed', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.setDestination({ kind: 'gone', reason: 'Sold' });
+		await task.handleCode(code('drill'));
+		await task.whenIdle();
+		await task.setDestination({ kind: 'lend', borrower: 'Ben' });
+		expect(fileUnder).toHaveBeenCalledTimes(1);
+		expect(task.visitRows[0].destination).toBe('Gone');
+		expect(task.destinationText).toEqual({
+			title: 'Lend to Ben',
+			detail: 'since today · items keep their place',
+		});
+	});
+
+	it('Gone reads "Gone · Sold" dated today', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.setDestination({ kind: 'gone', reason: 'Sold' });
+		expect(task.destinationText).toEqual({ title: 'Gone · Sold', detail: 'dated today' });
+	});
+});
+
 describe('filing items', () => {
 	async function ready() {
 		const made = makeTask();

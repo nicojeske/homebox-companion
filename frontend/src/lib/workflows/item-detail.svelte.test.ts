@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/api/items', () => ({ items: { get: vi.fn(), update: vi.fn() } }));
+vi.mock('$lib/api/items', () => ({
+	items: { get: vi.fn(), update: vi.fn(), returned: vi.fn(), undoState: vi.fn() },
+}));
 vi.mock('$lib/api/settings', () => ({ customFields: { list: vi.fn() } }));
 vi.mock('$lib/api/printer', () => ({
 	CONFIRM_REQUIRED_STATUS: 428,
@@ -289,5 +291,64 @@ describe('inline rows', () => {
 
 		workflow.openRow('manufacturer');
 		expect(workflow.rowError).toBeNull();
+	});
+});
+
+describe('Returned', () => {
+	const LOAN = {
+		lentTo: 'Jonas',
+		lentSince: '2026-11-12',
+		dueBack: '2026-12-01',
+		overdue: true,
+		dueToday: false,
+		daysOverdue: 18,
+	};
+	const lent = { ...item(null), state: { status: 'lent', loan: LOAN } };
+	const home = { ...item(null), state: { status: 'home', loan: null } };
+	const RESULT = {
+		message: 'Returned',
+		undo: {
+			before: { fields: { 'Lent to': 'Jonas' }, entity: {} },
+			after: { fields: {}, entity: {} },
+		},
+		state: home.state,
+	};
+
+	async function loaded() {
+		vi.mocked(itemsApi.get).mockResolvedValue(lent as never);
+		const workflow = new ItemDetailWorkflow();
+		await workflow.load('i1');
+		return workflow;
+	}
+
+	it('ends the loan, reloads the item and toasts Returned with an Undo that puts it back', async () => {
+		const workflow = await loaded();
+		vi.mocked(itemsApi.returned).mockResolvedValue(RESULT as never);
+		vi.mocked(itemsApi.get).mockResolvedValue(home as never);
+
+		expect(await workflow.returned()).toBe(true);
+
+		expect(itemsApi.returned).toHaveBeenCalledWith('i1');
+		expect(workflow.item?.state.status).toBe('home');
+		const toast = uiStore.toasts.at(-1);
+		expect(toast?.message).toBe('Returned');
+		expect(toast?.action?.label).toBe('Undo');
+
+		vi.mocked(itemsApi.undoState).mockResolvedValue({ ...RESULT, message: 'Undone' } as never);
+		vi.mocked(itemsApi.get).mockResolvedValue(lent as never);
+		if (toast?.action && 'run' in toast.action) toast.action.run();
+		await vi.waitFor(() => expect(workflow.item?.state.status).toBe('lent'));
+		expect(itemsApi.undoState).toHaveBeenCalledWith('i1', RESULT.undo);
+	});
+
+	it("toasts the server's words when the change is refused, and stays as it was", async () => {
+		const workflow = await loaded();
+		vi.mocked(itemsApi.returned).mockRejectedValue(new ApiError(409, 'Drill is not lent out'));
+
+		expect(await workflow.returned()).toBe(false);
+
+		expect(uiStore.toasts.at(-1)?.message).toBe('Drill is not lent out');
+		expect(workflow.item?.state.status).toBe('lent');
+		expect(workflow.stateChanging).toBe(false);
 	});
 });

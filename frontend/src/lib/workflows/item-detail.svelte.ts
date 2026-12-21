@@ -8,7 +8,7 @@
  * the item. With no ETag/versioning in Homebox, two pages editing the same item can still
  * overwrite each other's field, but only that field.
  */
-import { items as itemsApi } from '$lib/api/items';
+import { items as itemsApi, type StateChangeResult } from '$lib/api/items';
 import { ApiError } from '$lib/api/client';
 import { itemFill } from '$lib/api/itemFill';
 import {
@@ -17,9 +17,11 @@ import {
 	type CustomFieldDefinition,
 } from '$lib/api/settings';
 import { showToast } from '$lib/stores/ui.svelte';
+import { changeItemState } from '$lib/services/itemStateChange';
 import { createLogger } from '$lib/utils/logger';
 import { itemRow, rowChange } from '$lib/utils/itemRows';
 import { openTagSuggestions, rowSuggestions, type RowSuggestions } from '$lib/utils/photoFill';
+import { imageFiles, uploadErrorMessage } from '$lib/utils/photoUpload';
 import { assetIdNumber, formatAssetId, isTagged } from '$lib/utils/assetId';
 import {
 	pairUp,
@@ -73,6 +75,7 @@ export class ItemDetailWorkflow {
 
 	private _isLoading = $state(false);
 	private _isSaving = $state(false);
+	private _stateChanging = $state(false);
 	private _isPrinting = $state(false);
 	private _error = $state<string | null>(null);
 
@@ -150,6 +153,11 @@ export class ItemDetailWorkflow {
 
 	get isSaving(): boolean {
 		return this._isSaving;
+	}
+
+	/** An item state change (Returned, Lend, Gone…) is being written. */
+	get stateChanging(): boolean {
+		return this._stateChanging;
 	}
 
 	/** A tag is being printed for this item. */
@@ -421,6 +429,44 @@ export class ItemDetailWorkflow {
 	}
 
 	// =========================================================================
+	// ITEM STATE (spec #40, State changes)
+	// =========================================================================
+
+	/** Returned: the loan is over. The toast's Undo puts it back. */
+	returned(): Promise<boolean> {
+		return this.changeState((itemId) => itemsApi.returned(itemId));
+	}
+
+	/**
+	 * Make one item state change through the server's item state service: reload the item, then
+	 * the toast names the change with Undo (`changeItemState`). Lend, Gone, Not gone after all and
+	 * Move call this with their API call. A refusal (409/422) toasts the server's words.
+	 */
+	async changeState(change: (itemId: string) => Promise<StateChangeResult>): Promise<boolean> {
+		const item = this._item;
+		if (!item || this._stateChanging) return false;
+		this._stateChanging = true;
+		try {
+			await changeItemState(item.id, change, () => this.reloadIf(item.id));
+		} catch (error) {
+			log.error('Item state change failed', error);
+			const refused = error instanceof ApiError && (error.status === 409 || error.status === 422);
+			showToast(refused ? error.message : 'Could not save. Try again.', 'error');
+			return false;
+		} finally {
+			this._stateChanging = false;
+		}
+		await this.reloadIf(item.id);
+		return true;
+	}
+
+	/** Reload after a write to `itemId`, if the page still shows that item; a failure only logs. */
+	private async reloadIf(itemId: string): Promise<void> {
+		if (this._item?.id !== itemId) return;
+		await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+	}
+
+	// =========================================================================
 	// TAG PRINTING
 	// =========================================================================
 
@@ -521,16 +567,46 @@ export class ItemDetailWorkflow {
 	// ATTACHMENTS
 	// =========================================================================
 
-	async uploadAttachment(file: File): Promise<boolean> {
-		if (!this._item) return false;
+	private _photosUploading = $state(false);
+	private _photoError = $state<string | null>(null);
+
+	/** Photos from the strip's + tile, a drop or a paste are being uploaded. */
+	get photosUploading(): boolean {
+		return this._photosUploading;
+	}
+
+	/** Why the last photo could not be added; shown on the photo strip. */
+	get photoError(): string | null {
+		return this._photoError;
+	}
+
+	/**
+	 * Add photos to the item, one after another, through the server's upload (which compresses
+	 * large photos to the configured image quality). The item reloads after each, so the strip
+	 * shows it at once. Files that are not images are left out; the first failure stops and its
+	 * reason goes to `photoError`. True when every image was added.
+	 */
+	async addPhotos(files: Iterable<File>): Promise<boolean> {
+		if (!this._item || this._photosUploading) return false;
+		const { images } = imageFiles(files);
+		if (images.length === 0) {
+			this._photoError = 'Only photos can be added.';
+			return false;
+		}
+		this._photosUploading = true;
+		this._photoError = null;
 		try {
-			await itemsApi.uploadAttachment(this._item.id, file);
-			await this.refresh();
+			for (const image of images) {
+				await itemsApi.uploadAttachment(this._item.id, image);
+				await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+			}
 			return true;
 		} catch (error) {
-			log.error('Failed to upload attachment', error);
-			showToast('Failed to upload photo', 'error');
+			log.error('Failed to upload a photo', error);
+			this._photoError = uploadErrorMessage(error);
 			return false;
+		} finally {
+			this._photosUploading = false;
 		}
 	}
 
@@ -574,8 +650,10 @@ export class ItemDetailWorkflow {
 		this._openRow = null;
 		this._rowError = null;
 		this._rowSaving = false;
+		this._photoError = null;
 		this._isLoading = false;
 		this._isSaving = false;
+		this._stateChanging = false;
 		this._error = null;
 	}
 }

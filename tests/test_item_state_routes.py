@@ -1,0 +1,108 @@
+"""The item state endpoints (spec #40): lend, returned and undo, with today from the device."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from tests.test_item_state import LENT, _Homebox, _item, _texts
+
+DEVICE_TODAY = {"X-Local-Date": "2026-12-19"}
+
+
+def _make(item: dict[str, Any]) -> tuple[TestClient, _Homebox]:
+    from server.api import item_state as module
+    from server.dependencies import get_client, get_token
+
+    stub = _Homebox(item)
+    app = FastAPI()
+    app.include_router(module.router)
+    app.dependency_overrides[get_client] = lambda: stub
+    app.dependency_overrides[get_token] = lambda: "t"
+    return TestClient(app), stub
+
+
+def test_lend_uses_the_device_date_and_answers_with_the_snapshot() -> None:
+    client, stub = _make(_item())
+
+    response = client.post(
+        "/items/item-1/state/lend", json={"borrower": "Jonas", "dueBack": "2026-12-01"}, headers=DEVICE_TODAY
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["message"] == "Lent to Jonas"
+    assert body["undo"] == {
+        "before": {"fields": {"Lent to": None, "Lent since": None, "Due back": None}, "entity": {}},
+        "after": {"fields": {"Lent to": "Jonas", "Lent since": "2026-12-19", "Due back": "2026-12-01"}, "entity": {}},
+    }
+    assert body["state"]["loan"] == {
+        "lentTo": "Jonas",
+        "lentSince": "2026-12-19",
+        "dueBack": "2026-12-01",
+        "overdue": True,
+        "dueToday": False,
+        "daysOverdue": 18,
+    }
+    assert _texts(stub.item)["Lent since"] == "2026-12-19"
+
+
+def test_lend_refuses_a_bad_date_and_unknown_keys() -> None:
+    client, stub = _make(_item())
+
+    assert client.post("/items/item-1/state/lend", json={"borrower": "J", "dueBack": "1 Dec"}).status_code == 422
+    assert client.post("/items/item-1/state/lend", json={"borrower": "J", "name": "x"}).status_code == 422
+    assert stub.update_calls == []
+
+
+def test_returned_then_undo_puts_the_loan_back() -> None:
+    client, stub = _make(_item(**LENT))
+
+    returned = client.post("/items/item-1/state/returned", headers=DEVICE_TODAY)
+    assert returned.status_code == 200
+    assert returned.json()["state"] == {"status": "home", "loan": None}
+
+    undone = client.post("/items/item-1/state/undo", json=returned.json()["undo"], headers=DEVICE_TODAY)
+
+    assert undone.status_code == 200
+    assert {k: v for k, v in _texts(stub.item).items() if k in LENT} == LENT
+    assert undone.json()["state"]["loan"]["daysOverdue"] == 18
+
+
+def test_undo_refuses_names_no_state_change_writes() -> None:
+    client, stub = _make(_item())
+
+    sneaky = {"before": {"fields": {"Barcode": None}}, "after": {"fields": {"Barcode": "4006381333931"}}}
+    response = client.post("/items/item-1/state/undo", json=sneaky)
+
+    assert response.status_code == 422
+    assert stub.update_calls == []
+
+
+def test_returned_at_home_is_a_conflict() -> None:
+    client, _ = _make(_item())
+
+    response = client.post("/items/item-1/state/returned")
+
+    assert response.status_code == 409
+    assert "not lent out" in response.json()["detail"]
+
+
+def test_item_detail_carries_the_state_for_the_device_date() -> None:
+    from server.api import items as items_module
+    from server.dependencies import get_client, get_token
+
+    stub = _Homebox(_item(**{**LENT, "Due back": "2026-12-19"}))
+    app = FastAPI()
+    app.include_router(items_module.router)
+    app.dependency_overrides[get_client] = lambda: stub
+    app.dependency_overrides[get_token] = lambda: "t"
+
+    due_today = TestClient(app).get("/items/item-1", headers=DEVICE_TODAY).json()["state"]
+    late = TestClient(app).get("/items/item-1", headers={"X-Local-Date": "2026-12-21"}).json()["state"]
+
+    assert due_today["loan"]["dueToday"] is True
+    assert due_today["loan"]["overdue"] is False
+    assert (late["loan"]["overdue"], late["loan"]["daysOverdue"]) == (True, 2)

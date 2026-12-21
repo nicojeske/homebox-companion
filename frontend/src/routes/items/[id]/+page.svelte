@@ -4,11 +4,12 @@
 	import { Package } from 'lucide-svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
+	import Stamp from '$lib/components/Stamp.svelte';
 	import ItemActions from '$lib/components/item-page/ItemActions.svelte';
 	import ItemCard from '$lib/components/item-page/ItemCard.svelte';
 	import ItemDetails from '$lib/components/item-page/ItemDetails.svelte';
 	import ItemFoot from '$lib/components/item-page/ItemFoot.svelte';
-	import ItemPhotos from '$lib/components/item-page/ItemPhotos.svelte';
+	import ItemStatusCard from '$lib/components/item-page/ItemStatusCard.svelte';
 	import ItemTagRow from '$lib/components/item-page/ItemTagRow.svelte';
 	import { items as itemsApi } from '$lib/api/items';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
@@ -22,6 +23,7 @@
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { createLogger } from '$lib/utils/logger';
+	import { stampFor } from '$lib/utils/itemState';
 
 	/**
 	 * The item page, "Fix-it" (spec #40): the item card, then everything else. No edit mode:
@@ -34,9 +36,11 @@
 	const item = $derived(itemDetailWorkflow.item);
 
 	let homeboxUrl = $state<string | null>(null);
-	let photos = $state<ItemPhotos | null>(null);
 
 	$effect(() => useFullWidth());
+
+	/** The card's status stamp (Lent, Due today, Overdue · n days); none at home. */
+	const stamp = $derived(item ? stampFor(item.state) : null);
 
 	// The card photo (DESIGN.md, Item photos): the primary photo; the stand-in tile while it
 	// loads, when there is none or when it fails.
@@ -66,12 +70,6 @@
 			revoke?.();
 		};
 	});
-
-	/** The card photo opens the viewer; with no photo it takes you to the Photos section. */
-	function openPhotos(): void {
-		if (item && item.attachments.length > 0) photos?.openViewer(cardPhotoId);
-		else photos?.reveal();
-	}
 
 	// Scans reach this page through the app-wide scan router: outside an edit the scan rule
 	// opens what was scanned; while the asset ID edit is open, `AssetIdInput` holds the scans.
@@ -116,6 +114,10 @@
 	});
 </script>
 
+{#snippet cardStamp()}
+	{#if stamp}<Stamp status={stamp.status} label={stamp.label} anchored />{/if}
+{/snippet}
+
 <div class="flex flex-col gap-lg pb-section pt-sm font-interface text-ink">
 	<BackLink href="/browse" label="Back to Browse" />
 
@@ -135,13 +137,13 @@
 			class="grid grid-cols-1 items-start gap-section lg:grid-cols-[minmax(380px,520px)_minmax(0,1fr)]"
 		>
 			<div class="flex flex-col gap-md">
-				<ItemCard {item} photoUrl={cardPhotoUrl} onphoto={openPhotos} />
+				<ItemCard {item} photoUrl={cardPhotoUrl} stamp={stamp ? cardStamp : undefined} />
+				<ItemStatusCard state={item.state} />
 				<ItemActions {item} />
 			</div>
 			<div class="flex min-w-0 flex-col gap-section">
 				<ItemDetails {item} />
 				<ItemTagRow {item} />
-				<ItemPhotos bind:this={photos} {item} />
 				<ItemFoot {item} {homeboxUrl} />
 			</div>
 		</div>

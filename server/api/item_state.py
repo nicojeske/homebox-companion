@@ -5,6 +5,7 @@
 - ``POST /items/{id}/state/returned``: the loan is over.
 - ``POST /items/{id}/state/gone``: the item left the household (sold, given away, thrown away, lost).
 - ``POST /items/{id}/state/not-gone``: Not gone after all.
+- ``POST /items/{id}/state/move``: move to a location; ends a loan, brings a gone item back.
 - ``POST /items/{id}/state/undo``: write back the ``undo`` snapshot any of these answered with.
 
 Each answers ``StateChangeResponse``: the toast's words, the snapshot for its Undo and the new
@@ -19,11 +20,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from homebox_companion import HomeboxClient
-from server.schemas.item_state import GoneRequest, LendRequest, StateChangeResponse, StateUndo
+from server.schemas.item_state import GoneRequest, LendRequest, MoveRequest, StateChangeResponse, StateUndo
 from server.services.borrowers import Borrowers
 from server.services.item_state import (
     Gone,
     Lend,
+    Move,
     NotGone,
     Returned,
     StateChange,
@@ -84,6 +86,12 @@ async def mark_gone(item_id: str, request: GoneRequest, ctx: Context) -> StateCh
 async def not_gone(item_id: str, ctx: Context) -> StateChangeResponse:
     """Not gone after all: un-archives, clears the gone and sold fields (409 when not gone)."""
     return await ctx.change(item_id, NotGone())
+
+
+@router.post("/items/{item_id}/state/move")
+async def move_item(item_id: str, request: MoveRequest, ctx: Context) -> StateChangeResponse:
+    """Move: sets the location; a lent item's loan ends, a gone item comes back (409 when already there)."""
+    return await ctx.change(item_id, Move(request.location_id))
 
 
 @router.post("/items/{item_id}/state/undo")

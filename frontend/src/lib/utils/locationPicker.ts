@@ -1,0 +1,52 @@
+/**
+ * The location picker's list (spec #40, Move): the location tree as indented rows, or, once the
+ * user types, the matching locations with their full path. Pure; the sheet draws it.
+ */
+
+import type { FlatLocation } from '$lib/stores/locations.svelte';
+
+const SEPARATOR = ' › ';
+
+export interface PickerRow {
+	id: string;
+	name: string;
+	/** The container's path ("Garage › Workbench"), empty for a top-level location. */
+	parentPath: string;
+	/** Nesting level of the tree (0 = top level). */
+	depth: number;
+	/** The item is in this location already. */
+	here: boolean;
+}
+
+function toRow(entry: FlatLocation, currentId: string | null | undefined): PickerRow {
+	const names = entry.path.split(SEPARATOR);
+	return {
+		id: entry.location.id,
+		name: entry.location.name,
+		parentPath: names.slice(0, -1).join(SEPARATOR),
+		depth: names.length - 1,
+		here: entry.location.id === currentId,
+	};
+}
+
+/**
+ * The rows to show. No query: the whole tree, depth-first. A query: every location whose path
+ * holds every typed word (case-insensitive), names that start with the first word before the
+ * rest, in tree order within each group.
+ */
+export function pickerRows(
+	flat: readonly FlatLocation[],
+	query: string,
+	currentId?: string | null
+): PickerRow[] {
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	if (words.length === 0) return flat.map((entry) => toRow(entry, currentId));
+	const matches = flat.filter((entry) => {
+		const path = entry.path.toLowerCase();
+		return words.every((word) => path.includes(word));
+	});
+	const starts = (entry: FlatLocation) => entry.location.name.toLowerCase().startsWith(words[0]);
+	return [...matches.filter(starts), ...matches.filter((entry) => !starts(entry))].map((entry) =>
+		toRow(entry, currentId)
+	);
+}

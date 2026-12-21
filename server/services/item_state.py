@@ -15,7 +15,7 @@ Notes line (``Gone: given away to Lisa · box of cables``); ``NotGone`` takes al
 on a gone item brings it back first. ``Gone reason`` / ``Gone date`` on an item that isn't
 archived are ignored and dropped by its next change (``_plan``).
 
-Adding a change (Move): a dataclass, a ``_plan`` case calling one planning function, and, if it
+Adding a change: a dataclass, a ``_plan`` case calling one planning function, and, if it
 writes a name not yet in ``UNDOABLE_FIELDS`` / ``UNDOABLE_ENTITY_KEYS``, that name. A change that
 also brings a gone item back merges ``_back(item)`` into its write (see ``_lend``).
 
@@ -44,7 +44,13 @@ from server.schemas.item_state import (
     StateUndo,
     StateWrite,
 )
-from server.services.entity_writes import entity_update_payload, get_entity_or_404, require_unchanged
+from server.services.entity_writes import (
+    entity_update_payload,
+    get_entity_or_404,
+    is_location,
+    parent_ref,
+    require_unchanged,
+)
 from server.services.item_fields import merge_custom_fields
 from server.services.product_barcodes import (
     DUE_BACK_FIELD,
@@ -113,7 +119,17 @@ class NotGone:
     """Not gone after all: un-archive, clear the gone and sold fields, take the Notes line out."""
 
 
-type StateChange = Lend | Returned | Gone | NotGone | Undo
+@dataclass(frozen=True)
+class Move:
+    """Move the item to a location. The destination always wins: a lent item's loan ends, a gone
+    item comes back. ``location_name`` is filled in by ``change_item_state`` (it looks the
+    destination up: 404 when missing, 422 when it is not a location)."""
+
+    location_id: str
+    location_name: str = ""
+
+
+type StateChange = Lend | Returned | Gone | NotGone | Move | Undo
 
 GONE_REASONS: tuple[str, ...] = get_args(GoneReason.__value__)
 _LINE_REASONS = ("Given away", "Thrown away", "Lost")
@@ -291,6 +307,18 @@ def _not_gone(item: dict[str, Any]) -> tuple[StateWrite, str]:
     return _back(item), "Not gone after all"
 
 
+def _move(item: dict[str, Any], change: Move) -> tuple[StateWrite, str]:
+    if parent_ref(item).get("id") == change.location_id and not item.get("archived"):
+        raise HTTPException(status_code=409, detail=f"{_name(item)} is already in {change.location_name}")
+    entity: dict[str, Any] = {"parentId": change.location_id}
+    if item.get("archived"):
+        back = _back(item)
+        return StateWrite(fields=back.fields, entity={**back.entity, **entity}), "Back and moved"
+    if _text(item, LENT_TO_FIELD):
+        return StateWrite(fields=dict.fromkeys(_LOAN_FIELDS), entity=entity), "Returned and moved"
+    return StateWrite(entity=entity), f"Moved to {change.location_name}"
+
+
 def _undo(item: dict[str, Any], snapshot: StateUndo) -> tuple[StateWrite, str]:
     for write in (snapshot.before, snapshot.after):
         if not (write.fields.keys() <= UNDOABLE_FIELDS and write.entity.keys() <= UNDOABLE_ENTITY_KEYS):
@@ -312,6 +340,8 @@ def _plan(item: dict[str, Any], change: StateChange, today: date) -> tuple[State
             write, message = _gone(item, change, today)
         case NotGone():
             write, message = _not_gone(item)
+        case Move():
+            write, message = _move(item, change)
         case Undo():
             return _undo(item, change.snapshot)
     return _drop_stale_gone(item, write), message
@@ -353,12 +383,21 @@ def _values_of(item: dict[str, Any], write: StateWrite) -> tuple[dict[str, Any],
     return _values_of_write(_current(item, write))
 
 
+async def _with_destination(client: HomeboxClient, token: str, change: Move) -> Move:
+    destination = await get_entity_or_404(client, token, change.location_id, "Location")
+    if not is_location(destination):
+        raise HTTPException(status_code=422, detail="That is not a location")
+    return replace(change, location_name=destination.get("name") or "")
+
+
 async def change_item_state(
     client: HomeboxClient, token: str, item_id: str, change: StateChange, *, today: date
 ) -> StateChangeResponse:
     """Make one state change on the item: one GET-merge-PUT. 404 for a missing item, 409 when the
     change does not apply (Returned at home, an Undo after the item changed), 422 for bad input."""
     item = await get_entity_or_404(client, token, item_id)
+    if isinstance(change, Move):
+        change = await _with_destination(client, token, change)
     write, message = _plan(item, change, today)
     before = _current(item, write)
     payload = entity_update_payload(item)

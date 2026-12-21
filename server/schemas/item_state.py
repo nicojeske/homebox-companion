@@ -98,3 +98,11 @@ class GoneRequest(BaseModel):
     price: float | None = Field(default=None, ge=0)
     recipient: str | None = None
     note: str | None = None
+
+
+class MoveRequest(BaseModel):
+    """``POST /items/{id}/state/move``: the destination location."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: str = Field(alias="locationId")

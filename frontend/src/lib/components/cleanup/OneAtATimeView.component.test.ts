@@ -10,7 +10,7 @@ vi.mock('$app/navigation', () => ({ goto, pushState: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('http://localhost/cleanup') } }));
 vi.mock('$lib/stores/device.svelte', () => ({ device }));
 vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
-	default: (await import('./ItemViewStub.svelte')).default,
+	default: (await import('./tests/ItemViewStub.svelte')).default,
 }));
 
 import { CleanupPage, type CleanupDeps } from '$lib/workflows/cleanup.svelte';

@@ -7,12 +7,12 @@ const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto, pushState: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('http://localhost/cleanup') } }));
 vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
-	default: (await import('./ItemViewStub.svelte')).default,
+	default: (await import('./tests/ItemViewStub.svelte')).default,
 }));
 
 import { scanRouter } from '$lib/scan/scanRouter.svelte';
 import { RoomWalk } from '$lib/workflows/roomWalk.svelte';
-import { loads } from './ItemViewStub.svelte';
+import { loads } from './tests/ItemViewStub.svelte';
 import RoomWalkView from './RoomWalkView.svelte';
 
 const row: ProblemRow = {

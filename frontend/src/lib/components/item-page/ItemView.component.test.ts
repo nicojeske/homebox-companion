@@ -24,7 +24,7 @@ vi.mock('$lib/services/locationNavigator.svelte', () => ({
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/components/cleanup/NeedsALook.svelte', async () => ({
-	default: (await import('../cleanup/ItemViewStub.svelte')).default,
+	default: (await import('../cleanup/tests/ItemViewStub.svelte')).default,
 }));
 
 import ItemViewSwap from './ItemViewSwap.svelte';

@@ -10,10 +10,10 @@ vi.mock('$app/navigation', () => ({ goto, pushState: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('http://localhost/cleanup') } }));
 vi.mock('$lib/stores/device.svelte', () => ({ device }));
 vi.mock('./compare/CompareView.svelte', async () => ({
-	default: (await import('./compare/CompareViewStub.svelte')).default,
+	default: (await import('./tests/CompareViewStub.svelte')).default,
 }));
 vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
-	default: (await import('./ItemViewStub.svelte')).default,
+	default: (await import('./tests/ItemViewStub.svelte')).default,
 }));
 
 import { mergeRunner } from '$lib/services/mergeRunner.svelte';

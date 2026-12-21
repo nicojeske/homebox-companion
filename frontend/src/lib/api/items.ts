@@ -58,6 +58,13 @@ export type AssetIdCheck =
 			holder: { id: string; name: string; isLocation: boolean } | null;
 	  };
 
+/** The answer to writing an Asset ID: what was written, and what the item carried before. */
+export interface AssetIdWrite {
+	assetId: string;
+	/** The previous Asset ID as a number (0 = none), for `restoreAssetId`. */
+	previousAssetId: number;
+}
+
 export interface ItemUpdateData {
 	assetId?: string | null;
 	name?: string;
@@ -141,6 +148,28 @@ export const items = {
 			signal,
 		});
 	},
+
+	/**
+	 * Put an Asset ID on an item (GET-merge-PUT on the server, same refusal rule as update).
+	 * The answer carries the previous Asset ID so the caller can offer Undo.
+	 */
+	putAssetId: (itemId: string, assetId: string, signal?: AbortSignal) =>
+		request<AssetIdWrite>(`/items/${itemId}/asset-id`, {
+			method: 'POST',
+			body: JSON.stringify({ assetId }),
+			signal,
+		}),
+
+	/** Undo `putAssetId`: 409 when the item's Asset ID changed since or the old tag was taken. */
+	restoreAssetId: (itemId: string, write: AssetIdWrite, signal?: AbortSignal) =>
+		request<{ message: string }>(`/items/${itemId}/asset-id/restore`, {
+			method: 'POST',
+			body: JSON.stringify({
+				assetId: write.assetId,
+				previousAssetId: write.previousAssetId,
+			}),
+			signal,
+		}),
 
 	uploadAttachment: (itemId: string, file: File, options: UploadOptions = {}) => {
 		// Log file details for diagnostics - helps identify empty/corrupted uploads

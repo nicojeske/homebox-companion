@@ -62,3 +62,15 @@ Probe: `tests/test_search_index_probe_live.py` (full-build cost).
 - **The client's shared limiter gives ~10 requests/s, not 30.** `rate_limiter.per_sec(30, burst=10)` in throttled-py refills its token bucket once per whole second and caps it at the burst, so at most 10 tokens come per second (measured 9.6 to 10.2 req/s). `per_sec(30, burst=30)` does give 30/s. Only writes and `get_attachment` go through it; reads (`get_item`, lists) are not limited.
 - Homebox itself is fast: on a local container `GET /entities/{id}` takes ~1 ms and all summaries of ~100 items come in ~3 ms (~300 items: ~10 ms, ~260 KB).
 - **Full build** (one summary request, then one `GET /entities/{id}` per item): 1,000 items take ~100 s at the limiter as configured, ~33 s at a real 30/s, ~1 s unlimited on a local container. 500 items: ~50 s / ~17 s; 2,000: ~200 s / ~67 s; 5,000: ~520 s / ~170 s.
+
+## Copying attachments and deleting Tags
+
+Probe: `tests/test_cleanup_probe_live.py` (spec #45, ticket #146).
+
+- **An upload keeps the `type` form field as sent** (`photo`, `manual`, `receipt`, `warranty`, `attachment`). Without it Homebox guesses from the name's extension (`.pdf` → `attachment`, never `manual`), so a copy sends the source's `type`.
+- **The attachment's `title` is the `name` form field**, not the multipart file name, and keeps spaces and umlauts. `mimeType` is sniffed from the bytes, not taken from the upload's header; a byte-exact copy keeps it.
+- **A photo upload becomes primary by itself only when the item has no photo at all** (other attachment types don't count). An item with photos but no primary (after its primary was deleted) gets a non-primary upload. The `primary=true` form field makes the upload primary in the same call and un-flags the old primary; on non-photo types it is ignored. `upload_attachment` doesn't send `primary` yet.
+- Homebox makes a thumbnail for every image, whatever its `type`; wait for them before deleting (see the hazard under Photos).
+- **`DELETE /tags/{id}` never refuses**: a Tag still on items (archived ones too) is deleted (204) and taken off every item, their other Tags kept. A "only if unused" check is the companion's job. Deleting it again answers 204; `GET /tags/{id}` then answers 404, and a PUT whose `tagIds` still names it answers 404.
+- **A Tag delete doesn't move the items' `updatedAt`** (record and summary), so the search index's refresh won't re-fetch them.
+- **Tags nest** (`parentId`, zero UUID at the top). `GET /entities?tags=<id>&includeArchived=true` also matches items carrying a child of that Tag, so it over-counts a parent's own use. Deleting a parent moves its children to the top level; their items keep them. `GET /groups/statistics/tags` gives a price `total` per Tag, not an item count.

@@ -56,6 +56,9 @@ RETRY_AFTER_FAILURE = 45.0
 """Seconds after a failed refresh before a request (``ensure_fresh``) starts another; an explicit
 ``refresh`` runs at once."""
 
+SAVE_EVERY = 30.0
+"""Seconds between snapshot saves while a refresh runs, so a restart mid-build keeps its progress."""
+
 EMBED_BATCH = 256
 """Items embedded per thread call: between batches the index takes writes and answers searches."""
 
@@ -132,6 +135,9 @@ class SearchIndex:
         self._total = 0
         self._written: set[str] = set()
         self._failed_at: float | None = None
+        self._saving = asyncio.Lock()
+        self._saved_at = time.monotonic()
+        self._periodic_save: asyncio.Task[None] | None = None
 
     # -- reading ---------------------------------------------------------------------------
 
@@ -283,16 +289,37 @@ class SearchIndex:
     # -- snapshot --------------------------------------------------------------------------
 
     async def save(self) -> None:
-        """Save the index to its snapshot when it changed since it was last saved or loaded."""
-        if self.snapshot is None or not self.changed:
+        """Save the index to its snapshot when it changed since it was last saved or loaded. Saves
+        run one at a time; the snapshot is built and written in a thread from a copy of the index."""
+        snapshot = self.snapshot
+        if snapshot is None:
             return
-        data = self.to_snapshot()
-        self.changed = False
-        try:
-            await asyncio.to_thread(write_snapshot, self.snapshot, data)
-        except OSError as error:
-            self.changed = True
-            logger.warning(f"Could not save the search index snapshot {self.snapshot}: {error!r}")
+        async with self._saving:
+            if not self.changed:
+                return
+            copy = self._frozen()
+            self.changed = False
+            self._saved_at = time.monotonic()
+            try:
+                await asyncio.to_thread(lambda: write_snapshot(snapshot, copy.to_snapshot()))
+            except OSError as error:
+                self.changed = True
+                logger.warning(f"Could not save the search index snapshot {snapshot}: {error!r}")
+
+    def _save_now_and_then(self) -> None:
+        """During a refresh: save in the background every ``SAVE_EVERY`` seconds (a task of its
+        own, so a failing fetch worker that is cancelled never cancels a save half-way)."""
+        due = time.monotonic() - self._saved_at >= SAVE_EVERY
+        if due and (self._periodic_save is None or self._periodic_save.done()):
+            self._periodic_save = asyncio.create_task(self.save(), name=f"search-save-{self.group_id}")
+
+    def _frozen(self) -> SearchIndex:
+        """A copy of what the snapshot holds, safe to read in a thread while the index changes."""
+        copy = SearchIndex(self.group_id)
+        copy.items, copy.locations, copy.tags = dict(self.items), dict(self.locations), dict(self.tags)
+        copy.vectors = self.vectors.copy()
+        copy.complete, copy.updated_at = self.complete, self.updated_at
+        return copy
 
     def to_snapshot(self) -> dict[str, Any]:
         """The index as plain data (``snapshot.write_snapshot`` adds the format version)."""
@@ -354,6 +381,7 @@ class SearchIndex:
                     else:
                         self._upsert(raw)
                 self._pending -= 1
+                self._save_now_and_then()
 
         # A TaskGroup cancels the other workers when one fails, so none outlives the refresh
         try:

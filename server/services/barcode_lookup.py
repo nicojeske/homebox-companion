@@ -40,7 +40,8 @@ UPCITEMDB_TRIAL_URL = "https://api.upcitemdb.com/prod/trial/lookup"
 MISS_TTL_SECONDS = 30 * 24 * 60 * 60
 """How long a miss is kept before UPCitemdb is asked again."""
 REQUEST_TIMEOUT_SECONDS = 10.0
-CACHE_VERSION = 1
+CACHE_VERSION = 2
+"""2: a hit also has ``model`` and ``description``. Older hits lack the keys and are asked again (see ``_cached``)."""
 
 
 class LookupStatus(StrEnum):
@@ -103,13 +104,14 @@ class BarcodeLookup:
         """Look ``code`` (a normalised GTIN-13 or EAN-8) up, from the cache when it can."""
         lock = self._locks.setdefault(code, asyncio.Lock())
         async with lock:
-            if not refresh:
-                cached = self._cached(code)
-                if cached is not None:
-                    return cached
+            cached = self._cached(code)
+            if cached is not None and not refresh and not self._old_shape(code):
+                return cached
             result = await self._ask_upcitemdb(code)
             if result.status in (LookupStatus.HIT, LookupStatus.MISS):
                 self._store(result)
+            elif cached is not None and self._old_shape(code):
+                return cached  # the limit or a failure must not hide a hit we already have
             return result
 
     # --- cache --------------------------------------------------------------
@@ -125,6 +127,11 @@ class BarcodeLookup:
             except (ValueError, KeyError, TypeError) as e:
                 logger.warning(f"Barcode lookup cache {self._cache_file} is unreadable, starting empty: {e}")
         return self._entries
+
+    def _old_shape(self, code: str) -> bool:
+        """A cached hit from before ``model`` and ``description`` were kept: asked again, once."""
+        product = (self._load().get(code) or {}).get("product")
+        return bool(product) and "model" not in product
 
     def _cached(self, code: str) -> LookupResult | None:
         entry = self._load().get(code)

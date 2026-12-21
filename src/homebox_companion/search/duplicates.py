@@ -28,13 +28,12 @@ from typing import Literal
 
 from rapidfuzz import fuzz, utils
 
+from ..core.config import DEFAULT_NAME_THRESHOLD
 from .index import SearchIndex
 from .matching import BARCODE_FIELD, fold
 from .query import SearchQuery, search
 from .records import IndexedItem
 
-DEFAULT_NAME_THRESHOLD = 90.0
-"""Least ``name_similarity`` (0 to 100) for Similar name; configurable (``HBC_DUPLICATE_NAME_THRESHOLD``)."""
 MAX_CANDIDATES = 3
 NAME_HITS = 200
 """Search hits whose names are compared: name matches rank first, so this reaches far past any

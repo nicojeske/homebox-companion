@@ -16,6 +16,7 @@ from loguru import logger
 
 from homebox_companion import HomeboxAuthError, HomeboxClient
 from homebox_companion.homebox import ItemCreate
+from server.schemas.item_state import DraftValues
 from server.schemas.items import ItemUpdateRequest
 from server.schemas.quick_add import MovedFrom, QuickAddRequest, QuickAddResponse
 from server.services.asset_id_reader import AssetIdReader
@@ -56,16 +57,7 @@ def _changes(request: QuickAddRequest, tag_ids: list[str]) -> ItemUpdateRequest:
     given = request.model_dump(
         by_alias=True,
         exclude_none=True,
-        include={
-            "description",
-            "asset_id",
-            "manufacturer",
-            "model_number",
-            "serial_number",
-            "purchase_price",
-            "purchase_from",
-            "notes",
-        },
+        include={"asset_id", *DraftValues.model_fields},
     )
     barcode = normalized_or_422(request.barcode) if request.barcode else None
     return ItemUpdateRequest.model_validate(

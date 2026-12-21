@@ -1,15 +1,29 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Camera, Ellipsis, Images, MapPin, Plus, Sparkles, X } from 'lucide-svelte';
+	import { entities } from '$lib/api/entities';
 	import { getConfig } from '$lib/api/settings';
 	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
+	import { resolve } from '$app/paths';
+	import { goto } from '$app/navigation';
+	import { resolveNavHref } from '$lib/navigation/config';
+	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { addFiles, removeTilePhoto } from '$lib/shelf/capture';
-	import { DEFAULT_LIMITS, photoCount, setTileKind, type CaptureLimits } from '$lib/shelf/tiles';
+	import { CaptureScan } from '$lib/shelf/captureScan.svelte';
+	import {
+		DEFAULT_LIMITS,
+		markTile,
+		photoCount,
+		setTileKind,
+		type CaptureLimits,
+	} from '$lib/shelf/tiles';
+	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
+	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import TilePhoto from './TilePhoto.svelte';
 
@@ -45,12 +59,49 @@
 	const menuFor = $derived(tiles.find((t) => t.id === menuTile) ?? null);
 	const photosFor = $derived(tiles.find((t) => t.id === photosTile) ?? null);
 
+	const capture = new CaptureScan({
+		lookups: {
+			get: (id) => entities.get(id),
+			holdersOf: (id) => entities.holdersOf(id),
+			nextTag: async () => {
+				await printerSettings.ensureLoaded();
+				return printerSettings.state?.next_tag_number ?? null;
+			},
+		},
+		record: () => shelfSession.record,
+		update: (change) => shelfSession.update(change),
+		setLocation: (id) => shelfSession.setLocation(id),
+		location: () => shelfSession.location,
+		pathOf: (id) => locationStore.pathOf(id),
+		notify: (message, undo) =>
+			showToast(
+				message,
+				'success',
+				UNDO_TOAST_MS,
+				undo ? { action: { label: 'Undo', run: undo } } : {}
+			),
+		warn: (message) => showToast(message, 'warning'),
+	});
+	const notice = $derived(capture.notice);
+	const markedId = $derived(shelfSession.record?.marks.tile ?? null);
+
+	async function openHolder(id: string, isLocation: boolean): Promise<void> {
+		if (isLocation) {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+			await goto(resolveNavHref(`/locations/${encodeURIComponent(id)}`));
+		} else {
+			await goto(resolve('/items/[id]', { id }));
+		}
+	}
+
 	onMount(() => {
+		const unregisterScan = shelfScan.set('capture', (code) => capture.onCode(code));
 		void getConfig()
 			.then((c) => {
 				limits = { maxImages: c.capture_max_images, maxFileSizeMb: c.capture_max_file_size_mb };
 			})
 			.catch(() => {});
+		return unregisterScan;
 	});
 
 	function take(tileId: string | null): void {
@@ -101,9 +152,41 @@
 
 	<h2 class="text-card-name">Photograph what's here</h2>
 
+	{#if notice}
+		<div class="rounded-card border border-late-red p-gutter text-label text-late-red" role="alert">
+			{#if notice.kind === 'held'}
+				Already on <span class="font-semibold">{notice.holder.name}</span>
+				<span class="mt-xs flex flex-wrap gap-sm">
+					<Button
+						variant="line"
+						size="sm"
+						onclick={() => void openHolder(notice.holder.id, notice.holder.isLocation)}
+					>
+						{notice.holder.isLocation ? 'Open that location' : 'Open that item'}
+					</Button>
+					<Button variant="line" size="sm" onclick={() => capture.moveTagHere()}>
+						Move tag here
+					</Button>
+				</span>
+			{:else if notice.kind === 'heldInSession'}
+				Already on tile {notice.position}
+				<span class="mt-xs flex flex-wrap gap-sm">
+					<Button variant="line" size="sm" onclick={() => capture.moveHere()}>Move here</Button>
+				</span>
+			{:else}
+				{notice.message}
+			{/if}
+		</div>
+	{/if}
+
 	<ul class="grid grid-cols-2 gap-sm sm:grid-cols-3">
 		{#each tiles as tile, i (tile.id)}
-			<li class="relative overflow-hidden rounded-card border border-card-edge bg-card-stock">
+			<li
+				class="relative overflow-hidden rounded-card bg-card-stock {tile.id === markedId &&
+				tile.kind === 'one'
+					? 'border-2 border-brass-ink'
+					: 'border border-card-edge'}"
+			>
 				<button
 					type="button"
 					class="relative block aspect-square w-full bg-oak-raised {FOCUS_RING}"
@@ -147,6 +230,25 @@
 				>
 					<Ellipsis size={18} aria-hidden="true" />
 				</button>
+				{#if tile.kind === 'one' && tile.id === markedId}
+					<p class="border-t border-ruled-line px-sm py-xs text-caption text-brass-ink">
+						Next scan goes here
+					</p>
+				{:else if tile.kind === 'one' && !tile.analysed}
+					<button
+						type="button"
+						class="flex w-full items-center justify-center border-t border-ruled-line py-sm text-label text-brass-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+						aria-label="Send scans to tile {i + 1}"
+						onclick={() => shelfSession.update((r) => void markTile(r, tile.id))}
+					>
+						Send scans here
+					</button>
+				{/if}
+				{#if tile.moveFrom}
+					<p class="px-sm py-xs text-caption text-ink-faded">
+						{tile.number} · moves from {tile.moveFrom.name} on Submit all
+					</p>
+				{/if}
 				{#if tile.kind === 'one' && !tile.analysed}
 					<button
 						type="button"

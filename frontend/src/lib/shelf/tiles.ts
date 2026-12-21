@@ -86,3 +86,11 @@ export function setTileKind(
 	if (kind === 'several' && record.marks.tile === tileId) markNewestOneThing(record);
 	return true;
 }
+
+/** Send scans here: false unless the tile is a one-thing tile. */
+export function markTile(record: ShelfSessionRecord, tileId: string): boolean {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile || tile.kind !== 'one') return false;
+	record.marks.tile = tileId;
+	return true;
+}

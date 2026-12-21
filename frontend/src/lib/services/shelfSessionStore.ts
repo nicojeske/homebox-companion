@@ -27,6 +27,8 @@ export interface ShelfTileRecord {
 	number: string | null;
 	/** A product barcode scanned onto the tile (#168). */
 	barcode: string | null;
+	/** Move tag here (#168): the item the number moves from on Submit all; nothing is written before. */
+	moveFrom?: { id: string; name: string; isLocation: boolean } | null;
 	/** Find items has read the tile (#170): it can no longer switch kind. */
 	analysed: boolean;
 }

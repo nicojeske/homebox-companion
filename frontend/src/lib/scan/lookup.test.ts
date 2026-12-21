@@ -4,7 +4,10 @@ vi.mock('$lib/api/entities', () => ({
 	entities: { holdersOf: vi.fn(), get: vi.fn() },
 }));
 
+vi.mock('$lib/api/printer', () => ({ printer: { get: vi.fn() } }));
+
 import { ApiError } from '$lib/api/client';
+import { printer } from '$lib/api/printer';
 import { entities, type EntityHolder } from '$lib/api/entities';
 import { lookupScan } from './lookup';
 
@@ -29,8 +32,32 @@ describe('lookupScan', () => {
 			raw: 'a1281',
 			assetId: '001-281',
 			holders: [shelf],
+			nextTag: null,
 		});
 		expect(entities.holdersOf).toHaveBeenCalledWith('001-281');
+		// Someone holds it: the Next tag number is not needed.
+		expect(printer.get).not.toHaveBeenCalled();
+	});
+
+	it('reads the Next tag number for an asset ID nobody holds', async () => {
+		vi.mocked(entities.holdersOf).mockResolvedValue({ assetId: '001-312', holders: [] });
+		vi.mocked(printer.get).mockResolvedValue({ next_tag_number: 1500 } as never);
+
+		await expect(lookupScan({ kind: 'asset', assetId: '001-312' }, 'a1312')).resolves.toEqual({
+			kind: 'asset',
+			raw: 'a1312',
+			assetId: '001-312',
+			holders: [],
+			nextTag: 1500,
+		});
+	});
+
+	it('treats unreadable printer settings as an unset Next tag number', async () => {
+		vi.mocked(entities.holdersOf).mockResolvedValue({ assetId: '001-312', holders: [] });
+		vi.mocked(printer.get).mockRejectedValue(new ApiError(502, 'down'));
+
+		const lookup = await lookupScan({ kind: 'asset', assetId: '001-312' }, 'a1312');
+		expect(lookup).toMatchObject({ kind: 'asset', nextTag: null });
 	});
 
 	it('looks a location URL up as an entity', async () => {

@@ -48,7 +48,7 @@ async def test_a_stale_catch_all_id_is_dropped_on_read(tmp_path) -> None:
     await store.set_flag("group-1", "loc", True)
     await store.set_flag("group-1", "vanished", True)
     http = await _client(homebox)
-    http.app.dependency_overrides[get_catch_all] = lambda: store  # ty: ignore[unresolved-attribute]
+    http.app.dependency_overrides[get_catch_all] = lambda: store
 
     http.get("/items/a/problems")
 
@@ -69,9 +69,9 @@ async def test_the_flag_is_kept_under_the_key_of_the_index_the_route_reads(tmp_p
     homebox.add_item("a", "Bosch drill 18V", parent="loc", image_id="x", assetId="000-123")
     store = CatchAllLocations(tmp_path / "catch-all.json")
     http = await _client(homebox)
-    http.app.include_router(locations.router)  # ty: ignore[unresolved-attribute]
-    http.app.dependency_overrides[get_catch_all] = lambda: store  # ty: ignore[unresolved-attribute]
-    index = await SearchIndexes(tmp_path / "snapshots").for_token(homebox, "fake-token")
+    http.app.include_router(locations.router)
+    http.app.dependency_overrides[get_catch_all] = lambda: store
+    index = await SearchIndexes(tmp_path / "snapshots").for_token(homebox, "fake-token")  # ty: ignore[invalid-argument-type]
 
     assert http.patch("/locations/loc", json={"catch_all": True}).status_code == 200
 
@@ -99,7 +99,7 @@ async def test_catch_all_hint_names_the_flagged_location_for_items_in_or_below_i
     store = CatchAllLocations(tmp_path / "catch-all.json")
     await store.set_flag("group-1", "loc", True)
     http = await _client(homebox)
-    http.app.dependency_overrides[get_catch_all] = lambda: store  # ty: ignore[unresolved-attribute]
+    http.app.dependency_overrides[get_catch_all] = lambda: store
 
     assert http.get("/items/a/problems").json() == {
         "problems": ["catch_all"],

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowRightLeft } from 'lucide-svelte';
+	import { ArrowRightLeft, HandHelping } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Chip from '$lib/components/Chip.svelte';
 	import Modal from '$lib/components/Modal.svelte';
@@ -9,15 +9,17 @@
 	import type { ItemDetail } from '$lib/types';
 
 	/**
-	 * The action chips under the item card (spec #40, Action chips). For now only Move, with
-	 * today's move modal; Lend… and Gone… join it, and Move becomes the location picker sheet,
+	 * The action chips under the item card (spec #40, Action chips). Move (today's move modal)
+	 * and Lend… (Edit loan… while the item is lent); Gone… join it, and Move becomes the location picker sheet,
 	 * in later tickets of the spec.
 	 */
 	interface Props {
 		item: ItemDetail;
+		/** Lend… / Edit loan… was pressed: the page opens the Lend sheet. */
+		onlend: () => void;
 	}
 
-	let { item }: Props = $props();
+	let { item, onlend }: Props = $props();
 
 	let showMove = $state(false);
 	let moveLocationId = $state('');
@@ -39,6 +41,9 @@
 
 <div class="flex flex-wrap gap-sm">
 	<Chip icon={ArrowRightLeft} onclick={openMove}>Move</Chip>
+	<Chip icon={HandHelping} onclick={onlend}
+		>{item.state.status === 'lent' ? 'Edit loan…' : 'Lend…'}</Chip
+	>
 </div>
 
 <Modal bind:open={showMove} title="Move Item">

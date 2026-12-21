@@ -5,6 +5,7 @@
 	 * `LocationPageState`, the parts live in `lib/components/location-page/`.
 	 */
 	import { onMount, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import type { Snapshot } from '@sveltejs/kit';
 	import { MapPin, Settings, X } from 'lucide-svelte';
 	import { page } from '$app/state';
@@ -16,6 +17,7 @@
 	import ItemGrid from '$lib/components/location-page/ItemGrid.svelte';
 	import NewPlace from '$lib/components/locations/NewPlace.svelte';
 	import LocationHero from '$lib/components/location-page/LocationHero.svelte';
+	import LocationDeleteSection from '$lib/components/location-page/LocationDeleteSection.svelte';
 	import LocationSettingsSheet from '$lib/components/location-page/LocationSettingsSheet.svelte';
 	import LocationMissing from '$lib/components/location-page/LocationMissing.svelte';
 	import SubLocationTiles from '$lib/components/location-page/SubLocationTiles.svelte';
@@ -94,6 +96,13 @@
 		if (!includeSub && counts.items > 0) return 'Nothing directly here. Tick Include sub-locations';
 		return 'Nothing here.';
 	});
+
+	/** The location is deleted: land on its parent's page, or the Locations screen for a Room. */
+	async function afterDelete(parentId: string | null): Promise<void> {
+		settingsOpen = false;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved via resolveNavHref()
+		await goto(resolveNavHref(parentId ? `/locations/${parentId}` : '/locations'));
+	}
 </script>
 
 <svelte:head>
@@ -127,7 +136,17 @@
 				bind:open={settingsOpen}
 				location={data.location}
 				onchanged={() => loader.reload()}
-			/>
+			>
+				{#snippet danger()}
+					<LocationDeleteSection
+						location={data.location}
+						counts={data.counts}
+						subLocationCount={data.subLocations.length}
+						onchanged={() => loader.reload()}
+						ondeleted={(parentId) => void afterDelete(parentId)}
+					/>
+				{/snippet}
+			</LocationSettingsSheet>
 			<SubLocationTiles tiles={data.subLocations}>
 				{#snippet extra()}
 					<NewPlace

@@ -106,4 +106,13 @@ export const locations = {
 			method: 'PATCH',
 			body: JSON.stringify(data),
 		}),
+
+	/**
+	 * Delete a location. Only an empty one, or one holding only gone items when `moveGoneTo` names
+	 * where they go (they stay gone); the server answers 409 otherwise.
+	 */
+	remove: (id: string, moveGoneTo?: string) => {
+		const suffix = moveGoneTo ? `?move_gone_to=${encodeURIComponent(moveGoneTo)}` : '';
+		return request<void>(`/locations/${id}${suffix}`, { method: 'DELETE' });
+	},
 };

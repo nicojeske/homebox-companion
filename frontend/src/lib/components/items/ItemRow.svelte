@@ -21,9 +21,11 @@
 		selected?: boolean;
 		/** A third line instead of the match line. */
 		detail?: Snippet;
+		/** A short label after the path, e.g. "not tagged" (the item pickers). */
+		mark?: string | null;
 	}
 
-	let { item, href, onclick, selected = false, detail }: Props = $props();
+	let { item, href, onclick, selected = false, detail, mark = null }: Props = $props();
 
 	const stamp = $derived(miniStampFor(item.state));
 	const match = $derived(matchLineFor(item));
@@ -55,6 +57,7 @@
 	{href}
 	{onclick}
 	{selected}
+	{mark}
 	{stamp}
 	struck={item.state.status === 'gone'}
 	detail={detail || match ? matchLine : undefined}

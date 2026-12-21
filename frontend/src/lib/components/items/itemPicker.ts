@@ -1,23 +1,15 @@
 /**
- * The item picker's pure parts (spec #39, Tag an existing item): the row shape, the default
- * ranking (not-Tagged first), the default mark ("not tagged") and the replace question. The
+ * The item picker's pure parts (spec #39, Tag an existing item): the row shape (a search-index
+ * hit, spec #41), the default ranking (not-Tagged first), the default mark ("not tagged") and the replace question. The
  * picker takes each of these as a parameter, so "Put on an existing item" (barcodes) can bring
  * its own ranking, mark and question.
  */
-import type { ItemSearchResult, RecentItem } from '$lib/types';
 import { overlap, significantWords } from '$lib/scan/similarNames';
-import { locationStore } from '$lib/stores/locations.svelte';
 import { isTagged } from '$lib/utils/assetId';
+import type { RowItem } from './itemRow';
 
-export interface PickerItem {
-	id: string;
-	name: string;
-	/** The call number as Homebox holds it; null for none. */
-	assetId: string | null;
-	thumbnailId: string | null;
-	/** One line under the name: the location (path). */
-	sub: string;
-}
+/** A row of the picker: what the shared item row shows (a search hit is one). */
+export type PickerItem = RowItem;
 
 /** Orders a result list; must not mutate it. `query` is what the user typed ('' = recent items). */
 export type PickerRank = (items: readonly PickerItem[], query: string) => PickerItem[];
@@ -52,34 +44,6 @@ export function replaceQuestion(newAssetId: string): PickerConfirmFor {
 					confirmLabel: 'Replace',
 				}
 			: null;
-}
-
-/**
- * A search result as a row. A search result names only its direct location; `pathOf` (by
- * default the loaded location tree) gives the whole path, as the recent list shows.
- */
-export function fromSearch(
-	r: ItemSearchResult,
-	pathOf: (locationId: string) => string | undefined = (id) => locationStore.pathOf(id)
-): PickerItem {
-	const location = r.location;
-	return {
-		id: r.id,
-		name: r.name,
-		assetId: r.assetId ?? null,
-		thumbnailId: r.thumbnailId ?? null,
-		sub: (location && (pathOf(location.id) ?? location.name)) || '',
-	};
-}
-
-export function fromRecent(r: RecentItem): PickerItem {
-	return {
-		id: r.id,
-		name: r.name,
-		assetId: r.assetId,
-		thumbnailId: r.thumbnailId,
-		sub: r.path.map((s) => s.name).join(' › '),
-	};
 }
 
 /**

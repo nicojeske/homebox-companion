@@ -45,14 +45,6 @@ export interface Tag {
 	color?: string;
 }
 
-/** Item summary for selection/listing (lightweight) */
-export interface ItemSummary {
-	id: string;
-	name: string;
-	quantity: number;
-	thumbnailId?: string | null;
-}
-
 /** Core item fields shared across all item types */
 export interface ItemCore {
 	name: string;
@@ -330,37 +322,10 @@ export interface AdvancedItemDetails {
 	tag_ids?: string[] | null;
 }
 
-/** Minimal location reference embedded in an item search result */
-export interface ItemLocationRef {
-	id: string;
-	name: string;
-}
-
 /** Minimal tag reference embedded in an item search result */
 export interface ItemTagRef {
 	id: string;
 	name: string;
-}
-
-/** Item projection returned by the browse/search endpoint (GET /items) */
-export interface ItemSearchResult {
-	id: string;
-	name: string;
-	description?: string | null;
-	quantity: number;
-	assetId?: string | null;
-	thumbnailId?: string | null;
-	location?: ItemLocationRef | null;
-	tags: ItemTagRef[];
-	updatedAt?: string | null;
-}
-
-/** Paginated envelope returned by GET /items */
-export interface ItemListResponse {
-	items: ItemSearchResult[];
-	page: number;
-	pageSize: number;
-	total: number;
 }
 
 /** The item's parent (a location, or another item), with a flag for which */
@@ -391,23 +356,6 @@ export interface ItemAttachmentRef {
 export interface ItemPathSegment {
 	id: string;
 	name: string;
-}
-
-/** One entry in Home's Recently added drawer (GET /items/recent) */
-export interface RecentItem {
-	id: string;
-	name: string;
-	/** The call number */
-	assetId: string | null;
-	/** Primary photo's attachment id; null when the item has no photo */
-	thumbnailId: string | null;
-	/** Location from the top-level room down; empty when the item has none */
-	path: ItemPathSegment[];
-}
-
-/** Envelope returned by GET /items/recent: at most 8 items, newest created first */
-export interface RecentItemsResponse {
-	items: RecentItem[];
 }
 
 /** Full item projection returned by GET /items/{id} (the detail/edit page) */

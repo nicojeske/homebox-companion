@@ -9,12 +9,11 @@
 	import { page } from '$app/state';
 	import { barcode } from '$lib/api/barcode';
 	import { items as itemsApi } from '$lib/api/items';
+	import { search } from '$lib/api/search';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import ItemPicker from '$lib/components/items/ItemPicker.svelte';
 	import {
-		fromRecent,
-		fromSearch,
 		replaceBarcodeQuestion,
 		titleMatchFirst,
 		type PickerItem,
@@ -86,16 +85,13 @@
 				? findSimilarItems(
 						product.title,
 						product.brand,
-						async (q) => (await itemsApi.search({ q, pageSize: 8, signal })).items
+						async (q) => (await search.query({ q, limit: 8 }, signal)).hits
 					)
 				: Promise.resolve([]),
-			itemsApi.recent(signal),
+			search.query({ limit: 25 }, signal).then((r) => r.hits),
 		]);
 		const seen = new Set(similar.map((item) => item.id));
-		return [
-			...similar.map((item) => fromSearch(item)),
-			...recent.filter((item) => !seen.has(item.id)).map(fromRecent),
-		];
+		return [...similar, ...recent.filter((item) => !seen.has(item.id))];
 	}
 </script>
 

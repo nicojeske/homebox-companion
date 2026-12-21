@@ -23,7 +23,7 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { openDecision } from '$lib/scan/scanRouter.svelte';
 	import { pathLine, tagPageView, type TagPageView } from '$lib/scan/tagPage';
-	import { searchQuery } from '$lib/navigation/shortcuts';
+	import { searchHref } from '$lib/search/params';
 	import { setHeaderTitle } from '$lib/stores/shell.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { assetIdNumber, formatAssetId } from '$lib/utils/assetId';
@@ -174,7 +174,7 @@
 			{/snippet}
 			<p class="pt-xs text-body">{v.why}</p>
 			<div class="mt-md">
-				<Button variant="text" onclick={() => go('/browse' + searchQuery(v.assetId))}
+				<Button variant="text" onclick={() => go(searchHref({ q: v.assetId }))}
 					>Search for it</Button
 				>
 			</div>

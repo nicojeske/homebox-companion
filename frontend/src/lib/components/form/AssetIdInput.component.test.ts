@@ -27,7 +27,6 @@ vi.mock('$lib/scan/scanRouter.svelte', () => ({
 }));
 vi.mock('$lib/scan/camera/cameraScan.svelte', () => ({ cameraScan: { open: mocks.openCamera } }));
 vi.mock('$lib/stores/device.svelte', () => ({ device: { isTouch: true } }));
-vi.mock('$lib/workflows/browse.svelte', () => ({ browseWorkflow: { showLocation: vi.fn() } }));
 
 import AssetIdInput from './AssetIdInput.svelte';
 

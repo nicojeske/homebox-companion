@@ -6,7 +6,7 @@
  * | Lookup                                 | Decision                                   |
  * |----------------------------------------|--------------------------------------------|
  * | Asset ID held by one item              | The item page (archived items included)    |
- * | Asset ID held by one location          | The location stand-in (Browse filtered)    |
+ * | Asset ID held by one location          | The location stand-in (Search, Location)   |
  * | Asset ID held by two or more           | The asset ID page, shared form (`/tag/..`) |
  * | Asset ID on nothing, tag range, printed| The spare asset tag page (`/tag/..`)       |
  * | Asset ID on nothing, 999-000 and up    | Warning toast, then Search                 |
@@ -45,13 +45,13 @@ export type ScanLookup =
 /** Where a scan goes. A `warning` is shown as a toast before the navigation. */
 export type ScanDecision =
 	| { open: 'item'; itemId: string }
-	/** The location stand-in: Browse filtered to the location, until the Locations spec. */
+	/** The location stand-in: Search with the Location filter set, until the Locations spec. */
 	| { open: 'location'; locationId: string; name: string }
 	/** `/tag/[assetId]`: the shared form (two or more holders) or the spare asset tag page. */
 	| { open: 'tag'; assetId: string }
 	/** The barcode page (`/barcode/[code]`): matches, or the lookup result when none. */
 	| { open: 'barcode'; code: string }
-	/** Search (Browse today) with `query` in the field, so a misread is obvious. */
+	/** Search with `query` in the field, so a misread is obvious. */
 	| { open: 'search'; query: string; warning?: string };
 
 function openHolder(holder: EntityHolder): ScanDecision {

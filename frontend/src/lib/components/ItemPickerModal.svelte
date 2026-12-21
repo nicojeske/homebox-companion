@@ -1,13 +1,17 @@
 <script lang="ts">
-	import { Search, Check, X } from 'lucide-svelte';
+	/**
+	 * Pick the container item (spec #41): a search field over the index, limited to the location
+	 * (nested locations count). Empty query lists the location's items; typos are tolerated.
+	 */
+	import { Search, X } from 'lucide-svelte';
 	import { onMount, onDestroy } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
-	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
+	import { search } from '$lib/api/search';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { createLogger } from '$lib/utils/logger';
-	import type { ItemSummary } from '$lib/types';
+	import type { SearchHit } from '$lib/types';
 	import Button from './Button.svelte';
-	import ItemPhoto from './ItemPhoto.svelte';
+	import DrawerList from './DrawerList.svelte';
+	import ItemRow from './items/ItemRow.svelte';
 	import Loader from './Loader.svelte';
 	import Modal from './Modal.svelte';
 
@@ -22,104 +26,53 @@
 
 	let { locationId, currentItemId = null, onSelect, onClose }: Props = $props();
 
+	const SEARCH_DELAY_MS = 250;
+	const LIST_LIMIT = 50;
+
 	let isLoading = $state(true);
-	let items = $state<ItemSummary[]>([]);
-	// Track user's selection - starts with current parent, user can change independently
-	// We intentionally capture the initial prop value here; the effect below syncs on prop changes
-	// eslint-disable-next-line svelte/prefer-writable-derived -- Local state synced from prop, modifiable by user
-	let selectedItemId = $state<string | null | undefined>(undefined);
+	let items = $state<SearchHit[]>([]);
 	let searchQuery = $state('');
-	// Store fetched thumbnail results with their revoke functions (itemId -> BlobUrlResult)
-	let thumbnailResults = new SvelteMap<string, BlobUrlResult>();
 
-	// Sync selectedItemId when currentItemId prop changes (including initial mount)
-	$effect(() => {
-		// This effect ensures we track prop changes while allowing local modification
-		selectedItemId = currentItemId;
-	});
+	let controller: AbortController | null = null;
+	let timer: ReturnType<typeof setTimeout> | undefined;
 
-	// Helper to get thumbnail URL for an item
-	function getThumbnailUrl(item: ItemSummary): string | null {
-		return thumbnailResults.get(item.id)?.url ?? null;
-	}
-
-	// Filtered items based on search
-	let filteredItems = $derived(
-		searchQuery.trim() === ''
-			? items
-			: items.filter((item) => item.name.toLowerCase().includes(searchQuery.toLowerCase()))
-	);
-
-	onMount(async () => {
-		log.debug('Loading items for location:', locationId);
-		await loadItems();
-	});
-
-	// Clean up blob URLs when component is destroyed
-	onDestroy(() => {
-		for (const result of thumbnailResults.values()) {
-			result.revoke();
-		}
-	});
-
-	async function loadItems() {
+	async function load(text: string) {
+		controller?.abort();
+		const mine = (controller = new AbortController());
 		isLoading = true;
 		try {
-			items = await itemsApi.list(locationId);
-			log.debug(`Loaded ${items.length} items`);
-			// Fetch thumbnails for items that have them
-			await loadThumbnails(items);
+			const res = await search.query(
+				{ q: text, location: locationId, limit: LIST_LIMIT },
+				mine.signal
+			);
+			if (mine.signal.aborted) return;
+			items = res.hits;
 		} catch (error) {
+			if (mine.signal.aborted) return;
 			log.error('Failed to load items', error);
 			showToast('Failed to load items', 'error');
 			items = [];
 		} finally {
-			isLoading = false;
+			if (!mine.signal.aborted) isLoading = false;
 		}
 	}
 
-	async function loadThumbnails(itemsList: ItemSummary[]) {
-		const itemsWithThumbnails = itemsList.filter((item) => item.thumbnailId);
-		if (itemsWithThumbnails.length === 0) return;
-
-		log.debug(`Fetching ${itemsWithThumbnails.length} thumbnails`);
-
-		// Fetch all thumbnails in parallel, catching errors individually
-		const results = await Promise.all(
-			itemsWithThumbnails.map(async (item) => {
-				try {
-					const result = await itemsApi.getThumbnail(item.id, item.thumbnailId!, { width: 256 });
-					return { itemId: item.id, result };
-				} catch (error) {
-					// Ignore aborted requests silently
-					if (error instanceof Error && error.name === 'AbortError') {
-						return { itemId: item.id, result: null };
-					}
-					// Log other errors but continue - missing thumbnails are not critical
-					log.debug(`Failed to load thumbnail for item ${item.id}:`, error);
-					return { itemId: item.id, result: null };
-				}
-			})
-		);
-
-		// Store successful results (with their revoke functions for cleanup)
-		const newResults = new SvelteMap(thumbnailResults);
-		for (const { itemId, result } of results) {
-			if (result) {
-				// Revoke any existing URL for this item before replacing
-				const existing = newResults.get(itemId);
-				if (existing) {
-					existing.revoke();
-				}
-				newResults.set(itemId, result);
-			}
-		}
-		thumbnailResults = newResults;
-		log.debug(`Loaded ${newResults.size} thumbnails`);
+	function onInput() {
+		clearTimeout(timer);
+		timer = setTimeout(() => void load(searchQuery.trim()), SEARCH_DELAY_MS);
 	}
 
-	function selectItem(item: ItemSummary) {
-		selectedItemId = item.id;
+	onMount(() => {
+		log.debug('Loading items for location:', locationId);
+		void load('');
+	});
+
+	onDestroy(() => {
+		clearTimeout(timer);
+		controller?.abort();
+	});
+
+	function selectItem(item: SearchHit) {
 		onSelect(item.id, item.name);
 		onClose();
 	}
@@ -141,51 +94,34 @@
 				type="text"
 				placeholder="Search items..."
 				bind:value={searchQuery}
+				oninput={onInput}
+				aria-label="Search items"
 				class="input-with-icon"
 			/>
 		</div>
 	</div>
 
 	<!-- Items list -->
-	<div class="max-h-64 space-y-sm overflow-y-auto">
+	<div class="max-h-64 overflow-y-auto">
 		{#if isLoading}
 			<div class="flex items-center justify-center py-12">
 				<Loader size="lg" />
 			</div>
-		{:else if filteredItems.length === 0}
+		{:else if items.length === 0}
 			<div class="py-isolate text-center text-ink-faded">
-				{#if searchQuery}
-					<p>No items found for "{searchQuery}"</p>
+				{#if searchQuery.trim()}
+					<p>No items found for "{searchQuery.trim()}"</p>
 				{:else}
 					<p>No items in this location</p>
 					<p class="mt-sm text-label">Add some items first</p>
 				{/if}
 			</div>
 		{:else}
-			{#each filteredItems as item (item.id)}
-				{@const thumbnailUrl = getThumbnailUrl(item)}
-				<button
-					type="button"
-					class="selectable-item {selectedItemId === item.id ? 'selectable-item-selected' : ''}"
-					onclick={() => selectItem(item)}
-				>
-					<!-- Thumbnail -->
-					<ItemPhoto src={thumbnailUrl} alt="" size="entry" />
-
-					<div class="min-w-0 flex-1">
-						<p class="truncate font-record text-typed-entry text-ink">
-							{item.name}
-						</p>
-						<p class="text-label text-ink-faded">
-							Quantity: {item.quantity}
-						</p>
-					</div>
-
-					{#if selectedItemId === item.id}
-						<Check class="shrink-0 text-ink" size={20} />
-					{/if}
-				</button>
-			{/each}
+			<DrawerList ariaLabel="Items in this location">
+				{#each items as item (item.id)}
+					<ItemRow {item} selected={currentItemId === item.id} onclick={() => selectItem(item)} />
+				{/each}
+			</DrawerList>
 		{/if}
 	</div>
 

@@ -66,9 +66,4 @@ describe('/browse redirect', () => {
 		expect(browseRedirect(new URLSearchParams('q=drill&loc=l1'))).toBe('/search?q=drill&loc=l1');
 		expect(browseRedirect(new URLSearchParams(''))).toBe('/search');
 	});
-
-	it('takes the location a scan stand-in set on Browse when the URL has none', () => {
-		expect(browseRedirect(new URLSearchParams(''), 'l9')).toBe('/search?loc=l9');
-		expect(browseRedirect(new URLSearchParams('loc=l1'), 'l9')).toBe('/search?loc=l1');
-	});
 });

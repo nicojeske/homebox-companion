@@ -10,11 +10,7 @@ import type {
 	BatchCreateResponse,
 	GoneReason,
 	ItemDetail,
-	ItemListResponse,
 	ItemState,
-	ItemSummary,
-	RecentItem,
-	RecentItemsResponse,
 } from '../types';
 
 export type { BlobUrlResult };
@@ -24,20 +20,6 @@ export interface CreateOptions {
 }
 
 export interface UploadOptions {
-	signal?: AbortSignal;
-}
-
-export interface SearchOptions {
-	/** Free-text search query */
-	q?: string;
-	/** Filter to items directly inside this location */
-	locationId?: string;
-	/** Filter to items carrying any of these tag IDs */
-	tagIds?: string[];
-	/** 1-indexed page number */
-	page?: number;
-	/** Items per page */
-	pageSize?: number;
 	signal?: AbortSignal;
 }
 
@@ -150,34 +132,6 @@ export interface ItemQrLookupResult {
 }
 
 export const items = {
-	/**
-	 * List items in a location (lightweight, for pickers).
-	 * Unwraps the paginated envelope for backward-compatible callers.
-	 */
-	list: (locationId?: string, signal?: AbortSignal): Promise<ItemSummary[]> =>
-		request<ItemListResponse>(`/items${locationId ? `?location_id=${locationId}` : ''}`, {
-			signal,
-		}).then((res) => res.items),
-
-	/**
-	 * Search items with free-text query, location/tag filters, and pagination.
-	 * Used by the browse page. Returns the full paginated envelope.
-	 */
-	search: (options: SearchOptions = {}) => {
-		const query = buildQueryString({
-			q: options.q,
-			location_id: options.locationId,
-			tag_ids: options.tagIds?.length ? options.tagIds.join(',') : undefined,
-			page: options.page,
-			page_size: options.pageSize,
-		});
-		return request<ItemListResponse>(`/items${query}`, { signal: options.signal });
-	},
-
-	/** The last 8 items created in Homebox, newest first (Home's Recently added drawer). */
-	recent: (signal?: AbortSignal): Promise<RecentItem[]> =>
-		request<RecentItemsResponse>('/items/recent', { signal }).then((res) => res.items),
-
 	create: (data: BatchCreateRequest, options: CreateOptions = {}) =>
 		request<BatchCreateResponse>('/items', {
 			method: 'POST',

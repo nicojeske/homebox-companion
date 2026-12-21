@@ -76,12 +76,11 @@ export function toRequest(params: SearchParams): SearchRequest {
 }
 
 /**
- * Where `/browse` goes now (spec #41, Retired): Search with Browse's query and location. `loc`
- * comes from the URL, or from the location a scan stand-in set on Browse before it navigated.
+ * Where `/browse` goes now (spec #41, Retired): Search with Browse's query and location.
  */
-export function browseRedirect(search: URLSearchParams, location: string | null = null): string {
+export function browseRedirect(search: URLSearchParams): string {
 	return searchHref({
 		q: search.get('q') ?? '',
-		loc: search.get('loc') || search.get('location') || location,
+		loc: search.get('loc') || search.get('location'),
 	});
 }

@@ -36,46 +36,14 @@ from ..schemas.items import (
     ItemAttachmentRef,
     ItemDetailResponse,
     ItemFieldValue,
-    ItemListResponse,
-    ItemLocationRef,
     ItemParentRef,
     ItemPathSegment,
     ItemQrLookupResponse,
-    ItemSearchResult,
     ItemTagRef,
     ItemUpdateRequest,
-    RecentItem,
-    RecentItemsResponse,
 )
 
 router = APIRouter()
-
-# How many items Home's Recently added drawer shows.
-RECENT_ITEMS_LIMIT = 8
-
-
-def _build_search_result(item: dict[str, Any]) -> ItemSearchResult:
-    """Project a raw Homebox item dict (from the /entities list endpoint) into
-    an ItemSearchResult, resolving the 0.26 'parent' field (renamed from
-    'location') the same way homebox_companion.homebox.views does.
-    """
-    parent = parent_ref(item)
-    location = ItemLocationRef(id=parent["id"], name=parent.get("name", "")) if parent.get("id") else None
-    tags = [ItemTagRef(id=tag["id"], name=tag.get("name", "")) for tag in item.get("tags", []) if tag.get("id")]
-    return ItemSearchResult(
-        id=item["id"],
-        name=item.get("name", ""),
-        description=item.get("description"),
-        quantity=item.get("quantity", 1),
-        assetId=item.get("assetId"),
-        # Confirmed live against Homebox 0.26.1: an item's thumbnail (the primary
-        # attachment's id) is returned as 'imageId', not 'thumbnailId' — the latter
-        # never existed on a real response, so browse's thumbnails never loaded.
-        thumbnailId=item.get("imageId"),
-        location=location,
-        tags=tags,
-        updatedAt=item.get("updatedAt"),
-    )
 
 
 def _build_item_detail(full_item: dict[str, Any], raw_path: list[dict[str, Any]], today: date) -> ItemDetailResponse:
@@ -144,87 +112,6 @@ def _build_item_detail(full_item: dict[str, Any], raw_path: list[dict[str, Any]]
         updatedAt=full_item.get("updatedAt"),
         state=read_item_state(full_item, today),
     )
-
-
-@router.get("/items")
-async def list_items(
-    token: Annotated[str, Depends(get_token)],
-    client: Annotated[HomeboxClient, Depends(get_client)],
-    location_id: str | None = Query(None, alias="location_id"),
-    q: str | None = Query(None, description="Search query"),
-    tag_ids: str | None = Query(None, alias="tag_ids", description="Comma-separated tag IDs"),
-    page: int | None = Query(None, ge=1),
-    page_size: int | None = Query(None, alias="page_size", ge=1, le=200),
-) -> ItemListResponse:
-    """
-    List/search items, optionally filtered by location and/or tags, paginated.
-
-    Returns a paginated envelope with a richer per-item projection (assetId,
-    description, location, tags, updatedAt) than the original bare list.
-    """
-    logger.debug(f"Fetching items for location_id={location_id}, q={q}, tag_ids={tag_ids}, page={page}")
-
-    tag_id_list = [t for t in tag_ids.split(",") if t] if tag_ids else None
-
-    response = await client.list_items(
-        token,
-        location_id=location_id,
-        tag_ids=tag_id_list,
-        query=q,
-        page=page,
-        page_size=page_size,
-    )
-    raw_items = response.get("items", [])
-    results = [_build_search_result(item) for item in raw_items]
-
-    logger.debug(f"Found {len(results)} items (total={response.get('total', len(results))})")
-
-    return ItemListResponse(
-        items=results,
-        page=response.get("page") or page or 1,
-        pageSize=response.get("pageSize") or page_size or len(results),
-        total=response.get("total", len(results)),
-    )
-
-
-@router.get("/items/recent")
-async def list_recent_items(
-    token: Annotated[str, Depends(get_token)],
-    client: Annotated[HomeboxClient, Depends(get_client)],
-) -> RecentItemsResponse:
-    """The last items created in Homebox, newest first, for Home's Recently added drawer.
-
-    Homebox sorts by creation date itself (``orderBy=createdAt``, confirmed live in
-    tests/test_recently_added_live.py). Each item's location path is fetched
-    concurrently; a failed path fetch leaves that entry's path empty.
-    Registered before ``/items/{item_id}`` so "recent" isn't read as an item id.
-    """
-    response = await client.list_items(token, order_by="createdAt", page_size=RECENT_ITEMS_LIMIT)
-    raw_items = response.get("items", [])[:RECENT_ITEMS_LIMIT]
-
-    path_results = await asyncio.gather(
-        *(client.get_item_path(token, item["id"]) for item in raw_items),
-        return_exceptions=True,
-    )
-
-    items: list[RecentItem] = []
-    for item, path_result in zip(raw_items, path_results, strict=True):
-        raw_path: list[dict[str, Any]] = []
-        if isinstance(path_result, BaseException):
-            logger.warning(f"Failed to fetch path for recent item {item['id']}, path will be empty: {path_result}")
-        else:
-            raw_path = path_result
-        items.append(
-            RecentItem(
-                id=item["id"],
-                name=item.get("name", ""),
-                assetId=item.get("assetId") or None,
-                thumbnailId=item.get("imageId"),
-                # The path ends with the item itself (see _build_item_detail).
-                path=[ItemPathSegment(id=seg["id"], name=seg.get("name", "")) for seg in raw_path[:-1]],
-            )
-        )
-    return RecentItemsResponse(items=items)
 
 
 @router.post("/items")

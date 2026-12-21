@@ -27,7 +27,8 @@
 		shelfSession.record ? submitState(shelfSession.record, shelfDuplicates.results) : null
 	);
 	const line = $derived(state ? blockerLine(state) : null);
-	const failed = $derived(state?.failed.length ?? 0);
+	const failed = $derived((state?.failed.length ?? 0) + (state?.haveFailed.length ?? 0));
+	const total = $derived((state?.waiting.length ?? 0) + (state?.haveWaiting.length ?? 0));
 	/** Every item exists (some photos may be owed, or the failed cards were left out): Done opens. */
 	const allAdded = $derived(!!state?.allAdded);
 
@@ -61,7 +62,7 @@
 	}
 </script>
 
-{#if state && state.included.length > 0}
+{#if state && (state.included.length > 0 || state.haveWaiting.length > 0 || state.allAdded)}
 	<div
 		class="bottom-nav-offset sticky z-30 -mx-gutter space-y-xs border-t border-card-edge bg-oak-raised px-gutter py-sm font-interface lg:bottom-0 lg:mx-0 lg:rounded-card lg:border"
 	>
@@ -97,7 +98,7 @@
 				{:else if failed > 0}
 					Retry failed
 				{:else}
-					Submit all {state.waiting.length}
+					Submit all {total}
 				{/if}
 			</Button>
 		</div>

@@ -30,7 +30,17 @@ describe('left out', () => {
 		const { r } = setup();
 		expect(leaveOut(r, 'c-A2')).toBe(true);
 		expect(names(r)).toEqual(['A1', 'A3', 'B1']);
-		expect(leftOutRows(r)).toEqual([{ id: 'c-A2', name: 'A2', photoId: 'p', reason: 'removed' }]);
+		expect(leftOutRows(r)).toEqual([
+			{
+				id: 'c-A2',
+				name: 'A2',
+				photoId: 'p',
+				reason: 'removed',
+				updated: false,
+				error: null,
+				photoIssue: null,
+			},
+		]);
 		expect(leaveOut(r, 'c-A2')).toBe(false);
 	});
 

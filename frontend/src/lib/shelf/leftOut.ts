@@ -7,6 +7,7 @@
  * `{kind:'have', ...}` ("already have it · will update: ..."), #178 `{kind:'same', cardId}`
  * ("same as card 3"). `reasonText` words every reason for the list.
  */
+import { photoIssueText } from '$lib/shelf/submit';
 import { undoMerge } from '$lib/shelf/mergeCards';
 import type {
 	ShelfCardRecord,
@@ -72,6 +73,11 @@ export interface LeftOutRow {
 	name: string | null;
 	photoId: string | null;
 	reason: string;
+	/** Submit all's answer on an "already have it" entry (#177). */
+	updated: boolean;
+	error: string | null;
+	/** "1 of 3 photos didn't upload" */
+	photoIssue: string | null;
 }
 
 export function leftOutRows(record: ShelfSessionRecord): LeftOutRow[] {
@@ -80,6 +86,9 @@ export function leftOutRows(record: ShelfSessionRecord): LeftOutRow[] {
 		name: e.card.form.fields.name.value.trim() || null,
 		photoId: e.card.photoIds[0] ?? null,
 		reason: reasonText(e.reason, record),
+		updated: !!e.card.submit?.item,
+		error: e.card.submit?.item ? null : (e.card.submit?.error ?? null),
+		photoIssue: photoIssueText(e.card),
 	}));
 }
 

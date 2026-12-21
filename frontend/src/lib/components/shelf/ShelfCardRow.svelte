@@ -3,7 +3,9 @@
 	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
-	import { reasonLine, type CardLookalike } from '$lib/shelf/duplicates';
+	import DrawerList from '$lib/components/DrawerList.svelte';
+	import ItemRow from '$lib/components/items/ItemRow.svelte';
+	import { reasonLine, type CardExisting, type CardLookalike } from '$lib/shelf/duplicates';
 	import type { CardRow } from '$lib/shelf/review';
 	import { splitNumber } from '$lib/shelf/review';
 	import TilePhoto from './TilePhoto.svelte';
@@ -31,6 +33,16 @@
 		lookalike?: CardLookalike | null;
 		onsame?: () => void;
 		ontwo?: () => void;
+		/** An existing item this card looks like (#177): the line with This is it / It's another one. */
+		existing?: CardExisting | null;
+		onthisisit?: () => void;
+		onanother?: () => void;
+		/** "+n more": opens the list of candidates. */
+		onmore?: () => void;
+		/** The marked card (#175): a brass outline, "Next scan goes here". */
+		marked?: boolean;
+		/** Send scans here, on a card without a tag. */
+		onmark?: () => void;
 	}
 	let {
 		row,
@@ -43,10 +55,17 @@
 		lookalike = null,
 		onsame,
 		ontwo,
+		existing = null,
+		onthisisit,
+		onanother,
+		onmore,
+		marked = false,
+		onmark,
 	}: Props = $props();
 
 	const red = $derived(
-		!row.added && (row.blockers.length > 0 || row.error !== null || lookalike !== null)
+		!row.added &&
+			(row.blockers.length > 0 || row.error !== null || lookalike !== null || existing !== null)
 	);
 	/** What was typed in the name field: it stays up while typing, though the name clears the blocker. */
 	let typed = $state('');
@@ -91,7 +110,11 @@
 {/snippet}
 
 <li
-	class="rounded-card border bg-card-stock {red ? 'border-late-red' : 'border-card-edge'}"
+	class="rounded-card bg-card-stock {red
+		? 'border border-late-red'
+		: marked
+			? 'border-2 border-brass-ink'
+			: 'border border-card-edge'}"
 	data-lookalike={lookalike ? lookalike.cardId : undefined}
 	aria-busy={adding}
 >
@@ -120,6 +143,25 @@
 			</button>
 		{/if}
 	</div>
+	{#if row.moveFrom && row.number}
+		<p class="border-t border-ruled-line px-sm py-xs text-caption text-ink-faded">
+			{row.number} · moves from {row.moveFrom} on Submit all
+		</p>
+	{/if}
+	{#if marked && !row.added}
+		<p class="border-t border-ruled-line px-sm py-xs text-caption text-brass-ink">
+			Next scan goes here
+		</p>
+	{:else if onmark && !row.added && !row.number}
+		<button
+			type="button"
+			class="flex w-full items-center justify-center border-t border-ruled-line py-sm text-label text-brass-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+			aria-label="Send scans to card {row.position}"
+			onclick={onmark}
+		>
+			Send scans here
+		</button>
+	{/if}
 	{#if showName}
 		<div class="border-t border-ruled-line px-sm py-xs">
 			<input
@@ -155,6 +197,28 @@
 					>
 				{/if}
 			{/if}
+		</div>
+	{/if}
+	{#if existing}
+		<div
+			class="space-y-sm border-t border-late-red p-sm"
+			role="group"
+			aria-label="Likely duplicate of an existing item"
+		>
+			<p class="text-label text-late-red">
+				Likely duplicate of <span class="font-semibold">{existing.candidate.name}</span>
+				· {reasonLine(existing.candidate.reasons)}
+			</p>
+			<DrawerList ariaLabel={existing.candidate.name}>
+				<ItemRow item={{ ...existing.candidate, quantity: 1 }} />
+			</DrawerList>
+			<div class="flex flex-wrap items-center gap-sm">
+				<Button variant="line" size="sm" onclick={onthisisit}>This is it</Button>
+				<Button variant="line" size="sm" onclick={onanother}>It's another one</Button>
+				{#if existing.more > 0}
+					<Button variant="text" size="sm" onclick={onmore}>+{existing.more} more</Button>
+				{/if}
+			</div>
 		</div>
 	{/if}
 	{#if lookalike}

@@ -36,7 +36,16 @@
 	import { device } from '$lib/stores/device.svelte';
 	import { searchKey } from '$lib/search/params';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
-	import { moveSpec, type BulkActionSpec, type BulkTarget } from '$lib/services/bulkActions';
+	import AddTagSheet from '$lib/components/state-sheets/AddTagSheet.svelte';
+	import RemoveTagSheet from '$lib/components/state-sheets/RemoveTagSheet.svelte';
+	import {
+		addTagSpec,
+		moveSpec,
+		removeTagSpec,
+		tagsOn,
+		type BulkActionSpec,
+		type BulkTarget,
+	} from '$lib/services/bulkActions';
 	import { bulkRunner } from '$lib/services/bulkRunner.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import type { BulkActionHandler } from '$lib/selection/actions';
@@ -59,6 +68,8 @@
 	const selection = new Selection<SearchHit>();
 
 	let movePicking = $state(false);
+	let addTagPicking = $state(false);
+	let removeTagPicking = $state(false);
 
 	/** A hit as the bulk runner's target: what the confirm sheet can say before anything is written. */
 	function targetOf(hit: SearchHit): BulkTarget {
@@ -68,6 +79,7 @@
 			photoId: hit.thumbnailId,
 			state: hit.state,
 			parentId: hit.path.at(-1)?.id ?? null,
+			tags: hit.tags,
 		};
 	}
 
@@ -82,6 +94,8 @@
 	const onBulkAction: BulkActionHandler = (id) => {
 		if (bulkRunner.running) return;
 		if (id === 'move') movePicking = true;
+		if (id === 'addTag') addTagPicking = true;
+		if (id === 'removeTag') removeTagPicking = true;
 	};
 
 	function hitOf(id: string): SearchHit | undefined {
@@ -207,4 +221,20 @@
 		propose(moveSpec({ id: locationId, name }));
 		return true;
 	}}
+/>
+
+<AddTagSheet
+	bind:open={addTagPicking}
+	itemName="{selection.count} {selection.count === 1 ? 'item' : 'items'}"
+	onpick={(tag) => {
+		propose(addTagSpec(tag));
+		return true;
+	}}
+/>
+
+<RemoveTagSheet
+	bind:open={removeTagPicking}
+	itemName="{selection.count} {selection.count === 1 ? 'item' : 'items'}"
+	tags={tagsOn(selection.items.map(targetOf))}
+	onpick={(tag) => propose(removeTagSpec(tag))}
 />

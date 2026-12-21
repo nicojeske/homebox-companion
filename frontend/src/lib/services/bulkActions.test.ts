@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { confirmFor, moveSpec, type BulkTarget } from './bulkActions';
+import {
+	addTagSpec,
+	confirmFor,
+	moveSpec,
+	removeTagSpec,
+	tagsOn,
+	type BulkTarget,
+} from './bulkActions';
 
 const home = { status: 'home', loan: null } as const;
 const lent = { status: 'lent', loan: null } as const;
@@ -37,5 +44,45 @@ describe('confirmFor Move', () => {
 
 	it('says item for one', () => {
 		expect(confirmFor(garage, [t('a', home)]).headline).toBe('1 item → Garage');
+	});
+});
+
+describe('tag actions', () => {
+	const tagged = (id: string, ...tags: string[]): BulkTarget => ({
+		...t(id, home),
+		tags: tags.map((name) => ({ id: name.toLowerCase(), name })),
+	});
+	const kitchen = { id: 'kitchen', name: 'Kitchen' };
+
+	it('Add tag counts the carriers as skipped', () => {
+		const spec = addTagSpec(kitchen);
+		expect(
+			confirmFor(spec, [tagged('a'), tagged('b', 'Kitchen'), tagged('c', 'Kitchen', 'Tools')])
+		).toEqual({
+			title: 'Add tag Kitchen',
+			headline: '3 items · Kitchen',
+			lines: ['2 already have it and are skipped.'],
+			button: 'Add tag to 3',
+		});
+	});
+
+	it('Remove tag counts the items without it as skipped', () => {
+		const c = confirmFor(removeTagSpec(kitchen), [tagged('a', 'Kitchen'), tagged('b')]);
+		expect(c.lines).toEqual(['1 does not have it and is skipped.']);
+		expect(c.button).toBe('Remove tag from 2');
+	});
+
+	it('lists every tag on the selection with how many items carry it, most first', () => {
+		const targets = [
+			tagged('a', 'Kitchen', 'Tools'),
+			tagged('b', 'Kitchen'),
+			tagged('c'),
+			tagged('d', 'Attic'),
+		];
+		expect(tagsOn(targets)).toEqual([
+			{ id: 'kitchen', name: 'Kitchen', count: 2 },
+			{ id: 'attic', name: 'Attic', count: 1 },
+			{ id: 'tools', name: 'Tools', count: 1 },
+		]);
 	});
 });

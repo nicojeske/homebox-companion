@@ -8,12 +8,14 @@
 	 * 22px; a 12px Pencil hint says how to switch. Tapping it opens the picker.
 	 */
 	interface Props {
-		/** The Destination's full path ("Home › Garage"), or '' while there is none. */
+		/** The Destination's title ("Home › Garage", "Lend to Jonas"), or '' while there is none. */
 		path: string;
+		/** The line under a Lend to or Gone title ("since today · items keep their place"). */
+		detail?: string | null;
 		onclick: () => void;
 	}
 
-	let { path, onclick }: Props = $props();
+	let { path, detail = null, onclick }: Props = $props();
 </script>
 
 <div class="flex flex-col" data-testid="destination-divider">
@@ -35,7 +37,10 @@
 		{/if}
 		<span class="flex items-center gap-xs font-interface text-caption text-ink-pencil">
 			<Pencil size={12} aria-hidden="true" />
-			{path ? 'Scan another location, or tap to switch' : 'Scan a location, or tap to choose'}
+			{detail ??
+				(path
+					? 'Scan another location, or tap to switch'
+					: 'Scan a location code · or tap to pick a location, Lend to… or Gone')}
 		</span>
 	</button>
 </div>

@@ -1,11 +1,9 @@
 <script lang="ts">
-	import { X } from 'lucide-svelte';
-	import { borrowers } from '$lib/api/borrowers';
 	import type { LendInput } from '$lib/api/items';
 	import Button from '$lib/components/Button.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
-	import { FOCUS_RING } from '$lib/components/partStyles';
-	import { lendInput, lentSinceFor, visibleSuggestions } from '$lib/utils/lendForm';
+	import BorrowerField from './BorrowerField.svelte';
+	import { lendInput, lentSinceFor } from '$lib/utils/lendForm';
 	import { localDate } from '$lib/utils/itemState';
 
 	/**
@@ -45,7 +43,6 @@
 	let lentSince = $state('');
 	let sinceTouched = $state(false);
 	let dueBack = $state('');
-	let suggestions = $state<string[]>([]);
 	/** Why the last Lend was not made; null while there is nothing to say. */
 	let failed = $state<string | null>(null);
 	let wasOpen = false;
@@ -54,7 +51,6 @@
 		loan ? { borrower: loan.lentTo, lentSince: loan.lentSince ?? '' } : null
 	);
 	const input = $derived(lendInput({ borrower, lentSince, dueBack }));
-	const shown = $derived(visibleSuggestions(suggestions, borrower));
 
 	// Prefill when the sheet opens.
 	$effect(() => {
@@ -64,7 +60,6 @@
 			sinceTouched = false;
 			dueBack = loan?.dueBack ?? '';
 			failed = null;
-			suggestions = [];
 		}
 		wasOpen = open;
 	});
@@ -73,34 +68,6 @@
 	$effect(() => {
 		if (open && !sinceTouched) lentSince = lentSinceFor(borrower, original, today);
 	});
-
-	// Suggestions follow what is typed (names containing it, most recently used first).
-	$effect(() => {
-		if (!open) return;
-		const typed = borrower;
-		const controller = new AbortController();
-		const timer = setTimeout(() => {
-			borrowers
-				.suggest(typed.trim(), controller.signal)
-				.then((names) => {
-					if (!controller.signal.aborted) suggestions = names;
-				})
-				.catch(() => {
-					// No suggestions is fine: the name can still be typed.
-				});
-		}, 120);
-		return () => {
-			clearTimeout(timer);
-			controller.abort();
-		};
-	});
-
-	async function removeSuggestion(name: string): Promise<void> {
-		suggestions = suggestions.filter((n) => n !== name);
-		await borrowers.remove(name).catch(() => {
-			// Offered again on the next read; nothing else to undo.
-		});
-	}
 
 	async function submit(): Promise<void> {
 		if (!input || busy) return;
@@ -121,40 +88,7 @@
 	>
 		<p class="text-label text-ink-faded">{itemName}</p>
 
-		<div class="space-y-xs">
-			<label for="lend-borrower" class="block text-label font-bold">Lent to</label>
-			<input
-				id="lend-borrower"
-				class="input"
-				type="text"
-				autocomplete="off"
-				placeholder="Who has it?"
-				bind:value={borrower}
-			/>
-			{#if shown.length > 0}
-				<ul class="flex flex-wrap gap-sm pt-xs" aria-label="Past borrowers">
-					{#each shown as name (name)}
-						<li
-							class="inline-flex items-center rounded-control border border-card-edge bg-oak-raised font-interface text-section-tab font-bold text-ink"
-						>
-							<button
-								type="button"
-								class="min-h-touch rounded-control pl-gutter pr-xs {FOCUS_RING}"
-								onclick={() => (borrower = name)}>{name}</button
-							>
-							<button
-								type="button"
-								class="flex min-h-touch min-w-touch items-center justify-center rounded-control text-ink-faded hover:text-ink {FOCUS_RING}"
-								aria-label="Remove {name} from the list"
-								onclick={() => void removeSuggestion(name)}
-							>
-								<X size={14} aria-hidden="true" />
-							</button>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</div>
+		<BorrowerField bind:value={borrower} active={open} id="lend-borrower" />
 
 		<div class="grid grid-cols-2 gap-md">
 			<div class="space-y-xs">

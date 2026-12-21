@@ -32,6 +32,17 @@ export class QuickAddPhotos {
 		return skipped;
 	}
 
+	/** The photos as stored in the draft: the files themselves (IndexedDB keeps Blobs), in order. */
+	snapshot(): File[] {
+		return this._items.map((p) => p.file);
+	}
+
+	/** Replace the list with files from a draft (first is primary). */
+	restore(files: Iterable<File>): void {
+		this.clear();
+		this.add(files);
+	}
+
 	makePrimary(id: string): void {
 		const photo = this._items.find((p) => p.id === id);
 		if (photo) this._items = [photo, ...this._items.filter((p) => p !== photo)];

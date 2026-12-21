@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
 	quickAdd: vi.fn(),
@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 	likelyDuplicates: vi.fn(),
 	upload: vi.fn(),
 	goto: vi.fn(),
+	toast: vi.fn(),
 	pathOf: vi.fn(),
 	touch: false,
 	wide: false,
@@ -19,6 +20,7 @@ vi.mock('$lib/api/items', () => ({
 		uploadAttachment: mocks.upload,
 	},
 }));
+vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
 vi.mock('$lib/stores/device.svelte', () => ({
@@ -42,17 +44,34 @@ vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => (
 }));
 
 import { QuickAdd } from '$lib/workflows/quickAdd.svelte';
+import type { DraftStore, StoredDraft } from '$lib/services/quickAddDraftStore';
 import QuickAddView from './QuickAddView.svelte';
 
 let add: QuickAdd;
+let stopWatching: () => void = () => {};
 
-function setup(prefill = true) {
-	add = new QuickAdd();
+/** An in-memory draft store; `draft` is what is "on the device". */
+function memoryStore(draft: StoredDraft | null = null) {
+	const state = { draft };
+	const store: DraftStore = {
+		load: async () => state.draft,
+		save: async (d) => ((state.draft = d), true),
+		clear: async () => void (state.draft = null),
+		summary: async () => null,
+	};
+	return { state, store };
+}
+
+function setup(prefill = true, store: DraftStore = memoryStore().store) {
+	add = new QuickAdd(store);
+	stopWatching = add.watchDraft();
 	if (prefill) add.form.setLocation({ id: 'a', path: 'Garage › Shelf A' }, 'lastUsed');
 	return render(QuickAddView, { add });
 }
 
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
+
+afterEach(() => stopWatching());
 
 beforeEach(() => {
 	Object.values(mocks).forEach((m) => typeof m === 'function' && 'mockReset' in m && m.mockReset());
@@ -78,7 +97,9 @@ describe('QuickAddView: the form', () => {
 		expect(screen.getByText('Name needed')).toBeInTheDocument();
 		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Drill' } });
 		expect(saveButton()).toBeEnabled();
-		expect(screen.getByText('Draft saved on this device')).toBeInTheDocument();
+		expect(screen.getByText('Saving draft…')).toBeInTheDocument();
+		await add.flushDraft();
+		expect(await screen.findByText('Draft saved on this device')).toBeInTheDocument();
 	});
 
 	it('shows the location path with its Last used chip, and a typed field has no chip', async () => {
@@ -381,5 +402,63 @@ describe('QuickAddView: photos', () => {
 		await fireEvent.click(saveButton());
 		expect(await screen.findByText('No photo')).toBeInTheDocument();
 		expect(mocks.upload).not.toHaveBeenCalled();
+	});
+});
+
+describe('QuickAddView: the draft', () => {
+	const storedDraft = (): StoredDraft => {
+		const f = new QuickAdd(memoryStore().store);
+		f.form.type('name', 'Kabel');
+		f.form.setLocation({ id: 'b', path: 'Attic' }, 'scan');
+		return { form: f.form.snapshot(), photos: [], updatedAt: Date.now() };
+	};
+
+	async function restored() {
+		const { store, state } = memoryStore(storedDraft());
+		setup(false, store);
+		await add.restoreDraft();
+		return state;
+	}
+
+	it('shows no banner for a fresh form', () => {
+		setup();
+		expect(screen.queryByText(/Your draft from earlier is back/)).toBeNull();
+	});
+
+	it('shows the draft banner after a restore, and Discard clears the draft and form', async () => {
+		const state = await restored();
+		expect(await screen.findByText(/Your draft from earlier is back/)).toBeInTheDocument();
+		expect(screen.getByLabelText('Name')).toHaveValue('Kabel');
+		await fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+		expect(screen.queryByText(/Your draft from earlier is back/)).toBeNull();
+		expect(screen.getByLabelText('Name')).toHaveValue('');
+		expect(state.draft).toBeNull();
+	});
+
+	it('Add to current draft applies the preset, names the change in a toast with Undo', async () => {
+		await restored();
+		add.open({ location: 'a' });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Add to current draft' }));
+		expect(add.form.location?.path).toBe('Garage › Shelf A');
+		expect(add.form.field('name').value).toBe('Kabel');
+		expect(mocks.toast).toHaveBeenCalledWith(
+			'Location: Attic → Garage › Shelf A',
+			'success',
+			expect.any(Number),
+			expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) })
+		);
+		expect(screen.queryByRole('button', { name: 'Start new' })).toBeNull();
+	});
+
+	it('Start new asks first, then discards the draft and applies the preset', async () => {
+		const state = await restored();
+		add.open({ location: 'a' });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Start new' }));
+		expect(add.form.field('name').value).toBe('Kabel');
+		expect(state.draft).not.toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
+		expect(add.form.field('name').value).toBe('');
+		expect(add.form.location?.path).toBe('Garage › Shelf A');
+		expect(state.draft).toBeNull();
 	});
 });

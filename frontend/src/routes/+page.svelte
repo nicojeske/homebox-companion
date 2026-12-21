@@ -23,7 +23,15 @@
 	import EmptyDrawer from '$lib/components/EmptyDrawer.svelte';
 	import IndexingNote from '$lib/components/IndexingNote.svelte';
 	import ItemRow from '$lib/components/items/ItemRow.svelte';
-	import { guideWords, homeShortcuts, lentCard, RECENT_COUNT } from '$lib/components/home/home';
+	import {
+		guideWords,
+		homeShortcuts,
+		lentCard,
+		RECENT_COUNT,
+		resumeDraftCard,
+	} from '$lib/components/home/home';
+	import ResumeDraftCard from '$lib/components/home/ResumeDraftCard.svelte';
+	import { idbDraftStore, type DraftSummary } from '$lib/services/quickAddDraftStore';
 	import type { SearchHit, SearchIndexStatus } from '$lib/types';
 
 	let query = $state('');
@@ -42,6 +50,9 @@
 	);
 	/** Needs attention: the Lent out card (none while nothing is lent). */
 	const lent = $derived(lentCard(searchCounts.counts));
+	/** Needs attention: the Quick-add draft, when one is stored on this device. */
+	let draftSummary = $state<DraftSummary | null>(null);
+	const resume = $derived(resumeDraftCard(draftSummary));
 	const words = $derived(entries ? guideWords(entries) : undefined);
 	/** Typed detail under a divider: Print tags shows the number the next print takes. */
 	const nextTag = $derived(printerSettings.nextTag);
@@ -82,6 +93,7 @@
 			if (!routeGuards.home()) return;
 			if (printerSettings.printingAvailable) void printerSettings.ensureLoaded();
 			void searchCounts.refresh();
+			void idbDraftStore.summary().then((s) => (draftSummary = s));
 			await loadRecent();
 		})();
 		return () => {
@@ -101,18 +113,25 @@
 	<div>
 		<SearchField bind:value={query} hint={device.isMouse} />
 
-		{#if lent}
+		{#if lent || resume}
 			<SectionTab label="Needs attention" />
-			<div class="grid grid-cols-2 gap-pair">
-				<AttentionCard
-					title="Lent out"
-					count={lent.count}
-					of={lent.of}
-					late={lent.late}
-					breakdown={lent.breakdown}
-					href={resolveNavHref('/search?state=lent')}
-				/>
-			</div>
+			{#if lent}
+				<div class="grid grid-cols-2 gap-pair">
+					<AttentionCard
+						title="Lent out"
+						count={lent.count}
+						of={lent.of}
+						late={lent.late}
+						breakdown={lent.breakdown}
+						href={resolveNavHref('/search?state=lent')}
+					/>
+				</div>
+			{/if}
+			{#if resume}
+				<div class={lent ? 'mt-pair' : ''}>
+					<ResumeDraftCard card={resume} href={resolveNavHref('/add')} />
+				</div>
+			{/if}
 		{/if}
 
 		{#if shortcuts.length > 0}

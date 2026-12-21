@@ -9,7 +9,7 @@ import pytest
 from search_fakes import FakeHomebox
 
 from homebox_companion.search import SearchIndex
-from server.services.item_problems import item_problems
+from server.services.item_problems import catch_all_place, item_problems
 
 
 async def _index(homebox: FakeHomebox) -> SearchIndex:
@@ -112,3 +112,41 @@ async def test_several_problems_come_in_a_fixed_order() -> None:
     homebox = _homebox()
     homebox.add_item("x", "Item 3", parent="loc")
     assert _problems(await _index(homebox), "x") == ["no_photo", "not_tagged", "vague_name"]
+
+
+@pytest.mark.asyncio
+async def test_catch_all_when_the_item_is_in_a_flagged_location_or_anywhere_below_it() -> None:
+    homebox = _homebox()
+    homebox.add_location("shelf", "Top shelf", parent="loc")
+    homebox.add_item("direct", "Bosch drill 18V", parent="loc", image_id="a", assetId="000-123")
+    homebox.add_item("below", "Makita saw 18V", parent="shelf", image_id="b", assetId="000-124")
+    index = await _index(homebox)
+
+    assert list(item_problems(index, index.items["direct"], {"loc"})) == ["catch_all"]
+    assert list(item_problems(index, index.items["below"], {"loc"})) == ["catch_all"]
+    assert list(item_problems(index, index.items["below"], {"shelf"})) == ["catch_all"]
+    assert list(item_problems(index, index.items["direct"], {"shelf"})) == []
+    assert list(item_problems(index, index.items["direct"])) == []
+
+
+@pytest.mark.asyncio
+async def test_a_gone_item_in_a_catch_all_location_has_no_problems() -> None:
+    homebox = _homebox()
+    homebox.add_item("old", "Bosch drill 18V", parent="loc", archived=True)
+    index = await _index(homebox)
+
+    assert list(item_problems(index, index.items["old"], {"loc"})) == []
+
+
+@pytest.mark.asyncio
+async def test_catch_all_place_names_the_nearest_flagged_location() -> None:
+    homebox = _homebox()
+    homebox.add_location("shelf", "Top shelf", parent="loc")
+    _fine(homebox)
+    homebox.add_item("deep", "Makita saw 18V", parent="shelf", image_id="b", assetId="000-124")
+    index = await _index(homebox)
+
+    place = catch_all_place(index, index.items["deep"], {"loc", "shelf"})
+    assert place is not None
+    assert (place.id, place.name) == ("shelf", "Top shelf")
+    assert catch_all_place(index, index.items["deep"], set()) is None

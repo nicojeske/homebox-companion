@@ -4,7 +4,8 @@
  * with photos left) and the words for the sticky bar. The runner (`shelfSubmit.svelte.ts`) acts
  * on these; the components only draw them. #177 and #178 add their blockers to `cardBlockers`.
  */
-import { lookalikeOf, type DuplicateResults } from '$lib/shelf/duplicates';
+import { existingOf, lookalikeOf, type DuplicateResults } from '$lib/shelf/duplicates';
+import { haveEntries, type HaveEntry } from '$lib/shelf/thisIsIt';
 import type { ShelfCardRecord, ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 
 /** Why a card cannot be submitted yet; the order is the order the bar lists them in. */
@@ -23,10 +24,15 @@ export function hasName(card: ShelfCardRecord): boolean {
 }
 
 /** What stops the card until the person resolves it on the card. */
-export function cardBlockers(card: ShelfCardRecord, looksLikeAnother = false): BlockerKind[] {
+export function cardBlockers(
+	card: ShelfCardRecord,
+	looksLikeAnother = false,
+	likelyDuplicate = false
+): BlockerKind[] {
 	// A card whose item exists is past blocking.
 	if (card.submit?.item) return [];
 	const kinds: BlockerKind[] = [];
+	if (likelyDuplicate) kinds.push('duplicate');
 	if (looksLikeAnother) kinds.push('sameCard');
 	if (!hasName(card)) kinds.push('noName');
 	return kinds;
@@ -45,6 +51,11 @@ export interface SubmitState {
 	failed: ShelfCardRecord[];
 	/** Item made, but some photos are still to upload. */
 	photoIssues: ShelfCardRecord[];
+	/** Left-out "already have it" entries (#177) with no item written yet: Submit all updates them. */
+	haveWaiting: HaveEntry[];
+	/** The last try on such an entry failed, or photos are owed. */
+	haveFailed: HaveEntry[];
+	havePhotoIssues: HaveEntry[];
 	/** Cards with a blocker, and the kinds among them. */
 	blocked: ShelfCardRecord[];
 	blockerKinds: BlockerKind[];
@@ -60,7 +71,12 @@ export function submitState(
 	const included = includedCards(record);
 	const waiting = included.filter((c) => !c.submit?.item);
 	const blockersOf = (c: ShelfCardRecord) =>
-		cardBlockers(c, lookalikeOf(record, duplicates, c.id) !== null);
+		cardBlockers(
+			c,
+			lookalikeOf(record, duplicates, c.id) !== null,
+			existingOf(record, duplicates, c.id) !== null
+		);
+	const have = haveEntries(record);
 	const blocked = waiting.filter((c) => blockersOf(c).length > 0);
 	const kinds = new Set(blocked.flatMap(blockersOf));
 	return {
@@ -68,9 +84,15 @@ export function submitState(
 		waiting,
 		failed: waiting.filter((c) => c.submit?.error),
 		photoIssues: included.filter((c) => (c.submit?.photosLeft?.length ?? 0) > 0),
+		haveWaiting: have.filter((e) => !e.card.submit?.item),
+		haveFailed: have.filter((e) => !e.card.submit?.item && e.card.submit?.error),
+		havePhotoIssues: have.filter((e) => (e.card.submit?.photosLeft?.length ?? 0) > 0),
 		blocked,
 		blockerKinds: BLOCKER_ORDER.filter((k) => kinds.has(k)),
-		allAdded: included.length > 0 && waiting.length === 0,
+		allAdded:
+			included.length + have.length > 0 &&
+			waiting.length === 0 &&
+			have.every((e) => e.card.submit?.item),
 	};
 }
 

@@ -4,7 +4,12 @@
  * it sends) is `workflows/shelfDuplicates.svelte.ts`; this file decides what the answer means
  * for a card.
  */
-import type { CardDuplicates, DuplicateCardInput, DuplicateReason } from '$lib/api/items';
+import type {
+	CardDuplicates,
+	DuplicateCandidate,
+	DuplicateCardInput,
+	DuplicateReason,
+} from '$lib/api/items';
 import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import { leaveOut } from '$lib/shelf/leftOut';
 import { mergeInto } from '$lib/shelf/mergeCards';
@@ -55,6 +60,37 @@ export function lookalikeOf(
 	return null;
 }
 
+/** The warning against an existing item (#177): the best candidate and how many more there are. */
+export interface CardExisting {
+	candidate: DuplicateCandidate;
+	/** Every candidate still unanswered, best first. */
+	all: DuplicateCandidate[];
+	more: number;
+}
+
+/** The existing items this card still looks like (not answered "It's another one"), or null. */
+export function existingOf(
+	record: ShelfSessionRecord,
+	results: DuplicateResults,
+	cardId: string
+): CardExisting | null {
+	const card = record.cards.find((c) => c.id === cardId);
+	const all = (results[cardId]?.candidates ?? []).filter((c) => !card?.notExisting?.includes(c.id));
+	if (!card || card.submit?.item || all.length === 0) return null;
+	return { candidate: all[0], all, more: all.length - 1 };
+}
+
+/** It's another one: every candidate shown is answered; nothing is stored beyond the session. */
+export function anotherOne(
+	record: ShelfSessionRecord,
+	cardId: string,
+	candidateIds: string[]
+): void {
+	const card = record.cards.find((c) => c.id === cardId);
+	if (!card) return;
+	card.notExisting = [...new Set([...(card.notExisting ?? []), ...candidateIds])];
+}
+
 /** "similar name", "same barcode" ... as the card's line says it. */
 export function reasonLine(reasons: DuplicateReason[]): string {
 	const words: Record<DuplicateReason, string> = {
@@ -63,6 +99,11 @@ export function reasonLine(reasons: DuplicateReason[]): string {
 		name: 'similar name',
 	};
 	return reasons.map((r) => words[r]).join(' · ');
+}
+
+/** The unresolved Likely duplicate cards (against Homebox), for the "need a look" line. */
+export function existingCount(record: ShelfSessionRecord, results: DuplicateResults): number {
+	return record.cards.filter((c) => existingOf(record, results, c.id)).length;
 }
 
 /** Cards with an unresolved warning: they count toward Submit all's "need a look" line. */

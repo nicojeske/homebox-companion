@@ -25,11 +25,13 @@
 		/** The open row (fix pane). */
 		openId?: string | null;
 		ondismiss: (id: string) => void;
+		/** Delete an Unused tag (Messy tags) straight from its row. */
+		ondeleteunused?: (tagId: string) => void;
 		/** Select, checkboxes and Select all (spec #45); without it the list is not selectable. */
 		selecting?: CleanupSelection;
 	}
 
-	let { page, openId = null, ondismiss, selecting }: Props = $props();
+	let { page, openId = null, ondismiss, ondeleteunused, selecting }: Props = $props();
 
 	const kind = $derived(page.kind);
 	const href = (itemId: string) =>
@@ -120,6 +122,11 @@
 						dismissLabel={kind.dismissLabel}
 						selected={openId === group.id}
 						ondismiss={() => ondismiss(group.id)}
+						ondelete={ondeleteunused &&
+						group.kind === 'messy_tag' &&
+						group.reasons.includes('unused')
+							? () => ondeleteunused(group.tags?.[0]?.tagId ?? group.id)
+							: undefined}
 					/>
 				{/each}
 			</DrawerList>

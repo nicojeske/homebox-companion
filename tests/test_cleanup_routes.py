@@ -53,6 +53,7 @@ async def test_counts_rooms_and_the_dismissed_count(tmp_path: Path) -> None:
         "catch_all": 0,
         "duplicate": 0,
         "location": 0,
+        "messy_tag": 0,
     }
     assert body["total"] == 4
     assert body["rooms"]["no_photo"] == [{"id": "garage", "name": "Garage", "count": 2}]

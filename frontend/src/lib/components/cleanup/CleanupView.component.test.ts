@@ -116,6 +116,8 @@ function makePage(initial: ProblemRow[] = ROWS, initialGroups: ProblemGroup[] = 
 			}),
 		},
 		holderName: vi.fn(async (id: string) => `Thing ${id}`),
+		tagName: vi.fn(async (id: string) => `Tag ${id}`),
+		tags: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
 		scopePath: vi.fn(async () => ['Kitchen', 'Shelf A']),
 		counts,
 		undoToast: vi.fn(),
@@ -373,5 +375,76 @@ describe('selection in a list', () => {
 		expect(rowButton).toHaveAttribute('aria-pressed', 'true');
 		expect(goto).not.toHaveBeenCalled();
 		expect(screen.getByRole('button', { name: 'Clear all' })).toBeInTheDocument();
+	});
+});
+
+describe('Messy tags', () => {
+	const TAGS: ProblemGroup[] = [
+		{
+			kind: 'messy_tag',
+			id: 't1',
+			members: [],
+			tags: [
+				{ tagId: 't1', name: 'Cabels', itemCount: 3 },
+				{ tagId: 't2', name: 'Cables', itemCount: 1 },
+			],
+			reasons: ['name'],
+			places: [],
+		},
+		{
+			kind: 'messy_tag',
+			id: 't4',
+			members: [],
+			tags: [{ tagId: 't4', name: 'Orphan', itemCount: 0 }],
+			reasons: ['unused'],
+			places: [],
+		},
+	];
+
+	async function showTags(subject?: string) {
+		const made = makePage([], TAGS);
+		await made.page.open({ scope: null, kind: 'tags' });
+		render(CleanupView, { page: made.page, kind: 'tags', subject });
+		return made;
+	}
+
+	it('lists a set with its counts and an unused Tag alone with a Delete', async () => {
+		await showTags();
+		const list = screen.getByRole('list', { name: 'Messy tags' });
+		expect(within(list).getByText('2 tags: Cabels')).toBeInTheDocument();
+		expect(within(list).getByText('Cabels: 3 items, Cables: 1 item')).toBeInTheDocument();
+		expect(within(list).getByText('Unused tag: Orphan')).toBeInTheDocument();
+		expect(screen.getAllByRole('button', { name: /^Delete/ })).toHaveLength(1);
+	});
+
+	it('deletes an unused Tag in one tap, asking only for the unused case', async () => {
+		const { deps } = await showTags();
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete Unused tag: Orphan' }));
+		await waitFor(() =>
+			expect(deps.tags.remove).toHaveBeenCalledWith('t4', { onlyIfUnused: true })
+		);
+	});
+
+	it('confirms a delete in use by naming the count, then deletes', async () => {
+		const { deps } = await showTags('t1');
+		const pane = screen.getByRole('list', { name: 'Tags in this group' });
+		await fireEvent.click(within(pane).getAllByRole('button', { name: 'Delete' })[0]);
+		expect(screen.getByText('Remove Cabels from 3 items and delete it?')).toBeInTheDocument();
+		await fireEvent.click(
+			within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' })
+		);
+		await waitFor(() =>
+			expect(deps.tags.remove).toHaveBeenCalledWith('t1', { onlyIfUnused: false })
+		);
+	});
+
+	it('renames inline and shows the server refusal', async () => {
+		const { deps } = await showTags('t1');
+		const pane = screen.getByRole('list', { name: 'Tags in this group' });
+		await fireEvent.click(within(pane).getAllByRole('button', { name: 'Rename' })[0]);
+		const input = screen.getByLabelText('New name for Cabels');
+		await fireEvent.input(input, { target: { value: 'Cables 2' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(deps.tags.rename).toHaveBeenCalledWith('t1', 'Cables 2'));
 	});
 });

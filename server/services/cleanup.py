@@ -35,6 +35,7 @@ from .dismissals import Dismissal, Dismissals, existing_in
 from .duplicate_groups import duplicate_groups
 from .item_problems import ITEM_PROBLEMS, Finding, ItemProblem, item_findings, name_counts, name_key
 from .messy_locations import messy_locations
+from .messy_tags import TagGroup, messy_tags
 
 __all__ = [
     "GROUP_KINDS",
@@ -52,7 +53,7 @@ __all__ = [
 NO_ROOM = "none"
 """The ``room`` of items whose location chain reaches no Room (no location at all)."""
 NO_ROOM_NAME = "No room"
-GROUP_KINDS = ("duplicate", "location")
+GROUP_KINDS = ("duplicate", "location", "messy_tag")
 """The kinds of ``Cleanup.groups`` (a desk kind's groups), by the server's name for them."""
 
 
@@ -153,7 +154,7 @@ class Snapshot:
     """A group's unscoped result at one moment."""
 
     rows: dict[str, list[ProblemRow]]
-    groups: dict[str, list[Group]]
+    groups: dict[str, list[Group | TagGroup]]
     items: dict[str, ItemState]
     dismissed: list[Dismissal]
 
@@ -201,7 +202,7 @@ class Cleanup:
             rows = [row for row in rows if (row.room_id or NO_ROOM) == room]
         return rows
 
-    async def groups(self, index: SearchIndex, kind: str, *, scope: str | None = None) -> list[Group]:
+    async def groups(self, index: SearchIndex, kind: str, *, scope: str | None = None) -> list[Group | TagGroup]:
         """The open groups of a desk ``kind`` (``GROUP_KINDS``; unknown kind: none) with a member
         inside ``scope`` (a location id, nested), in list order."""
         return _scoped((await self._snapshot(index)).groups.get(kind, []), scope)
@@ -270,8 +271,13 @@ def _build(index: SearchIndex, flagged: frozenset[str], stored: list[Dismissal])
                 rows[finding.kind].append(_row(index, item, finding))
         if state.open or state.dismissed:
             items[item.id] = state
-    groups = {"duplicate": _duplicate_groups(index, held), "location": _location_groups(index, flagged, held)}
-    for group in groups["duplicate"]:
+    duplicates = _duplicate_groups(index, held)
+    groups: dict[str, list[Group | TagGroup]] = {
+        "duplicate": list(duplicates),
+        "location": list(_location_groups(index, flagged, held)),
+        "messy_tag": list(messy_tags(index, held)),
+    }
+    for group in duplicates:
         ids = tuple(member.item_id for member in group.members)
         for member in ids:
             items[member] = replace(items.get(member, ItemState()), duplicate_group=ids)
@@ -343,7 +349,7 @@ def _row(index: SearchIndex, item, finding: Finding) -> ProblemRow:
     )
 
 
-def _scoped[T: (ProblemRow, Group)](rows: list[T], scope: str | None) -> list[T]:
+def _scoped[T: (ProblemRow, Group, TagGroup)](rows: list[T], scope: str | None) -> list[T]:
     return rows if scope is None else [row for row in rows if scope in row.inside]
 
 

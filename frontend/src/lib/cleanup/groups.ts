@@ -12,6 +12,7 @@ const REASON_WORDS: Record<string, string> = {
 	serial: 'same serial number',
 	name: 'similar name',
 	empty: 'empty',
+	unused: 'no item has this Tag',
 };
 
 /** An empty location is a group of one (Messy locations). */
@@ -25,6 +26,12 @@ export function groupTitle(group: ProblemGroup): string {
 		return isEmptyLocation(group)
 			? (group.places[0]?.name ?? '')
 			: `${group.places.length} locations: ${group.places[0]?.name ?? ''}`;
+	}
+	if (group.kind === 'messy_tag') {
+		const tags = group.tags ?? [];
+		return group.reasons.includes('unused')
+			? `Unused tag: ${tags[0]?.name ?? ''}`
+			: `${tags.length} tags: ${tags[0]?.name ?? ''}`;
 	}
 	return `${group.members.length} items: ${group.members[0]?.name ?? ''}`;
 }
@@ -41,8 +48,30 @@ export function groupReasonText(group: ProblemGroup): string {
  */
 export function groupDismissals(group: ProblemGroup): Dismissal[] {
 	if (isEmptyLocation(group)) return [{ kind: 'empty_location', subject: [group.id] }];
+	if (group.kind === 'messy_tag') {
+		const tags = group.tags ?? [];
+		if (group.reasons.includes('unused')) {
+			return tags.map((t): Dismissal => ({ kind: 'unused_tag', subject: [t.tagId] }));
+		}
+		return tags.flatMap((a, i) =>
+			tags.slice(i + 1).map((b): Dismissal => ({ kind: 'messy_tag', subject: [a.tagId, b.tagId] }))
+		);
+	}
 	const kind = group.kind === 'location' ? 'messy_location' : group.kind;
 	const ids =
 		group.kind === 'location' ? group.places.map((p) => p.id) : group.members.map((m) => m.itemId);
 	return ids.flatMap((a, i) => ids.slice(i + 1).map((b): Dismissal => ({ kind, subject: [a, b] })));
+}
+
+/** "No items", "1 item", "3 items". */
+export function itemCountText(count: number): string {
+	return count === 0 ? 'No items' : `${count} ${count === 1 ? 'item' : 'items'}`;
+}
+
+/** The line under a group's title: why the members link; a Tag set lists its Tags with their counts. */
+export function groupSubline(group: ProblemGroup): string {
+	if (group.kind === 'messy_tag' && !group.reasons.includes('unused')) {
+		return (group.tags ?? []).map((t) => `${t.name}: ${itemCountText(t.itemCount)}`).join(', ');
+	}
+	return groupReasonText(group);
 }

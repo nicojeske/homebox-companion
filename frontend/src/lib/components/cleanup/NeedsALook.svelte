@@ -15,7 +15,9 @@
 	import { showToast } from '$lib/stores/ui.svelte';
 	import type { ItemDetail } from '$lib/types';
 	import { errorMessage } from '$lib/utils/errorMessage';
+	import Sheet from '$lib/components/Sheet.svelte';
 	import { NeedsALook } from '$lib/workflows/needsALook.svelte';
+	import CompareView from './compare/CompareView.svelte';
 	import { FIXES } from './fixes';
 
 	interface Props {
@@ -35,6 +37,20 @@
 
 	const look = new NeedsALook(undefined, () => onchange?.());
 	let showDismissed = $state(false);
+	let comparing = $state(false);
+
+	/** The group the item is in, this item first (the strip's Likely duplicate row). */
+	const others = $derived(look.duplicateGroup.filter((id) => id !== item.id));
+	const hasGroup = $derived(others.length > 0);
+	const count = $derived(look.open.length + (hasGroup ? 1 : 0));
+
+	async function notADuplicate(): Promise<void> {
+		try {
+			await look.notADuplicate(item.name);
+		} catch (err) {
+			showToast(`Could not dismiss: ${errorMessage(err, 'try again')}`, 'error');
+		}
+	}
 
 	// A new copy of the item (every write reloads it) means the problems may have changed.
 	$effect(() => {
@@ -61,11 +77,11 @@
 	}
 </script>
 
-{#if look.open.length > 0 || look.dismissed.length > 0}
+{#if count > 0 || look.dismissed.length > 0}
 	<section class="flex flex-col gap-sm" aria-label="Needs a look">
-		{#if look.open.length > 0}
+		{#if count > 0}
 			<h2 class="font-interface text-label font-bold text-ink-faded">
-				Needs a look · {look.open.length}
+				Needs a look · {count}
 			</h2>
 			{#each look.open as problem (problem)}
 				{@const spec = FIXES[problem]}
@@ -85,6 +101,19 @@
 					</NeedsLookNote>
 				</div>
 			{/each}
+		{/if}
+		{#if hasGroup}
+			<div class="rounded-card" data-problem="duplicate">
+				<NeedsLookNote>
+					Likely a duplicate of {others.length} other {others.length === 1 ? 'item' : 'items'}.
+					{#snippet actions()}
+						<Button variant="line" size="sm" onclick={() => (comparing = true)}>Compare</Button>
+						<Button variant="text" size="sm" onclick={() => void notADuplicate()}
+							>Not a duplicate</Button
+						>
+					{/snippet}
+				</NeedsLookNote>
+			</div>
 		{/if}
 		{#if look.dismissed.length > 0}
 			<button
@@ -108,4 +137,10 @@
 			{/if}
 		{/if}
 	</section>
+{/if}
+
+{#if comparing && hasGroup}
+	<Sheet open title="Compare" onclose={() => (comparing = false)}>
+		<CompareView ids={[item.id, ...others]} {onchange} />
+	</Sheet>
 {/if}

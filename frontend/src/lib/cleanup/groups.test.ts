@@ -6,6 +6,7 @@ import {
 	groupSubline,
 	groupTitle,
 	itemCountText,
+	pairDismissals,
 } from './groups';
 
 const member = (itemId: string, name = 'USB-C Kabel'): GroupMember => ({
@@ -131,5 +132,16 @@ describe('Messy tags groups', () => {
 			'No item has this Tag'
 		);
 		expect(groupSubline(group(['a', 'b'], ['name']))).toBe('Similar name');
+	});
+});
+
+describe('pairDismissals', () => {
+	it('pairs every id with every later one', () => {
+		expect(pairDismissals(['a', 'b', 'c'])).toEqual([
+			{ kind: 'duplicate', subject: ['a', 'b'] },
+			{ kind: 'duplicate', subject: ['a', 'c'] },
+			{ kind: 'duplicate', subject: ['b', 'c'] },
+		]);
+		expect(pairDismissals(['a'])).toEqual([]);
 	});
 });

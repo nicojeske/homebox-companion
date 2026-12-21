@@ -90,7 +90,11 @@
 
 	onMount(holdScans);
 
+	// The Undo toast outlives the field (the edit form may close first): once gone, Undo only
+	// tells the page, without reading this field's props.
+	let destroyed = false;
 	onDestroy(() => {
+		destroyed = true;
 		unregisterScanTask?.();
 	});
 
@@ -112,9 +116,10 @@
 		if (!excludeItemId) return;
 		moving = true;
 		try {
+			const tellPage = onMoved;
 			await moveTag(number, excludeItemId, (previous) => {
-				if (value === number || previous !== null) onChange(previous);
-				onMoved?.(previous);
+				if (!destroyed && (value === number || previous !== null)) onChange(previous);
+				tellPage?.(previous);
 			});
 			onMoved?.(number);
 			refusalCheck.check(value, excludeItemId);

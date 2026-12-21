@@ -90,6 +90,32 @@ describe('AssetIdInput, a number somebody holds', () => {
 		expect(onMoved).toHaveBeenCalledTimes(2);
 	});
 
+	it('Undo after the edit form closed still tells the page (the field is gone)', async () => {
+		mocks.checkAssetId.mockResolvedValueOnce(held(false)).mockResolvedValue({ ok: true });
+		const onMoved = vi.fn();
+		const onChange = vi.fn();
+		// The item page passes `draft.assetId`, and `draft` is null once editing ends.
+		let draft: { assetId: string | null } | null = { assetId: '001-044' };
+		const { unmount } = render(AssetIdInput, {
+			get value() {
+				return draft!.assetId;
+			},
+			onChange,
+			excludeItemId: 'item-1',
+			onMoved,
+		});
+		await fireEvent.click(await screen.findByRole('button', { name: 'Move tag here' }));
+		await waitFor(() => expect(onMoved).toHaveBeenCalledTimes(1));
+		unmount();
+		draft = null;
+
+		const undone = mocks.moveTag.mock.calls[0][2] as (previous: string | null) => void;
+		undone('000-011');
+
+		expect(onMoved).toHaveBeenLastCalledWith('000-011');
+		expect(onChange).not.toHaveBeenCalled();
+	});
+
 	it('says so when the move fails', async () => {
 		mocks.checkAssetId.mockResolvedValue(held(false));
 		mocks.moveTag.mockRejectedValue(new Error('Nobody holds 001-044 any more'));

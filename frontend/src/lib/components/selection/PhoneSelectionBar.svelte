@@ -24,9 +24,11 @@
 		onaction?: BulkActionHandler;
 		/** × : leave select mode. */
 		onleave: () => void;
+		/** Cleanup lists: "Dismiss · Won't tag this", the first line of the ⋯ sheet. */
+		dismissLabel?: string;
 	}
 
-	let { count, onaction, onleave }: Props = $props();
+	let { count, onaction, onleave, dismissLabel }: Props = $props();
 
 	let more = $state(false);
 
@@ -70,6 +72,19 @@
 
 <Sheet bind:open={more} title="{selectedLabel(count)}: more actions">
 	<ul class="flex flex-col font-interface">
+		{#if dismissLabel}
+			{@const Icon = ACTION_ICONS.dismiss}
+			<li class="mb-sm border-b border-ruled-line pb-sm">
+				<button
+					type="button"
+					class="flex min-h-touch w-full items-center gap-md rounded-control px-sm text-left text-body font-bold text-ink {FOCUS_RING}"
+					onclick={() => press('dismiss')}
+				>
+					<Icon size={20} aria-hidden="true" />
+					{dismissLabel}
+				</button>
+			</li>
+		{/if}
 		{#each PHONE_MORE_ACTIONS as id (id)}
 			{@const Icon = ACTION_ICONS[id]}
 			<li class={id === 'delete' ? 'mt-md border-t border-ruled-line pt-sm' : ''}>

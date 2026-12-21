@@ -25,6 +25,8 @@ export interface BulkActionsOptions {
 	order?: () => readonly string[];
 	/** One item as it is now; null when it cannot be read (the ticked snapshot is used). */
 	read?: (id: string) => Promise<Partial<BulkTarget> | null>;
+	/** Cleanup lists: the Dismiss · reason action's spec (absent: the bars do not offer it). */
+	dismiss?: () => BulkActionSpec | null;
 }
 
 export class BulkActions<T extends { id: string }> {
@@ -81,10 +83,12 @@ export class BulkActions<T extends { id: string }> {
 	/** Propose the action to the runner; the failed and not done items stay selected. */
 	propose = async (spec: BulkActionSpec): Promise<void> => {
 		await this.refresh();
-		bulkRunner.propose(spec, this.targets, (unresolved) => {
-			this.selection.retain(unresolved);
-			this.options.onsettled?.();
-		});
+		bulkRunner.propose(spec, this.targets, this.#settled);
+	};
+
+	#settled = (unresolved: string[]): void => {
+		this.selection.retain(unresolved);
+		this.options.onsettled?.();
 	};
 
 	/**
@@ -115,6 +119,12 @@ export class BulkActions<T extends { id: string }> {
 	handle: BulkActionHandler = async (id) => {
 		if (bulkRunner.running || this.reading) return;
 		if (id === 'print') return this.#print();
+		if (id === 'dismiss') {
+			// The rows already say what they are: no re-read before the confirm sheet.
+			const spec = this.options.dismiss?.();
+			if (spec) bulkRunner.propose(spec, this.targets, this.#settled);
+			return;
+		}
 		if (id === 'returned') return this.propose(returnedSpec());
 		if (id === 'notGone') return this.propose(notGoneSpec());
 		// The sheets that follow name what the items carry now.

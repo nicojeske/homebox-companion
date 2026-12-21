@@ -12,6 +12,8 @@ export interface PhoneBarSpec {
 	count: number;
 	onaction?: BulkActionHandler;
 	onleave: () => void;
+	/** Cleanup lists: the label of the Dismiss · reason action, in the ⋯ sheet. */
+	dismissLabel?: string;
 }
 
 type Getter = () => PhoneBarSpec | null;

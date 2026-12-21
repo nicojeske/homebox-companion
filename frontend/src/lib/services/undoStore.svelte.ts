@@ -14,6 +14,7 @@
  */
 import { errorMessage } from '$lib/utils/errorMessage';
 import { deleteDB, openDB, type IDBPDatabase } from 'idb';
+import { cleanup, type Dismissal } from '$lib/api/cleanup';
 import { items, type StateUndo } from '$lib/api/items';
 import { createLogger } from '$lib/utils/logger';
 import type { Destination } from './destinationWriter';
@@ -43,6 +44,11 @@ export interface UndoEntryInput {
 	destination?: string;
 	/** Absent on a row that wrote nothing (no-op, failed): there is nothing to undo. */
 	snapshot?: StateUndo;
+	/**
+	 * A bulk Dismiss's one entry (spec #45): every dismissal the batch wrote, which Undo restores
+	 * in one call. The entry stands for all those items, not one (`itemId` is the first).
+	 */
+	dismissals?: Dismissal[];
 	/** How the row ended; a row stored before this field existed is done. */
 	status?: 'done' | 'noop' | 'failed';
 	/** Why a failed row failed. */
@@ -57,6 +63,10 @@ export interface UndoEntry extends UndoEntryInput {
 	at: number;
 	undone: boolean;
 }
+
+/** How many items an entry stands for: a bulk Dismiss's entry holds the whole batch. */
+export const entryWeight = (entry: Pick<UndoEntry, 'dismissals'>): number =>
+	entry.dismissals?.length ?? 1;
 
 /** One selected item's place in a bulk run. */
 export interface BulkRow {
@@ -167,9 +177,10 @@ export class UndoStore {
 		const entry = this.#find(entryId);
 		if (!entry) return { ok: false, reason: 'That entry is gone' };
 		if (entry.undone) return { ok: true };
-		if (!entry.snapshot) return { ok: false, reason: 'Nothing to undo' };
+		if (!entry.snapshot && !entry.dismissals) return { ok: false, reason: 'Nothing to undo' };
 		try {
-			await items.undoState(entry.itemId, $state.snapshot(entry.snapshot), { force: true });
+			if (entry.dismissals) await cleanup.dismissals.remove($state.snapshot(entry.dismissals));
+			else await items.undoState(entry.itemId, $state.snapshot(entry.snapshot!), { force: true });
 		} catch (error) {
 			return { ok: false, reason: errorMessage(error, 'Undo failed') };
 		}

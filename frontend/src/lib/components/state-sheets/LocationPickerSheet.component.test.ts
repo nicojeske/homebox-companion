@@ -10,14 +10,30 @@ const mocks = vi.hoisted(() => ({
 	touch: true,
 }));
 
-vi.mock('$lib/scan/scanRouter.svelte', () => ({
-	scanRouter: {
-		registerTask: (task: unknown) => {
-			mocks.tasks.push(task);
-			return mocks.unregister;
+// The real router, so registering a task inside the sheet's effect is exercised for real
+// (the router's task list is reactive: a loop here would throw effect_update_depth_exceeded).
+vi.mock('$lib/scan/scanRouter.svelte', async () => {
+	const { ScanRouter } = await import('$lib/scan/router.svelte');
+	const router = new ScanRouter({
+		resolve: async (raw) => ({ kind: 'unknown', raw }),
+		lookup: async () => ({ kind: 'none' }) as never,
+		open: async () => {},
+		feedback: () => {},
+		toast: () => {},
+	});
+	return {
+		scanRouter: {
+			registerTask: (task: unknown) => {
+				mocks.tasks.push(task);
+				const off = router.registerTask(task as never);
+				return () => {
+					mocks.unregister();
+					off();
+				};
+			},
 		},
-	},
-}));
+	};
+});
 vi.mock('$lib/api/entities', () => ({ entities: { get: mocks.get } }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
 vi.mock('$lib/services/locationNavigator.svelte', () => ({
@@ -82,6 +98,7 @@ describe('LocationPickerSheet', () => {
 
 	it('narrows the list as you type, showing the path', async () => {
 		mount();
+		expect(mocks.tasks.length).toBe(1); // registered once, not re-registered in a loop
 
 		await fireEvent.input(screen.getByLabelText('Move to'), { target: { value: 'shel' } });
 

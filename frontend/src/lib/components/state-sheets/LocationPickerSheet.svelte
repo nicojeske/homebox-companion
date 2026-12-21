@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { Check } from 'lucide-svelte';
 	import { entities } from '$lib/api/entities';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -50,27 +51,30 @@
 	// registered would swallow every later scan).
 	$effect(() => {
 		if (!open || !device.isTouch) return;
-		return scanRouter.registerTask({
-			label: 'Moving',
-			handles: ['location', 'entity'],
-			done: () => (open = false),
-			onCode: async (code) => {
-				const found = await locationFromCode(code, entities.get);
-				if ('warning' in found) {
-					showToast(found.warning, 'warning');
-					return false;
-				}
-				if (busy) return false;
-				if (found.locationId === currentId) {
-					showToast(`${itemName} is already there`, 'warning');
-					return false;
-				}
-				return onpick(found.locationId).then((done) => {
-					if (done) open = false;
-					return done;
-				});
-			},
-		});
+		// registerTask reads and writes the router's task list: not this effect's business.
+		return untrack(() =>
+			scanRouter.registerTask({
+				label: 'Moving',
+				handles: ['location', 'entity'],
+				done: () => (open = false),
+				onCode: async (code) => {
+					const found = await locationFromCode(code, entities.get);
+					if ('warning' in found) {
+						showToast(found.warning, 'warning');
+						return false;
+					}
+					if (busy) return false;
+					if (found.locationId === currentId) {
+						showToast(`${itemName} is already there`, 'warning');
+						return false;
+					}
+					return onpick(found.locationId).then((done) => {
+						if (done) open = false;
+						return done;
+					});
+				},
+			})
+		);
 	});
 </script>
 

@@ -308,14 +308,21 @@ def _not_gone(item: dict[str, Any]) -> tuple[StateWrite, str]:
 
 
 def _move(item: dict[str, Any], change: Move) -> tuple[StateWrite, str]:
-    if parent_ref(item).get("id") == change.location_id and not item.get("archived"):
-        raise HTTPException(status_code=409, detail=f"{_name(item)} is already in {change.location_name}")
+    """The destination wins. Already there: a lent item is just returned, a gone item just comes
+    back; only an item at home there has nothing to change (409)."""
+    stays = parent_ref(item).get("id") == change.location_id
     entity: dict[str, Any] = {"parentId": change.location_id}
     if item.get("archived"):
         back = _back(item)
-        return StateWrite(fields=back.fields, entity={**back.entity, **entity}), "Back and moved"
+        return StateWrite(fields=back.fields, entity={**back.entity, **entity}), (
+            "Not gone after all" if stays else "Back and moved"
+        )
     if _text(item, LENT_TO_FIELD):
-        return StateWrite(fields=dict.fromkeys(_LOAN_FIELDS), entity=entity), "Returned and moved"
+        return StateWrite(fields=dict.fromkeys(_LOAN_FIELDS), entity=entity), (
+            "Returned" if stays else "Returned and moved"
+        )
+    if stays:
+        raise HTTPException(status_code=409, detail=f"{_name(item)} is already in {change.location_name}")
     return StateWrite(entity=entity), f"Moved to {change.location_name}"
 
 

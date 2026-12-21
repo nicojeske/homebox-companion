@@ -315,3 +315,36 @@ describe('Search state: the index', () => {
 		expect(query).not.toHaveBeenCalled();
 	});
 });
+
+describe('Search state: an item changed on screen (the desktop detail pane, #101)', () => {
+	it('revalidate asks again for the rows shown, keeping them on screen meanwhile', async () => {
+		const { state, query, open } = setup();
+		query.mockResolvedValueOnce(answer({ hits: hits(0, 50), total: 120 }));
+		open('q=item');
+		await vi.runAllTimersAsync();
+
+		let answerAgain!: (r: SearchResponse) => void;
+		query.mockImplementationOnce(() => new Promise((resolve) => (answerAgain = resolve)));
+		state.revalidate();
+
+		expect(state.loading).toBe(false);
+		expect(state.hits).toHaveLength(50);
+		expect(query.mock.calls[1][0]).toMatchObject({ q: 'item', offset: 0, limit: 50 });
+		const renamed = hits(0, 50);
+		renamed[3] = hit('i3', 'Renamed in the pane');
+		answerAgain(answer({ hits: renamed, total: 120 }));
+		await vi.runAllTimersAsync();
+		expect(state.hits[3].name).toBe('Renamed in the pane');
+	});
+
+	it('revalidate with Search closed does nothing', async () => {
+		const { state, query, open } = setup();
+		query.mockResolvedValue(answer({ hits: hits(0, 3), total: 3 }));
+		open('q=item');
+		await vi.runAllTimersAsync();
+		state.close();
+
+		state.revalidate();
+		expect(query).toHaveBeenCalledTimes(1);
+	});
+});

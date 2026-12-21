@@ -18,13 +18,19 @@
 	 * chips first, then every filled field as a ruled line that edits in place, then the empty
 	 * fields folded into "+ Field" chips that open the same input. One row is open at a time
 	 * (the workflow's `openRow`); a save is the workflow's `saveRow`. From 1024px the lines sit
-	 * in two columns, with multi-line fields across both.
+	 * in two columns, with multi-line fields across both; `oneColumn` keeps one column at every
+	 * width (the desktop detail pane, spec #41).
 	 */
 	interface Props {
 		item: ItemDetail;
+		oneColumn?: boolean;
 	}
 
-	let { item }: Props = $props();
+	let { item, oneColumn = false }: Props = $props();
+
+	/** The two-column classes from 1024px, unless held to one column. */
+	const twoCols = $derived(oneColumn ? '' : 'lg:grid-cols-2 lg:gap-x-section');
+	const span = $derived(oneColumn ? '' : 'lg:col-span-2');
 
 	const rows = $derived(detailRows(item, itemDetailWorkflow.knownFieldNames));
 	const openKey = $derived(itemDetailWorkflow.openRowKey);
@@ -57,9 +63,9 @@
 	</SectionTab>
 
 	<div
-		class="grid grid-cols-1 rounded-card border border-card-edge bg-card-stock px-lg pb-sm lg:grid-cols-2 lg:gap-x-section"
+		class="grid grid-cols-1 rounded-card border border-card-edge bg-card-stock px-lg pb-sm {twoCols}"
 	>
-		<div class="lg:col-span-2">
+		<div class={span}>
 			<ItemTagChips
 				tags={item.tags}
 				suggestions={itemDetailWorkflow.fillTags}
@@ -72,7 +78,7 @@
 				class="grid min-h-touch grid-cols-[120px_minmax(0,1fr)] items-start border-b border-ruled-line {wide(
 					row
 				)
-					? 'lg:col-span-2'
+					? span
 					: ''}"
 			>
 				<span class="self-start pt-gutter text-label text-ink-faded">{row.label}</span>
@@ -103,7 +109,7 @@
 		{/each}
 
 		{#if folded.length > 0}
-			<ul class="flex flex-wrap gap-sm py-md lg:col-span-2" aria-label="Empty fields">
+			<ul class="flex flex-wrap gap-sm py-md {span}" aria-label="Empty fields">
 				{#each folded as row (row.key)}
 					<li class="flex max-w-full flex-wrap items-center gap-xs">
 						<button

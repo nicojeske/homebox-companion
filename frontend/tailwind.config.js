@@ -65,6 +65,11 @@ export default {
         'touch': '2.75rem', // 44px - iOS minimum touch target
       },
 
+      // Max-width scale
+      maxWidth: {
+        'detail-pane': '620px', // DESIGN.md Cabinet panes: List and detail, the detail pane's width
+      },
+
       // Z-index scale for layering
       zIndex: {
         'modal': '60',

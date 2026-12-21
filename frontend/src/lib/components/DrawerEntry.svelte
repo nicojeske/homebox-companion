@@ -10,7 +10,8 @@
 	 * (stand-in tile when there is none), the typed name (Courier Prime 700, 15px, at most two
 	 * lines) with a quantity pill above 1, a one-line Label sub-line (the path) that truncates, and
 	 * the call number on the right. With `href` or `onclick` the whole row is a link or button;
-	 * `selected` gives it the brass wash.
+	 * `selected` gives it the brass wash and marks a link or button as the current entry
+	 * (`aria-current`: the row open in a detail pane).
 	 *
 	 * For item lists (`items/ItemRow.svelte` sets these): a mini `stamp` under the call number when
 	 * the item is away from home, `struck` for a gone item's name (Withdrawn Grey), `subFromLeft`
@@ -67,7 +68,7 @@
 		type={tag === 'button' ? 'button' : undefined}
 		{onclick}
 		role={tag === 'button' ? 'button' : tag === 'a' ? 'link' : undefined}
-		aria-current={selected && tag === 'a' ? 'true' : undefined}
+		aria-current={selected && tag !== 'div' ? 'true' : undefined}
 		class="flex w-full items-center gap-md px-md py-[10px] text-left {selected
 			? 'bg-brass-wash'
 			: ''} {tag === 'div' ? '' : `transition-colors hover:bg-oak-raised/60 ${FOCUS_RING}`}"

@@ -41,7 +41,7 @@ export const DEBOUNCE_MS = 200;
 export const MAX_LIMIT = 200;
 /** How often the search reruns while the index builds or refreshes. */
 export const POLL_MS = 1000;
-/** Give up waiting for a refresh after this many polls. */
+/** Give up waiting for a refresh after this many polls (a first build is waited for to its end). */
 export const MAX_REFRESH_POLLS = 60;
 
 export const SEARCH_FAILED = 'Could not search. Check the connection and try again.';
@@ -258,10 +258,13 @@ export class SearchState {
 		this._refreshing = true;
 		try {
 			this._status = await this.deps.refresh();
-			for (let i = 0; i < MAX_REFRESH_POLLS; i++) {
+			// A first build is followed to its end however long it takes; any other refresh gives
+			// up after MAX_REFRESH_POLLS.
+			for (let i = 0; ; i++) {
 				if (this._active) await this._run({ revalidate: true, poll: false });
 				else if (i > 0) this._status = await this.deps.status();
 				if (!this._status?.refreshing && !this._status?.building) break;
+				if (!this._status.building && i >= MAX_REFRESH_POLLS - 1) break;
 				await sleep(POLL_MS);
 			}
 		} catch (error) {

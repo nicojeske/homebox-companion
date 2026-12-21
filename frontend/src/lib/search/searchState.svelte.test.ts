@@ -4,7 +4,14 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 import type { SearchRequest } from '$lib/api/search';
 import type { SearchHit, SearchIndexStatus, SearchResponse } from '$lib/types';
-import { DEBOUNCE_MS, PAGE_SIZE, POLL_MS, SEARCH_FAILED, SearchState } from './searchState.svelte';
+import {
+	DEBOUNCE_MS,
+	MAX_REFRESH_POLLS,
+	PAGE_SIZE,
+	POLL_MS,
+	SEARCH_FAILED,
+	SearchState,
+} from './searchState.svelte';
 
 const READY: SearchIndexStatus = {
 	building: false,
@@ -326,6 +333,22 @@ describe('Search state: the index', () => {
 		// The finished refresh's time: what the layout re-reads the counts on.
 		expect(state.status?.updated_at).toBe('2026-12-21T10:05:00Z');
 		expect(state.refreshing).toBe(false);
+	});
+
+	it('refresh follows a long first build past the poll cap (a refresh that is only reading stops at it)', async () => {
+		const { state, refresh, status } = setup();
+		const building = { ...READY, building: true, refreshing: false, updated_at: null };
+		refresh.mockResolvedValue({ ...building, indexed: 0 });
+		for (let i = 1; i <= MAX_REFRESH_POLLS + 10; i++)
+			status.mockResolvedValueOnce({ ...building, indexed: i });
+		status.mockResolvedValueOnce({ ...READY });
+
+		const done = state.refresh();
+		await vi.runAllTimersAsync();
+		await done;
+
+		expect(status).toHaveBeenCalledTimes(MAX_REFRESH_POLLS + 11);
+		expect(state.status).toEqual(READY);
 	});
 
 	it('refresh follows a first build to its end with Search closed', async () => {

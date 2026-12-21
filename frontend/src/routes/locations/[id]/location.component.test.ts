@@ -59,6 +59,21 @@ beforeEach(() => {
 });
 
 describe('Location page', () => {
+	it('records the visit for Recent places once the page is ready', async () => {
+		localStorage.removeItem('hbc.recentPlaces');
+		render(LocationPage);
+		await screen.findByRole('heading', { name: 'Shelf B' });
+		expect(JSON.parse(localStorage.getItem('hbc.recentPlaces') ?? '[]')).toEqual(['shelf']);
+	});
+
+	it('does not record a location that is missing', async () => {
+		localStorage.removeItem('hbc.recentPlaces');
+		mocks.page.mockRejectedValue(new ApiError(404, 'Location not found'));
+		render(LocationPage);
+		await screen.findByText(/doesn't exist any more/);
+		expect(localStorage.getItem('hbc.recentPlaces')).toBeNull();
+	});
+
 	it('shows breadcrumb, name, description, counts line and Add here', async () => {
 		render(LocationPage);
 		expect(await screen.findByRole('heading', { name: 'Shelf B' })).toBeInTheDocument();

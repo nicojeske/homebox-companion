@@ -5,6 +5,7 @@
 	 */
 	import { onMount } from 'svelte';
 	import { Inbox } from 'lucide-svelte';
+	import { locations as locationsApi } from '$lib/api/locations';
 	import { search as searchApi } from '$lib/api/search';
 	import { getIsDemoModeExplicit } from '$lib/api/settings';
 	import { getScanHref, resolveNavHref } from '$lib/navigation/config';
@@ -32,6 +33,12 @@
 		resumeDraftCard,
 	} from '$lib/components/home/home';
 	import ResumeDraftCard from '$lib/components/home/ResumeDraftCard.svelte';
+	import RecentPlaceCard from '$lib/components/home/RecentPlaceCard.svelte';
+	import {
+		loadRecentPlaces,
+		recentPlaceEntries,
+		type RecentPlace,
+	} from '$lib/locations/recentPlaces';
 	import type { DraftSummary } from '$lib/services/quickAddDraftStore';
 	import type { SearchHit, SearchIndexStatus } from '$lib/types';
 
@@ -40,6 +47,9 @@
 	let failed = $state(false);
 	/** The index status; while the first build runs, Recently added fills in as it goes. */
 	let status = $state<SearchIndexStatus | null>(null);
+
+	/** Recent places: the location pages opened on this device that still exist. */
+	let recentPlaces = $state<RecentPlace[]>([]);
 
 	const shortcuts = $derived(
 		homeShortcuts({
@@ -88,12 +98,24 @@
 				}
 			}
 		}
+		// Names and counts come from the overview; ids it does not have (deleted, another group) drop out.
+		async function loadPlaces(): Promise<void> {
+			const ids = loadRecentPlaces();
+			if (ids.length === 0) return;
+			try {
+				const overview = await locationsApi.overview(controller.signal);
+				recentPlaces = recentPlaceEntries(ids, overview.locations);
+			} catch {
+				// Recent places is a convenience: hidden when it cannot load.
+			}
+		}
 		void (async () => {
 			// Wait for auth initialization so an expired token is cleared before the guard runs
 			await getInitPromise();
 			if (!routeGuards.home()) return;
 			if (printerSettings.printingAvailable) void printerSettings.ensureLoaded();
 			void searchCounts.refresh();
+			void loadPlaces();
 			void loadDraftSummary().then((s) => (draftSummary = s));
 			await loadRecent();
 		})();
@@ -133,6 +155,19 @@
 					<ResumeDraftCard card={resume} href={resolveNavHref('/add')} />
 				</div>
 			{/if}
+		{/if}
+
+		{#if recentPlaces.length > 0}
+			<section aria-label="Recent places">
+				<SectionTab label="Recent places" />
+				<ul class="grid grid-cols-2 gap-sm">
+					{#each recentPlaces as place (place.id)}
+						<li class="flex flex-col">
+							<RecentPlaceCard {place} href={resolveNavHref(`/locations/${place.id}`)} />
+						</li>
+					{/each}
+				</ul>
+			</section>
 		{/if}
 
 		{#if shortcuts.length > 0}

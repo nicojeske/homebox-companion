@@ -161,20 +161,20 @@ class RelocateLocationWorkflow {
 
 	/**
 	 * Look up the scanned location, reparent it under the current destination,
-	 * and append a log entry. Shows a success or error toast.
+	 * and append a log entry. Shows a success or error toast. Returns whether it moved.
 	 */
-	async processLocationScan(locationId: string): Promise<void> {
+	async processLocationScan(locationId: string): Promise<boolean> {
 		if (!this.targetLocation) {
-			showToast('Scan a location QR code first to set the destination.', 'warning');
-			return;
+			showToast('Scan a location first to set the destination.', 'warning');
+			return false;
 		}
 
 		if (locationId === this.targetLocation.id) {
 			showToast("A location can't be moved into itself.", 'warning');
-			return;
+			return false;
 		}
 
-		if (this.processing) return;
+		if (this.processing) return false;
 
 		this.processing = true;
 		this.error = null;
@@ -187,7 +187,7 @@ class RelocateLocationWorkflow {
 			const tree = (await locations.tree()) as LocationTreeNode[];
 			if (isDescendantOf(tree, locationId, this.targetLocation.id)) {
 				showToast("Can't move a location into one of its own children.", 'warning');
-				return;
+				return false;
 			}
 
 			// 2. Fetch location details (for name/description to resend on the PUT)
@@ -201,7 +201,7 @@ class RelocateLocationWorkflow {
 			// 3. Guard: skip if already under the target location
 			if (previousParentId === this.targetLocation.id) {
 				showToast(`"${loc.name}" is already in ${this.targetLocation.name}.`, 'info');
-				return;
+				return false;
 			}
 
 			const previousParentName = previousParentId
@@ -235,11 +235,13 @@ class RelocateLocationWorkflow {
 
 			showToast(`Moved "${loc.name}" to ${this.targetLocation.name}.`, 'success');
 			log.info(`Moved location ${loc.name} (${loc.id}) → ${this.targetLocation.name}`);
+			return true;
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
 			log.error('Failed to process location scan:', err);
 			this.error = msg;
 			showToast(`Failed to move location: ${msg}`, 'error');
+			return false;
 		} finally {
 			this.processing = false;
 		}

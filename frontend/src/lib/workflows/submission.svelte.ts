@@ -204,6 +204,27 @@ export class SubmissionService {
 		return { primaryFailed, additionalFailed };
 	}
 
+	/**
+	 * The deferred Move tag here: clear the number's holder and put it on the new item, one
+	 * server operation. Returns the message for a failure (the item stays created), else null.
+	 */
+	private async moveTagOnto(
+		itemId: string,
+		assetId: string,
+		holderName: string,
+		signal?: AbortSignal
+	): Promise<string | null> {
+		try {
+			await itemsApi.moveAssetId(assetId, itemId, signal);
+			return null;
+		} catch (error) {
+			if (error instanceof Error && error.name === 'AbortError') throw error;
+			log.error(`Could not move ${assetId} onto ${itemId}`, error);
+			const reason = error instanceof Error ? error.message : 'Unknown error';
+			return `Created, but ${assetId} was not moved from ${holderName}: ${reason}`;
+		}
+	}
+
 	/** Submit a single item. Updates itemStatuses. Returns status, optional error, and created ID. */
 	private async submitItem(
 		index: number,
@@ -213,6 +234,7 @@ export class SubmissionService {
 		signal?: AbortSignal
 	): Promise<{ status: ItemSubmissionStatus; error?: string; createdId?: string }> {
 		this.itemStatuses = { ...this.itemStatuses, [index]: 'creating' };
+		const movesFrom = confirmedItem.asset_id ? confirmedItem.asset_id_move_from : null;
 
 		try {
 			const itemInput: ItemInput = {
@@ -224,7 +246,8 @@ export class SubmissionService {
 				// Sent straight through to create now - the backend applies it via its
 				// own follow-up update (Homebox can't accept assetId at create time), so
 				// this no longer needs a second PUT from here after the item exists.
-				asset_id: confirmedItem.asset_id,
+				// A number that moves from another holder is set after the create (below).
+				asset_id: movesFrom ? undefined : confirmedItem.asset_id,
 				manufacturer: confirmedItem.manufacturer,
 				model_number: confirmedItem.model_number,
 				serial_number: confirmedItem.serial_number,
@@ -298,7 +321,20 @@ export class SubmissionService {
 					}
 
 					// Asset ID (if any) was already applied server-side as part of item
-					// creation - see the `asset_id` field on `itemInput` above.
+					// creation - see the `asset_id` field on `itemInput` above - unless it moves
+					// from another holder: the deferred Move tag here, done now the item exists.
+					if (movesFrom && confirmedItem.asset_id) {
+						const moveError = await this.moveTagOnto(
+							createdItem.id,
+							confirmedItem.asset_id,
+							movesFrom.name,
+							signal
+						);
+						if (moveError) {
+							this.itemStatuses = { ...this.itemStatuses, [index]: 'partial_success' };
+							return { status: 'partial_success', error: moveError, createdId: createdItem.id };
+						}
+					}
 
 					// All uploads succeeded
 					const status: ItemSubmissionStatus = 'success';

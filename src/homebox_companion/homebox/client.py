@@ -957,6 +957,7 @@ class HomeboxClient:
         order_by: str | None = None,
         include_archived: bool = False,
         is_location: bool | None = None,
+        custom_fields: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """List items with optional filtering, search, pagination and ordering.
 
@@ -975,11 +976,15 @@ class HomeboxClient:
             include_archived: Also list archived entities (left out by default).
             is_location: ``True`` lists locations instead of items. Homebox never lists
                 both in one call; by default it lists items only.
+            custom_fields: Only entities with a custom field of this name holding exactly
+                this value (``fields=Name=value``). Name and value match exactly and
+                case-sensitively; several pairs are OR-combined (confirmed live, see
+                ``tests/test_barcode_live.py``).
 
         Returns:
             Full paginated response: {items: [...], page, pageSize, total}
         """
-        params = {}
+        params: dict[str, Any] = {}
         if location_id:
             params["parentIds"] = location_id
         if tag_ids:
@@ -997,6 +1002,8 @@ class HomeboxClient:
             params["includeArchived"] = "true"
         if is_location is not None:
             params["isLocation"] = str(is_location).lower()
+        if custom_fields:
+            params["fields"] = [f"{name}={value}" for name, value in custom_fields.items()]
 
         response = await self.client.get(
             f"{self.base_url}/entities",

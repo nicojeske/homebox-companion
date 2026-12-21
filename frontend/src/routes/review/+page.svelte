@@ -12,6 +12,7 @@
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import type { ReviewItem } from '$lib/types';
+	import type { HolderRef } from '$lib/api/entities';
 	import Button from '$lib/components/Button.svelte';
 	import StepIndicator from '$lib/components/StepIndicator.svelte';
 	import ThumbnailEditor from '$lib/components/ThumbnailEditor.svelte';
@@ -31,6 +32,8 @@
 	import InfoTooltip from '$lib/components/InfoTooltip.svelte';
 	import { workflowLogger as log } from '$lib/utils/logger';
 	import { longpress } from '$lib/actions/longpress';
+	// The camera scan covers the page: the review shortcuts pause while it is open.
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import {
 		SquarePen,
 		ImageIcon,
@@ -76,8 +79,6 @@
 	let isProcessing = $state(false);
 	let allImages = $state<File[]>([]);
 	let showConfirmAllDialog = $state(false);
-	// Whether AssetIdInput's built-in QR scanner overlay is open (see onScannerToggle below)
-	let assetIdScannerOpen = $state(false);
 	// Homebox instance URL, for the duplicate-match "View in Homebox" deep link
 	let homeboxUrl = $state('');
 
@@ -251,7 +252,7 @@
 			showImagesPanel ||
 			showAiCorrection ||
 			showConfirmAllDialog ||
-			assetIdScannerOpen
+			cameraScan.mode !== null
 		) {
 			return;
 		}
@@ -396,6 +397,12 @@
 	function handleAssetIdChange(value: string | null) {
 		if (!editedItem) return;
 		editedItem.asset_id = value;
+	}
+
+	/** Move tag here, deferred: the holder gives the number up when the item is created. */
+	function handleAssetIdMoveFromChange(holder: HolderRef | null) {
+		if (!editedItem) return;
+		editedItem.asset_id_move_from = holder;
 	}
 
 	async function handleAiCorrection(correctionPrompt: string) {
@@ -609,7 +616,8 @@
 				<AssetIdInput
 					value={editedItem.asset_id ?? null}
 					onChange={handleAssetIdChange}
-					onScannerToggle={(open) => (assetIdScannerOpen = open)}
+					moveFrom={editedItem.asset_id_move_from ?? null}
+					onMoveFromChange={handleAssetIdMoveFromChange}
 				/>
 
 				<!-- Tags -->

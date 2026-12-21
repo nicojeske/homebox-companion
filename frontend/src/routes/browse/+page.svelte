@@ -7,7 +7,6 @@
 	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
 	import Loader from '$lib/components/Loader.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
-	import BleScannerChip from '$lib/components/BleScannerChip.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Chip from '$lib/components/Chip.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
@@ -17,11 +16,13 @@
 	import { browseWorkflow } from '$lib/workflows/browse.svelte';
 	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
 	import { device } from '$lib/stores/device.svelte';
-	import { bleScanner } from '$lib/services/bleScanner.svelte';
-	import { scanToOpen } from '$lib/services/scanToOpen.svelte';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { registerSearchTarget } from '$lib/navigation/shortcuts';
+	import OpenCodeRow from '$lib/components/OpenCodeRow.svelte';
+	import { openTypedCode } from '$lib/scan/openTypedCode';
+	import { typedCodeOf } from '$lib/scan/typedCode';
 	import { createLogger } from '$lib/utils/logger';
 
 	const log = createLogger({ prefix: 'BrowsePage' });
@@ -52,13 +53,6 @@
 		});
 	});
 
-	// ---------------------------------------------------------------------------
-	// BLE scanner lifecycle - listens live while this page is mounted, so a
-	// scan opens the item / filters to the location without visiting /scan
-	// first. Same pattern as /scan itself.
-	// ---------------------------------------------------------------------------
-
-	let unsubscribeScan: (() => void) | null = null;
 	let destroyed = false;
 
 	onMount(async () => {
@@ -66,15 +60,12 @@
 		if (!routeGuards.browse()) return;
 		if (destroyed) return;
 
-		unsubscribeScan = bleScanner.onScan((text) => void scanToOpen.handle(text));
-
 		ready = true;
 		await browseWorkflow.ensureAuxData();
 	});
 
 	onDestroy(() => {
 		destroyed = true;
-		unsubscribeScan?.();
 		if (debounceTimer) clearTimeout(debounceTimer);
 		for (const revoke of Object.values(thumbnailRevokes)) revoke();
 	});
@@ -85,6 +76,13 @@
 		debounceTimer = setTimeout(() => {
 			void browseWorkflow.search();
 		}, 300);
+	}
+
+	// Enter on a query that is exactly a code applies the scan rule (the Open row does the same).
+	function handleQueryKeydown(e: KeyboardEvent): void {
+		if (e.key !== 'Enter' || !typedCodeOf(browseWorkflow.query)) return;
+		e.preventDefault();
+		void openTypedCode(browseWorkflow.query);
 	}
 
 	function clearQuery(): void {
@@ -147,54 +145,51 @@
 	<PullToRefresh onRefresh={handleRefresh}>
 		<div class="flex min-h-screen flex-col gap-lg pb-section pt-sm">
 			<!-- Header: the phone shell header already names the screen -->
-			<div class="flex items-center justify-between gap-md">
-				<div>
-					<h1 class="font-interface text-headline text-ink {device.isWide ? '' : 'sr-only'}">
-						Browse
-					</h1>
-					<p class="font-interface text-label text-ink-faded {device.isWide ? '' : 'sr-only'}">
-						Search items, locations, and tags
-					</p>
-				</div>
-				{#if device.isTouch}
-					<div class="flex shrink-0 items-center gap-sm">
-						<BleScannerChip />
-						<a
-							href={resolve('/scan')}
-							aria-label="Scan a tag"
-							title="Scan a tag"
-							class="flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-control border border-card-edge bg-oak-raised text-ink transition-colors hover:border-ink-pencil {FOCUS_RING}"
-						>
-							<ScanLine size={20} />
-						</a>
-					</div>
-				{/if}
+			<div class={device.isWide ? '' : 'sr-only'}>
+				<h1 class="font-interface text-headline text-ink">Browse</h1>
+				<p class="font-interface text-label text-ink-faded">Search items, locations, and tags</p>
 			</div>
 
-			<!-- Search input -->
-			<div class="relative">
-				<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-md">
-					<Search class="text-ink-faded" size={20} />
+			<!-- Search input, with the Scan button beside it on touch devices -->
+			<div class="flex items-center gap-sm">
+				<div class="relative min-w-0 flex-1">
+					<div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-md">
+						<Search class="text-ink-faded" size={20} />
+					</div>
+					<input
+						bind:this={searchInputEl}
+						type="text"
+						placeholder="Search everything..."
+						value={browseWorkflow.query}
+						oninput={(e) => handleQueryInput(e.currentTarget.value)}
+						onkeydown={handleQueryKeydown}
+						class="input-with-icon"
+					/>
+					{#if browseWorkflow.query}
+						<button
+							type="button"
+							onclick={clearQuery}
+							class="btn-icon-touch absolute inset-y-0 right-0"
+							aria-label="Clear search"
+						>
+							<X size={18} />
+						</button>
+					{/if}
 				</div>
-				<input
-					bind:this={searchInputEl}
-					type="text"
-					placeholder="Search everything..."
-					value={browseWorkflow.query}
-					oninput={(e) => handleQueryInput(e.currentTarget.value)}
-					class="input-with-icon"
-				/>
-				{#if browseWorkflow.query}
+				{#if device.isTouch}
 					<button
 						type="button"
-						onclick={clearQuery}
-						class="btn-icon-touch absolute inset-y-0 right-0"
-						aria-label="Clear search"
+						onclick={() => cameraScan.open()}
+						aria-label="Scan a code"
+						title="Scan a code"
+						class="flex min-h-touch min-w-touch shrink-0 items-center justify-center self-stretch rounded-control border border-card-edge bg-oak-raised text-ink transition-colors hover:border-ink-pencil {FOCUS_RING}"
 					>
-						<X size={18} />
+						<ScanLine size={20} />
 					</button>
 				{/if}
 			</div>
+
+			<OpenCodeRow query={browseWorkflow.query} class="-mt-sm" />
 
 			<!-- Active filter chips -->
 			{#if browseWorkflow.locationFilter || browseWorkflow.tagFilter}

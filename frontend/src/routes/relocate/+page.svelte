@@ -1,18 +1,9 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import {
-		Bluetooth,
-		BluetoothOff,
-		BluetoothConnected,
-		Camera,
-		ChevronRight,
-		MapPin,
-		RotateCcw,
-		Trash2,
-		Package,
-	} from 'lucide-svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { Camera, ChevronRight, MapPin, RotateCcw, Trash2, Package } from 'lucide-svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
-	import QrScanner from '$lib/components/QrScanner.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Card from '$lib/components/Card.svelte';
 	import Chip from '$lib/components/Chip.svelte';
@@ -20,14 +11,17 @@
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { device } from '$lib/stores/device.svelte';
-	import { bleScanner } from '$lib/services/bleScanner.svelte';
+	import { scanRouter } from '$lib/scan/scanRouter.svelte';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
+	import type { ScannedCode } from '$lib/utils/scanCode';
+	import { missingEntityMessage, resolveEntityCode } from '$lib/scan/entityCode';
+	import { entities } from '$lib/api/entities';
 	import { relocateWorkflow, type MoveLogEntry } from '$lib/workflows/relocate.svelte';
 	import { relocateLocationWorkflow } from '$lib/workflows/relocateLocation.svelte';
 	import { locations } from '$lib/api/locations';
 	import type { LocationTreeNode } from '$lib/types';
 	import { items } from '$lib/api/items';
 	import { showToast } from '$lib/stores/ui.svelte';
-	import { resolveScannedCode } from '$lib/services/scanResolver';
 	import { getConfig } from '$lib/api/settings';
 	import { createLogger } from '$lib/utils/logger';
 	import { routeGuards } from '$lib/utils/routeGuard';
@@ -39,8 +33,6 @@
 	// State
 	// ---------------------------------------------------------------------------
 
-	let showQrScanner = $state(false);
-	let isProcessingQr = $state(false);
 	let homeboxUrl = $state<string>('');
 
 	/** "Move Items" vs "Move Locations". Always opens in Items mode. */
@@ -57,10 +49,11 @@
 	let loadedThumbnailIds: Record<string, string> = {};
 
 	// ---------------------------------------------------------------------------
-	// BLE scanner lifecycle
+	// The move task: scans from the BLE scanner and the camera, via the scan router
 	// ---------------------------------------------------------------------------
 
 	let unsubscribeScan: (() => void) | null = null;
+	let destroyed = false;
 
 	onMount(async () => {
 		// Wait for auth initialization to complete to avoid race conditions
@@ -74,7 +67,16 @@
 		await relocateWorkflow.restoreSession();
 		await relocateLocationWorkflow.restoreSession();
 
-		unsubscribeScan = bleScanner.onScan(handleScan);
+		// The move takes the scans over from the scan router while this page is open (never
+		// after it closed: a task left registered would swallow every later scan). Item and
+		// location codes are the move's; any other code gets the router's warning with Open.
+		if (destroyed) return;
+		unsubscribeScan = scanRouter.registerTask({
+			label: 'Moving',
+			handles: ['asset', 'location', 'entity'],
+			onCode: (code) => handleCode(code),
+			done: () => void goto(resolve('/')),
+		});
 		// Load Homebox URL for opening items
 		try {
 			const config = await getConfig();
@@ -85,6 +87,7 @@
 	});
 
 	onDestroy(() => {
+		destroyed = true;
 		unsubscribeScan?.();
 		// Revoke all cached thumbnail blob URLs
 		for (const revoke of Object.values(thumbnailRevokes)) {
@@ -93,7 +96,7 @@
 	});
 
 	// ---------------------------------------------------------------------------
-	// Scan handler (shared between BLE and camera)
+	// Code handler (a code the scan router hands the move task)
 	// ---------------------------------------------------------------------------
 
 	function findAncestors(
@@ -112,15 +115,27 @@
 		return null;
 	}
 
-	async function handleScan(rawText: string): Promise<void> {
-		if (isProcessingQr || relocateWorkflow.processing || relocateLocationWorkflow.processing) {
-			return;
-		}
-		isProcessingQr = true;
-		showQrScanner = false;
+	/**
+	 * One code, handled in order by the scan router (the next waits for this one). Returns
+	 * whether it did something, for the scan feedback.
+	 */
+	async function handleCode(scanned: ScannedCode): Promise<boolean> {
+		// An undo is running: the scan does nothing, as before.
+		if (relocateWorkflow.processing || relocateLocationWorkflow.processing) return false;
 
 		try {
-			const parsed = await resolveScannedCode(rawText);
+			// An entity label (`/item/{uuid}`) names a location or an item: use it as one.
+			let parsed = scanned;
+			let entityItemId: string | null = null;
+			if (scanned.kind === 'entity') {
+				const found = await resolveEntityCode(scanned.entityId, entities.get);
+				if (found.kind === 'missing') {
+					showToast(missingEntityMessage(scanned.entityId), 'warning');
+					return false;
+				}
+				if (found.kind === 'location') parsed = { kind: 'location', locationId: found.locationId };
+				else entityItemId = found.itemId;
+			}
 
 			if (mode === 'locations') {
 				if (parsed.kind === 'location') {
@@ -131,20 +146,14 @@
 						const ancestors = findAncestors(tree as LocationTreeNode[], uuid) ?? [];
 						relocateLocationWorkflow.setTargetLocation(loc.id, loc.name, ancestors);
 						showToast(`Destination: ${loc.name}`, 'success');
-						return;
+						return true;
 					}
 
-					await relocateLocationWorkflow.processLocationScan(uuid);
-					return;
+					return await relocateLocationWorkflow.processLocationScan(uuid);
 				}
 
-				if (parsed.kind === 'asset') {
-					showToast('Scan a location, not an item, in Locations mode.', 'warning');
-					return;
-				}
-
-				showToast('Unrecognised QR code.', 'warning');
-				return;
+				showToast('Scan a location, not an item, in Locations mode.', 'warning');
+				return false;
 			}
 
 			if (parsed.kind === 'location') {
@@ -153,26 +162,26 @@
 				const ancestors = findAncestors(tree as LocationTreeNode[], uuid) ?? [];
 				relocateWorkflow.setTargetLocation(loc.id, loc.name, ancestors);
 				showToast(`Destination: ${loc.name}`, 'success');
-				return;
+				return true;
 			}
 
-			if (parsed.kind === 'asset') {
-				await relocateWorkflow.processItemScan(parsed.assetId);
-				// Load thumbnail for new log entry if available
-				const entry = relocateWorkflow.moveLog[0];
-				if (entry?.thumbnailId && loadedThumbnailIds[entry.itemId] !== entry.thumbnailId) {
-					loadThumbnail(entry.itemId, entry.thumbnailId);
-				}
-				return;
-			}
+			let moved: boolean;
+			if (entityItemId) moved = await relocateWorkflow.processItemById(entityItemId);
+			else if (parsed.kind === 'asset')
+				moved = await relocateWorkflow.processItemScan(parsed.assetId);
+			else return false; // the router only hands over handled kinds
 
-			showToast('Unrecognised QR code.', 'warning');
+			// Load thumbnail for new log entry if available
+			const entry = relocateWorkflow.moveLog[0];
+			if (entry?.thumbnailId && loadedThumbnailIds[entry.itemId] !== entry.thumbnailId) {
+				loadThumbnail(entry.itemId, entry.thumbnailId);
+			}
+			return moved;
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
 			showToast(`Scan error: ${msg}`, 'error');
 			log.error('Scan handling error:', err);
-		} finally {
-			isProcessingQr = false;
+			return false;
 		}
 	}
 
@@ -215,16 +224,9 @@
 	// Actions
 	// ---------------------------------------------------------------------------
 
-	async function connectScanner(): Promise<void> {
-		await bleScanner.connect();
-	}
-
-	async function disconnectScanner(): Promise<void> {
-		await bleScanner.disconnect();
-	}
-
+	/** The camera reads for the move until ✕: every code goes to the task, in order. */
 	function openCamera(): void {
-		showQrScanner = true;
+		cameraScan.open('continuous');
 	}
 
 	async function handleUndo(index: number): Promise<void> {
@@ -285,50 +287,12 @@
 			<Chip selected={mode === 'locations'} onclick={() => (mode = 'locations')}>Locations</Chip>
 		</div>
 
-		<!-- BLE Scanner status -->
 		<div>
-			<SectionTab label="Scanner" flush />
+			<SectionTab label="Camera" flush />
 			<Card>
-				{#if !bleScanner.isSupported}
-					<div class="flex items-center gap-md text-ink-faded">
-						<BluetoothOff size={20} class="shrink-0" />
-						<p class="font-interface text-body">
-							Web Bluetooth not supported in this browser. Use the camera below.
-						</p>
-					</div>
-				{:else if bleScanner.connected}
-					<div class="flex items-center justify-between gap-md">
-						<div class="flex items-center gap-md">
-							<BluetoothConnected size={20} class="shrink-0 text-ink" />
-							<p class="font-interface text-body text-ink">Scanner connected</p>
-						</div>
-						<Button variant="text" onclick={disconnectScanner}>Disconnect</Button>
-					</div>
-				{:else}
-					<div class="flex items-center justify-between gap-md">
-						<div class="flex items-center gap-md">
-							<Bluetooth size={20} class="shrink-0 text-ink-faded" />
-							<p class="font-interface text-body text-ink-faded">
-								{bleScanner.connecting ? 'Connecting…' : 'No scanner connected'}
-							</p>
-						</div>
-						<Button variant="line" onclick={connectScanner} disabled={bleScanner.connecting}>
-							{bleScanner.connecting ? 'Connecting…' : 'Connect Scanner'}
-						</Button>
-					</div>
-					{#if bleScanner.error}
-						<p class="mt-sm font-interface text-label text-late-red">{bleScanner.error}</p>
-					{/if}
-				{/if}
-
-				<!-- Camera fallback -->
-				<div class="mt-md border-t border-ruled-line pt-md">
-					<Button
-						variant="line"
-						full
-						onclick={openCamera}
-						disabled={isProcessingQr || activeWorkflow.processing}
-					>
+				<!-- The BLE scanner connects from the header pill; this is the camera. -->
+				<div>
+					<Button variant="line" full onclick={openCamera} disabled={activeWorkflow.processing}>
 						<Camera size={16} />
 						Scan with camera
 					</Button>
@@ -371,8 +335,8 @@
 						<MapPin size={20} class="shrink-0" />
 						<p class="font-interface text-body">
 							{mode === 'items'
-								? 'Scan a location QR code to set the destination.'
-								: 'Scan a location QR code to set the destination, then scan another location to move it here.'}
+								? 'Scan a location to set the destination.'
+								: 'Scan a location to set the destination, then scan another location to move it here.'}
 						</p>
 					</div>
 				{/if}
@@ -450,9 +414,9 @@
 					<p class="font-interface text-body">No items moved yet.</p>
 					<p class="font-interface text-label text-ink-pencil">
 						{#if relocateWorkflow.targetLocation}
-							Scan an item QR code to move it.
+							Scan an item to move it.
 						{:else}
-							Scan a location QR code first.
+							Scan a location first.
 						{/if}
 					</p>
 				</div>
@@ -523,9 +487,9 @@
 					<p class="font-interface text-body">No locations moved yet.</p>
 					<p class="font-interface text-label text-ink-pencil">
 						{#if relocateLocationWorkflow.targetLocation}
-							Scan a location QR code to move it here.
+							Scan a location to move it here.
 						{:else}
-							Scan a location QR code first.
+							Scan a location first.
 						{/if}
 					</p>
 				</div>
@@ -544,15 +508,3 @@
 		{/if}
 	</div>
 </AppContainer>
-
-<!-- QR Scanner Modal -->
-{#if showQrScanner}
-	<QrScanner
-		onScan={handleScan}
-		onClose={() => (showQrScanner = false)}
-		onError={(err) => {
-			showToast(`Camera error: ${err}`, 'error');
-			showQrScanner = false;
-		}}
-	/>
-{/if}

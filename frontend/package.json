@@ -50,18 +50,19 @@
 	"dependencies": {
 		"@fontsource/courier-prime": "^5.3.1",
 		"@fontsource/libre-franklin": "^5.3.1",
+		"barcode-detector": "^3.2.6",
 		"bwip-js": "^4.11.4",
 		"heic2any": "^0.0.4",
 		"idb": "^8.0.3",
 		"lucide-svelte": "^0.575.0",
-		"qr-scanner": "^1.4.2",
 		"rehype-external-links": "^3.0.0",
 		"rehype-sanitize": "^6.0.0",
 		"rehype-stringify": "^10.0.1",
 		"remark-gfm": "^4.0.1",
 		"remark-parse": "^11.0.0",
 		"remark-rehype": "^11.1.2",
-		"unified": "^11.0.5"
+		"unified": "^11.0.5",
+		"zxing-wasm": "3.1.9"
 	},
 	"overrides": {
 		"cookie": "^0.7.0"

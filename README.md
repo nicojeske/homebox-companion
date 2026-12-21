@@ -403,6 +403,14 @@ You can also install later from **Settings → Install**.
 
 **iOS (Safari):** Tap the Share icon → **Add to Home Screen**. Safari doesn't support the automatic install prompt, so this is the only path on iOS.
 
+## 📶 BLE Scanner
+
+A handheld Bluetooth scanner (Inateck BCST-47 in BLE/SPP mode) works on any screen once it is connected. It needs Chrome on Android over HTTPS (Web Bluetooth).
+
+- **Connect once:** tap the Bluetooth button in the header and choose the scanner. The app remembers it in this browser. **Settings → Scanner** shows it, connects it, forgets it, and has **Beep on scan** (a short tone with each successful scan, off by default).
+- **Dropped link:** switch the scanner off and on again, or walk out of range and back: the app reconnects by itself while it is open.
+- **After a reload:** to have the scanner reconnect without a tap, enable Chrome's new Web Bluetooth permissions on the phone: open `chrome://flags`, search for **Web Bluetooth new permissions backend** (`#enable-web-bluetooth-new-permissions-backend`), set it to **Enabled** and relaunch Chrome. Without the flag, the header button shows **Tap to reconnect** after a reload, and one tap brings the scanner back.
+
 ## 📄 License
 
 This project is licensed under the GNU General Public License v3.0 - see the [LICENSE](LICENSE) file for details.

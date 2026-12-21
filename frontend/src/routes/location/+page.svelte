@@ -13,7 +13,6 @@
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { createLogger } from '$lib/utils/logger';
-	import { resolveScannedCode } from '$lib/services/scanResolver';
 	import type { Location } from '$lib/types';
 	import Button from '$lib/components/Button.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -25,8 +24,11 @@
 	import LocationModal from '$lib/components/LocationModal.svelte';
 	import ItemPickerModal from '$lib/components/ItemPickerModal.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
-	import QrScanner from '$lib/components/QrScanner.svelte';
-	import { bleScanner } from '$lib/services/bleScanner.svelte';
+	import { scanRouter } from '$lib/scan/scanRouter.svelte';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
+	import type { ScannedCode } from '$lib/utils/scanCode';
+	import { missingEntityMessage, resolveEntityCode } from '$lib/scan/entityCode';
+	import { entities } from '$lib/api/entities';
 	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
 	import RecoveryBanner from '$lib/components/RecoveryBanner.svelte';
 	import type { SessionSummary } from '$lib/services/sessionPersistence';
@@ -41,9 +43,6 @@
 		ChevronRight,
 		FolderOpen,
 		Plus,
-		Bluetooth,
-		BluetoothOff,
-		BluetoothConnected,
 		Camera,
 	} from 'lucide-svelte';
 
@@ -60,11 +59,9 @@
 	// Item picker modal state
 	let showItemPicker = $state(false);
 
-	// QR Scanner state
-	let showQrScanner = $state(false);
-
-	// BLE Scanner
+	// The Adding task: location codes from the BLE scanner and the camera, via the scan router
 	let unsubscribeScan: (() => void) | null = null;
+	let destroyed = false;
 
 	// Session recovery state
 	let hasRecovery = $state(false);
@@ -121,10 +118,19 @@
 		await locationNavigator.loadTree();
 		await fetchTags();
 
-		unsubscribeScan = bleScanner.onScan(handleScan);
+		// Picking a location takes the scans over from the scan router while this page is open (never
+		// after it closed: a task left registered would swallow every later scan). Location codes
+		// are the step's; any other code gets the router's warning with Open.
+		if (destroyed) return;
+		unsubscribeScan = scanRouter.registerTask({
+			label: 'Adding',
+			handles: ['location', 'entity'],
+			onCode: (code) => handleCode(code),
+		});
 	});
 
 	onDestroy(() => {
+		destroyed = true;
 		unsubscribeScan?.();
 	});
 
@@ -161,7 +167,7 @@
 	function selectCurrentLocation() {
 		// Use the stored current location from navigateInto instead of traversing stale tree
 		if (locationNavigator.currentLocation) {
-			const pathStr = locationStore.path.map((p) => p.name).join(' / ');
+			const pathStr = locationStore.path.map((p) => p.name).join(' › ');
 			locationNavigator.selectLocation(locationNavigator.currentLocation, pathStr);
 		}
 	}
@@ -247,47 +253,45 @@
 		}
 	}
 
-	// Scanner handlers (BLE + camera QR)
-	function openQrScanner() {
-		showQrScanner = true;
+	// The camera (and the BLE scanner): every code goes through the scan router to this task
+	function openCamera() {
+		cameraScan.open('continuous');
 	}
 
-	function closeQrScanner() {
-		showQrScanner = false;
-	}
-
-	async function connectScanner() {
-		await bleScanner.connect();
-	}
-
-	async function disconnectScanner() {
-		await bleScanner.disconnect();
-	}
-
-	async function handleScan(decodedText: string) {
-		if (isProcessingQr) return;
-		showQrScanner = false;
+	/**
+	 * A location code (the legacy URL tag or the compact `l{uuid}`, resolved by the router)
+	 * selects that location. Returns whether it did, for the scan feedback.
+	 */
+	async function handleCode(parsed: ScannedCode): Promise<boolean> {
 		isProcessingQr = true;
 
 		try {
-			// Resolve shortened URLs (bit.ly, etc.) and parse into a structured code.
-			// Supports both the legacy URL tag (https://homebox.example.com/location/{uuid})
-			// and the compact tag format (l{uuid}).
-			const parsed = await resolveScannedCode(decodedText);
-
-			if (parsed.kind !== 'location') {
-				showToast('Invalid QR code. Not a Homebox location.', 'error');
-				return;
+			// An entity label (`/item/{uuid}`) of a location picks it; one of an item does not.
+			let locationId: string;
+			if (parsed.kind === 'entity') {
+				const found = await resolveEntityCode(parsed.entityId, entities.get);
+				if (found.kind !== 'location') {
+					showToast(
+						found.kind === 'missing'
+							? missingEntityMessage(parsed.entityId)
+							: `That's an item label (${found.name}): not used while adding`,
+						'warning'
+					);
+					return false;
+				}
+				locationId = found.locationId;
+			} else if (parsed.kind === 'location') {
+				locationId = parsed.locationId;
+			} else {
+				return false; // the router only hands over location and entity codes
 			}
-
-			const locationId = parsed.locationId;
 
 			// Fetch location details from API
 			const location = await locationsApi.get(locationId);
 
 			if (!location) {
 				showToast('Location not found in your Homebox.', 'error');
-				return;
+				return false;
 			}
 
 			// Build location path - for QR scans, we just use the location name
@@ -304,6 +308,7 @@
 			};
 
 			locationNavigator.selectLocation(locationData, locationPath);
+			return true;
 		} catch (error) {
 			log.error('QR scan error', error);
 			if (error instanceof ApiError) {
@@ -317,13 +322,10 @@
 			} else {
 				showToast('Failed to load location. Please try again.', 'error');
 			}
+			return false;
 		} finally {
 			isProcessingQr = false;
 		}
-	}
-
-	function handleScanError(error: string) {
-		log.warn('QR Scanner error:', error);
 	}
 
 	// Item picker handlers
@@ -382,7 +384,10 @@
 
 <PullToRefresh
 	onRefresh={handlePullRefresh}
-	enabled={!locationNavigator.isLoading && !showLocationModal && !showItemPicker && !showQrScanner}
+	enabled={!locationNavigator.isLoading &&
+		!showLocationModal &&
+		!showItemPicker &&
+		!cameraScan.mode}
 >
 	<div class="animate-in font-interface text-ink">
 		<StepIndicator currentStep={1} />
@@ -494,43 +499,12 @@
 		{:else}
 			<!-- SELECTION STATE -->
 
-			<!-- BLE Scanner -->
+			<!-- Scanner: the BLE scanner connects from the header pill; this is the camera. -->
 			<div class="mb-lg rounded-card border border-card-edge bg-card-stock p-lg">
-				<p class="mb-md text-stamp font-bold uppercase text-ink-faded">Scanner</p>
+				<p class="mb-md text-stamp font-bold uppercase text-ink-faded">Camera</p>
 
-				{#if !bleScanner.isSupported}
-					<div class="flex items-center gap-md text-ink-faded">
-						<BluetoothOff size={20} class="shrink-0" />
-						<p class="text-body">Web Bluetooth not supported. Use the camera below.</p>
-					</div>
-				{:else if bleScanner.connected}
-					<div class="flex items-center justify-between">
-						<div class="flex items-center gap-md">
-							<BluetoothConnected size={20} class="shrink-0 text-ink" />
-							<p class="text-body text-ink">Scanner connected</p>
-						</div>
-						<Button variant="text" onclick={disconnectScanner}>Disconnect</Button>
-					</div>
-				{:else}
-					<div class="flex items-center justify-between gap-md">
-						<div class="flex items-center gap-md">
-							<Bluetooth size={20} class="shrink-0 text-ink-faded" />
-							<p class="text-body text-ink-faded">
-								{bleScanner.connecting ? 'Connecting…' : 'No scanner connected'}
-							</p>
-						</div>
-						<Button variant="line" onclick={connectScanner} disabled={bleScanner.connecting}>
-							{bleScanner.connecting ? 'Connecting…' : 'Connect scanner'}
-						</Button>
-					</div>
-					{#if bleScanner.error}
-						<p class="mt-sm text-label text-late-red">{bleScanner.error}</p>
-					{/if}
-				{/if}
-
-				<!-- Camera fallback -->
-				<div class="mt-md border-t border-ruled-line pt-md">
-					<Button variant="text" onclick={openQrScanner} disabled={isProcessingQr}>
+				<div>
+					<Button variant="text" onclick={openCamera} disabled={isProcessingQr}>
 						<Camera size={16} />
 						Scan with camera
 					</Button>
@@ -733,9 +707,4 @@
 		onSelect={handleParentItemSelect}
 		onClose={() => (showItemPicker = false)}
 	/>
-{/if}
-
-<!-- QR Scanner Modal -->
-{#if showQrScanner}
-	<QrScanner onScan={handleScan} onClose={closeQrScanner} onError={handleScanError} />
 {/if}

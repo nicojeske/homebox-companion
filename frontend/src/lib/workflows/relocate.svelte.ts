@@ -12,7 +12,7 @@
  * `restoreSession()` once on page mount to load it back in.
  */
 
-import { items } from '$lib/api/items';
+import { items, type ItemQrLookupResult } from '$lib/api/items';
 import { showToast } from '$lib/stores/ui.svelte';
 import { createLogger } from '$lib/utils/logger';
 import * as relocatePersistence from '$lib/services/relocatePersistence';
@@ -128,29 +128,57 @@ class RelocateWorkflow {
 
 	/**
 	 * Look up the item by asset ID, update its location, and append a log entry.
-	 * Shows a success or error toast.
+	 * Shows a success or error toast. Returns whether it moved.
 	 */
-	async processItemScan(assetId: string): Promise<void> {
+	processItemScan(assetId: string): Promise<boolean> {
+		return this.moveItem(assetId, () => items.getByAssetId(assetId), assetId);
+	}
+
+	/** The same for an item named by its entity label (`/item/{uuid}`). */
+	processItemById(itemId: string): Promise<boolean> {
+		return this.moveItem(
+			`item ${itemId}`,
+			async () => {
+				const detail = await items.get(itemId);
+				return {
+					id: detail.id,
+					name: detail.name,
+					assetId: detail.assetId ?? null,
+					thumbnailId: detail.thumbnailId ?? null,
+					locationId: detail.parent?.id ?? null,
+					locationName: detail.parent?.name ?? null,
+				};
+			},
+			''
+		);
+	}
+
+	/** Find the item (`scanned` names it in the log), move it and log the move. */
+	private async moveItem(
+		scanned: string,
+		find: () => Promise<ItemQrLookupResult>,
+		scannedAssetId: string
+	): Promise<boolean> {
 		if (!this.targetLocation) {
-			showToast('Scan a location QR code first to set the destination.', 'warning');
-			return;
+			showToast('Scan a location first to set the destination.', 'warning');
+			return false;
 		}
 
-		if (this.processing) return;
+		if (this.processing) return false;
 
 		this.processing = true;
 		this.error = null;
 
 		try {
-			log.info(`Processing item scan: assetId=${assetId}`);
+			log.info(`Processing item scan: ${scanned}`);
 
 			// 1. Fetch item details (includes current location for undo)
-			const item = await items.getByAssetId(assetId);
+			const item = await find();
 
 			// 2. Guard: skip if already at the target location
 			if (item.locationId === this.targetLocation.id) {
 				showToast(`"${item.name}" is already in ${this.targetLocation.name}.`, 'info');
-				return;
+				return false;
 			}
 
 			// 3. Update location
@@ -160,7 +188,7 @@ class RelocateWorkflow {
 			const entry: MoveLogEntry = {
 				itemId: item.id,
 				itemName: item.name,
-				assetId: item.assetId ?? assetId,
+				assetId: item.assetId ?? scannedAssetId,
 				thumbnailId: item.thumbnailId,
 				previousLocationId: item.locationId,
 				previousLocationName: item.locationName,
@@ -174,11 +202,13 @@ class RelocateWorkflow {
 
 			showToast(`Moved "${item.name}" to ${this.targetLocation.name}.`, 'success');
 			log.info(`Moved ${item.name} (${item.id}) → ${this.targetLocation.name}`);
+			return true;
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
 			log.error('Failed to process item scan:', err);
 			this.error = msg;
 			showToast(`Failed to move item: ${msg}`, 'error');
+			return false;
 		} finally {
 			this.processing = false;
 		}

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from server.services.asset_ids import asset_id_number, compact_asset_id, format_asset_id, is_tagged
+from server.services.asset_ids import asset_id_number, compact_asset_id, format_asset_id, is_tagged, stored_asset_id
 
 _CASES = json.loads(
     (Path(__file__).resolve().parents[1] / "frontend/src/lib/utils/assetIdCases.json").read_text(encoding="utf-8")
@@ -49,3 +49,14 @@ def test_compact_asset_id_drops_leading_zeros(asset_id: int, compact: str) -> No
 )
 def test_asset_id_number_reads_the_same_shapes_as_the_frontend(text: str, number: int) -> None:
     assert asset_id_number(text) == number
+
+
+@pytest.mark.parametrize(
+    ("stored", "number"),
+    [("000-044", 44), ("001-044", 1044), ("1000-005", 1_000_005), ("", 0), (None, 0), (44, 44), (-1, 0), ("junk", 0)],
+)
+def test_stored_asset_id_reads_homebox_readback_including_the_automatic_zone(stored: object, number: int) -> None:
+    """Homebox prints 1,000,005 as "1000-005", which asset_id_number refuses (the shared case table)."""
+    assert stored_asset_id(stored) == number
+    if stored == "1000-005":
+        assert asset_id_number("1000-005") == 0

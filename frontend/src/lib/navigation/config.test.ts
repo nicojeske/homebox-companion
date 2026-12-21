@@ -34,10 +34,11 @@ describe('phoneNav tab bar', () => {
 		expect(slots(phoneNav(touch).tabs)).toEqual(['home', 'search', 'disc:scan', 'empty', 'more']);
 	});
 
-	it('Search opens Browse and the disc opens /scan', () => {
+	it('Search opens Browse and the disc opens the camera in place', () => {
 		const [, search, disc] = phoneNav(touch).tabs;
 		expect(search.kind === 'tab' && search.entry.href).toBe('/browse');
-		expect(disc.kind === 'disc' && disc.entry.href).toBe('/scan');
+		expect(search.kind === 'tab' && search.entry.action).toBeUndefined();
+		expect(disc.kind === 'disc' && disc.entry.action).toBe('camera');
 	});
 
 	it('on a mouse device the centre slot is empty and nothing scans', () => {
@@ -134,8 +135,8 @@ describe('activePhoneSlot', () => {
 		expect(active('/itemsx')).toBeNull();
 	});
 
-	it('the disc owns /scan on touch', () => {
-		expect(active('/scan')).toBe('disc:scan');
+	it('no screen belongs to the disc: /scan is a redirect, not a page', () => {
+		expect(active('/scan')).toBeNull();
 	});
 
 	it('More is active on any screen listed in the More sheet', () => {
@@ -146,7 +147,6 @@ describe('activePhoneSlot', () => {
 	});
 
 	it('on mouse, screens that only exist on touch light no tab', () => {
-		expect(active('/scan', mouse)).toBeNull();
 		expect(active('/relocate', mouse)).toBeNull();
 		expect(active('/chat', mouse)).toBe('more');
 	});

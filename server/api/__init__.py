@@ -2,12 +2,17 @@
 
 from fastapi import APIRouter
 
+from .asset_id_move import router as asset_id_move_router
 from .auth import router as auth_router
+from .barcodes import router as barcodes_router
 from .chat import router as chat_router
 from .config import router as config_router
 from .custom_fields import router as custom_fields_router
+from .entities import router as entities_router
 from .field_preferences import router as field_preferences_router
 from .groups import router as groups_router
+from .item_asset_id import router as item_asset_id_router
+from .item_barcode import router as item_barcode_router
 from .items import router as items_router
 from .llm_profiles import router as llm_profiles_router
 from .locations import router as locations_router
@@ -22,16 +27,21 @@ from .tools.vision import router as vision_router
 api_router = APIRouter(prefix="/api")
 
 # Include all sub-routers
+api_router.include_router(asset_id_move_router, tags=["items"])
 api_router.include_router(auth_router, tags=["auth"])
+api_router.include_router(barcodes_router, tags=["barcode"])
 api_router.include_router(chat_router, tags=["chat"])
 api_router.include_router(config_router, tags=["config"])
 api_router.include_router(custom_fields_router, tags=["settings"])
+api_router.include_router(entities_router, tags=["entities"])
 api_router.include_router(field_preferences_router, tags=["settings"])
 api_router.include_router(groups_router, tags=["groups"])
 api_router.include_router(llm_profiles_router, tags=["llm"])
 api_router.include_router(locations_router, tags=["locations"])
 api_router.include_router(tags_router, tags=["tags"])
 api_router.include_router(items_router, tags=["items"])
+api_router.include_router(item_asset_id_router, tags=["items"])
+api_router.include_router(item_barcode_router, tags=["items"])
 api_router.include_router(logs_router, tags=["logs"])
 api_router.include_router(mcp_router, tags=["mcp"])
 api_router.include_router(printer_router, tags=["printer"])

@@ -1,0 +1,43 @@
+{
+	"normalise": [
+		{ "input": "4006381333931", "gtin": "4006381333931", "note": "EAN-13 (Stabilo Point 88)" },
+		{ "input": " 4006381333931\n", "gtin": "4006381333931", "note": "scanner whitespace" },
+		{ "input": "036000291452", "gtin": "0036000291452", "note": "UPC-A, zero-prefixed" },
+		{ "input": "96385074", "gtin": "96385074", "note": "EAN-8 stays 8 digits" },
+		{
+			"input": "04252614",
+			"gtin": "0042100005264",
+			"note": "UPC-E, last digit 1 -> UPC-A 042100005264"
+		},
+		{ "input": "01234505", "gtin": "0012000003455", "note": "UPC-E, last digit 0-2" },
+		{ "input": "01234531", "gtin": "0012300000451", "note": "UPC-E, last digit 3" },
+		{ "input": "01234543", "gtin": "0012340000053", "note": "UPC-E, last digit 4" },
+		{ "input": "01234558", "gtin": "0012345000058", "note": "UPC-E, last digit 5-9" },
+		{ "input": "01234589", "gtin": "0012345000089", "note": "UPC-E, last digit 5-9" },
+		{ "input": "11234593", "gtin": "0112345000093", "note": "UPC-E, number system 1" },
+		{
+			"input": "01234572",
+			"gtin": "0012345000072",
+			"note": "valid as UPC-E and EAN-8: UPC-E wins"
+		},
+		{
+			"input": "11234579",
+			"gtin": "0112345000079",
+			"note": "valid as UPC-E and EAN-8: UPC-E wins"
+		},
+		{ "input": "01234503", "gtin": "01234503", "note": "starts with 0, valid only as EAN-8" }
+	],
+	"notBarcode": [
+		{ "input": "4006381333932", "note": "EAN-13, wrong check digit" },
+		{ "input": "036000291453", "note": "UPC-A, wrong check digit" },
+		{ "input": "96385075", "note": "8 digits valid neither as EAN-8 nor as UPC-E" },
+		{ "input": "400638133393", "note": "12 digits, wrong check digit" },
+		{ "input": "40063813339310", "note": "14 digits" },
+		{ "input": "24252615", "note": "UPC-E number system 2" },
+		{ "input": "1110", "note": "a bare number" },
+		{ "input": "123456", "note": "a bare number" },
+		{ "input": "a1281", "note": "an asset ID" },
+		{ "input": "", "note": "empty" },
+		{ "input": "4006-381333931", "note": "not only digits" }
+	]
+}

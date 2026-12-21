@@ -1,27 +1,36 @@
 <script lang="ts">
 	/**
-	 * AssetIdInput - Input field with QR scanner for asset IDs
+	 * AssetIdInput - Input field for asset IDs that takes scans over as a task
 	 *
 	 * Features:
 	 * - Text input for manual entry
-	 * - QR scan button to scan pre-printed QR codes
-	 * - Parses the legacy QR URL format (https://homebox.duelion.com/a/{asset_id})
-	 *   and the compact tag format (a{digits}, e.g. a123123)
-	 * - Falls back to treating the scanned text as the raw asset ID (manual
-	 *   entry, bare 1D barcodes, etc.)
+	 * - While mounted, a scan task ("Adding" by default) with the scan router: a BLE or camera
+	 *   scan of an asset tag (the legacy URL `/a/{asset_id}`, the compact `a{digits}`, the
+	 *   printed `001-281`) fills the field; a refused number (held, automatic zone) counts as a
+	 *   failed scan. Any other code or text gets the router's warning with Open.
+	 * - A scan button (touch devices) opening the camera; inside the task it keeps reading
+	 *   (continuous) until closed.
+	 * - A number someone else holds is blocked, naming the holder, with Open that item and
+	 *   Move tag here. On a saved item (`excludeItemId`) the move is written at once, with Undo
+	 *   (`onMoved` tells the page). For an item not created yet (`onMoveFromChange`: Capture,
+	 *   Review) nothing is written: the move is recorded and done when the item is created.
 	 */
 	import { onMount, onDestroy } from 'svelte';
 	import { QrCode } from 'lucide-svelte';
-	import QrScanner from '$lib/components/QrScanner.svelte';
-	import { resolveScannedCode } from '$lib/services/scanResolver';
-	import { parseScannedCode } from '$lib/utils/scanCode';
-	import { bleScanner } from '$lib/services/bleScanner.svelte';
+	import { parseScannedCode, type ScannedCode } from '$lib/utils/scanCode';
+	import { scanRouter } from '$lib/scan/scanRouter.svelte';
+	import type { ScanTask } from '$lib/scan/router.svelte';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
+	import { device } from '$lib/stores/device.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { browseWorkflow } from '$lib/workflows/browse.svelte';
 	import { AssetIdRefusalCheck, type AssetIdHolder } from '$lib/workflows/assetIdRefusal.svelte';
-	import { FOCUS_RING } from '$lib/components/partStyles';
+	import type { HolderRef } from '$lib/api/entities';
+	import Button from '$lib/components/Button.svelte';
+	import { moveTag } from '$lib/services/moveTag';
+	import { errorMessage } from '$lib/utils/errorMessage';
 
 	interface Props {
 		value: string | null;
@@ -35,13 +44,14 @@
 		excludeItemId?: string;
 		/** Notified when the typed Asset ID is (true) or stops being (false) refused. */
 		onRefusalChange?: (refused: boolean) => void;
-		/**
-		 * Notified whenever the built-in QR scanner overlay opens/closes.
-		 * Lets a parent page (e.g. one with its own keyboard shortcuts) know
-		 * an unrelated full-screen overlay is covering the page, since the
-		 * scanner's open state otherwise lives entirely inside this component.
-		 */
-		onScannerToggle?: (open: boolean) => void;
+		/** What the task strip names while this field holds the scans (default "Adding"). */
+		scanTaskLabel?: string;
+		/** Saved items: the Asset ID Homebox now holds for this item, after a move or its Undo. */
+		onMoved?: (assetId: string | null) => void;
+		/** Items not created yet: the holder the number will move from on create (null = none). */
+		moveFrom?: HolderRef | null;
+		/** Given for items not created yet: Move tag here records the move instead of writing. */
+		onMoveFromChange?: (holder: HolderRef | null) => void;
 	}
 
 	let {
@@ -52,27 +62,88 @@
 		onChange,
 		excludeItemId,
 		onRefusalChange,
-		onScannerToggle,
+		scanTaskLabel = 'Adding',
+		onMoved,
+		moveFrom = null,
+		onMoveFromChange,
 	}: Props = $props();
 
-	let showScanner = $state(false);
-	let unsubscribeBle: (() => void) | null = null;
+	/** A change of number forgets a recorded move (it was for the old number). */
+	function setValue(next: string | null): void {
+		if (next !== value && moveFrom) onMoveFromChange?.(null);
+		onChange(next);
+	}
 
-	onMount(() => {
-		unsubscribeBle = bleScanner.onScan(handleScan);
-	});
+	let unregisterScanTask: (() => void) | null = null;
 
+	// While mounted, this field takes the scans over from the scan router (as a task), so a
+	// scan fills it instead of opening what was scanned.
+	function holdScans(): void {
+		unregisterScanTask?.();
+		const task: ScanTask = {
+			label: scanTaskLabel,
+			handles: ['asset'],
+			onCode: (code) => handleCode(code),
+		};
+		unregisterScanTask = scanRouter.registerTask(task);
+	}
+
+	onMount(holdScans);
+
+	// The Undo toast outlives the field (the edit form may close first): once gone, Undo only
+	// tells the page, without reading this field's props.
+	let destroyed = false;
 	onDestroy(() => {
-		unsubscribeBle?.();
+		destroyed = true;
+		unregisterScanTask?.();
 	});
 
-	$effect(() => {
-		onScannerToggle?.(showScanner);
-	});
+	/**
+	 * Move tag here: take the number off its holder (an item or a location) and put it on the
+	 * item being edited, with Undo putting the old holder, and this field, back. For an item not
+	 * created yet it only records the move (see `onMoveFromChange`).
+	 */
+	let moving = $state(false);
+
+	async function moveHere(): Promise<void> {
+		const number = value;
+		const holder = refusal?.holder;
+		if (!number || !holder || moving) return;
+		if (onMoveFromChange) {
+			onMoveFromChange(holder);
+			return;
+		}
+		if (!excludeItemId) return;
+		moving = true;
+		try {
+			const tellPage = onMoved;
+			await moveTag(number, excludeItemId, (previous) => {
+				if (!destroyed && (value === number || previous !== null)) onChange(previous);
+				tellPage?.(previous);
+			});
+			onMoved?.(number);
+			refusalCheck.check(value, excludeItemId);
+		} catch (err) {
+			showToast(`Could not move the tag: ${errorMessage(err, 'something went wrong')}`, 'error');
+		} finally {
+			moving = false;
+		}
+	}
+
+	/** The camera, reading into this field: it holds the scans first (a screen may have several). */
+	function openCamera(): void {
+		holdScans();
+		cameraScan.open();
+	}
 
 	// Inline refusals (ADR 0002): the automatic zone at once, a held number once typing pauses.
 	const refusalCheck = new AssetIdRefusalCheck();
 	const refusal = $derived(refusalCheck.refusal);
+	/** The refusal is this field's recorded move: shown as the move, not as a block. */
+	const movePending = $derived(
+		moveFrom !== null && refusal?.holder != null && refusal.holder.id === moveFrom.id
+	);
+	const blocked = $derived(refusal !== null && !movePending);
 
 	$effect(() => {
 		refusalCheck.check(value, excludeItemId);
@@ -80,31 +151,28 @@
 	});
 
 	$effect(() => {
-		onRefusalChange?.(refusal !== null);
+		onRefusalChange?.(blocked);
 	});
 
-	async function openLocationHolder(holder: AssetIdHolder) {
-		await browseWorkflow.showLocation({ id: holder.id, name: holder.name });
-		await goto(resolve('/browse'));
+	async function openHolder(): Promise<void> {
+		const holder: AssetIdHolder | undefined = refusal?.holder ?? undefined;
+		if (!holder) return;
+		if (holder.isLocation) {
+			await browseWorkflow.showLocation({ id: holder.id, name: holder.name });
+			await goto(resolve('/browse'));
+		} else {
+			await goto(resolve('/items/[id]', { id: holder.id }));
+		}
 	}
 
-	async function handleScan(scannedText: string) {
-		const parsed = await resolveScannedCode(scannedText);
-
-		if (parsed.kind === 'location') {
-			// A location tag was scanned into an item field - reject rather than
-			// silently storing the location's URL/tag as an asset ID.
-			showToast("That's a location tag, not an item tag.", 'warning');
-			showScanner = false;
-			return;
-		}
-
-		// Bare 1D barcodes and manually-entered text won't match a known
-		// pattern ('unknown') - fall back to treating the resolved text as
-		// the raw asset ID.
-		const assetId = parsed.kind === 'asset' ? parsed.assetId : parsed.raw;
-		onChange(assetId || null);
-		showScanner = false;
+	/**
+	 * A scanned asset tag fills the field (the router hands over asset IDs only). A number that
+	 * is refused (held by someone else, automatic zone) is a failed scan: the block shows why.
+	 */
+	async function handleCode(code: ScannedCode): Promise<boolean> {
+		if (code.kind !== 'asset') return false;
+		setValue(code.assetId);
+		return (await refusalCheck.checkNow(code.assetId, excludeItemId)) === null;
 	}
 
 	function handleInputChange(e: Event) {
@@ -112,7 +180,7 @@
 		const newValue = target.value;
 		// Don't trim while typing - preserve exactly what user types
 		// Empty string becomes null for consistency
-		onChange(newValue || null);
+		setValue(newValue || null);
 	}
 
 	/**
@@ -128,10 +196,10 @@
 
 		const parsed = parseScannedCode(raw);
 		if (parsed.kind === 'asset' && parsed.assetId !== raw) {
-			onChange(parsed.assetId);
+			setValue(parsed.assetId);
 		} else if (parsed.kind === 'location') {
 			showToast("That's a location tag, not an item tag.", 'warning');
-			onChange(null);
+			setValue(null);
 		}
 	}
 
@@ -146,10 +214,6 @@
 		if (e.key !== 'Enter') return;
 		e.preventDefault();
 		normalize((e.target as HTMLInputElement).value);
-	}
-
-	function handleScannerClose() {
-		showScanner = false;
 	}
 </script>
 
@@ -172,51 +236,53 @@
 				onkeydown={handleKeydown}
 				{placeholder}
 				{disabled}
-				class="input w-full font-record {refusal ? 'border-late-red' : ''}"
-				aria-invalid={refusal ? 'true' : undefined}
+				class="input w-full font-record {blocked ? 'border-late-red' : ''}"
+				aria-invalid={blocked ? 'true' : undefined}
 				aria-describedby={refusal ? 'asset-id-refusal' : undefined}
 			/>
 		</div>
 
-		<button
-			type="button"
-			onclick={() => (showScanner = true)}
-			{disabled}
-			class="btn-icon-touch shrink-0 rounded-control border border-card-edge bg-oak-raised text-ink-faded transition-colors hover:border-ink-pencil hover:bg-oak-raised hover:text-ink disabled:opacity-50"
-			aria-label="Scan QR code"
-			title="Scan QR code"
-		>
-			<QrCode size={18} />
-		</button>
+		{#if device.isTouch}
+			<button
+				type="button"
+				onclick={openCamera}
+				{disabled}
+				class="btn-icon-touch shrink-0 rounded-control border border-card-edge bg-oak-raised text-ink-faded transition-colors hover:border-ink-pencil hover:bg-oak-raised hover:text-ink disabled:opacity-50"
+				aria-label="Scan asset tag"
+				title="Scan asset tag"
+			>
+				<QrCode size={18} />
+			</button>
+		{/if}
 	</div>
 
-	{#if refusal}
+	{#if movePending && moveFrom}
+		<p id="asset-id-refusal" class="mt-xs text-label text-ink-faded" role="status">
+			Will move from <span class="font-semibold text-ink">{moveFrom.name}</span> when this item is
+			created
+			<span class="mt-xs flex flex-wrap gap-sm">
+				<Button variant="line" size="sm" onclick={() => onMoveFromChange?.(null)}>
+					Don't move
+				</Button>
+			</span>
+		</p>
+	{:else if refusal}
 		<p id="asset-id-refusal" class="mt-xs text-label text-late-red" role="alert">
 			{#if refusal.holder}
-				Already on
-				{#if refusal.holder.isLocation}
-					<button
-						type="button"
-						class="inline-flex min-h-touch min-w-touch items-center rounded-control font-semibold underline underline-offset-2 {FOCUS_RING}"
-						onclick={() => refusal?.holder && openLocationHolder(refusal.holder)}
-					>
-						{refusal.holder.name}
-					</button>
-				{:else}
-					<a
-						href={resolve('/items/[id]', { id: refusal.holder.id })}
-						class="inline-flex min-h-touch min-w-touch items-center rounded-control font-semibold underline underline-offset-2 {FOCUS_RING}"
-					>
-						{refusal.holder.name}
-					</a>
-				{/if}
+				Already on <span class="font-semibold">{refusal.holder.name}</span>
+				<span class="mt-xs flex flex-wrap gap-sm">
+					<Button variant="line" size="sm" onclick={openHolder}>
+						{refusal.holder.isLocation ? 'Open that location' : 'Open that item'}
+					</Button>
+					{#if excludeItemId || onMoveFromChange}
+						<Button variant="line" size="sm" onclick={moveHere} loading={moving}>
+							Move tag here
+						</Button>
+					{/if}
+				</span>
 			{:else}
 				{refusal.message}
 			{/if}
 		</p>
 	{/if}
 </div>
-
-{#if showScanner}
-	<QrScanner onScan={handleScan} onClose={handleScannerClose} title="Scan Asset ID QR Code" />
-{/if}

@@ -8,6 +8,7 @@ wording and the rule are the same everywhere.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from server.services.asset_id_reader import AssetIdHolder, AssetIdReader
@@ -53,4 +54,34 @@ async def check_asset_id(
             message=f"Asset ID {format_asset_id(number)} is already on {kind} '{holder.name}'",
             holder=holder,
         )
+    return None
+
+
+async def shared_with(reader: AssetIdReader, token: str, number: int, *, item_id: str) -> list[str]:
+    """Who else holds tag number ``number`` besides ``item_id`` (ids), for a later restore."""
+    if not 0 < number < AUTOMATIC_ZONE_START:
+        return []
+    return [h.id for h in await reader.holders_of(token, number, exclude_id=item_id)]
+
+
+async def restore_refusal(
+    reader: AssetIdReader,
+    token: str,
+    previous: int,
+    *,
+    item_id: str,
+    shared_before: Collection[str] = (),
+) -> str | None:
+    """Why an Undo may not put ``previous`` back on ``item_id``, or ``None`` if it may.
+
+    Undo restores the state before the write, so the automatic zone is fine and so are the
+    holders that shared the number then (``shared_before``); only someone who took the number
+    since blocks it.
+    """
+    if not 0 < previous < AUTOMATIC_ZONE_START:
+        return None
+    for holder in await reader.holders_of(token, previous, exclude_id=item_id):
+        if holder.id not in shared_before:
+            kind = "location" if holder.is_location else "item"
+            return f"Asset ID {format_asset_id(previous)} is already on {kind} '{holder.name}'"
     return None

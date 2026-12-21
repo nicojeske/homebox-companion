@@ -16,6 +16,7 @@
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { device } from '$lib/stores/device.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { TriangleAlert } from 'lucide-svelte';
 	import PrinterStatus from './PrinterStatus.svelte';
 
@@ -55,17 +56,16 @@
 			<entry.icon size={18} aria-hidden="true" />
 			<span class="flex-1">{entry.label}</span>
 		</button>
-	{:else if entry.id === 'scan'}
-		<!-- The Scan button of the Do group (wide touch devices only) -->
-		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
-		<a
-			href={resolveNavHref(entry.href)}
-			aria-current={current ? 'page' : undefined}
+	{:else if entry.action === 'camera'}
+		<!-- The Scan button of the Do group (wide touch devices only): opens the camera scan -->
+		<button
+			type="button"
+			onclick={() => cameraScan.open()}
 			class="mt-sm flex min-h-button-primary w-full items-center justify-center gap-sm rounded-control bg-brass-fill font-interface text-body font-bold text-on-brass {FOCUS_RING}"
 		>
 			<entry.icon size={20} strokeWidth={2.5} aria-hidden="true" />
 			<span>{entry.label}</span>
-		</a>
+		</button>
 	{:else}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
 		<a

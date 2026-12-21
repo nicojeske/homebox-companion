@@ -12,6 +12,11 @@
 	import TopBar from '$lib/components/shell/TopBar.svelte';
 	import CollectionSelector from '$lib/components/CollectionSelector.svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
+	import FrameFlash from '$lib/components/shell/FrameFlash.svelte';
+	import TaskStrip from '$lib/components/shell/TaskStrip.svelte';
+	import ScanCamera from '$lib/components/camera/ScanCamera.svelte';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
+	import { listenToBleScanner, scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { collectionStore } from '$lib/stores/collection.svelte';
 	import { uiStore, showToast } from '$lib/stores/ui.svelte';
@@ -30,6 +35,7 @@
 	import { setLogLevel } from '$lib/utils/logger';
 
 	import { initializeAuth } from '$lib/services/tokenRefresh';
+	import { transitionNavigation } from '$lib/navigation/viewTransition';
 	import { onMount, onDestroy } from 'svelte';
 	import { browser } from '$app/environment';
 	import { afterNavigate, onNavigate } from '$app/navigation';
@@ -60,6 +66,23 @@
 	let nav = $derived(phoneNav(navContext));
 	let sidebar = $derived(sidebarNav(navContext));
 	let title = $derived(shell.titleOverride ?? headerTitle(path));
+
+	// The scan router (spec #39) is the BLE scanner's only subscriber, on every screen while
+	// signed in: settings and chat included.
+	$effect(() => (isAuthenticated ? listenToBleScanner() : undefined));
+
+	// Task modes (spec #39): the strip and frame while a task holds the scans. Scanning is
+	// touch-only, so a mouse device never shows them.
+	let task = $derived(isAuthenticated && device.isTouch ? scanRouter.activeTask : undefined);
+
+	// A continuous camera reads for the task: it closes when the task ends (Open on a
+	// warning, Done, or leaving the screen).
+	let hadTask = false;
+	$effect(() => {
+		const hasTask = scanRouter.activeTask !== undefined;
+		if (hadTask && !hasTask) cameraScan.taskEnded();
+		hadTask = hasTask;
+	});
 
 	let installBannerBusy = $state(false);
 
@@ -121,22 +144,9 @@
 	// Uses the native View Transitions API when available.
 	onNavigate((navigation) => {
 		if (!browser) return;
-		const doc = document as Document & {
-			startViewTransition?: (cb: () => void | Promise<void>) => unknown;
-		};
-		// IMPORTANT: bind to `document` — some browsers throw if the method is called unbound
-		// (e.g. "called on an object that does not implement interface Document").
-		const startViewTransition = doc.startViewTransition?.bind(doc);
-		if (!startViewTransition) return;
-
-		// Wrap the navigation in a view transition.
-		// SvelteKit will wait for the returned promise before completing the navigation.
-		return new Promise<void>((resolve) => {
-			startViewTransition(async () => {
-				resolve();
-				await navigation.complete;
-			});
-		});
+		// IMPORTANT: `transitionNavigation` binds to `document` — some browsers throw if the
+		// method is called unbound. SvelteKit waits for the returned promise.
+		return transitionNavigation(document, navigation);
 	});
 
 	// Fetch version on mount and register event listeners
@@ -236,10 +246,14 @@
 	<!-- The wide shell is a sidebar column beside the top bar and content -->
 	<div class="flex min-w-0 flex-1 flex-col {wideShell ? 'ml-sidebar' : ''}">
 		{#if wideShell}
-			<TopBar {title} />
+			<div class="sticky top-0 z-30">
+				<TopBar {title} />
+				{#if task}<TaskStrip {task} />{/if}
+			</div>
 		{:else}
 			<!-- Spacer for fixed header -->
 			<div class="pt-safe h-14 shrink-0"></div>
+			{#if phoneShell && task}<TaskStrip {task} class="top-below-header sticky" />{/if}
 		{/if}
 
 		<!-- Phone collection selector (below header, above content) -->
@@ -355,8 +369,16 @@
 		<MoreSheet entries={nav.more} {path} />
 	{/if}
 
+	<!-- The full-screen camera scan (Scan button), over the shell; toasts and the flash stay above -->
+	{#if isAuthenticated && cameraScan.mode}
+		<ScanCamera mode={cameraScan.mode} />
+	{/if}
+
 	<!-- Toast notifications -->
 	<Toast />
+
+	<!-- Scan confirmation: the green or red frame flash -->
+	<FrameFlash />
 
 	<!-- Session expired re-auth modal -->
 	<SessionExpiredModal />

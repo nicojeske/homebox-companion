@@ -2,7 +2,8 @@
 	/**
 	 * The catalogue search field (DESIGN.md, Components > Bottom tabs and search; Desk layout > Top
 	 * bar): raised oak, a 1px Card Edge border, 6px corners, a search icon, Faded Ink placeholder and
-	 * the "/" key hint. Submitting opens Search with the query, and `/` anywhere focuses it
+	 * the "/" key hint. Submitting opens Search with the query (or, for a query that is exactly a
+	 * code, applies the scan rule; the Open row under the field does the same on a tap), and `/` anywhere focuses it
 	 * (`$lib/navigation/shortcuts`).
 	 * - `size="field"`: 50px, the phone and page field (Home).
 	 * - `size="bar"`: 44px, the desktop top bar's field.
@@ -11,6 +12,9 @@
 	import { goto } from '$app/navigation';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { registerSearchTarget, searchQuery } from '$lib/navigation/shortcuts';
+	import OpenCodeRow from '$lib/components/OpenCodeRow.svelte';
+	import { openTypedCode } from '$lib/scan/openTypedCode';
+	import { typedCodeOf } from '$lib/scan/typedCode';
 
 	interface Props {
 		value?: string;
@@ -37,6 +41,12 @@
 
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
+		// A query that is exactly a code applies the scan rule instead of searching.
+		if (typedCodeOf(value)) {
+			void openTypedCode(value);
+			input?.blur();
+			return;
+		}
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved via resolveNavHref()
 		void goto(resolveNavHref('/browse') + searchQuery(value));
 		input?.blur();
@@ -76,4 +86,6 @@
 			aria-hidden="true">/</kbd
 		>
 	{/if}
+	<!-- The Open row hangs under the field, above whatever follows. -->
+	<OpenCodeRow query={value} class="absolute left-0 top-full z-40 mt-xs shadow-card-lift" />
 </form>

@@ -1,0 +1,64 @@
+/**
+ * The scan router's lookup: what a resolved code is in Homebox, as the scan rule
+ * (`rule.ts`) needs it. Asset IDs ask for every holder (archived items included);
+ * location and entity URLs ask for the entity, with an unknown ID as `null`.
+ */
+
+import { ApiError } from '$lib/api/client';
+import { barcode } from '$lib/api/barcode';
+import { entities, type EntityHolder } from '$lib/api/entities';
+import { printer } from '$lib/api/printer';
+import type { ScannedCode } from '$lib/utils/scanCode';
+import type { ScanLookup } from './rule';
+
+/** The Next tag number, or null while unset or when the printer settings cannot be read. */
+async function readNextTag(): Promise<number | null> {
+	try {
+		return (await printer.get()).next_tag_number;
+	} catch {
+		return null;
+	}
+}
+
+async function findEntity(id: string): Promise<EntityHolder | null> {
+	try {
+		return await entities.get(id);
+	} catch (err) {
+		if (err instanceof ApiError && err.status === 404) return null;
+		throw err;
+	}
+}
+
+export async function lookupScan(code: ScannedCode, raw: string): Promise<ScanLookup> {
+	switch (code.kind) {
+		case 'asset': {
+			const { holders } = await entities.holdersOf(code.assetId);
+			// Only a number nobody holds needs the Next tag number (spare, or never printed).
+			const nextTag = holders.length === 0 ? await readNextTag() : null;
+			return { kind: 'asset', raw, assetId: code.assetId, holders, nextTag };
+		}
+		case 'location':
+			return {
+				kind: 'entity',
+				raw,
+				entityId: code.locationId,
+				entity: await findEntity(code.locationId),
+			};
+		case 'entity':
+			return {
+				kind: 'entity',
+				raw,
+				entityId: code.entityId,
+				entity: await findEntity(code.entityId),
+			};
+		case 'barcode':
+			return {
+				kind: 'barcode',
+				raw,
+				gtin: code.gtin,
+				matches: (await barcode.items(code.gtin)).items,
+			};
+		case 'unknown':
+			return { kind: 'unknown', raw };
+	}
+}

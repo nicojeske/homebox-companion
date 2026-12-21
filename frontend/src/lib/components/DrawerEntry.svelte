@@ -17,6 +17,8 @@
 		callNumber?: string | null;
 		/** Shown as a pill when above 1. */
 		quantity?: number;
+		/** A short mark after the sub-line's start, e.g. "not tagged" (the item picker). */
+		mark?: string | null;
 		photo?: string | null;
 		photoIcon?: PartIcon;
 		href?: string;
@@ -29,6 +31,7 @@
 		sub,
 		callNumber,
 		quantity,
+		mark,
 		photo,
 		photoIcon,
 		href,
@@ -59,8 +62,15 @@
 						>{quantity} pcs</span
 					>{/if}
 			</span>
-			{#if sub}
-				<span class="block truncate text-label text-ink-faded">{sub}</span>
+			{#if sub || mark}
+				<!-- The mark sits outside the truncated text, so its outline is never clipped. -->
+				<span class="flex min-w-0 items-center gap-sm text-label text-ink-faded">
+					{#if mark}<span
+							class="shrink-0 rounded-tag border border-ink-pencil px-sm py-px text-caption font-bold leading-snug text-ink-faded"
+							>{mark}</span
+						>{/if}
+					{#if sub}<span class="min-w-0 truncate">{sub}</span>{/if}
+				</span>
 			{/if}
 		</span>
 		{#if callNumber}

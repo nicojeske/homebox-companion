@@ -10,11 +10,11 @@ from loguru import logger
 from homebox_companion import DetectedItem, HomeboxAuthError, HomeboxClient, settings
 from homebox_companion.ai.images import compress_image_for_upload
 from homebox_companion.core.blob_cache import attachment_cache
-from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.homebox import ItemCreate
 from server.services.asset_id_reader import AssetIdReader
 from server.services.asset_id_refusal import check_asset_id
 from server.services.asset_ids import normalize_asset_id
+from server.services.entity_writes import get_entity_or_404, item_update_payload, parent_ref
 
 from ..dependencies import get_asset_id_reader, get_client, get_token, get_valid_tag_ids, validate_file_size
 from ..schemas.items import (
@@ -41,23 +41,12 @@ router = APIRouter()
 RECENT_ITEMS_LIMIT = 8
 
 
-def _resolve_parent_ref(raw: dict[str, Any]) -> dict[str, Any]:
-    """Resolve a raw Homebox item dict's parent, handling the 0.26 rename.
-
-    Homebox 0.26 returns an item's container under 'parent' on most endpoints
-    (GET /entities/{id}, GET /entities list), but the asset-search endpoint
-    (GET /assets/{assetId}) still uses 'location'. Every read site that needs
-    "where is this item" should go through here rather than re-deriving it.
-    """
-    return raw.get("parent") or raw.get("location") or {}
-
-
 def _build_search_result(item: dict[str, Any]) -> ItemSearchResult:
     """Project a raw Homebox item dict (from the /entities list endpoint) into
     an ItemSearchResult, resolving the 0.26 'parent' field (renamed from
     'location') the same way homebox_companion.homebox.views does.
     """
-    parent = _resolve_parent_ref(item)
+    parent = parent_ref(item)
     location = ItemLocationRef(id=parent["id"], name=parent.get("name", "")) if parent.get("id") else None
     tags = [ItemTagRef(id=tag["id"], name=tag.get("name", "")) for tag in item.get("tags", []) if tag.get("id")]
     return ItemSearchResult(
@@ -76,92 +65,6 @@ def _build_search_result(item: dict[str, Any]) -> ItemSearchResult:
     )
 
 
-def _merge_custom_fields(
-    baseline_fields: list[dict[str, Any]] | None,
-    changes: dict[str, str | None] | None,
-) -> list[dict[str, Any]]:
-    """Merge a partial {display_name: value} overlay onto Homebox's raw 'fields' list.
-
-    - `changes` is None → the baseline is returned verbatim (untouched, including
-      non-text fields' numberValue/booleanValue/id — never rebuilt through
-      HomeboxItemField, which would downgrade them to type="text").
-    - A name matching an existing entry → only its textValue is updated, the rest
-      of that entry (id, type, other typed values) is preserved.
-    - A name with no existing entry → appended as a new text field.
-    - A None or empty-string value → that entry is dropped.
-    - Baseline entries whose name isn't mentioned in `changes` are left untouched,
-      which is what keeps fields outside the app's known custom-field definitions
-      from being silently dropped.
-    """
-    baseline = list(baseline_fields or [])
-    if changes is None:
-        return baseline
-
-    result = [dict(entry) for entry in baseline]
-    for name, value in changes.items():
-        existing = next((entry for entry in result if entry.get("name") == name), None)
-        if not value:
-            if existing is not None:
-                result.remove(existing)
-            continue
-        if existing is not None:
-            existing["textValue"] = value
-        else:
-            from homebox_companion.tools.vision.models import HomeboxItemField
-
-            result.append(HomeboxItemField(name=name, textValue=value).model_dump(by_alias=True))
-    return result
-
-
-def _build_item_update_payload(full_item: dict[str, Any], changes: ItemUpdateRequest) -> dict[str, Any]:
-    """Build the full-replace PUT payload for an item: baseline from the current
-    item, overlaid with only the fields the caller actually set.
-
-    Homebox's PUT is a full replace, so every field it recognizes must be present
-    in the payload — including ones the caller didn't touch — or it gets cleared.
-    """
-    parent = _resolve_parent_ref(full_item)
-    payload: dict[str, Any] = {
-        "name": full_item.get("name") or "",
-        "description": full_item.get("description") or "",
-        "quantity": full_item.get("quantity", 1),
-        "assetId": full_item.get("assetId"),
-        "parentId": parent.get("id"),
-        "tagIds": [tag.get("id") for tag in (full_item.get("tags") or []) if tag.get("id")],
-        "manufacturer": full_item.get("manufacturer"),
-        "modelNumber": full_item.get("modelNumber"),
-        "serialNumber": full_item.get("serialNumber"),
-        "purchasePrice": full_item.get("purchasePrice"),
-        "purchaseFrom": full_item.get("purchaseFrom"),
-        "notes": full_item.get("notes"),
-        "insured": full_item.get("insured", False),
-        "archived": full_item.get("archived", False),
-        "fields": full_item.get("fields") or [],
-    }
-
-    overlay = changes.model_dump(by_alias=True, exclude_unset=True)
-    field_changes = overlay.pop("fields", None)
-    payload.update(overlay)
-    payload["fields"] = _merge_custom_fields(full_item.get("fields"), field_changes)
-
-    return payload
-
-
-async def _get_item_or_404(client: HomeboxClient, token: str, item_id: str) -> dict[str, Any]:
-    """Fetch a full item, mapping a Homebox 404 to a companion 404.
-
-    `HomeboxAPIError` is otherwise handled globally (server/app.py) and returned
-    as a 502 regardless of Homebox's actual status — that's the right default
-    for genuine upstream errors, but a missing item deserves its own 404.
-    """
-    try:
-        return await client.get_item(token, item_id)
-    except HomeboxAPIError as e:
-        if e.context.get("status_code") == 404:
-            raise HTTPException(status_code=404, detail="Item not found") from e
-        raise
-
-
 def _build_item_detail(full_item: dict[str, Any], raw_path: list[dict[str, Any]]) -> ItemDetailResponse:
     """Project a raw Homebox item (+ its path) into the full detail response.
 
@@ -171,7 +74,7 @@ def _build_item_detail(full_item: dict[str, Any], raw_path: list[dict[str, Any]]
     than filtering by the path segment's `type` (which mislabels the item's
     own entry as "location" too, so `type` cannot be used to identify it).
     """
-    parent_raw = _resolve_parent_ref(full_item)
+    parent_raw = parent_ref(full_item)
     parent = None
     if parent_raw.get("id"):
         entity_type = parent_raw.get("entityType") or {}
@@ -534,7 +437,7 @@ async def get_item_by_asset_id_route(
     # Confirmed live: the primary attachment's id is the item's top-level 'imageId',
     # not nested under attachments[].thumbnail.id (that key doesn't exist).
     thumbnail_id = full_item.get("imageId")
-    location = _resolve_parent_ref(full_item)
+    location = parent_ref(full_item)
 
     return ItemQrLookupResponse(
         id=item["id"],
@@ -657,7 +560,7 @@ async def update_item_attachment(
     client: Annotated[HomeboxClient, Depends(get_client)],
 ) -> dict[str, Any]:
     """Update an attachment's metadata — used to set/unset it as the item's primary photo."""
-    full_item = await _get_item_or_404(client, token, item_id)
+    full_item = await get_entity_or_404(client, token, item_id)
     current = next((a for a in full_item.get("attachments", []) if a.get("id") == attachment_id), None)
     if current is None:
         raise HTTPException(status_code=404, detail="Attachment not found")
@@ -702,7 +605,7 @@ async def get_item_detail(
     logger.debug(f"Fetching item detail: {item_id}")
 
     full_item, path_result = await asyncio.gather(
-        _get_item_or_404(client, token, item_id),
+        get_entity_or_404(client, token, item_id),
         client.get_item_path(token, item_id),
         return_exceptions=True,
     )
@@ -730,19 +633,19 @@ async def update_item(
 
     Homebox's PUT is a full replace, so the current item is fetched first and only
     the fields the caller actually set (`model_fields_set`) are overlaid onto it —
-    see `_build_item_update_payload`. Unknown request keys 422 (`extra="forbid"`
+    see `item_update_payload`. Unknown request keys 422 (`extra="forbid"`
     on `ItemUpdateRequest`) rather than being silently dropped, and tag IDs are
     filtered against Homebox's known set the same way item creation already does.
     """
     logger.info(f"Updating item: {item_id}")
     logger.debug(f"Update data: {request.model_dump(by_alias=True, exclude_unset=True)}")
 
-    full_item = await _get_item_or_404(client, token, item_id)
+    full_item = await get_entity_or_404(client, token, item_id)
     if request.asset_id:
         refusal = await check_asset_id(asset_ids, token, request.asset_id, exclude_id=item_id)
         if refusal:
             raise HTTPException(status_code=422, detail=refusal.message)
-    update_data = _build_item_update_payload(full_item, request)
+    update_data = item_update_payload(full_item, request)
 
     if request.tag_ids is not None:
         valid_tag_ids = await get_valid_tag_ids(token, client)

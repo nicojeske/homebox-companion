@@ -64,7 +64,7 @@ describe('/tag/[assetId]', () => {
 		expect(mocks.printerGet).not.toHaveBeenCalled();
 	});
 
-	it('shows the spare asset tag page with no New item button', async () => {
+	it('shows the spare asset tag page with New item with this tag opening /add with the tag', async () => {
 		mocks.params.assetId = 'a312';
 		mocks.holdersOf.mockResolvedValue({ assetId: '000-312', holders: [] });
 		render(Page);
@@ -73,7 +73,8 @@ describe('/tag/[assetId]', () => {
 		expect(screen.getByText('000-312')).toHaveClass('font-record');
 		await fireEvent.click(screen.getByRole('button', { name: 'Tag an existing item' }));
 		expect(mocks.goto).toHaveBeenCalledWith(expect.stringContaining('/tag/000-312/put-on'));
-		expect(screen.queryByText(/New item with this tag/)).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'New item with this tag' }));
+		expect(mocks.goto).toHaveBeenCalledWith(expect.stringContaining('/add?tag=000-312'));
 	});
 
 	it('says why a number on nothing is not a spare tag', async () => {

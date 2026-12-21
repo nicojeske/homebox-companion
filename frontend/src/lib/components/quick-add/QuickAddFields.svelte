@@ -1,0 +1,84 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { MORE_FIELDS } from '$lib/workflows/quickAddForm.svelte';
+	import type { FieldsSession } from './fieldsSession';
+	import LookupCard from './LookupCard.svelte';
+	import AssetTagField from './AssetTagField.svelte';
+	import LocationField from './LocationField.svelte';
+	import PhotosField from './PhotosField.svelte';
+	import QuickField from './QuickField.svelte';
+	import TagsField from './TagsField.svelte';
+
+	/**
+	 * The fields of Quick-add's form (spec #42; extracted for the shelf scan's card form, #46):
+	 * the photo column with the AI status, the Lookup card and the ruled field card with its
+	 * More fold. Phone: one column. From 1024px, DESIGN.md's Cabinet panes: photos left, form
+	 * right. What differs between hosts is outside: the save bar, banners and sheets (Quick-add's
+	 * view), or Done (the card sheet). `footer` renders under the field card.
+	 */
+	let { session, footer }: { session: FieldsSession; footer?: Snippet } = $props();
+
+	const form = $derived(session.form);
+
+	const NUMERIC: Partial<Record<(typeof MORE_FIELDS)[number], 'numeric' | 'decimal'>> = {
+		price: 'decimal',
+		barcode: 'numeric',
+	};
+</script>
+
+<div
+	class="grid grid-cols-1 items-start gap-section lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)]"
+>
+	<div class="flex min-w-0 flex-col gap-sm">
+		<PhotosField photos={session.photos} />
+		{#if session.ai.statusText}
+			<p
+				role="status"
+				data-testid="ai-status"
+				class="text-label {session.ai.status === 'unavailable' ? 'text-ink-faded' : 'text-ink'}"
+			>
+				{session.ai.statusText}
+			</p>
+		{/if}
+	</div>
+
+	<div class="flex min-w-0 flex-col gap-md">
+		{#if form.lookup}
+			<LookupCard
+				lookup={form.lookup}
+				loading={session.barcode.loading}
+				onagain={() => void session.barcode.again()}
+			/>
+		{/if}
+		<div
+			class="grid grid-cols-1 rounded-card border border-card-edge bg-card-stock px-lg pb-sm lg:grid-cols-2 lg:gap-x-section"
+		>
+			<QuickField {form} name="name" wide />
+			<LocationField {form} />
+			<AssetTagField add={session} />
+			<QuickField {form} name="quantity" inputmode="numeric" />
+			<TagsField {form} />
+			<QuickField {form} name="description" multiline wide />
+			<details class="group border-b border-ruled-line py-xs lg:col-span-2">
+				<summary
+					class="flex min-h-touch cursor-pointer list-none items-center text-label font-semibold text-ink-faded"
+					>{form.moreSummary}</summary
+				>
+				<div class="grid grid-cols-1 lg:grid-cols-2 lg:gap-x-section">
+					{#each MORE_FIELDS as name (name)}
+						<QuickField
+							{form}
+							{name}
+							inputmode={NUMERIC[name]}
+							multiline={name === 'notes'}
+							wide={name === 'notes'}
+							oncommit={name === 'barcode' ? () => void session.barcode.commit() : undefined}
+							error={name === 'barcode' ? session.barcode.error : null}
+						/>
+					{/each}
+				</div>
+			</details>
+		</div>
+		{@render footer?.()}
+	</div>
+</div>

@@ -7,6 +7,7 @@
 	import { shelfAnalysis } from '$lib/workflows/shelfAnalysis.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import ShelfCardRow from './ShelfCardRow.svelte';
+	import ShelfCardSheet from './ShelfCardSheet.svelte';
 
 	/**
 	 * Review (spec #46): the card list, with a notice on top for each tile that failed (Retry,
@@ -21,6 +22,9 @@
 	const path = $derived(
 		shelfSession.location ? (locationStore.pathOf(shelfSession.location) ?? null) : null
 	);
+
+	/** The card whose form is open (a full-screen sheet over the list). */
+	let openCard = $state<string | null>(null);
 
 	async function retry(tileId: string): Promise<void> {
 		const result = await shelfAnalysis.retry(tileId);
@@ -79,8 +83,12 @@
 	{#if rows.length > 0}
 		<ul class="space-y-sm" aria-label="Cards">
 			{#each rows as row (row.id)}
-				<ShelfCardRow {row} />
+				<ShelfCardRow {row} onopen={() => (openCard = row.id)} />
 			{/each}
 		</ul>
 	{/if}
 </div>
+
+{#if openCard}
+	<ShelfCardSheet cardId={openCard} onclose={() => (openCard = null)} />
+{/if}

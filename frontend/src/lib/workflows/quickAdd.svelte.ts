@@ -11,14 +11,12 @@ import { scanRouter } from '$lib/scan/scanRouter.svelte';
 import { idbDraftStore, type DraftStore, type SavedMarker } from '$lib/services/quickAddDraftStore';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 import { locationStore } from '$lib/stores/locations.svelte';
-import { tagStore } from '$lib/stores/tags.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
-import type { DetectedItem } from '$lib/types';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { defaultLocation, loadLastLocation, saveLastLocation } from '$lib/utils/quickAddLocation';
 import { untrack } from 'svelte';
 import { printerSettings } from './printerSettings.svelte';
-import { QuickAddAi } from './quickAddAi.svelte';
+import { QuickAddAi, offerAiTags } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
@@ -74,7 +72,7 @@ export class QuickAdd {
 	readonly photos = new QuickAddPhotos();
 	/** The photo AI: looks at the photos whenever one is added or removed (#115). */
 	readonly ai = new QuickAddAi(this.form, this.photos, {
-		onAnswer: (item) => void this.offerAiTags(item),
+		onAnswer: (item) => void offerAiTags(this.form, item),
 	});
 	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
 	readonly thisIsIt = new ThisIsIt(this.form, this.photos, () => this.discardDraft());
@@ -297,18 +295,6 @@ export class QuickAdd {
 		this._draftStatus = 'none';
 		this._draftRestored = false;
 		await this.draftStore.clear();
-	}
-
-	/** The AI's Tags (#116): existing ones by id, new ones by name; the form decides chip or offer. */
-	private async offerAiTags(
-		item: DetectedItem & { suggested_tags?: string[] | null }
-	): Promise<void> {
-		const known = await tagStore.fetchTags().catch(() => tagStore.tags);
-		const names = [
-			...(item.tag_ids ?? []).flatMap((id) => known.find((t) => t.id === id)?.name ?? []),
-			...(item.suggested_tags ?? []),
-		];
-		this.form.offerAiTags(names, known);
 	}
 
 	/**

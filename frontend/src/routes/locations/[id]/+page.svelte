@@ -5,7 +5,7 @@
 	 * `LocationPageState`, the parts live in `lib/components/location-page/`.
 	 */
 	import { onMount, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, pushState } from '$app/navigation';
 	import type { Snapshot } from '@sveltejs/kit';
 	import { MapPin, Settings, X } from 'lucide-svelte';
 	import { page } from '$app/state';
@@ -22,12 +22,20 @@
 	import LocationSettingsSheet from '$lib/components/location-page/LocationSettingsSheet.svelte';
 	import LocationMissing from '$lib/components/location-page/LocationMissing.svelte';
 	import SubLocationTiles from '$lib/components/location-page/SubLocationTiles.svelte';
+	import DeskSelectionBar from '$lib/components/selection/DeskSelectionBar.svelte';
+	import BulkActionSheets from '$lib/components/selection/BulkActionSheets.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import ItemGridSwitch from '$lib/components/location-page/ItemGridSwitch.svelte';
 	import { LocationPageState } from '$lib/locations/locationPage.svelte';
 	import { loadIncludeSub, saveIncludeSub } from '$lib/locations/pagePrefs';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import type { LocationPageItem } from '$lib/api/locations';
+	import { BulkActions } from '$lib/selection/bulkActions.svelte';
+	import { selectionBar } from '$lib/selection/phoneBar.svelte';
+	import { Selection } from '$lib/selection/selection.svelte';
+	import type { BulkTarget } from '$lib/services/bulkActions';
+	import { device } from '$lib/stores/device.svelte';
 	import { recordRecentPlace } from '$lib/locations/recentPlaces';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { routeGuards } from '$lib/utils/routeGuard';
@@ -54,7 +62,58 @@
 		void getInitPromise().then(() => {
 			if (routeGuards.locations()) ready = true;
 		});
-		return () => loader.stop();
+		return () => {
+			loader.stop();
+			selection.leave();
+		};
+	});
+
+	// ---- Selection (spec #44): the grid's ticks, the bars and the bulk actions ----
+	const selection = new Selection<LocationPageItem>();
+
+	/** An item as the bulk runner's target: what the confirm sheet can say before anything is written. */
+	function targetOf(item: LocationPageItem): BulkTarget {
+		return {
+			id: item.id,
+			name: item.name,
+			photoId: item.imageId,
+			state: item.state,
+			parentId: item.locationId,
+			tags: item.tags,
+		};
+	}
+
+	/** A run that ended reloads the grid at once; failed and not done items stay selected. */
+	const bulk = new BulkActions(selection, targetOf, () => void loader.reload());
+
+	// The phone's bar takes the tabs' place while select mode is on.
+	$effect(() =>
+		selectionBar.use(() =>
+			!device.isWide && selection.active
+				? { count: selection.count, onaction: bulk.handle, onleave: () => selection.leave() }
+				: null
+		)
+	);
+
+	// Back leaves select mode on the phone: it owns a same-page history entry (like Search).
+	let ownsEntry = false;
+	$effect(() => {
+		const on = !device.isWide && selection.active;
+		untrack(() => {
+			if (on && !ownsEntry) {
+				pushState('', { ...page.state, selecting: true });
+				ownsEntry = true;
+			} else if (!on && ownsEntry) {
+				ownsEntry = false;
+				history.back();
+			}
+		});
+	});
+	$effect(() => {
+		if (!page.state.selecting && ownsEntry) {
+			ownsEntry = false;
+			selection.leave();
+		}
 	});
 
 	$effect(() => {
@@ -76,7 +135,10 @@
 	// Another location starts with no item open.
 	let shownId: string | undefined;
 	$effect(() => {
-		if (shownId !== undefined && shownId !== locationId) openId = null;
+		if (shownId !== undefined && shownId !== locationId) {
+			openId = null;
+			selection.leave();
+		}
 		shownId = locationId;
 	});
 
@@ -137,6 +199,17 @@
 						<Settings size={18} aria-hidden="true" />
 					</button>
 				{/snippet}
+				{#snippet actions()}
+					{#if device.isTouch}
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
+						<a
+							href={resolveNavHref(`/move?to=${data.location.id}`)}
+							class="inline-flex min-h-button-primary items-center justify-center rounded-control border border-brass-ink px-lg text-button-label text-brass-ink hover:bg-brass-wash {FOCUS_RING}"
+							>Move here</a
+						>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					{/if}
+				{/snippet}
 			</LocationHero>
 			<LocationSettingsSheet
 				bind:open={settingsOpen}
@@ -170,8 +243,16 @@
 					/>
 				{/snippet}
 			</SubLocationTiles>
+			{#if device.isWide && selection.count > 0}
+				<DeskSelectionBar
+					count={selection.count}
+					onaction={bulk.handle}
+					onclear={() => selection.clear()}
+				/>
+			{/if}
 			<ItemGrid
 				items={data.items}
+				{selection}
 				{emptyText}
 				{onopen}
 				openId={openIdNow}
@@ -235,3 +316,5 @@
 		{/if}
 	</div>
 {/if}
+
+<BulkActionSheets {bulk} {selection} />

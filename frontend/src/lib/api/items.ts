@@ -346,6 +346,13 @@ export const items = {
 			body: JSON.stringify({ locationId }),
 		}),
 
+	/** Merge locations: a new location, the loan or gone state kept (409 when already there). */
+	relocate: (itemId: string, locationId: string) =>
+		request<StateChangeResult>(`/items/${itemId}/state/relocate`, {
+			method: 'POST',
+			body: JSON.stringify({ locationId }),
+		}),
+
 	/** Add one Tag, the others stay (409 when the item carries it). Bulk Add tag. */
 	addTag: (itemId: string, tagId: string) =>
 		request<StateChangeResult>(`/items/${itemId}/state/add-tag`, {

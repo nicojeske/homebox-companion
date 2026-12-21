@@ -130,7 +130,7 @@
 			</EmptyDrawer>
 		{:else if kind.groups}
 			{@render oneByOne(null, page.groupRows.length)}
-			{#if onmergeany && kind.groups === 'messy_tag'}
+			{#if onmergeany && (kind.groups === 'messy_tag' || kind.groups === 'location')}
 				<div><Chip onclick={onmergeany}>Merge any…</Chip></div>
 			{/if}
 			<DrawerList ariaLabel={kind.label}>

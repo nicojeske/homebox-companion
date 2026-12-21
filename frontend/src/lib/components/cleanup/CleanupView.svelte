@@ -33,6 +33,7 @@
 	import CompareView from './compare/CompareView.svelte';
 	import LocationGroupFix from './LocationGroupFix.svelte';
 	import TagGroupFix from './TagGroupFix.svelte';
+	import { locationMergeFlow } from '$lib/workflows/locationMerge.svelte';
 	import { tagMergeFlow } from '$lib/workflows/tagMerge.svelte';
 	import KindDrawers from './KindDrawers.svelte';
 	import KindList from './KindList.svelte';
@@ -221,7 +222,8 @@
 		openId={subject ?? null}
 		ondismiss={(id) => void dismiss(id)}
 		ondeleteunused={(tagId) => void deleteUnused(tagId)}
-		onmergeany={() => void tagMergeFlow.start()}
+		onmergeany={() =>
+			void (page.kind?.groups === 'location' ? locationMergeFlow : tagMergeFlow).start()}
 		{selecting}
 	/>
 {/snippet}
@@ -242,6 +244,7 @@
 						await page.reload();
 						if (!page.groupRows.some((g) => g.id === subject)) go(listHref);
 					}}
+					onmerge={(ids) => void locationMergeFlow.start(ids)}
 				/>
 			{:else if openGroup && openGroup.kind === 'messy_tag'}
 				<TagGroupFix

@@ -3,7 +3,7 @@
 	 * The N-way merge flow's sheet (spec #45; DESIGN.md Index card sheet): Pick (search and tick two
 	 * or more), Survivor (which one stays, with its item count, and the final name, "+ Add another"
 	 * back to picking) and Summary (what moves, what is deleted, that it cannot be undone). Draws any
-	 * `MergeFlow`: Tags today, locations with their own flow.
+	 * `MergeFlow`: Tags and locations, each with their own flow.
 	 */
 	import { Plus } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
@@ -43,6 +43,9 @@
 							/>
 							<span class="min-w-0 flex-1">
 								<span class="font-typed block truncate text-body text-ink">{candidate.name}</span>
+								{#if candidate.detail}<span class="block truncate text-label text-ink-faded"
+										>{candidate.detail}</span
+									>{/if}
 								{#if why}<span class="block text-label text-ink-faded">{why}</span>{/if}
 							</span>
 						</label>
@@ -67,9 +70,12 @@
 									checked={flow.survivorId === candidate.id}
 									onchange={() => flow.chooseSurvivor(candidate.id)}
 								/>
-								<span class="font-typed min-w-0 flex-1 truncate text-body text-ink"
-									>{candidate.name}</span
-								>
+								<span class="min-w-0 flex-1">
+									<span class="font-typed block truncate text-body text-ink">{candidate.name}</span>
+									{#if candidate.detail}<span class="block truncate text-label text-ink-faded"
+											>{candidate.detail}</span
+										>{/if}
+								</span>
 								<span class="text-label text-ink-faded"
 									>{itemCountText(flow.counts[candidate.id] ?? 0)}</span
 								>

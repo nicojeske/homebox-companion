@@ -8,6 +8,7 @@
 	import BulkRunSheets from '$lib/components/selection/BulkRunSheets.svelte';
 	import MergeFlowSheet from '$lib/components/cleanup/MergeFlowSheet.svelte';
 	import MergeRunSheet from '$lib/components/cleanup/MergeRunSheet.svelte';
+	import { locationMergeFlow } from '$lib/workflows/locationMerge.svelte';
 	import { tagMergeFlow } from '$lib/workflows/tagMerge.svelte';
 	import SessionExpiredModal from '$lib/components/SessionExpiredModal.svelte';
 	import PhoneHeader from '$lib/components/shell/PhoneHeader.svelte';
@@ -433,6 +434,7 @@
 	{#if isAuthenticated}
 		<BulkRunSheets />
 		<MergeFlowSheet flow={tagMergeFlow} />
+		<MergeFlowSheet flow={locationMergeFlow} />
 		<MergeRunSheet />
 		<BulkPrintSheet />
 	{/if}

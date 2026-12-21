@@ -174,24 +174,16 @@ async def test_one_thing_tile_photos_and_lookup() -> None:
 
 
 async def _correct(photos: list[bytes], current: dict, note: str):
-    """The corrector with `photos` instead of its one image (the close-ups ride along after the first)."""
-    original = corrector.vision_completion
-
-    async def with_photos(**kw):
-        kw["image_data_uris"] = [encode_image_bytes_to_data_uri(p, "image/jpeg") for p in photos]
-        return await original(**kw)
-
-    corrector.vision_completion = with_photos
-    try:
-        t0 = time.perf_counter()
-        items = await corrector.correct_item(
-            image_data_uri=encode_image_bytes_to_data_uri(photos[0], "image/jpeg"),
-            current_item=current,
-            correction_instructions=note,
-        )
-        return items, time.perf_counter() - t0
-    finally:
-        corrector.vision_completion = original
+    """The corrector as /correct calls it: the first photo, the close-ups after it."""
+    uris = [encode_image_bytes_to_data_uri(p, "image/jpeg") for p in photos]
+    t0 = time.perf_counter()
+    items = await corrector.correct_item(
+        image_data_uri=uris[0],
+        additional_image_data_uris=uris[1:],
+        current_item=current,
+        correction_instructions=note,
+    )
+    return items, time.perf_counter() - t0
 
 
 @pytest.mark.asyncio
@@ -205,8 +197,9 @@ async def test_correct_splitting() -> None:
         ("one photo", [shelf], soldering, "these are two different things, please split them", 2),
         ("one photo", [shelf], soldering, "two separate items: solder wire and soldering tips", 2),
         ("one photo", [_photo(HINGE_2)], hinge, "these are two hinges", 2),
+        ("one photo", [_photo(HINGE_2)], hinge, "two of the same hinge, quantity 2", 1),
         ("one photo", [shelf], soldering, "it is lead-free 0.8 mm solder", 1),
-        # the card also carries close-ups (not sent by /correct today: it takes one image)
+        # the card also carries close-ups (/correct takes them as additional_images, #174)
         (
             "close-ups",
             [shelf, _photo(SHELF, (0.25, 0.32, 0.45, 0.58)), _photo(SHELF, (0.05, 0.6, 0.3, 0.9))],

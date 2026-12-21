@@ -312,11 +312,15 @@ async def correct_item(
     correction_instructions: Annotated[str, Form(description="User's correction feedback")],
     ctx: Annotated[VisionContext, Depends(get_vision_context)],
     api_key: Annotated[str, Depends(require_llm_configured)],
+    additional_images: Annotated[
+        list[UploadFile] | None, File(description="More photos of the same item (close-ups)")
+    ] = None,
 ) -> CorrectionResponse:
     """Correct an item based on user feedback.
 
     This endpoint allows users to provide feedback about a detected item,
-    and the AI will re-analyze with the feedback.
+    and the AI will re-analyze with the feedback. ``image`` and ``additional_images``
+    are all the photos of the item (a shelf scan's card form sends every photo it has).
     """
     logger.info("Item correction request received")
 
@@ -350,6 +354,11 @@ async def correct_item(
     image_bytes = await validate_file_size(image)
     content_type = image.content_type or "image/jpeg"
     image_data_uri = encode_image_bytes_to_data_uri(image_bytes, content_type)
+    additional_uris = [
+        encode_image_bytes_to_data_uri(add_bytes, add.content_type or "image/jpeg")
+        for add in additional_images or []
+        for add_bytes in [await validate_file_size(add)]
+    ]
 
     logger.debug(f"Loaded {len(ctx.tags)} tags for context")
 
@@ -363,6 +372,7 @@ async def correct_item(
         field_preferences=ctx.field_preferences,
         output_language=ctx.output_language,
         custom_fields=ctx.custom_fields,
+        additional_image_data_uris=additional_uris,
     )
     logger.info(f"Correction resulted in {len(corrected_items)} item(s)")
 
@@ -374,6 +384,7 @@ async def correct_item(
                 quantity=item.quantity,
                 description=item.description,
                 tag_ids=filter_default_tag(item.tag_ids, ctx.default_tag_id),
+                suggested_tags=item.suggested_tags,
                 manufacturer=item.manufacturer,
                 model_number=item.model_number,
                 serial_number=item.serial_number,

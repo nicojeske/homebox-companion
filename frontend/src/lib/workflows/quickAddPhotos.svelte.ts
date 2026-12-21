@@ -58,6 +58,16 @@ export class QuickAddPhotos {
 		if (photo) this._items = [photo, ...this._items.filter((p) => p !== photo)];
 	}
 
+	/** Swap a photo's file for another in the same place (a crop, or the whole photo again); returns the new id. */
+	replace(id: string, file: File): string | null {
+		const at = this._items.findIndex((p) => p.id === id);
+		if (at < 0) return null;
+		revokeObjectUrl(this._items[at].file);
+		const photo = { id: `p${this.nextId++}`, file, failed: false };
+		this._items[at] = photo;
+		return photo.id;
+	}
+
 	remove(id: string): void {
 		const photo = this._items.find((p) => p.id === id);
 		if (photo) revokeObjectUrl(photo.file);

@@ -509,3 +509,32 @@ describe('QuickAddForm: the open tag picker', () => {
 		expect(await form.whenTagsSettled(20)).toBe(false);
 	});
 });
+
+describe('QuickAddForm.correct (Tell the AI)', () => {
+	it('replaces empty and AI-filled fields, pills typed ones, ignores empty answers', () => {
+		const form = new QuickAddForm();
+		form.type('name', 'Tool');
+		form.fill('description', 'old', 'ai');
+		form.set('manufacturer', 'Acme', 'lookup');
+		expect(form.correct('name', 'Socket')).toBe('pill');
+		expect(form.correct('description', 'new')).toBe('filled');
+		expect(form.correct('manufacturer', 'Bosch')).toBe('filled');
+		expect(form.correct('model', 'X1')).toBe('filled');
+		expect(form.correct('serial', '  ')).toBe('ignored');
+		expect(form.field('name')).toMatchObject({
+			value: 'Tool',
+			pills: [{ source: 'ai', value: 'Socket' }],
+		});
+		expect(form.field('description')).toMatchObject({ value: 'new', source: 'ai' });
+		expect(form.field('manufacturer')).toMatchObject({ value: 'Bosch', source: 'ai' });
+		expect(form.field('model')).toMatchObject({ value: 'X1', source: 'ai' });
+	});
+
+	it('takes an untouched quantity of 1 but pills a typed one', () => {
+		const form = new QuickAddForm();
+		expect(form.correct('quantity', '4')).toBe('filled');
+		form.type('quantity', '2');
+		expect(form.correct('quantity', '3')).toBe('pill');
+		expect(form.field('quantity').value).toBe('2');
+	});
+});

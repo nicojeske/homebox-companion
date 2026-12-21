@@ -4,11 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	toast: vi.fn(),
 	detect: vi.fn(),
+	correct: vi.fn(),
 	push: vi.fn(),
 }));
 
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
-vi.mock('$lib/api/vision', () => ({ vision: { detect: mocks.detect } }));
+vi.mock('$lib/api/vision', () => ({
+	vision: { detect: mocks.detect, correct: mocks.correct },
+}));
 vi.mock('$app/navigation', () => ({ pushState: mocks.push, goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('http://x/shelf/review') } }));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
@@ -123,5 +126,50 @@ describe('the card form sheet', () => {
 		await waitFor(() => expect(mocks.detect).toHaveBeenCalledTimes(1));
 		await waitFor(() => expect(s.record!.cards[0].photoIds).toHaveLength(2));
 		expect(s.record!.cards[0].photoIds[0]).toBe('p1');
+	});
+
+	it('has no Crop on a one-thing card', async () => {
+		await openCard();
+		expect(screen.queryByRole('button', { name: 'Crop' })).not.toBeInTheDocument();
+	});
+
+	it('Tell the AI with several items replaces the card in place by as many, same photos', async () => {
+		mocks.correct.mockResolvedValue({
+			items: [
+				{ name: 'USB cable', quantity: 1 },
+				{ name: 'HDMI cable', quantity: 1 },
+			],
+			message: '',
+		});
+		await openCard();
+		await fireEvent.input(screen.getByLabelText("What's wrong"), {
+			target: { value: 'these are two cables' },
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI' }));
+		await waitFor(() => expect(s.record!.cards).toHaveLength(2));
+		expect(s.record!.cards.map((c) => c.form.fields.name.value)).toEqual([
+			'USB cable',
+			'HDMI cable',
+		]);
+		expect(s.record!.cards.every((c) => c.photoIds.join() === 'p1')).toBe(true);
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+	});
+
+	it('Tell the AI with one item keeps the card and fills what was not typed', async () => {
+		mocks.correct.mockResolvedValue({
+			items: [{ name: 'Brass hinge', quantity: 1, description: 'Folding brass hinge' }],
+			message: '',
+		});
+		await openCard();
+		await fireEvent.input(screen.getByLabelText("What's wrong"), {
+			target: { value: "it's brass" },
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI' }));
+		await waitFor(() =>
+			expect(screen.getByLabelText('Description')).toHaveValue('Folding brass hinge')
+		);
+		expect(screen.getByLabelText('Name')).toHaveValue('Hinge');
+		expect(screen.getByText(/Brass hinge/)).toBeInTheDocument();
+		expect(s.record!.cards).toHaveLength(1);
 	});
 });

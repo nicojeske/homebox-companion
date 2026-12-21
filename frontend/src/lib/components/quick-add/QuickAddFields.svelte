@@ -14,9 +14,13 @@
 	 * the photo column with the AI status, the Lookup card and the ruled field card with its
 	 * More fold. Phone: one column. From 1024px, DESIGN.md's Cabinet panes: photos left, form
 	 * right. What differs between hosts is outside: the save bar, banners and sheets (Quick-add's
-	 * view), or Done (the card sheet). `footer` renders under the field card.
+	 * view), or Done (the card sheet). `footer` renders under the field card, `photoActions` under the photos.
 	 */
-	let { session, footer }: { session: FieldsSession; footer?: Snippet } = $props();
+	let {
+		session,
+		footer,
+		photoActions,
+	}: { session: FieldsSession; footer?: Snippet; photoActions?: Snippet } = $props();
 
 	const form = $derived(session.form);
 
@@ -31,6 +35,7 @@
 >
 	<div class="flex min-w-0 flex-col gap-sm">
 		<PhotosField photos={session.photos} />
+		{@render photoActions?.()}
 		{#if session.ai.statusText}
 			<p
 				role="status"

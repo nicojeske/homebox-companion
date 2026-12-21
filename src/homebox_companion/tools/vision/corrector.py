@@ -30,6 +30,7 @@ async def correct_item(
     field_preferences: dict[str, str] | None = None,
     output_language: str | None = None,
     custom_fields: list[CustomFieldDefinition] | None = None,
+    additional_image_data_uris: list[str] | None = None,
 ) -> list[DetectedItem]:
     """Correct or split an item based on user feedback.
 
@@ -46,6 +47,8 @@ async def correct_item(
         field_preferences: Optional dict of field customization instructions.
         output_language: Target language for AI output (default: English).
         custom_fields: Optional custom field definitions for AI extraction.
+        additional_image_data_uris: More photos of the same item (close-ups, other angles), sent
+            after the first.
 
     Returns:
         List of corrected DetectedItem instances (validated through Pydantic).
@@ -76,7 +79,10 @@ async def correct_item(
         f"{language_instr}\n"
         # 3. Critical correction rules
         "CORRECTION RULES:\n"
-        "- 'separate items' → return multiple items in array\n"
+        "- The note says there are several things (separate or different items, or 'these are two X': "
+        "a number of things named as a count) → return one item per thing in the array, each with "
+        "its own name and description and quantity 1, unless the note says they are the same item "
+        "or gives a quantity ('two of the same', 'quantity 2')\n"
         "- Name/description fix → return single corrected item\n"
         "- Extract price→purchasePrice, store→purchaseFrom, brand→manufacturer\n"
         "- Always verify against the image\n\n"
@@ -93,8 +99,18 @@ async def correct_item(
 
     # Build current item summary
     current_summary = f"Current: {current_item.get('name', 'Unknown')} (qty: {current_item.get('quantity', 1)})"
-    if current_item.get("manufacturer"):
-        current_summary += f", mfr: {current_item.get('manufacturer')}"
+    for key, label in (
+        ("manufacturer", "mfr"),
+        ("model_number", "model"),
+        ("serial_number", "serial"),
+        ("purchase_price", "price"),
+        ("purchase_from", "bought from"),
+        ("description", "description"),
+        ("notes", "notes"),
+    ):
+        value = current_item.get(key)
+        if value not in (None, "", 0):
+            current_summary += f", {label}: {value}"
 
     user_prompt = (
         f"{current_summary}\n\n"
@@ -106,7 +122,7 @@ async def correct_item(
     parsed_content = await vision_completion(
         system_prompt=system_prompt,
         user_prompt=user_prompt,
-        image_data_uris=[image_data_uri],
+        image_data_uris=[image_data_uri, *(additional_image_data_uris or [])],
         expected_keys=["items"],
         response_model=response_model,
     )

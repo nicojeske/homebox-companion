@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ItemDetail } from '$lib/types';
+import type { KeepResult, KeepStep, KeepStepResult } from '$lib/api/cleanup';
 import { Compare, type CompareDeps } from './compare.svelte';
 
 const item = (id: string, over: Partial<ItemDetail> = {}) =>
@@ -19,6 +20,18 @@ const item = (id: string, over: Partial<ItemDetail> = {}) =>
 		...over,
 	}) as unknown as ItemDetail;
 
+const step = (
+	name: KeepStep,
+	status: KeepStepResult['status'],
+	over: Partial<KeepStepResult> = {}
+) => ({ step: name, status, detail: '', copied: [], ...over }) as KeepStepResult;
+const ok = (): KeepResult => ({
+	ok: true,
+	steps: (['attachments', 'asset_ids', 'write', 'delete'] as KeepStep[]).map((n) =>
+		step(n, 'done')
+	),
+});
+
 let deps: CompareDeps;
 let toasts: { message: string; undo: () => Promise<unknown> }[];
 const onchange = vi.fn();
@@ -28,6 +41,8 @@ function make(items: ItemDetail[]): Compare {
 		get: vi.fn(async (id: string) => items.find((i) => i.id === id) as ItemDetail),
 		dismissals: { add: vi.fn(async () => ({})), remove: vi.fn(async () => ({})) },
 		counts: { refresh: vi.fn(async () => {}) },
+		keep: vi.fn(async () => ok()),
+		afterKeep: vi.fn(),
 		undoToast: (message, undo) => void toasts.push({ message, undo: undo.run }),
 	};
 	return new Compare(deps, onchange);
@@ -150,5 +165,82 @@ describe('Compare', () => {
 		const c = make([item('a', { name: 'A' }), item('b', { name: 'B' })]);
 		await c.load(['a', 'b']);
 		expect(c.names).toEqual({ a: 'A', b: 'B' });
+	});
+
+	describe('keep', () => {
+		async function ready(): Promise<Compare> {
+			const c = make([
+				item('a', { notes: 'mine', attachments: [] }),
+				item('b', {
+					manufacturer: 'Anker',
+					attachments: [{ id: 'b1', title: 'x.jpg', type: 'photo', primary: true }],
+				}),
+			] as ItemDetail[]);
+			await c.load(['a', 'b']);
+			c.keep('a');
+			return c;
+		}
+
+		it('writes the plan once, refreshes the screens and tells the host', async () => {
+			const c = await ready();
+			expect(await c.runKeep()).toBe(true);
+			expect(deps.keep).toHaveBeenCalledOnce();
+			expect(vi.mocked(deps.keep).mock.calls[0][0]).toMatchObject({
+				keptId: 'a',
+				deleteIds: ['b'],
+				fills: [{ key: 'manufacturer', value: 'Anker' }],
+				attachments: [{ fromId: 'b', attachmentId: 'b1' }],
+				done: [],
+			});
+			expect(deps.afterKeep).toHaveBeenCalledOnce();
+			expect(onchange).toHaveBeenCalled();
+			expect(c.busy).toBe(false);
+		});
+
+		it('keeps the failed step and a Retry sends the done steps and the copied attachments back', async () => {
+			const c = await ready();
+			vi.mocked(deps.keep).mockResolvedValueOnce({
+				ok: false,
+				steps: [
+					step('attachments', 'done', { copied: ['b1'] }),
+					step('asset_ids', 'failed', { detail: 'Homebox is busy' }),
+					step('write', 'skipped'),
+					step('delete', 'skipped'),
+				],
+			});
+			expect(await c.runKeep()).toBe(false);
+			expect(c.failure).toEqual({ step: 'asset_ids', detail: 'Homebox is busy' });
+			expect(deps.afterKeep).not.toHaveBeenCalled();
+
+			expect(await c.runKeep()).toBe(true);
+			expect(vi.mocked(deps.keep).mock.calls[1][0]).toMatchObject({
+				done: ['attachments'],
+				copied: ['b1'],
+			});
+			expect(c.failure).toBeNull();
+		});
+
+		it('starts over when the plan changes after a failure', async () => {
+			const c = await ready();
+			vi.mocked(deps.keep).mockResolvedValueOnce({
+				ok: false,
+				steps: [
+					step('attachments', 'failed', { detail: 'x', copied: ['b1'] }),
+					step('asset_ids', 'skipped'),
+					step('write', 'skipped'),
+					step('delete', 'skipped'),
+				],
+			});
+			await c.runKeep();
+			c.toggleTake('notes', 'b');
+			expect(c.failure).toBeNull();
+		});
+
+		it('a call that does not reach the server is a failure of the whole keep', async () => {
+			const c = await ready();
+			vi.mocked(deps.keep).mockRejectedValueOnce(new Error('offline'));
+			await expect(c.runKeep()).rejects.toThrow('offline');
+			expect(c.busy).toBe(false);
+		});
 	});
 });

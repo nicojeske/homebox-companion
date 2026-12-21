@@ -138,3 +138,75 @@ class DismissalCount(BaseModel):
     """The number of dismissals in effect after a change."""
 
     count: int
+
+
+KeepStep = Literal["attachments", "asset_ids", "write", "delete"]
+"""The steps of a duplicate keep, in the order they run (``server/services/duplicate_keep.py``)."""
+
+
+class KeepMove(BaseModel):
+    """A value that goes onto the kept item (a fill or a take of the Keep summary's plan).
+
+    ``key`` is the plan's: ``name``, ``location``, ``manufacturer``, ``modelNumber``,
+    ``serialNumber``, ``description``, ``notes``, ``loan`` or ``field:<custom field name>``. ``raw``
+    is the location's parent id (``location``) or the three loan fields by name (``loan``);
+    ``value`` is the new text for the others.
+    """
+
+    key: str
+    value: str = ""
+    raw: str | dict[str, str] | None = None
+
+
+class KeepAttachment(BaseModel):
+    """One attachment of a deleted item to copy onto the kept one."""
+
+    fromId: str
+    attachmentId: str
+
+
+class KeepRequest(BaseModel):
+    """``POST /cleanup/duplicates/keep``: the Keep summary's plan, plus what a Retry already did.
+
+    ``done`` names the steps that finished before (they are not run again); ``copied`` the
+    attachment ids already copied by a failed ``attachments`` step (the copy resumes after them).
+    ``assetId`` is the number that ends up on the kept item (``None``: leave it alone).
+    """
+
+    keptId: str
+    deleteIds: list[str]
+    fills: list[KeepMove] = []
+    takes: list[KeepMove] = []
+    addTagIds: list[str] = []
+    attachments: list[KeepAttachment] = []
+    assetId: str | None = None
+    done: list[KeepStep] = []
+    copied: list[str] = []
+
+    @model_validator(mode="after")
+    def _valid(self) -> KeepRequest:
+        if not self.deleteIds:
+            raise ValueError("Nothing to delete")
+        if self.keptId in self.deleteIds:
+            raise ValueError("The kept item cannot be deleted")
+        stray = {a.fromId for a in self.attachments} - set(self.deleteIds)
+        if stray:
+            raise ValueError("Attachments come from the items that are deleted")
+        return self
+
+
+class KeepStepResult(BaseModel):
+    """What one step did: ``done`` (now or before), ``failed`` (``detail`` says why) or ``skipped``
+    (an earlier step failed). ``copied`` (``attachments``) lists every attachment id copied so far."""
+
+    step: KeepStep
+    status: Literal["done", "failed", "skipped"]
+    detail: str = ""
+    copied: list[str] = []
+
+
+class KeepResponse(BaseModel):
+    """Every step's result, in order. ``ok``: all four are done and the others are deleted."""
+
+    ok: bool
+    steps: list[KeepStepResult]

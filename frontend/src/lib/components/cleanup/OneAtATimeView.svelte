@@ -92,6 +92,12 @@
 		return entry.group ? groupTitle(entry.group) : (entry.row?.name ?? '');
 	}
 
+	/** After a keep: the group's others are deleted, the queue moves on. */
+	async function keptGroup(): Promise<void> {
+		await page.reload();
+		await queue.advance();
+	}
+
 	async function dismiss(entry: QueueEntry): Promise<void> {
 		try {
 			if (entry.group) await page.dismissGroup(entry.group);
@@ -194,6 +200,7 @@
 								ids={group.members.map((m) => m.itemId)}
 								onchange={() => void page.reload()}
 								onnotduplicates={() => void dismiss(entry)}
+								onkept={() => void keptGroup()}
 							/>
 						{/if}
 					{/snippet}

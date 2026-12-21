@@ -7,6 +7,7 @@ later tickets add kinds, not parametrised paths before these.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -14,10 +15,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from homebox_companion import HomeboxClient
 from homebox_companion.search import SearchIndex
 from server.services.cleanup import Cleanup, Group, Member, ProblemRow
+from server.services.duplicate_keep import keep_duplicates
 from server.services.item_problems import ItemProblem
 from server.services.messy_tags import TagGroup
 
-from ..dependencies import get_cleanup, get_client, get_search_index, get_token
+from ..dependencies import get_cleanup, get_client, get_local_date, get_search_index, get_token
 from ..schemas.cleanup import (
     CleanupOverview,
     DismissalCount,
@@ -26,6 +28,8 @@ from ..schemas.cleanup import (
     GroupKind,
     GroupList,
     GroupModel,
+    KeepRequest,
+    KeepResponse,
     MemberModel,
     PlaceModel,
     ProblemRowModel,
@@ -175,3 +179,19 @@ async def restore_dismissals(
     """Restore (forget the dismissal of) every listed problem at once: the Undo of a dismiss."""
     await cleanup.restore(index, [entry.to_entry() for entry in body.dismissals])
     return DismissalCount(count=len(await cleanup.dismissed(index)))
+
+
+@router.post("/cleanup/duplicates/keep")
+async def keep_duplicate(
+    body: KeepRequest,
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    today: Annotated[date, Depends(get_local_date)],
+) -> KeepResponse:
+    """Keep one item of a Likely duplicate group and delete the others (no Undo).
+
+    Runs copy attachments, clear asset IDs, write the kept item, delete: deletes last, only when
+    every step before succeeded. Always answers 200 with each step's result; Retry sends the steps
+    that are done (and the attachments copied) back. The search index follows the writes.
+    """
+    return await keep_duplicates(client, token, body, today=today)

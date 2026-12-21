@@ -22,6 +22,11 @@ class CameraScan {
 
 	open(mode?: CameraMode): void {
 		if (!device.isTouch) return;
+		// A task with a camera of its own (the Move task's strip) opens that, not the full-screen one.
+		if (mode === undefined) {
+			const own = scanRouter.activeTask?.openCamera;
+			if (own) return own();
+		}
 		this.mode = mode ?? (scanRouter.activeTask ? 'continuous' : 'single');
 	}
 

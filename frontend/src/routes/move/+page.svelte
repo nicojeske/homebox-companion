@@ -2,6 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import AppContainer from '$lib/components/AppContainer.svelte';
+	import CameraStrip from '$lib/components/camera/CameraStrip.svelte';
 	import DestinationDivider from '$lib/components/move/DestinationDivider.svelte';
 	import DestinationPickerSheet from '$lib/components/move/DestinationPickerSheet.svelte';
 	import MoveLogRow from '$lib/components/move/MoveLogRow.svelte';
@@ -48,6 +49,8 @@
 	});
 
 	let pickerOpen = $state(false);
+	/** The camera strip is off every time the task opens: never persisted. */
+	let stripOpen = $state(false);
 	let unregister: (() => void) | null = null;
 	let destroyed = false;
 
@@ -65,6 +68,8 @@
 			label: 'Moving',
 			handles: ['asset', 'location', 'entity'],
 			onCode: (code) => task.handleCode(code),
+			// The header's Scan button opens the strip, not the full-screen camera.
+			openCamera: () => (stripOpen = true),
 			done: () => {
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
 				void goto(resolveNavHref(task.doneTarget));
@@ -87,6 +92,10 @@
 		<h1 class="sr-only">Move things</h1>
 
 		<DestinationDivider path={task.destinationPath} onclick={() => (pickerOpen = true)} />
+
+		{#if stripOpen}
+			<CameraStrip queued={task.queuedCount} onclose={() => (stripOpen = false)} />
+		{/if}
 
 		{#if task.visitRows.length > 0}
 			<div>

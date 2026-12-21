@@ -3,7 +3,10 @@
 	 * The sheets the bulk actions open before the runner takes over (spec #44), for the screen's
 	 * `BulkActions` controller. Mount once beside the screen's list; each action's sheet joins here.
 	 */
+	import AddTagSheet from '$lib/components/state-sheets/AddTagSheet.svelte';
+	import RemoveTagSheet from '$lib/components/state-sheets/RemoveTagSheet.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
+	import { addTagSpec, removeTagSpec, tagsOn } from '$lib/services/bulkActions';
 	import type { BulkActions } from '$lib/selection/bulkActions.svelte';
 	import type { Selection } from '$lib/selection/selection.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
@@ -28,4 +31,20 @@
 		bulk.proposeMove({ id: locationId, name });
 		return true;
 	}}
+/>
+
+<AddTagSheet
+	bind:open={bulk.addTagPicking}
+	{itemName}
+	onpick={(tag) => {
+		bulk.propose(addTagSpec(tag));
+		return true;
+	}}
+/>
+
+<RemoveTagSheet
+	bind:open={bulk.removeTagPicking}
+	{itemName}
+	tags={tagsOn(bulk.targets)}
+	onpick={(tag) => bulk.propose(removeTagSpec(tag))}
 />

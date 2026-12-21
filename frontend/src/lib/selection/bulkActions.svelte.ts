@@ -11,6 +11,8 @@ import type { Selection } from './selection.svelte';
 
 export class BulkActions<T extends { id: string }> {
 	movePicking = $state(false);
+	addTagPicking = $state(false);
+	removeTagPicking = $state(false);
 
 	constructor(
 		private readonly selection: Selection<T>,
@@ -28,6 +30,11 @@ export class BulkActions<T extends { id: string }> {
 		});
 	};
 
+	/** The ticked items as targets (the Remove tag sheet lists what they carry). */
+	get targets(): BulkTarget[] {
+		return this.selection.items.map(this.targetOf);
+	}
+
 	proposeMove(location: { id: string; name: string }): void {
 		this.propose(moveSpec(location));
 	}
@@ -36,5 +43,7 @@ export class BulkActions<T extends { id: string }> {
 	handle: BulkActionHandler = (id) => {
 		if (bulkRunner.running) return;
 		if (id === 'move') this.movePicking = true;
+		if (id === 'addTag') this.addTagPicking = true;
+		if (id === 'removeTag') this.removeTagPicking = true;
 	};
 }

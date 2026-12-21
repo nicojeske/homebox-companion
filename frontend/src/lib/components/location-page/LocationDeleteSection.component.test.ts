@@ -43,7 +43,7 @@ const ondeleted = vi.fn();
 function show(location = shelf, items = 0, gone = 0, subs = 0) {
 	return render(LocationDeleteSection, {
 		location,
-		counts: { items, lent: 0, gone },
+		counts: { items, lent: 0, gone, toFix: 0 },
 		subLocationCount: subs,
 		onchanged,
 		ondeleted,

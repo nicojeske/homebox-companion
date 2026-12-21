@@ -104,12 +104,62 @@ describe('Destination', () => {
 		expect(late.task.destination).toBeNull();
 	});
 
-	it('refuses an item with no Destination and says why', async () => {
+	it('holds items scanned with no Destination as waiting, writing nothing', async () => {
+		codes.saw = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
 		const { task } = makeTask();
 		await task.start();
-		expect(await task.handleCode(code('drill'))).toBe(false);
-		expect(toast).toHaveBeenCalledWith('Scan a location first', 'warning');
+		expect(await task.handleCode(code('drill'))).toBe(true);
+		expect(await task.handleCode(code('saw'))).toBe(true);
+		expect(task.waitingRows.map((r) => r.name)).toEqual(['Saw', 'Drill']);
+		expect(task.waitingCount).toBe(2);
+		expect(task.visitRows).toEqual([]);
 		expect(fileUnder).not.toHaveBeenCalled();
+	});
+
+	it('does not list the same waiting item twice', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('drill'));
+		expect(await task.handleCode(code('drill'))).toBe(true);
+		expect(task.waitingCount).toBe(1);
+	});
+
+	it('files every waiting item in scan order when the first Destination is set', async () => {
+		codes.saw = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
+		codes.axe = { kind: 'item', itemId: 'i3', name: 'Axe', photoId: null };
+		const { task } = makeTask();
+		await task.start();
+		for (const c of ['drill', 'saw', 'axe']) await task.handleCode(code(c));
+		await task.handleCode(code('garage'));
+		await task.whenIdle();
+		expect(fileUnder.mock.calls.map((c) => c[0])).toEqual(['i1', 'i2', 'i3']);
+		expect(fileUnder.mock.calls.every((c) => c[1].id === 'garage')).toBe(true);
+		expect(task.waitingCount).toBe(0);
+		expect(task.visitRows.map((r) => [r.name, r.status])).toEqual([
+			['Drill', 'done'],
+			['Drill', 'done'],
+			['Drill', 'done'],
+		]);
+		expect(task.destinationPath).toBe('Home › Garage');
+	});
+
+	it('picking a Destination in the picker takes the waiting items too', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('drill'));
+		await task.setLocation('attic');
+		await task.whenIdle();
+		expect(fileUnder).toHaveBeenCalledTimes(1);
+		expect(task.waitingCount).toBe(0);
+	});
+
+	it('forgets waiting items on a new visit (they are never stored)', async () => {
+		const { task, store } = makeTask();
+		await task.start();
+		await task.handleCode(code('drill'));
+		const next = makeTask(store).task;
+		await next.start();
+		expect(next.waitingCount).toBe(0);
 	});
 
 	it('passes a code the task cannot use back to the router', async () => {

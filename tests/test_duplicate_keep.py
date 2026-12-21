@@ -91,6 +91,8 @@ class _Box:
         item = self.items[item_id]
         data = {k: v for k, v in item_data.items() if k not in ("parentId", "tagIds", "fields")}
         item.update(data)
+        if item_data.get("parentId"):
+            item["parent"] = {"id": item_data["parentId"], "name": item_data["parentId"]}
         item["tags"] = [{"id": t, "name": t} for t in item_data["tagIds"]]
         item["fields"] = item_data["fields"]
         return item
@@ -98,6 +100,21 @@ class _Box:
     async def delete_item(self, token: str, item_id: str) -> None:
         self._enter("delete_item", item_id)
         del self.items[item_id]
+
+    async def list_items(
+        self,
+        token: str,
+        location_id: str | None = None,
+        page: int | None = None,
+        page_size: int | None = None,
+        include_archived: bool = False,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """The entities whose parent is ``location_id`` (Homebox's ``parentIds``), page by page."""
+        found = [i for i in self.items.values() if (i.get("parent") or {}).get("id") == location_id]
+        size = page_size or 50
+        start = ((page or 1) - 1) * size
+        return {"items": found[start : start + size], "page": page or 1, "pageSize": size, "total": len(found)}
 
 
 def _request(**changes: Any) -> KeepRequest:
@@ -205,6 +222,7 @@ def test_a_failure_while_copying_deletes_nothing_and_the_retry_finishes_then_del
         "attachments": "failed",
         "asset_ids": "skipped",
         "write": "skipped",
+        "children": "skipped",
         "delete": "skipped",
     }
     assert first.steps[0].copied == ["b1"]
@@ -259,6 +277,57 @@ def test_a_failure_at_any_step_names_it_and_deletes_nothing_and_the_retry_skips_
             assert len(box.uploads) == 1
 
 
+def test_the_children_of_a_deleted_duplicate_move_into_the_kept_item_before_the_delete() -> None:
+    box = _Box(
+        _item("a"),
+        _item("b"),
+        _item("c"),
+        _item("cord", parent={"id": "b", "name": "b"}),
+        _item("lent", parent={"id": "b", "name": "b"}, fields=[{"name": "Lent to", "type": "text", "textValue": "Jo"}]),
+        _item("gone", parent={"id": "c", "name": "c"}, archived=True),
+    )
+
+    response = _run(box, _request())
+
+    assert response.ok
+    assert [s.step for s in response.steps] == ["attachments", "asset_ids", "write", "children", "delete"]
+    assert set(box.items) == {"a", "cord", "lent", "gone"}
+    assert {box.items[i]["parent"]["id"] for i in ("cord", "lent", "gone")} == {"a"}, "nothing is orphaned"
+    assert box.items["gone"]["archived"] is True, "a gone child stays gone"
+    assert box.items["lent"]["fields"][0]["textValue"] == "Jo", "a lent child stays lent"
+    first_delete = box.log.index(("delete_item", "b"))
+    assert [op for op in box.log[:first_delete] if op == ("update_item", "cord")], "moved before the deletes"
+
+
+def test_a_failed_child_move_deletes_nothing_and_the_retry_moves_the_rest_then_deletes() -> None:
+    box = _Box(
+        _item("a"),
+        _item("b"),
+        _item("one", parent={"id": "b", "name": "b"}),
+        _item("two", parent={"id": "b", "name": "b"}),
+    )
+    box.fail = {"update_item": 3}  # the write is call 1 (a), the first child 2, the second child 3
+    request = _request(deleteIds=["b"])
+
+    first = _run(box, request)
+
+    assert _statuses(first) == {
+        "attachments": "done",
+        "asset_ids": "done",
+        "write": "done",
+        "children": "failed",
+        "delete": "skipped",
+    }
+    assert "b" in box.items
+
+    done = [s.step for s in first.steps if s.status == "done"]
+    again = _run(box, request.model_copy(update={"done": done}))
+
+    assert again.ok
+    assert set(box.items) == {"a", "one", "two"}
+    assert {box.items[i]["parent"]["id"] for i in ("one", "two")} == {"a"}
+
+
 def test_a_delete_that_finds_the_item_gone_counts_as_deleted() -> None:
     box = _Box(_item("a"), _item("b"), _item("c"))
     del box.items["b"]
@@ -293,7 +362,7 @@ def test_the_route_runs_the_keep_and_answers_every_step() -> None:
 
     assert response.status_code == 200
     assert response.json()["ok"] is True
-    assert [s["status"] for s in response.json()["steps"]] == ["done"] * 4
+    assert [s["status"] for s in response.json()["steps"]] == ["done"] * 5
     assert box.items["a"]["notes"] == "x"
     assert http.post("/cleanup/duplicates/keep", json={**body, "deleteIds": ["a"]}).status_code == 422
     assert http.post("/cleanup/duplicates/keep", json={**body, "takes": [{"key": "bogus"}]}).status_code == 422

@@ -103,7 +103,7 @@ export interface Dismissal {
 }
 
 /** The steps of the duplicate keep, in the order the server runs them. */
-export type KeepStep = 'attachments' | 'asset_ids' | 'write' | 'delete';
+export type KeepStep = 'attachments' | 'asset_ids' | 'write' | 'children' | 'delete';
 
 export interface KeepMoveBody {
 	key: string;

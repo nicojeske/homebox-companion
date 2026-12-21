@@ -14,6 +14,7 @@
 		attachments: 'copying the attachments',
 		asset_ids: 'freeing the asset IDs',
 		write: 'writing the kept item',
+		children: 'moving what is inside the others',
 		delete: 'deleting the others',
 	};
 

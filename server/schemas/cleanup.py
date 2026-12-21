@@ -198,7 +198,7 @@ class DismissalCount(BaseModel):
     count: int
 
 
-KeepStep = Literal["attachments", "asset_ids", "write", "delete"]
+KeepStep = Literal["attachments", "asset_ids", "write", "children", "delete"]
 """The steps of a duplicate keep, in the order they run (``server/services/duplicate_keep.py``)."""
 
 
@@ -264,7 +264,7 @@ class KeepStepResult(BaseModel):
 
 
 class KeepResponse(BaseModel):
-    """Every step's result, in order. ``ok``: all four are done and the others are deleted."""
+    """Every step's result, in order. ``ok``: all five are done and the others are deleted."""
 
     ok: bool
     steps: list[KeepStepResult]

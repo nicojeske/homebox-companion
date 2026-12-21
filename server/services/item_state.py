@@ -160,6 +160,9 @@ class Relocate:
 
     location_id: str
     location_name: str = ""
+    container: bool = False
+    """The destination is a container item, not a location (the duplicate keep moves the children of
+    a deleted duplicate into the kept item)."""
 
 
 @dataclass(frozen=True)
@@ -603,7 +606,7 @@ async def _with_destination[C: Move | MoveGone | Relocate | FromDraft](
 ) -> C:
     """``change`` with the destination's name, read from Homebox (404 when it is missing, 422 for an item)."""
     destination = await get_entity_or_404(client, token, location_id, "Location")
-    if not is_location(destination):
+    if not is_location(destination) and not getattr(change, "container", False):
         raise HTTPException(status_code=422, detail="That is not a location")
     return replace(change, location_name=destination.get("name") or "")
 

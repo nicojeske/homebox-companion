@@ -83,6 +83,7 @@ export class ItemDetailWorkflow {
 	private _fillPhotos = $state(0);
 	private _aiUnavailable = $state<string | null>(null);
 	private _fillAbort: AbortController | null = null;
+	private _loadedId: string | null = null;
 
 	/** Monotonic token to discard stale responses from superseded loads (e.g. rapid back/forward). */
 	private _loadToken = 0;
@@ -171,7 +172,9 @@ export class ItemDetailWorkflow {
 
 	async load(itemId: string): Promise<void> {
 		const token = ++this._loadToken;
-		if (this._item && this._item.id !== itemId) this.clearFill();
+		// Plain field, not `_item`: the page calls load from an $effect, which must not track state.
+		if (this._loadedId !== itemId) this.clearFill();
+		this._loadedId = itemId;
 		this._isLoading = true;
 		this._error = null;
 
@@ -348,8 +351,7 @@ export class ItemDetailWorkflow {
 
 	/** x on a pill: drop the offered value (the field stays empty). */
 	dismissFill(key: string): void {
-		const { [key]: _gone, ...rest } = this._fillRows;
-		this._fillRows = rest;
+		this._fillRows = Object.fromEntries(Object.entries(this._fillRows).filter(([k]) => k !== key));
 	}
 
 	/** x on a suggested Tag. */
@@ -566,6 +568,7 @@ export class ItemDetailWorkflow {
 	reset(): void {
 		this._loadToken++; // Invalidate any in-flight load
 		this.clearFill();
+		this._loadedId = null;
 		this._item = null;
 		this._customFieldDefs = [];
 		this._openRow = null;

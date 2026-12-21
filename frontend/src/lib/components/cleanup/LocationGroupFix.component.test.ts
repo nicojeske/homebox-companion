@@ -25,6 +25,7 @@ const place = (id: string, name: string, itemCount = 0, goneCount = 0) => ({
 	path: ['Kitchen', name],
 	itemCount,
 	goneCount,
+	subCount: 0,
 });
 const set: ProblemGroup = {
 	kind: 'location',
@@ -66,6 +67,14 @@ describe('LocationGroupFix', () => {
 		expect(screen.getByText('0 items, 2 gone')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull();
 		expect(screen.getAllByRole('link')[0].getAttribute('href')).toContain('/locations/a');
+	});
+
+	it('does not call a location Empty, or offer Delete, while it holds a sub-location', () => {
+		const holder = { ...place('h', 'Shelf B'), subCount: 1 };
+		open({ ...set, places: [holder, place('k', 'Shelf Bb', 2)] });
+		expect(screen.getByText('1 sub-location')).toBeTruthy();
+		expect(screen.queryByText('Empty')).toBeNull();
+		expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull();
 	});
 
 	it('renames inline through the location service, then refreshes and offers Undo', async () => {

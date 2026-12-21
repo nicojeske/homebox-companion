@@ -80,5 +80,14 @@ export function groupSubline(group: ProblemGroup): string {
 	if (group.kind === 'messy_tag' && !group.reasons.includes('unused')) {
 		return (group.tags ?? []).map((t) => `${t.name}: ${itemCountText(t.itemCount)}`).join(', ');
 	}
+	if (group.kind === 'location') {
+		const reason = groupReasonText(group);
+		if (isEmptyLocation(group)) {
+			// Two "Box 3" are told apart by where they are.
+			const parent = (group.places[0]?.path ?? []).slice(0, -1).join(' › ');
+			return parent ? `${reason} · in ${parent}` : reason;
+		}
+		return `${reason}: ${group.places.map((p) => p.name).join(', ')}`;
+	}
 	return groupReasonText(group);
 }

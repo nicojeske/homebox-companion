@@ -75,13 +75,15 @@ class MemberModel(BaseModel):
 
 class PlaceModel(BaseModel):
     """One location of a Messy locations group: ``path`` names, Rooms first, itself last;
-    ``itemCount`` the items in it and below it (gone ones not), ``goneCount`` the gone ones."""
+    ``itemCount`` the items in it and below it (gone ones not), ``goneCount`` the gone ones,
+    ``subCount`` the locations directly under it."""
 
     id: str
     name: str
     path: list[str]
     itemCount: int
     goneCount: int
+    subCount: int = 0
 
 
 class TagMemberModel(BaseModel):

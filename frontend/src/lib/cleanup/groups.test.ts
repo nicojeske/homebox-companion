@@ -54,6 +54,7 @@ describe('Cleanup groups', () => {
 			path: ['Kitchen', name],
 			itemCount: 0,
 			goneCount: 0,
+			subCount: 0,
 		});
 		const locations = (ids: string[], reasons: string[]): ProblemGroup => ({
 			kind: 'location',
@@ -66,6 +67,11 @@ describe('Cleanup groups', () => {
 		it('titles a set by its size and first name, an empty one by its name', () => {
 			expect(groupTitle(locations(['a', 'b'], ['name']))).toBe('2 locations: Garage');
 			expect(groupTitle(locations(['a'], ['empty']))).toBe('Garage');
+		});
+
+		it('tells apart places of the same name by where they are, and a set by its names', () => {
+			expect(groupSubline(locations(['a'], ['empty']))).toBe('Empty · in Kitchen');
+			expect(groupSubline(locations(['a', 'b'], ['name']))).toBe('Similar name: Garage, Garage b');
 		});
 
 		it('says why in words', () => {

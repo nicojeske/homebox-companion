@@ -71,6 +71,8 @@ export interface GroupPlace {
 	path: string[];
 	itemCount: number;
 	goneCount: number;
+	/** The locations directly under it: one that holds only a sub-location is not empty. */
+	subCount: number;
 }
 
 /** One Tag of a Messy tags set and how many items carry it (Gone ones included). */

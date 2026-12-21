@@ -193,6 +193,7 @@ async def test_location_groups_name_places_and_count_in_the_overview(tmp_path: P
         "path": ["Garage", "Loft"],
         "itemCount": 1,
         "goneCount": 0,
+        "subCount": 0,
     }
     overview = http.get("/cleanup").json()
     assert overview["counts"]["location"] == 2
@@ -200,3 +201,25 @@ async def test_location_groups_name_places_and_count_in_the_overview(tmp_path: P
     assert len(http.get("/cleanup/groups", params={"kind": "location", "in": "attic"}).json()["groups"]) == 1
     http.post("/cleanup/dismissals", json={"dismissals": [{"kind": "empty_location", "subject": ["attic"]}]})
     assert [g["id"] for g in http.get("/cleanup/groups", params={"kind": "location"}).json()["groups"]] == ["loft"]
+
+
+@pytest.mark.asyncio
+async def test_a_place_in_a_set_counts_its_sub_locations(tmp_path: Path) -> None:
+    """A location that holds only a sub-location is not empty (the label and Delete read it)."""
+    http = await _http(tmp_path)
+    from server.dependencies import get_client, get_search_index
+
+    index = http.app.dependency_overrides[get_search_index]()
+    homebox = http.app.dependency_overrides[get_client]()
+    homebox.add_location("shelf_b", "Shelf B", parent="garage")
+    homebox.add_location("shelf_b2", "Shelf B ", parent="garage")
+    homebox.add_location("box", "Box 3", parent="shelf_b")
+    homebox.add_item("fan", "Fan", parent="shelf_b2", **GOOD)
+    await index.refresh(homebox, "token")
+
+    body = http.get("/cleanup/groups", params={"kind": "location"}).json()
+
+    sets = [g for g in body["groups"] if g["reasons"] == ["name"]]
+    places = {p["id"]: p for p in sets[0]["places"]}
+    assert places["shelf_b"]["subCount"] == 1
+    assert places["shelf_b2"]["subCount"] == 0

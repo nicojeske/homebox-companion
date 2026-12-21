@@ -148,7 +148,14 @@ def _group(group: Group | TagGroup) -> GroupModel:
         members=[_member(member) for member in group.members],
         reasons=list(group.reasons),
         places=[
-            PlaceModel(id=p.id, name=p.name, path=list(p.path), itemCount=p.item_count, goneCount=p.gone_count)
+            PlaceModel(
+                id=p.id,
+                name=p.name,
+                path=list(p.path),
+                itemCount=p.item_count,
+                goneCount=p.gone_count,
+                subCount=p.sub_count,
+            )
             for p in group.places
         ],
     )

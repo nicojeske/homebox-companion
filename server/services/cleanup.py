@@ -100,13 +100,15 @@ class Member:
 @dataclass(frozen=True, slots=True)
 class PlaceMember:
     """One location of a Messy locations group. ``path``: names, Rooms first, itself last.
-    ``item_count``: items in it and below it (gone ones not), ``gone_count`` the gone ones."""
+    ``item_count``: items in it and below it (gone ones not), ``gone_count`` the gone ones,
+    ``sub_count`` the locations directly under it."""
 
     id: str
     name: str
     path: tuple[str, ...]
     item_count: int
     gone_count: int
+    sub_count: int
     inside: frozenset[str] = frozenset()
 
 
@@ -369,6 +371,7 @@ def _location_groups(
     index: SearchIndex, flagged: frozenset[str], held: set[tuple[str, tuple[str, ...]]]
 ) -> list[Group]:
     facts = place_facts(index, flagged)
+    subs = Counter(location.parent_id for location in index.locations.values())
 
     def place(location_id: str) -> PlaceMember:
         fact = facts[location_id]
@@ -378,6 +381,7 @@ def _location_groups(
             path=tuple(p.name for p in fact.path),
             item_count=fact.nested_count,
             gone_count=fact.gone_count,
+            sub_count=subs[location_id],
             inside=frozenset(p.id for p in fact.path),
         )
 

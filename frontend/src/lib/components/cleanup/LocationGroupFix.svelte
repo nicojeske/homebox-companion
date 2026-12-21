@@ -39,7 +39,8 @@
 	let busyId = $state<string | null>(null);
 	let deleting = $state<GroupPlace | null>(null);
 
-	const isEmpty = (place: GroupPlace) => place.itemCount === 0 && place.goneCount === 0;
+	const isEmpty = (place: GroupPlace) =>
+		place.itemCount === 0 && place.goneCount === 0 && place.subCount === 0;
 
 	async function reload(): Promise<void> {
 		await Promise.allSettled([refreshAfterLocationWrite(), onchanged()]);
@@ -92,8 +93,11 @@
 
 	function counts(place: GroupPlace): string {
 		if (isEmpty(place)) return 'Empty';
+		const subs = `${place.subCount} ${place.subCount === 1 ? 'sub-location' : 'sub-locations'}`;
+		if (place.itemCount === 0 && place.goneCount === 0) return subs;
 		const items = `${place.itemCount} ${place.itemCount === 1 ? 'item' : 'items'}`;
-		return place.goneCount > 0 ? `${items}, ${place.goneCount} gone` : items;
+		const gone = place.goneCount > 0 ? `${items}, ${place.goneCount} gone` : items;
+		return place.subCount > 0 ? `${gone}, ${subs}` : gone;
 	}
 </script>
 

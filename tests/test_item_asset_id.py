@@ -67,11 +67,11 @@ def test_restore_puts_an_automatic_zone_number_back() -> None:
     assert stub.update_calls[0]["name"] == "Cordless Drill"
 
 
-def test_restore_to_none_clears() -> None:
+def test_restore_to_no_asset_id_writes_zero() -> None:
     client, stub = _make({**FULL_ITEM, "assetId": "000-312"})
     response = client.post("/items/item-1/asset-id/restore", json={"assetId": "000-312", "previousAssetId": 0})
     assert response.status_code == 200
-    assert stub.update_calls[0]["assetId"] is None
+    assert stub.update_calls[0]["assetId"] == "000-000"
 
 
 def test_restore_refused_when_the_item_changed_since() -> None:

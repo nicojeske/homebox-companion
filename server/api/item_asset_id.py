@@ -69,7 +69,7 @@ async def _write(client: HomeboxClient, token: str, item_id: str, full_item: dic
     payload = _build_item_update_payload(full_item, ItemUpdateRequest())
     # Set directly: a restored automatic-zone number ("1000-005") is not a form the request
     # model normalises, and the rule for it is checked by the caller.
-    payload["assetId"] = format_asset_id(number) if number > 0 else None
+    payload["assetId"] = format_asset_id(number)
     await client.update_item(token, item_id, payload)
 
 

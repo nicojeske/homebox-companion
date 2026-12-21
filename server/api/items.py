@@ -15,6 +15,7 @@ from homebox_companion.homebox import ItemCreate
 from server.services.asset_id_reader import AssetIdReader
 from server.services.asset_id_refusal import check_asset_id
 from server.services.asset_ids import normalize_asset_id
+from server.services.item_fields import merge_custom_fields
 
 from ..dependencies import get_asset_id_reader, get_client, get_token, get_valid_tag_ids, validate_file_size
 from ..schemas.items import (
@@ -76,43 +77,6 @@ def _build_search_result(item: dict[str, Any]) -> ItemSearchResult:
     )
 
 
-def _merge_custom_fields(
-    baseline_fields: list[dict[str, Any]] | None,
-    changes: dict[str, str | None] | None,
-) -> list[dict[str, Any]]:
-    """Merge a partial {display_name: value} overlay onto Homebox's raw 'fields' list.
-
-    - `changes` is None → the baseline is returned verbatim (untouched, including
-      non-text fields' numberValue/booleanValue/id — never rebuilt through
-      HomeboxItemField, which would downgrade them to type="text").
-    - A name matching an existing entry → only its textValue is updated, the rest
-      of that entry (id, type, other typed values) is preserved.
-    - A name with no existing entry → appended as a new text field.
-    - A None or empty-string value → that entry is dropped.
-    - Baseline entries whose name isn't mentioned in `changes` are left untouched,
-      which is what keeps fields outside the app's known custom-field definitions
-      from being silently dropped.
-    """
-    baseline = list(baseline_fields or [])
-    if changes is None:
-        return baseline
-
-    result = [dict(entry) for entry in baseline]
-    for name, value in changes.items():
-        existing = next((entry for entry in result if entry.get("name") == name), None)
-        if not value:
-            if existing is not None:
-                result.remove(existing)
-            continue
-        if existing is not None:
-            existing["textValue"] = value
-        else:
-            from homebox_companion.tools.vision.models import HomeboxItemField
-
-            result.append(HomeboxItemField(name=name, textValue=value).model_dump(by_alias=True))
-    return result
-
-
 def _build_item_update_payload(full_item: dict[str, Any], changes: ItemUpdateRequest) -> dict[str, Any]:
     """Build the full-replace PUT payload for an item: baseline from the current
     item, overlaid with only the fields the caller actually set.
@@ -142,7 +106,7 @@ def _build_item_update_payload(full_item: dict[str, Any], changes: ItemUpdateReq
     overlay = changes.model_dump(by_alias=True, exclude_unset=True)
     field_changes = overlay.pop("fields", None)
     payload.update(overlay)
-    payload["fields"] = _merge_custom_fields(full_item.get("fields"), field_changes)
+    payload["fields"] = merge_custom_fields(full_item.get("fields"), field_changes)
 
     return payload
 

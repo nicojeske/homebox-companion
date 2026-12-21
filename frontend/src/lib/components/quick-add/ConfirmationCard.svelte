@@ -61,7 +61,9 @@
 						<li
 							class="inline-flex min-h-9 items-center rounded-control border border-dashed border-ink-pencil px-md text-label font-semibold text-ink"
 						>
-							{PROBLEM_LABELS[problem]}
+							{problem === 'catch_all' && saved.catchAll
+								? `${PROBLEM_LABELS[problem]}: ${saved.catchAll.name}`
+								: PROBLEM_LABELS[problem]}
 						</li>
 					{/each}
 				</ul>

@@ -33,6 +33,7 @@ const shelf = {
 		{ id: 'garage', name: 'Garage' },
 		{ id: 'shelf', name: 'Shelf B' },
 	],
+	catchAll: false,
 };
 const room = { ...shelf, id: 'garage', name: 'Garage', path: [{ id: 'garage', name: 'Garage' }] };
 

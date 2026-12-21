@@ -167,6 +167,12 @@ def _iso_date(value: str | None) -> str | None:
 # =============================================================================
 
 
+async def _catch_all_ids(client: HomeboxClient, token: str) -> frozenset[str]:
+    """The Catch-all location ids, or none when the executor has no location service."""
+    locations = current_locations()
+    return await locations.catch_all_ids(client, token) if locations else frozenset()
+
+
 @register_tool
 @dataclass(frozen=True)
 class ListLocationsTool:
@@ -174,7 +180,8 @@ class ListLocationsTool:
 
     name: str = "list_locations"
     description: str = (
-        "List all locations in Homebox inventory. Returns name, id, itemCount, and url "
+        "List all locations in Homebox inventory. Returns name, id, itemCount, url and "
+        "catchAll (true for a Catch-all location: things there still need a real home) "
         "for each location. Use this for listing/displaying locations - do NOT call "
         "get_location for each result."
     )
@@ -196,8 +203,9 @@ class ListLocationsTool:
             token,
             filter_children=params.filter_children or None,
         )
-        # Convert to LocationView for URL generation
-        locations = [LocationView.from_dict(loc).model_dump(by_alias=True) for loc in locations]
+        # Convert to LocationView for URL generation, with the Catch-all flag
+        flagged = await _catch_all_ids(client, token)
+        locations = [LocationView.from_dict(loc, flagged).model_dump(by_alias=True) for loc in locations]
         logger.debug(f"list_locations returned {len(locations)} locations")
         return ToolResult(success=True, data=locations)
 
@@ -226,7 +234,7 @@ class GetLocationTool:
     ) -> ToolResult:
         location = await client.get_location(token, params.location_id)
         # Convert to LocationView for URL generation
-        location_view = LocationView.from_dict(location).model_dump(by_alias=True)
+        location_view = LocationView.from_dict(location, await _catch_all_ids(client, token)).model_dump(by_alias=True)
         logger.debug(f"get_location returned location: {location.get('name', 'unknown')}")
         return ToolResult(success=True, data=location_view)
 

@@ -260,6 +260,8 @@ export interface LocationUpdateRequest {
 	name?: string;
 	description?: string;
 	parent_id?: string | null;
+	/** Flag or unflag the Catch-all location (kept by the app, not in Homebox). */
+	catch_all?: boolean;
 }
 
 /** Request to create items in batch */

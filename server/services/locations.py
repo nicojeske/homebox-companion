@@ -25,6 +25,7 @@ from server.services.item_state import MoveGone, change_item_state
 
 if TYPE_CHECKING:
     from homebox_companion import HomeboxClient
+    from server.services.catch_all import CatchAllLocations
 
 _NOT_FOUND = "Location not found"
 _PARALLEL_MOVES = 4
@@ -120,15 +121,32 @@ def _refuse_not_empty(name: str, items: int, sub_locations: int, *, kind: str = 
         raise HTTPException(status_code=409, detail=f"{name} still holds {' and '.join(parts)}")
 
 
+async def set_catch_all(
+    client: HomeboxClient, token: str, catch_all: CatchAllLocations, location_id: str, flag: bool
+) -> dict[str, Any]:
+    """Flag a location as a Catch-all location, or unflag it (404 for an unknown one); returns the
+    location. The flag is kept in the companion, per group, not in Homebox."""
+    location = await _get_location(client, token, location_id)
+    await catch_all.set_flag(await client.current_group_id(token), location_id, flag)
+    return location
+
+
 async def delete_location(
-    client: HomeboxClient, token: str, location_id: str, *, move_gone_to: str | None = None, today: date
+    client: HomeboxClient,
+    token: str,
+    location_id: str,
+    *,
+    move_gone_to: str | None = None,
+    today: date,
+    catch_all: CatchAllLocations | None = None,
 ) -> None:
     """Delete a location that is empty (409 naming the counts otherwise: Homebox would move
-    whatever is inside to the top level).
+        whatever is inside to the top level).
 
-    ``move_gone_to``: a location that holds only gone items has them moved there first (each
-    stays gone, ``MoveGone``), is checked empty again, then deleted; anything that is not a gone
-    item inside refuses it and nothing moves.
+        ``move_gone_to``: a location that holds only gone items has them moved there first (each
+        stays gone, ``MoveGone``), is checked empty again, then deleted; anything that is not a gone
+        item inside refuses it and nothing moves. A deleted location's Catch-all flag (``catch_all``,
+    the store) is dropped at once.
     """
     location = await _get_location(client, token, location_id)
     name = location.get("name") or "This location"
@@ -152,3 +170,5 @@ async def delete_location(
             items, sub_locations = await _contents(client, token, location_id)
             _refuse_not_empty(name, len(items), sub_locations)
     await client.delete_location(token, location_id)
+    if catch_all is not None:
+        await catch_all.drop(await client.current_group_id(token), location_id)

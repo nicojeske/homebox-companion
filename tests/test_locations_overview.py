@@ -15,7 +15,8 @@ from homebox_companion.search.indexes import SearchIndexes
 @pytest.fixture
 def http(tmp_path: Path) -> TestClient:
     from server.api import locations as locations_module
-    from server.dependencies import get_client, get_search_indexes, get_token
+    from server.dependencies import get_catch_all, get_client, get_search_indexes, get_token
+    from server.services.catch_all import CatchAllLocations
 
     h = FakeHomebox()
     h.add_location("garage", "Garage")
@@ -29,6 +30,7 @@ def http(tmp_path: Path) -> TestClient:
     app.include_router(locations_module.router)
     app.dependency_overrides[get_client] = lambda: h
     app.dependency_overrides[get_token] = lambda: "fake-token"
+    app.dependency_overrides[get_catch_all] = lambda: CatchAllLocations(tmp_path / "catch-all.json")
     app.dependency_overrides[get_search_indexes] = lambda: SearchIndexes(tmp_path)
     return TestClient(app)
 
@@ -49,6 +51,7 @@ def test_overview_lists_every_location_with_its_facts(http: TestClient) -> None:
         "itemCount": 2,
         "lentCount": 1,
         "directCount": 1,
+        "catchAll": False,
         "photos": [{"itemId": "b", "imageId": "pb"}, {"itemId": "a", "imageId": "pa"}],
     }
     assert by_id["shelf"]["parentId"] == "garage"

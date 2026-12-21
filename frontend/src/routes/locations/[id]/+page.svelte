@@ -14,6 +14,7 @@
 	import ItemView from '$lib/components/item-page/ItemView.svelte';
 	import ListDetail from '$lib/components/panes/ListDetail.svelte';
 	import IndexingNote from '$lib/components/IndexingNote.svelte';
+	import CatchAllSwitch from '$lib/components/location-page/CatchAllSwitch.svelte';
 	import ItemGrid from '$lib/components/location-page/ItemGrid.svelte';
 	import NewPlace from '$lib/components/locations/NewPlace.svelte';
 	import LocationHero from '$lib/components/location-page/LocationHero.svelte';
@@ -137,6 +138,13 @@
 				location={data.location}
 				onchanged={() => loader.reload()}
 			>
+				{#snippet catchall()}
+					<CatchAllSwitch
+						locationId={data.location.id}
+						catchAll={data.location.catchAll}
+						onchanged={() => loader.reload()}
+					/>
+				{/snippet}
 				{#snippet danger()}
 					<LocationDeleteSection
 						location={data.location}

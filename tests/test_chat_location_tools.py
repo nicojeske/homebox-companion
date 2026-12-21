@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from search_fakes import FakeHomebox
@@ -100,3 +101,39 @@ def test_without_a_location_service_the_tools_fail_with_a_reason() -> None:
 
     assert not result.success
     assert "not available" in result.error
+
+
+def _flagged_house(tmp_path: Path) -> tuple[Any, LocationTools]:
+    from unittest.mock import AsyncMock, MagicMock
+
+    from server.services.catch_all import CatchAllLocations
+
+    store = CatchAllLocations(tmp_path / "catch-all.json")
+    asyncio.run(store.set_flag("group-1", "garage", True))
+    client = MagicMock()
+    client.current_group_id = AsyncMock(return_value="group-1")
+    client.list_locations = AsyncMock(
+        return_value=[{"id": "house", "name": "House"}, {"id": "garage", "name": "Garage"}]
+    )
+    client.get_location = AsyncMock(
+        return_value={"id": "house", "name": "House", "children": [{"id": "garage", "name": "Garage"}]}
+    )
+    return client, LocationTools(lambda: store)
+
+
+def test_list_locations_and_get_location_report_the_catch_all_flag(tmp_path: Path) -> None:
+    client, tools = _flagged_house(tmp_path)
+    executor = ToolExecutor(client, locations=tools)
+
+    listed = asyncio.run(executor.execute("list_locations", {}, "t", today=TODAY))
+    assert [(loc["id"], loc["catchAll"]) for loc in listed.data] == [("house", False), ("garage", True)]
+
+    got = asyncio.run(executor.execute("get_location", {"location_id": "house"}, "t", today=TODAY))
+    assert got.data["catchAll"] is False
+    assert got.data["children"][0]["catchAll"] is True
+
+
+def test_there_is_no_chat_tool_that_sets_the_flag() -> None:
+    from homebox_companion.mcp.tools import get_tools
+
+    assert not [t.name for t in get_tools() if "catch" in t.name or "flag" in t.name]

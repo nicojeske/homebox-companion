@@ -16,12 +16,26 @@ from fastapi import APIRouter, Depends
 from homebox_companion import HomeboxClient
 from homebox_companion.core import config
 from homebox_companion.search import SearchIndex
-from homebox_companion.search.duplicates import Candidate, Draft, likely_duplicates
+from homebox_companion.search.duplicates import (
+    IN_LIST_NAME_THRESHOLD,
+    Candidate,
+    Draft,
+    in_list_matches,
+    likely_duplicates,
+)
 from server.services.item_state import read_item_state
 from server.services.product_barcodes import normalize_product_barcode
 
 from ..dependencies import get_client, get_local_date, get_search_index, get_token
-from ..schemas.duplicates import DuplicateCandidate, LikelyDuplicatesRequest, LikelyDuplicatesResponse
+from ..schemas.duplicates import (
+    BatchDuplicatesRequest,
+    BatchDuplicatesResponse,
+    CardDuplicates,
+    CardMatch,
+    DuplicateCandidate,
+    LikelyDuplicatesRequest,
+    LikelyDuplicatesResponse,
+)
 from ..schemas.items import ItemPathSegment
 
 router = APIRouter()
@@ -40,6 +54,11 @@ def _candidate(index: SearchIndex, candidate: Candidate, today: date) -> Duplica
     )
 
 
+def _draft(card: LikelyDuplicatesRequest) -> Draft:
+    barcode = normalize_product_barcode(card.barcode) or card.barcode.strip()
+    return Draft(name=card.name, serial=card.serial, barcode=barcode)
+
+
 @router.post("/items/likely-duplicates")
 async def find_likely_duplicates(
     request: LikelyDuplicatesRequest,
@@ -52,7 +71,36 @@ async def find_likely_duplicates(
     exactly), Same serial (without case, spaces or dashes), Similar name (at least
     ``HBC_DUPLICATE_NAME_THRESHOLD`` alike). An item matching for several reasons comes once."""
     index.ensure_fresh(client, token)
-    barcode = normalize_product_barcode(request.barcode) or request.barcode.strip()
-    draft = Draft(name=request.name, serial=request.serial, barcode=barcode)
-    found = likely_duplicates(index, draft, threshold=config.settings.duplicate_name_threshold)
+    found = likely_duplicates(index, _draft(request), threshold=config.settings.duplicate_name_threshold)
     return LikelyDuplicatesResponse(candidates=[_candidate(index, candidate, today) for candidate in found])
+
+
+@router.post("/items/likely-duplicates/batch")
+async def find_likely_duplicates_batch(
+    request: BatchDuplicatesRequest,
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    index: Annotated[SearchIndex, Depends(get_search_index)],
+    today: Annotated[date, Depends(get_local_date)],
+) -> BatchDuplicatesResponse:
+    """Onboarding's batch form: per card the same candidates as ``/items/likely-duplicates`` (same
+    rules, gone items too) and the earlier cards of the list it matches by the same rules (barcode,
+    serial, name at least ``IN_LIST_NAME_THRESHOLD``, stricter than Quick-add's). A pair is reported on
+    the later card only."""
+    index.ensure_fresh(client, token)
+    threshold = config.settings.duplicate_name_threshold
+    drafts = [(card.id, _draft(card)) for card in request.cards]
+    matches = in_list_matches(drafts, threshold=IN_LIST_NAME_THRESHOLD)
+    return BatchDuplicatesResponse(
+        cards=[
+            CardDuplicates(
+                id=card_id,
+                candidates=[
+                    _candidate(index, candidate, today)
+                    for candidate in likely_duplicates(index, draft, threshold=threshold)
+                ],
+                matches=[CardMatch(cardId=other, reasons=list(reasons)) for other, reasons in matches.get(card_id, [])],
+            )
+            for card_id, draft in drafts
+        ]
+    )

@@ -42,3 +42,39 @@ class LikelyDuplicatesResponse(BaseModel):
     """Up to 3 candidates, best first; empty when nothing looks like the draft."""
 
     candidates: list[DuplicateCandidate]
+
+
+class DuplicateCard(LikelyDuplicatesRequest):
+    """One included card of the onboarding list; ``id`` is the frontend's, echoed back."""
+
+    id: str
+
+
+class BatchDuplicatesRequest(BaseModel):
+    """Every included card, in list order (the order decides which card of a pair is the later)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cards: list[DuplicateCard]
+
+
+class CardMatch(BaseModel):
+    """An earlier card in the list this card looks like; ``reasons`` as for a candidate."""
+
+    cardId: str
+    reasons: list[DuplicateReason]
+
+
+class CardDuplicates(BaseModel):
+    """One card's answer: up to 3 existing candidates (best first) and the earlier cards it matches.
+    A pair of cards is reported on the later card only."""
+
+    id: str
+    candidates: list[DuplicateCandidate]
+    matches: list[CardMatch]
+
+
+class BatchDuplicatesResponse(BaseModel):
+    """One entry per request card, in request order."""
+
+    cards: list[CardDuplicates]

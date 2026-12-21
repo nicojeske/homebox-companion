@@ -16,6 +16,7 @@ from .groups import router as groups_router
 from .item_asset_id import router as item_asset_id_router
 from .item_barcode import router as item_barcode_router
 from .item_fill import router as item_fill_router
+from .item_quick_add import router as item_quick_add_router
 from .item_state import router as item_state_router
 from .items import router as items_router
 from .llm_profiles import router as llm_profiles_router
@@ -50,6 +51,7 @@ api_router.include_router(items_router, tags=["items"])
 api_router.include_router(item_asset_id_router, tags=["items"])
 api_router.include_router(item_barcode_router, tags=["items"])
 api_router.include_router(item_fill_router, tags=["items"])
+api_router.include_router(item_quick_add_router, tags=["items"])
 api_router.include_router(item_state_router, tags=["items"])
 api_router.include_router(logs_router, tags=["logs"])
 api_router.include_router(mcp_router, tags=["mcp"])

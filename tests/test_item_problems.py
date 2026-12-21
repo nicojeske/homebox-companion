@@ -171,4 +171,8 @@ def test_a_vague_name_gets_one_reason_by_precedence(name: str, shared_with: int,
     from server.services.item_problems import vague_reason
 
     found = vague_reason(name, shared_with)
-    assert (found.text, found.kind) == (reason, kind) if reason else found is None
+    if reason is None:
+        assert found is None
+    else:
+        assert found is not None
+        assert (found.text, found.kind) == (reason, kind)

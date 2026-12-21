@@ -336,6 +336,15 @@ export class SearchState {
 		if (this._debounce !== null) clearTimeout(this._debounce);
 		this._debounce = null;
 	}
+
+	/**
+	 * An item changed while Search is open (an edit in the desktop detail pane, #101): ask again
+	 * for the rows on screen, keeping them meanwhile. The write already updated the index.
+	 */
+	revalidate(): void {
+		if (!this._active) return;
+		void this._run({ revalidate: searchKey(this._params) === this._shownKey });
+	}
 }
 
 /** `href` (from `searchHref`) with the app's base path. */

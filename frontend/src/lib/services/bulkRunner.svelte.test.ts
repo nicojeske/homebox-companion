@@ -260,7 +260,7 @@ describe('closing and coming back', () => {
 		await reloaded.restore();
 		release();
 		expect(reloaded.running).toBe(false);
-		expect(reloaded.counts.notDone).toBe(3);
+		expect(reloaded.counts).toMatchObject({ notDone: 3 });
 		expect(reloaded.problems[0].reason).toMatch(/interrupted/i);
 	});
 });

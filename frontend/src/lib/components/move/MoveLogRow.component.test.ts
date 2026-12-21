@@ -13,6 +13,7 @@ const base: LogRow = {
 	label: 'moved',
 	reason: '',
 	undone: false,
+	changedAgain: false,
 	canUndo: true,
 	canRetry: false,
 };
@@ -54,6 +55,13 @@ describe('MoveLogRow', () => {
 	it('strikes an undone row and drops its Undo', () => {
 		renderRow({ undone: true, canUndo: false });
 		expect(screen.getByText('Drill')).toHaveClass('line-through');
+		expect(screen.queryByRole('button')).not.toBeInTheDocument();
+	});
+
+	it('greys a row changed again below and drops its Undo', () => {
+		renderRow({ changedAgain: true, canUndo: false });
+		expect(screen.getByText('changed again below')).toBeInTheDocument();
+		expect(screen.getByText('Drill')).toHaveClass('text-ink-faded');
 		expect(screen.queryByRole('button')).not.toBeInTheDocument();
 	});
 });

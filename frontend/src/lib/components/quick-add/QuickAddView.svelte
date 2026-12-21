@@ -3,7 +3,10 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { MORE_FIELDS } from '$lib/workflows/quickAddForm.svelte';
 	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import type { DuplicateCandidate } from '$lib/api/items';
 	import ConfirmationCard from './ConfirmationCard.svelte';
+	import DuplicateSheet from './DuplicateSheet.svelte';
 	import LocationField from './LocationField.svelte';
 	import QuickField from './QuickField.svelte';
 	import SaveBar from './SaveBar.svelte';
@@ -33,6 +36,18 @@
 	function openItem(): void {
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
 		if (add.saved) void goto(resolveNavHref(`/items/${add.saved.id}`));
+	}
+
+	// The duplicate sheet's Just open: confirm, then open the existing item and drop the draft.
+	let opening = $state<DuplicateCandidate | null>(null);
+
+	function justOpen(): void {
+		const target = opening;
+		if (!target) return;
+		opening = null;
+		add.discardDraft();
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+		void goto(resolveNavHref(`/items/${target.id}`));
 	}
 
 	const NUMERIC: Partial<Record<(typeof MORE_FIELDS)[number], 'numeric' | 'decimal'>> = {
@@ -88,3 +103,19 @@
 		</div>
 	</div>
 {/if}
+
+<DuplicateSheet
+	open={add.duplicates.length > 0}
+	candidates={add.duplicates}
+	onanother={() => void add.saveAnother()}
+	onjustopen={(candidate) => (opening = candidate)}
+	onclose={() => add.dismissDuplicates()}
+/>
+<ConfirmDialog
+	open={opening !== null}
+	title="Discard this draft?"
+	message={`${opening?.name ?? 'The existing item'} opens and the item you were adding is dropped.`}
+	confirmLabel="Discard draft"
+	onConfirm={justOpen}
+	onCancel={() => (opening = null)}
+/>

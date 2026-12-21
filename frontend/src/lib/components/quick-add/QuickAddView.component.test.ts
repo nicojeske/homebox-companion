@@ -4,12 +4,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	quickAdd: vi.fn(),
 	problems: vi.fn(),
+	likelyDuplicates: vi.fn(),
 	goto: vi.fn(),
 	pathOf: vi.fn(),
 	touch: false,
 }));
 vi.mock('$lib/api/items', () => ({
-	items: { quickAdd: mocks.quickAdd, problems: mocks.problems },
+	items: {
+		quickAdd: mocks.quickAdd,
+		problems: mocks.problems,
+		likelyDuplicates: mocks.likelyDuplicates,
+	},
 }));
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
@@ -49,6 +54,7 @@ beforeEach(() => {
 	mocks.touch = false;
 	mocks.pathOf.mockImplementation((id: string) => ({ a: 'Garage › Shelf A', b: 'Attic' })[id]);
 	localStorage.clear();
+	mocks.likelyDuplicates.mockResolvedValue({ candidates: [] });
 });
 
 describe('QuickAddView: the form', () => {
@@ -227,5 +233,60 @@ describe('QuickAddView: saving', () => {
 		setup();
 		await fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
 		expect(mocks.quickAdd).not.toHaveBeenCalled();
+	});
+});
+
+describe('QuickAddView: the duplicate sheet', () => {
+	const drill = {
+		id: 'old',
+		name: 'Bosch Drill',
+		assetId: null,
+		thumbnailId: null,
+		path: [{ id: 'g', name: 'Garage' }],
+		state: { status: 'home', loan: null },
+		reasons: ['name'],
+	};
+
+	async function saveDrill() {
+		mocks.likelyDuplicates.mockResolvedValue({ candidates: [drill] });
+		setup();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Bosch drill' } });
+		await fireEvent.click(saveButton());
+		await screen.findByText('You may already have this');
+	}
+
+	it('opens on Save with a similar name and writes nothing yet', async () => {
+		await saveDrill();
+		expect(screen.getByText('Similar name')).toBeInTheDocument();
+		expect(mocks.quickAdd).not.toHaveBeenCalled();
+	});
+
+	it("It's another one saves the item", async () => {
+		mocks.quickAdd.mockResolvedValue({
+			item: { id: 'i1', name: 'Bosch drill', assetId: null },
+			movedFrom: null,
+		});
+		mocks.problems.mockResolvedValue({ problems: [] });
+		await saveDrill();
+		await fireEvent.click(screen.getByRole('button', { name: "It's another one" }));
+		expect(await screen.findByRole('region', { name: 'Item saved' })).toBeInTheDocument();
+		expect(screen.queryByText('You may already have this')).toBeNull();
+	});
+
+	it('Just open asks, then opens the existing item and discards the draft', async () => {
+		await saveDrill();
+		await fireEvent.click(screen.getByRole('button', { name: 'Just open' }));
+		expect(mocks.goto).not.toHaveBeenCalled();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
+		expect(mocks.goto).toHaveBeenCalledWith('/items/old');
+		expect(add.form.field('name').value).toBe('');
+	});
+
+	it('cancelling the confirm keeps the draft and the sheet', async () => {
+		await saveDrill();
+		await fireEvent.click(screen.getByRole('button', { name: 'Just open' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+		expect(mocks.goto).not.toHaveBeenCalled();
+		expect(add.form.field('name').value).toBe('Bosch drill');
 	});
 });

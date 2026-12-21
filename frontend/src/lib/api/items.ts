@@ -10,6 +10,7 @@ import type {
 	BatchCreateResponse,
 	GoneReason,
 	ItemDetail,
+	ItemPathSegment,
 	ItemState,
 } from '../types';
 
@@ -158,7 +159,37 @@ export interface QuickAddResult {
 	movedFrom: { id: string; name: string; isLocation: boolean } | null;
 }
 
+/** Why an existing item is a likely duplicate of the draft (`server/schemas/duplicates.py`). */
+export type DuplicateReason = 'barcode' | 'serial' | 'name';
+
+/** One existing item that looks like the draft, best first. */
+export interface DuplicateCandidate {
+	id: string;
+	name: string;
+	assetId: string | null;
+	thumbnailId: string | null;
+	/** Rooms first, the item's own location last. */
+	path: ItemPathSegment[];
+	state: ItemState;
+	reasons: DuplicateReason[];
+}
+
+/** What the draft is compared by; send what is filled. */
+export interface DuplicateDraft {
+	name?: string;
+	serial?: string;
+	barcode?: string;
+}
+
 export const items = {
+	/** Up to 3 existing items that look like the draft (`POST /items/likely-duplicates`). */
+	likelyDuplicates: (draft: DuplicateDraft, signal?: AbortSignal) =>
+		request<{ candidates: DuplicateCandidate[] }>('/items/likely-duplicates', {
+			method: 'POST',
+			body: JSON.stringify(draft),
+			signal,
+		}),
+
 	/** The one-call save of Quick-add (`server/api/item_quick_add.py`); all or nothing. */
 	quickAdd: (body: QuickAddRequest, signal?: AbortSignal) =>
 		request<QuickAddResult>('/items/quick-add', {

@@ -6,7 +6,7 @@
  * Later tickets hang the draft (#111), photos (#110), duplicate check (#112), lookup, AI and
  * scans on `form` and extend `save()`.
  */
-import { items, type ItemProblem } from '$lib/api/items';
+import { items, type DuplicateCandidate, type ItemProblem } from '$lib/api/items';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { defaultLocation, loadLastLocation, saveLastLocation } from '$lib/utils/quickAddLocation';
@@ -28,6 +28,7 @@ export class QuickAdd {
 	private _saving = $state(false);
 	private _error = $state<string | null>(null);
 	private _saved = $state<SavedItem | null>(null);
+	private _duplicates = $state<DuplicateCandidate[]>([]);
 
 	get phase(): 'form' | 'saved' {
 		return this._phase;
@@ -41,6 +42,11 @@ export class QuickAdd {
 	}
 	get saved(): SavedItem | null {
 		return this._saved;
+	}
+
+	/** The likely duplicates the duplicate sheet shows; empty when the sheet is closed. */
+	get duplicates(): DuplicateCandidate[] {
+		return this._duplicates;
 	}
 
 	/**
@@ -58,12 +64,65 @@ export class QuickAdd {
 		if (found) this.form.setLocation(found, found.source);
 	}
 
-	/** One call creates the item (all or nothing), then the hints are read for the confirmation. */
+	/**
+	 * Save: first ask for likely duplicates (name, serial, barcode); any found open the duplicate
+	 * sheet (`duplicates`) and nothing is written. A failing check never blocks the save.
+	 */
 	async save(signal?: AbortSignal): Promise<void> {
-		const location = this.form.location;
-		if (this._saving || !this.form.canSave || !location) return;
+		if (this._saving || !this.form.canSave || !this.form.location) return;
 		this._saving = true;
 		this._error = null;
+		try {
+			const found = await this.findDuplicates(signal);
+			if (found.length > 0) {
+				this._duplicates = found;
+				return;
+			}
+			await this.write(signal);
+		} finally {
+			this._saving = false;
+		}
+	}
+
+	/** "It's another one": close the sheet and carry on saving without asking again. */
+	async saveAnother(signal?: AbortSignal): Promise<void> {
+		if (this._saving || !this.form.canSave || !this.form.location) return;
+		this._duplicates = [];
+		this._saving = true;
+		this._error = null;
+		try {
+			await this.write(signal);
+		} finally {
+			this._saving = false;
+		}
+	}
+
+	/** Close the duplicate sheet and keep the draft as it is. */
+	dismissDuplicates(): void {
+		this._duplicates = [];
+	}
+
+	/** Just open: drop the draft (the view confirms first and navigates). */
+	discardDraft(): void {
+		this._duplicates = [];
+		this._error = null;
+		this.form.reset();
+	}
+
+	private async findDuplicates(signal?: AbortSignal): Promise<DuplicateCandidate[]> {
+		const text = (name: 'name' | 'serial' | 'barcode') => this.form.field(name).value.trim();
+		const draft = { name: text('name'), serial: text('serial'), barcode: text('barcode') };
+		try {
+			return (await items.likelyDuplicates(draft, signal)).candidates;
+		} catch {
+			return [];
+		}
+	}
+
+	/** One call creates the item (all or nothing), then the hints are read for the confirmation. */
+	private async write(signal?: AbortSignal): Promise<void> {
+		const location = this.form.location;
+		if (!location) return;
 		try {
 			const result = await items.quickAdd(this.form.request(), signal);
 			saveLastLocation(location.id);
@@ -81,8 +140,6 @@ export class QuickAdd {
 			this._phase = 'saved';
 		} catch (err) {
 			this._error = errorMessage(err, 'Could not save the item');
-		} finally {
-			this._saving = false;
 		}
 	}
 
@@ -91,6 +148,7 @@ export class QuickAdd {
 		this.form.reset({ keepLocation: true });
 		this._saved = null;
 		this._error = null;
+		this._duplicates = [];
 		this._phase = 'form';
 	}
 }

@@ -8,6 +8,7 @@
  */
 import type { ItemState } from '$lib/types';
 import { fileUnder, type Destination, type WriteOutcome } from './destinationWriter';
+import { tagItem, type TagOp, type TagRef } from './tagWriter';
 
 /** A selected item with what the confirm sheet can say about it before anything is written. */
 export interface BulkTarget {
@@ -17,21 +18,34 @@ export interface BulkTarget {
 	state?: ItemState;
 	/** The location it is in, when known (a Search hit's last path segment). */
 	parentId?: string | null;
+	/** The Tags it carries, when known (a Search hit's), for the tag actions' confirm sheet. */
+	tags?: TagRef[];
 }
 
-export type BulkActionSpec = {
-	/** Writes each item through the Destination writer (Move; later Lend, Gone, Returned, Not gone after all). */
-	kind: 'destination';
-	destination: Destination;
-	/** The batch's name for the undo store: "Move to Garage". */
-	name: string;
-	/** After the count in the toast: "12 moved to Garage". */
-	past: string;
-	/** The result sheet's title while running and after: "Moving to Garage". */
-	title: string;
-	/** The confirm button once the count is known: "Move". */
-	verb: string;
-};
+export type BulkActionSpec =
+	| {
+			/** Writes each item through the Destination writer (Move; later Lend, Gone, Returned, Not gone after all). */
+			kind: 'destination';
+			destination: Destination;
+			/** The batch's name for the undo store: "Move to Garage". */
+			name: string;
+			/** After the count in the toast: "12 moved to Garage". */
+			past: string;
+			/** The result sheet's title while running and after: "Moving to Garage". */
+			title: string;
+			/** The confirm button once the count is known: "Move". */
+			verb: string;
+	  }
+	| {
+			/** Add tag / Remove tag: one Tag on or off each item through the item state service. */
+			kind: 'tag';
+			op: TagOp;
+			tag: TagRef;
+			name: string;
+			past: string;
+			title: string;
+			verb: string;
+	  };
 
 export type Performer = (itemId: string) => Promise<WriteOutcome>;
 
@@ -39,6 +53,8 @@ export function performerFor(spec: BulkActionSpec): Performer {
 	switch (spec.kind) {
 		case 'destination':
 			return (id) => fileUnder(id, spec.destination);
+		case 'tag':
+			return (id) => tagItem(id, spec.op, spec.tag);
 	}
 }
 
@@ -51,6 +67,43 @@ export function moveSpec(location: { id: string; name: string }): BulkActionSpec
 		title: `Moving to ${location.name}`,
 		verb: 'Move',
 	};
+}
+
+export function addTagSpec(tag: TagRef): BulkActionSpec {
+	return {
+		kind: 'tag',
+		op: 'add',
+		tag,
+		name: `Add tag ${tag.name}`,
+		past: `tagged ${tag.name}`,
+		title: `Adding tag ${tag.name}`,
+		verb: 'Add tag to',
+	};
+}
+
+export function removeTagSpec(tag: TagRef): BulkActionSpec {
+	return {
+		kind: 'tag',
+		op: 'remove',
+		tag,
+		name: `Remove tag ${tag.name}`,
+		past: `untagged ${tag.name}`,
+		title: `Removing tag ${tag.name}`,
+		verb: 'Remove tag from',
+	};
+}
+
+/** Every Tag on the selection with the number of items that carry it: most first, then by name. */
+export function tagsOn(targets: readonly BulkTarget[]): (TagRef & { count: number })[] {
+	const found = new Map<string, TagRef & { count: number }>();
+	for (const target of targets) {
+		for (const tag of target.tags ?? []) {
+			const known = found.get(tag.id);
+			if (known) known.count += 1;
+			else found.set(tag.id, { id: tag.id, name: tag.name, count: 1 });
+		}
+	}
+	return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 export interface Confirmation {
@@ -97,6 +150,24 @@ export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[])
 				};
 			}
 			return { title: spec.name, headline: items, lines, button: `${spec.verb} ${n}` };
+		}
+		case 'tag': {
+			const carriers = targets.filter((x) => x.tags?.some((tag) => tag.id === spec.tag.id)).length;
+			const skipped = spec.op === 'add' ? carriers : n - carriers;
+			const lines: string[] = [];
+			if (skipped > 0) {
+				lines.push(
+					spec.op === 'add'
+						? `${skipped} already ${plural(skipped, 'has', 'have')} it and ${plural(skipped, 'is', 'are')} skipped.`
+						: `${skipped} ${plural(skipped, 'does', 'do')} not have it and ${plural(skipped, 'is', 'are')} skipped.`
+				);
+			}
+			return {
+				title: spec.name,
+				headline: `${items} · ${spec.tag.name}`,
+				lines,
+				button: `${spec.verb} ${n}`,
+			};
 		}
 	}
 }

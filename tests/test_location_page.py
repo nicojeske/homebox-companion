@@ -20,12 +20,13 @@ def http(tmp_path: Path) -> TestClient:
     from server.services.catch_all import CatchAllLocations
 
     h = FakeHomebox()
+    h.add_tag("t-red", "Red")
     h.add_location("garage", "Garage", description="Cars and cold tools")
     h.add_location("shelf", "Shelf", parent="garage")
     h.add_location("hooks", "Hooks", parent="garage")
     h.add_location("attic", "Attic")
     h.add_item("rope", "rope", parent="garage", image_id="p-rope", assetId="000-007")
-    h.add_item("axe", "Axe", parent="garage")
+    h.add_item("axe", "Axe", parent="garage", tags=("t-red",))
     h.add_item("drill", "Drill", parent="shelf", image_id="p-drill", fields={"Lent to": "Jonas"})
     h.add_item("saw", "Saw", parent="shelf", archived=True)
     h.add_item("bag", "Bag", parent="garage")
@@ -93,6 +94,16 @@ def test_items_directly_here_a_z_with_asset_id_state_and_no_sub_location(http: T
     assert rope["subLocation"] is None
     assert body["items"][0]["imageId"] is None
     assert body["items"][0]["assetId"] is None
+
+
+def test_each_item_carries_its_tags_and_its_own_location_for_bulk_actions(http: TestClient) -> None:
+    with http:
+        body = _page(http, "garage", include_sub="true")
+    by_name = {i["name"]: i for i in body["items"]}
+    assert by_name["Axe"]["tags"] == [{"id": "t-red", "name": "Red"}]
+    assert by_name["Axe"]["locationId"] == "garage"
+    assert by_name["rope"]["tags"] == []
+    assert by_name["Drill"]["locationId"] == "shelf"
 
 
 def test_include_sub_adds_items_below_with_the_sub_location_each_is_in(http: TestClient) -> None:

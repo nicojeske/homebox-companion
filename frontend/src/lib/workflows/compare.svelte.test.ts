@@ -173,7 +173,16 @@ describe('Compare', () => {
 				item('a', { notes: 'mine', attachments: [] }),
 				item('b', {
 					manufacturer: 'Anker',
-					attachments: [{ id: 'b1', title: 'x.jpg', type: 'photo', primary: true }],
+					attachments: [
+						{
+							id: 'b1',
+							title: 'x.jpg',
+							type: 'photo',
+							primary: true,
+							mimeType: 'image/jpeg',
+							createdAt: '',
+						},
+					],
 				}),
 			] as ItemDetail[]);
 			await c.load(['a', 'b']);

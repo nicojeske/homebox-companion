@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	addTagSpec,
 	confirmFor,
+	goneSpec,
 	moveSpec,
 	removeTagSpec,
 	tagsOn,
@@ -84,5 +85,15 @@ describe('tag actions', () => {
 			{ id: 'attic', name: 'Attic', count: 1 },
 			{ id: 'tools', name: 'Tools', count: 1 },
 		]);
+	});
+});
+
+describe('Mark gone', () => {
+	it('carries the whole Gone sheet and says what the button does', () => {
+		const input = { reason: 'Given away' as const, date: '2026-02-03', recipient: 'Ben' };
+		const spec = goneSpec(input);
+
+		expect(spec).toMatchObject({ kind: 'destination', destination: { kind: 'gone', input } });
+		expect(confirmFor(spec, [t('a', home), t('b', lent)]).button).toBe('Mark gone 2');
 	});
 });

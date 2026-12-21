@@ -9,7 +9,7 @@ vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.showToast }));
 import type { StateUndo } from '$lib/api/items';
 import { moveSpec, type BulkTarget } from './bulkActions';
 import { BulkRunner } from './bulkRunner.svelte';
-import type { WriteOutcome } from './destinationWriter';
+import type { BulkOutcome } from './bulkActions';
 import { UndoStore } from './undoStore.svelte';
 
 const spec = moveSpec({ id: 'garage', name: 'Garage' });
@@ -18,7 +18,7 @@ const snap = (id: string): StateUndo => ({
 	before: { fields: {}, entity: { parentId: `before-${id}` } },
 	after: { fields: {}, entity: { parentId: 'garage' } },
 });
-const done = (id: string): WriteOutcome => ({
+const done = (id: string): BulkOutcome => ({
 	kind: 'done',
 	label: 'moved',
 	snapshot: snap(id),
@@ -26,11 +26,11 @@ const done = (id: string): WriteOutcome => ({
 	name: `Item ${id}`,
 	photoId: null,
 });
-const noop: WriteOutcome = { kind: 'noop', label: 'already here', name: 'x', photoId: null };
-const failed = (reason: string): WriteOutcome => ({ kind: 'failed', reason });
+const noop: BulkOutcome = { kind: 'noop', label: 'already here', name: 'x', photoId: null };
+const failed = (reason: string): BulkOutcome => ({ kind: 'failed', reason });
 
 let store: UndoStore;
-let outcomes: Record<string, WriteOutcome | (() => Promise<WriteOutcome>)>;
+let outcomes: Record<string, BulkOutcome | (() => Promise<BulkOutcome>)>;
 const refresh = vi.fn();
 
 const make = (concurrency = 4) =>
@@ -262,5 +262,20 @@ describe('closing and coming back', () => {
 		expect(reloaded.running).toBe(false);
 		expect(reloaded.counts).toMatchObject({ notDone: 3 });
 		expect(reloaded.problems[0].reason).toMatch(/interrupted/i);
+	});
+});
+
+describe('a Delete run', () => {
+	it('counts deleted items as done, keeps no Undo entries and offers no Undo', async () => {
+		outcomes = { a: { kind: 'deleted' }, b: { kind: 'deleted' }, c: failed('Network down') };
+		const runner = make();
+		runner.propose(spec, [target('a'), target('b'), target('c')]);
+
+		await runner.confirm();
+
+		expect(runner.counts).toEqual({ done: 2, skipped: 0, failed: 1, notDone: 0 });
+		expect(store.bulkBatch?.entries ?? []).toHaveLength(0);
+		expect(runner.canUndo).toBe(false);
+		expect(runner.canRetry).toBe(true);
 	});
 });

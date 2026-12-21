@@ -35,11 +35,15 @@
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { device } from '$lib/stores/device.svelte';
 	import { searchKey } from '$lib/search/params';
+	import BulkDeleteSheet from '$lib/components/state-sheets/BulkDeleteSheet.svelte';
+	import GoneSheet from '$lib/components/state-sheets/GoneSheet.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
 	import AddTagSheet from '$lib/components/state-sheets/AddTagSheet.svelte';
 	import RemoveTagSheet from '$lib/components/state-sheets/RemoveTagSheet.svelte';
 	import {
 		addTagSpec,
+		deleteSpec,
+		goneSpec,
 		moveSpec,
 		removeTagSpec,
 		tagsOn,
@@ -48,6 +52,7 @@
 	} from '$lib/services/bulkActions';
 	import { bulkPrintTags } from '$lib/workflows/bulkPrintTags.svelte';
 	import { bulkRunner } from '$lib/services/bulkRunner.svelte';
+	import { isTagged } from '$lib/utils/assetId';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import type { BulkActionHandler } from '$lib/selection/actions';
 	import { selectionBar } from '$lib/selection/phoneBar.svelte';
@@ -71,6 +76,8 @@
 	let movePicking = $state(false);
 	let addTagPicking = $state(false);
 	let removeTagPicking = $state(false);
+	let deleting = $state(false);
+	let goneOpen = $state(false);
 
 	/** A hit as the bulk runner's target: what the confirm sheet can say before anything is written. */
 	function targetOf(hit: SearchHit): BulkTarget {
@@ -107,6 +114,8 @@
 				}))
 			);
 		}
+		if (id === 'gone') goneOpen = true;
+		if (id === 'delete') deleting = true;
 	};
 
 	function hitOf(id: string): SearchHit | undefined {
@@ -248,4 +257,25 @@
 	itemName="{selection.count} {selection.count === 1 ? 'item' : 'items'}"
 	tags={tagsOn(selection.items.map(targetOf))}
 	onpick={(tag) => propose(removeTagSpec(tag))}
+/>
+
+<BulkDeleteSheet
+	bind:open={deleting}
+	names={selection.items.map((hit) => hit.name)}
+	taggedCount={selection.items.filter((hit) => isTagged(hit.assetId)).length}
+	onmarkgone={() => (goneOpen = true)}
+	ondelete={() => {
+		propose(deleteSpec());
+		void bulkRunner.confirm();
+	}}
+/>
+
+<GoneSheet
+	bind:open={goneOpen}
+	itemName="{selection.count} {selection.count === 1 ? 'item' : 'items'}"
+	withPrice={false}
+	ongone={async (input) => {
+		propose(goneSpec(input));
+		return true;
+	}}
 />

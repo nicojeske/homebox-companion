@@ -13,6 +13,7 @@
 	import ItemStatusCard from '$lib/components/item-page/ItemStatusCard.svelte';
 	import DeleteSheet from '$lib/components/state-sheets/DeleteSheet.svelte';
 	import GoneSheet from '$lib/components/state-sheets/GoneSheet.svelte';
+	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
 	import LendSheet from '$lib/components/state-sheets/LendSheet.svelte';
 	import ItemTagRow from '$lib/components/item-page/ItemTagRow.svelte';
 	import { items as itemsApi } from '$lib/api/items';
@@ -42,6 +43,7 @@
 	const item = $derived(itemDetailWorkflow.item);
 
 	let homeboxUrl = $state<string | null>(null);
+	let moveOpen = $state(false);
 	let lendOpen = $state(false);
 	let goneOpen = $state(false);
 	let deleteOpen = $state(false);
@@ -171,7 +173,12 @@
 			<div class="flex flex-col gap-md">
 				<ItemCard {item} photoUrl={cardPhotoUrl} stamp={stamp ? cardStamp : undefined} />
 				<ItemStatusCard state={item.state} onedit={() => (lendOpen = true)} />
-				<ItemActions {item} onlend={() => (lendOpen = true)} ongone={() => (goneOpen = true)} />
+				<ItemActions
+					{item}
+					onmove={() => (moveOpen = true)}
+					onlend={() => (lendOpen = true)}
+					ongone={() => (goneOpen = true)}
+				/>
 			</div>
 			<div class="flex min-w-0 flex-col gap-section">
 				<ItemDetails {item} />
@@ -179,6 +186,13 @@
 				<ItemFoot {item} {homeboxUrl} ondelete={() => (deleteOpen = true)} />
 			</div>
 		</div>
+		<LocationPickerSheet
+			bind:open={moveOpen}
+			itemName={item.name}
+			currentId={item.parent?.isLocation ? item.parent.id : null}
+			busy={itemDetailWorkflow.stateChanging}
+			onpick={(locationId) => itemDetailWorkflow.move(locationId)}
+		/>
 		<LendSheet
 			bind:open={lendOpen}
 			itemName={item.name}

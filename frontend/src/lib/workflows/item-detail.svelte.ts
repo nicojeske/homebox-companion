@@ -394,26 +394,6 @@ export class ItemDetailWorkflow {
 	// ACTIONS
 	// =========================================================================
 
-	/** Move to a different location — the same single-field PUT relocateWorkflow makes. */
-	async moveTo(locationId: string | null, locationName?: string): Promise<boolean> {
-		if (!this._item) return false;
-
-		this._isSaving = true;
-		this._error = null;
-		try {
-			await itemsApi.update(this._item.id, { locationId });
-			await this.refresh();
-			showToast(locationName ? `Moved to ${locationName}` : 'Item moved', 'success');
-			return true;
-		} catch (error) {
-			log.error('Failed to move item', error);
-			showToast('Failed to move item', 'error');
-			return false;
-		} finally {
-			this._isSaving = false;
-		}
-	}
-
 	/** Delete the item permanently. Caller is responsible for navigating away on success. */
 	async deleteItemPermanently(): Promise<boolean> {
 		if (!this._item) return false;
@@ -435,6 +415,14 @@ export class ItemDetailWorkflow {
 	/** Returned: the loan is over. The toast's Undo puts it back. */
 	returned(): Promise<boolean> {
 		return this.changeState((itemId) => itemsApi.returned(itemId));
+	}
+
+	/**
+	 * Move (from the location picker): sets the location; a lent item's loan ends, a gone item
+	 * comes back. The toast's Undo restores the location and the state.
+	 */
+	move(locationId: string): Promise<boolean> {
+		return this.changeState((itemId) => itemsApi.move(itemId, locationId));
 	}
 
 	/** Gone (from the Gone sheet): ends any loan and archives the item. The toast's Undo takes it back. */

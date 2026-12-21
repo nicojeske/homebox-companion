@@ -268,6 +268,13 @@ export const items = {
 	notGone: (itemId: string) =>
 		request<StateChangeResult>(`/items/${itemId}/state/not-gone`, { method: 'POST' }),
 
+	/** Move to a location: a lent item's loan ends, a gone item comes back (409 when already there). */
+	move: (itemId: string, locationId: string) =>
+		request<StateChangeResult>(`/items/${itemId}/state/move`, {
+			method: 'POST',
+			body: JSON.stringify({ locationId }),
+		}),
+
 	/** Undo a state change with its snapshot (409 when the item has changed since). */
 	undoState: (itemId: string, undo: StateUndo) =>
 		request<StateChangeResult>(`/items/${itemId}/state/undo`, {

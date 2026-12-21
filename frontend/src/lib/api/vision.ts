@@ -2,7 +2,7 @@
  * Vision AI API endpoints
  */
 
-import { request, requestFormData } from './client';
+import { requestFormData } from './client';
 import { getIsDemoMode, fieldPreferences } from './settings';
 import { apiLogger as log } from '../utils/logger';
 import type { DetectionResponse, CorrectionResponse, MergeItem } from '../types';

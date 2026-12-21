@@ -162,3 +162,14 @@ async def test_each_token_keeps_its_own_group_after_other_users_log_in() -> None
 
     assert await client.current_group_id(alice) == "group-alice"
     assert await client.current_group_id(bob) == "group-bob"
+
+
+@pytest.mark.asyncio
+async def test_a_group_the_user_isnt_in_is_refused_as_forbidden_not_as_a_homebox_failure() -> None:
+    def homebox(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"error": "user does not have access to the requested tenant"})
+
+    with pytest.raises(HomeboxAPIError) as refused:
+        await _client(homebox).current_group_id("t")
+
+    assert (refused.value.status_code, refused.value.error_code) == (403, "FORBIDDEN")

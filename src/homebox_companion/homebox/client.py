@@ -24,6 +24,7 @@ from ..core.exceptions import (
     HomeboxAPIError,
     HomeboxAuthError,
     HomeboxConnectionError,
+    HomeboxForbiddenError,
     HomeboxTimeoutError,
 )
 from .models import Attachment, Group, Item, ItemCreate, Location, Tag
@@ -1514,6 +1515,13 @@ class HomeboxClient:
         if response.status_code == 401:
             logger.debug(f"{context}: {request_info}-> 401 (unauthenticated)")
             raise HomeboxAuthError(f"{context} failed: {detail}")
+        if response.status_code == 403:
+            logger.warning(f"{context}: {request_info}-> 403 (forbidden)")
+            raise HomeboxForbiddenError(
+                message=f"{context} failed with 403: {detail}",
+                user_message=f"Homebox refused this: {context}",
+                context={"status_code": 403, "detail": str(detail)[:200]},
+            )
 
         # Use domain exception for all other non-success responses
         # This allows centralized exception handling in the FastAPI layer

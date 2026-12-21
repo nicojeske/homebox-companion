@@ -16,6 +16,7 @@ vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
 	default: (await import('./ItemViewStub.svelte')).default,
 }));
 
+import { mergeRunner } from '$lib/services/mergeRunner.svelte';
 import { bulkRunner } from '$lib/services/bulkRunner.svelte';
 import { CleanupPage, type CleanupDeps } from '$lib/workflows/cleanup.svelte';
 import CleanupView from './CleanupView.svelte';
@@ -467,5 +468,23 @@ describe('Walk chips', () => {
 		await show();
 		expect(screen.queryByTestId('walk-chips')).toBeNull();
 		device.isTouch = true;
+	});
+});
+
+describe('Cleanup merge', () => {
+	it('goes back to the list when a merge removed the open group (Done)', async () => {
+		const made = await show({ kind: 'duplicates', subject: 'g1' });
+		await mergeRunner.begin({
+			title: 'Merging',
+			name: 'Merge',
+			rows: [],
+			perform: async () => ({ kind: 'done' }),
+			finish: async () => undefined,
+			doneText: 'Merged',
+		});
+		expect(goto).not.toHaveBeenCalled();
+		made.deps.groups.mockResolvedValue([]);
+		mergeRunner.close();
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/cleanup/duplicates'));
 	});
 });

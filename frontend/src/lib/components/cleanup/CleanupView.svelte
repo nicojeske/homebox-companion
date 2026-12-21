@@ -20,6 +20,7 @@
 	import DeskSelectionBar from '$lib/components/selection/DeskSelectionBar.svelte';
 	import { useSelectionScreen } from '$lib/selection/selectionScreen.svelte';
 	import { itemWriteSignal } from '$lib/services/itemWriteSignal.svelte';
+	import { mergeRunner } from '$lib/services/mergeRunner.svelte';
 	import { isTypingTarget } from '$lib/navigation/shortcuts';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { device } from '$lib/stores/device.svelte';
@@ -67,6 +68,24 @@
 		if (version === seenWrites) return;
 		seenWrites = version;
 		untrack(() => void page.reload());
+	});
+
+	// A merge's Done: the group it merged is gone, so the open fix has nothing to show (the phone
+	// would stay on a blank screen): back to the list.
+	let mergeWasOpen = mergeRunner.open;
+	$effect(() => {
+		const open = mergeRunner.open;
+		if (open === mergeWasOpen) return;
+		mergeWasOpen = open;
+		if (open) return;
+		untrack(
+			() =>
+				void page.reload().then(() => {
+					if (subject && page.kind?.groups && !page.groupRows.some((g) => g.id === subject)) {
+						go(listHref);
+					}
+				})
+		);
 	});
 
 	const walkable = $derived(

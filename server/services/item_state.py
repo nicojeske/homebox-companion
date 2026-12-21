@@ -8,28 +8,56 @@ every other custom field keeps its id and ``archived`` and the sold fields are e
 answers with a snapshot (``StateUndo``: what was there before, what it wrote) that the ``Undo``
 change writes back through the same path. No history is kept.
 
-Adding a change (Gone, Not gone after all, Move): a dataclass, a ``_plan`` case calling one
-planning function, and, if it writes a name not yet in ``UNDOABLE_FIELDS`` /
-``UNDOABLE_ENTITY_KEYS``, that name. Dates are text custom fields in ``YYYY-MM-DD``; "today"
-is the caller's (the device's local date, see ``server.dependencies.get_local_date``).
+Gone (spec #40, States in Homebox): Homebox's ``archived`` is the truth. ``Gone`` sets it with
+``Gone reason`` / ``Gone date``, for Sold also Homebox's sold fields, for the other reasons one
+Notes line (``Gone: given away to Lisa · box of cables``); ``NotGone`` takes all of that back
+(the Notes line only while it still reads as one ``Gone`` writes for the recorded reason). Lend
+on a gone item brings it back first. ``Gone reason`` / ``Gone date`` on an item that isn't
+archived are ignored and dropped by its next change (``_plan``).
+
+Adding a change (Move): a dataclass, a ``_plan`` case calling one planning function, and, if it
+writes a name not yet in ``UNDOABLE_FIELDS`` / ``UNDOABLE_ENTITY_KEYS``, that name. A change that
+also brings a gone item back merges ``_back(item)`` into its write (see ``_lend``).
+
+Lend from any caller goes through ``lend_with_borrowers`` (the Borrower list's spelling rule,
+then the change, then the name remembered); the other changes through ``change_item_state``.
+Dates are text custom fields in ``YYYY-MM-DD``; "today" is the caller's (the device's local
+date, see ``server.dependencies.get_local_date``).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, get_args
 
 from fastapi import HTTPException
 from loguru import logger
 
-from server.schemas.item_state import ItemState, LoanState, StateChangeResponse, StateUndo, StateWrite
+from server.schemas.item_state import (
+    GoneReason,
+    GoneState,
+    ItemState,
+    LoanState,
+    StateChangeResponse,
+    StateUndo,
+    StateWrite,
+)
 from server.services.entity_writes import entity_update_payload, get_entity_or_404, require_unchanged
 from server.services.item_fields import merge_custom_fields
-from server.services.product_barcodes import DUE_BACK_FIELD, LENT_SINCE_FIELD, LENT_TO_FIELD, STATE_FIELDS
+from server.services.product_barcodes import (
+    DUE_BACK_FIELD,
+    GONE_DATE_FIELD,
+    GONE_REASON_FIELD,
+    LENT_SINCE_FIELD,
+    LENT_TO_FIELD,
+    STATE_FIELDS,
+)
 
 if TYPE_CHECKING:
     from homebox_companion import HomeboxClient
+    from server.services.borrowers import Borrowers
 
 UNDOABLE_FIELDS = frozenset(STATE_FIELDS)
 """Custom fields an Undo may write back: the ones state changes touch."""
@@ -63,7 +91,35 @@ class Undo:
     snapshot: StateUndo
 
 
-type StateChange = Lend | Returned | Undo
+@dataclass(frozen=True)
+class Gone:
+    """The item left the household: ends any loan, archives it, records why and when.
+
+    ``gone_date`` omitted: today. Sold fills Homebox's sold fields (``buyer``, ``price``, ``note``);
+    the other reasons append ``recipient`` (Given away only) and ``note`` to Notes as one line.
+    What a reason doesn't take is ignored.
+    """
+
+    reason: GoneReason
+    gone_date: date | None = None
+    buyer: str | None = None
+    price: float | None = None
+    recipient: str | None = None
+    note: str | None = None
+
+
+@dataclass(frozen=True)
+class NotGone:
+    """Not gone after all: un-archive, clear the gone and sold fields, take the Notes line out."""
+
+
+type StateChange = Lend | Returned | Gone | NotGone | Undo
+
+GONE_REASONS: tuple[str, ...] = get_args(GoneReason.__value__)
+_LINE_REASONS = ("Given away", "Thrown away", "Lost")
+"""The reasons that record their details as a Notes line (Sold uses Homebox's sold fields)."""
+_UNSOLD = {"soldDate": "", "soldTo": "", "soldPrice": 0, "soldNotes": ""}
+"""Homebox's sold fields as an item that was never sold reads them back."""
 
 
 def _text(item: dict[str, Any], name: str) -> str | None:
@@ -82,8 +138,35 @@ def _date(text: str | None) -> date | None:
         return None
 
 
+def _clean(text: str | None) -> str | None:
+    return (text or "").strip() or None
+
+
+def _gone_reason(item: dict[str, Any]) -> str | None:
+    """The recorded ``Gone reason``, or ``None`` when it is missing or not one of the four."""
+    reason = _text(item, GONE_REASON_FIELD)
+    return reason if reason in GONE_REASONS else None
+
+
+def _name(item: dict[str, Any]) -> str:
+    return item.get("name") or "This item"
+
+
 def read_item_state(item: dict[str, Any], today: date) -> ItemState:
-    """The state of ``item`` (as Homebox returned it) on the day ``today``."""
+    """The state of ``item`` (as Homebox returned it) on the day ``today``. Archived wins: a gone
+    item has no loan, whatever its fields say."""
+    if item.get("archived"):
+        reason = _gone_reason(item)
+        sold = reason == "Sold"
+        return ItemState(
+            status="gone",
+            gone=GoneState(
+                reason=reason,  # ty: ignore[invalid-argument-type] - one of GONE_REASONS
+                date=_text(item, GONE_DATE_FIELD) if reason else None,
+                buyer=_clean(item.get("soldTo")) if sold else None,
+                price=(item.get("soldPrice") or None) if sold else None,
+            ),
+        )
     lent_to = _text(item, LENT_TO_FIELD)
     if not lent_to:
         return ItemState()
@@ -112,6 +195,10 @@ def _lend(item: dict[str, Any], change: Lend, today: date) -> tuple[StateWrite, 
     borrower = change.borrower.strip()
     if not borrower:
         raise HTTPException(status_code=422, detail="Who is it lent to?")
+    if item.get("archived"):
+        back = _back(item)
+        lend, _ = _lend(_without_loan(item), change, today)  # as at home: a new loan
+        return StateWrite(fields={**back.fields, **lend.fields}, entity=back.entity), f"Back and lent to {borrower}"
     current = _text(item, LENT_TO_FIELD)
     same_borrower = current is not None and current.casefold() == borrower.casefold()
     since = change.lent_since or (_date(_text(item, LENT_SINCE_FIELD)) if same_borrower else None) or today
@@ -126,9 +213,82 @@ def _lend(item: dict[str, Any], change: Lend, today: date) -> tuple[StateWrite, 
 
 
 def _returned(item: dict[str, Any]) -> tuple[StateWrite, str]:
-    if not _text(item, LENT_TO_FIELD):
-        raise HTTPException(status_code=409, detail=f"{item.get('name') or 'This item'} is not lent out")
-    return StateWrite(fields=dict.fromkeys((LENT_TO_FIELD, LENT_SINCE_FIELD, DUE_BACK_FIELD))), "Returned"
+    if not _text(item, LENT_TO_FIELD) or item.get("archived"):
+        raise HTTPException(status_code=409, detail=f"{_name(item)} is not lent out")
+    return StateWrite(fields=dict.fromkeys(_LOAN_FIELDS)), "Returned"
+
+
+_LOAN_FIELDS = (LENT_TO_FIELD, LENT_SINCE_FIELD, DUE_BACK_FIELD)
+
+
+def _without_loan(item: dict[str, Any]) -> dict[str, Any]:
+    """A gone ``item`` as if it were at home: no ``archived``, no leftover loan fields (they start
+    no "same borrower")."""
+    fields = [f for f in item.get("fields") or [] if f.get("name") not in _LOAN_FIELDS]
+    return {**item, "archived": False, "fields": fields}
+
+
+def _notes_line(reason: str, who: str | None, note: str | None) -> str | None:
+    """The Notes line Gone appends for a reason other than Sold, e.g.
+    ``Gone: given away to Lisa · box of cables``; ``None`` when there is nothing to say."""
+    if not (who or note):
+        return None
+    line = f"Gone: {reason.lower()}" + (f" to {who}" if who else "")
+    return f"{line} · {note}" if note else line
+
+
+def _gone(item: dict[str, Any], change: Gone, today: date) -> tuple[StateWrite, str]:
+    if change.reason not in GONE_REASONS:
+        raise HTTPException(status_code=422, detail="Why is it gone? Sold, Given away, Thrown away or Lost")
+    if change.price is not None and change.price < 0:
+        raise HTTPException(status_code=422, detail="The price cannot be negative")
+    if item.get("archived"):
+        raise HTTPException(status_code=409, detail=f"{_name(item)} is already gone")
+    day = (change.gone_date or today).isoformat()
+    who = _clean({"Sold": change.buyer, "Given away": change.recipient}.get(change.reason))
+    note = _clean(change.note)
+    entity: dict[str, Any] = {"archived": True}
+    if change.reason == "Sold":
+        entity.update(soldDate=day, soldTo=who or "", soldPrice=change.price or 0, soldNotes=note or "")
+    elif line := _notes_line(change.reason, who, note):
+        notes = (item.get("notes") or "").rstrip("\n")
+        entity["notes"] = f"{notes}\n{line}" if notes else line
+    fields: dict[str, str | None] = {
+        **dict.fromkeys(_LOAN_FIELDS),
+        GONE_REASON_FIELD: change.reason,
+        GONE_DATE_FIELD: day,
+    }
+    return StateWrite(fields=fields, entity=entity), f"Gone: {change.reason.lower()}" + (f" to {who}" if who else "")
+
+
+def _back(item: dict[str, Any]) -> StateWrite:
+    """What brings a gone item back: un-archived, gone and sold fields cleared, its Notes line out."""
+    entity: dict[str, Any] = {"archived": False, **_UNSOLD}
+    notes = _notes_without_line(item.get("notes") or "", _gone_reason(item))
+    if notes is not None:
+        entity["notes"] = notes
+    return StateWrite(fields=dict.fromkeys((GONE_REASON_FIELD, GONE_DATE_FIELD)), entity=entity)
+
+
+def _notes_without_line(notes: str, reason: str | None) -> str | None:
+    """``notes`` without the last line that reads as one ``Gone`` writes for ``reason``, or ``None``
+    when there is none: a line edited out of that shape (or no recorded reason) leaves Notes alone.
+    Homebox keeps no copy of the line, so its shape is how it is recognised."""
+    if reason not in _LINE_REASONS:
+        return None
+    to = " to .+?" if reason == "Given away" else ""
+    shape = re.compile(rf"Gone: {re.escape(reason.lower())}(?:{to})?(?: · .+)?")
+    lines = notes.split("\n")
+    for index in reversed(range(len(lines))):
+        if shape.fullmatch(lines[index].strip()):
+            return "\n".join(lines[:index] + lines[index + 1 :])
+    return None
+
+
+def _not_gone(item: dict[str, Any]) -> tuple[StateWrite, str]:
+    if not item.get("archived"):
+        raise HTTPException(status_code=409, detail=f"{_name(item)} is not gone")
+    return _back(item), "Not gone after all"
 
 
 def _undo(item: dict[str, Any], snapshot: StateUndo) -> tuple[StateWrite, str]:
@@ -145,11 +305,26 @@ _CHANGED_SINCE = "The item has changed since; nothing was undone"
 def _plan(item: dict[str, Any], change: StateChange, today: date) -> tuple[StateWrite, str]:
     match change:
         case Lend():
-            return _lend(item, change, today)
+            write, message = _lend(item, change, today)
         case Returned():
-            return _returned(item)
+            write, message = _returned(item)
+        case Gone():
+            write, message = _gone(item, change, today)
+        case NotGone():
+            write, message = _not_gone(item)
         case Undo():
             return _undo(item, change.snapshot)
+    return _drop_stale_gone(item, write), message
+
+
+def _drop_stale_gone(item: dict[str, Any], write: StateWrite) -> StateWrite:
+    """``Gone reason`` / ``Gone date`` on an item that isn't archived mean nothing: a change drops them."""
+    if item.get("archived"):
+        return write
+    stale = [name for name in (GONE_REASON_FIELD, GONE_DATE_FIELD) if _text(item, name) and name not in write.fields]
+    if not stale:
+        return write
+    return StateWrite(fields={**write.fields, **dict.fromkeys(stale)}, entity=write.entity)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -196,3 +371,18 @@ async def change_item_state(
         undo=StateUndo(before=before, after=write),
         state=read_item_state(updated or item, today),
     )
+
+
+async def lend_with_borrowers(
+    client: HomeboxClient, token: str, item_id: str, change: Lend, borrowers: Borrowers, *, today: date
+) -> StateChangeResponse:
+    """Lend through the Borrower list: the known spelling is written, the name is remembered once
+    the loan was made. Every Lend goes through here (item page, chat, bulk actions)."""
+
+    async def seed() -> list[str]:
+        return await client.get_field_values(token, LENT_TO_FIELD)
+
+    borrower = await borrowers.resolve(change.borrower, seed)
+    result = await change_item_state(client, token, item_id, replace(change, borrower=borrower), today=today)
+    await borrowers.record(borrower, seed)
+    return result

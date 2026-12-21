@@ -20,11 +20,27 @@ class LoanState(BaseModel):
     daysOverdue: int = 0
 
 
-class ItemState(BaseModel):
-    """Where the item stands. #90 adds ``"gone"`` and a ``gone`` block (archived wins over a loan)."""
+type GoneReason = Literal["Sold", "Given away", "Thrown away", "Lost"]
+"""Why an item is Gone: the values of the ``Gone reason`` custom field."""
 
-    status: Literal["home", "lent"] = "home"
+
+class GoneState(BaseModel):
+    """Gone: the item is archived in Homebox. ``reason`` ``None`` = "reason not recorded" (archived in
+    Homebox's UI); ``date`` is ``Gone date`` (``YYYY-MM-DD``). For Sold, ``buyer`` / ``price`` are
+    Homebox's ``soldTo`` / ``soldPrice`` (``None`` when not given)."""
+
+    reason: GoneReason | None = None
+    date: str | None = None
+    buyer: str | None = None
+    price: float | None = None
+
+
+class ItemState(BaseModel):
+    """Where the item stands: at home, lent out (``loan``) or gone (``gone``). Archived wins over a loan."""
+
+    status: Literal["home", "lent", "gone"] = "home"
     loan: LoanState | None = None
+    gone: GoneState | None = None
 
 
 class StateWrite(BaseModel):
@@ -68,3 +84,17 @@ class LendRequest(BaseModel):
     borrower: str
     lent_since: date | None = Field(default=None, alias="lentSince")
     due_back: date | None = Field(default=None, alias="dueBack")
+
+
+class GoneRequest(BaseModel):
+    """``POST /items/{id}/state/gone``. ``date`` omitted: today. Sold takes ``buyer`` and ``price``,
+    Given away ``recipient``; every reason takes a ``note``. What a reason doesn't take is ignored."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    reason: GoneReason
+    gone_date: date | None = Field(default=None, alias="date")
+    buyer: str | None = None
+    price: float | None = Field(default=None, ge=0)
+    recipient: str | None = None
+    note: str | None = None

@@ -68,7 +68,7 @@ def test_returned_then_undo_puts_the_loan_back() -> None:
 
     returned = client.post("/items/item-1/state/returned", headers=DEVICE_TODAY)
     assert returned.status_code == 200
-    assert returned.json()["state"] == {"status": "home", "loan": None}
+    assert returned.json()["state"] == {"status": "home", "loan": None, "gone": None}
 
     undone = client.post("/items/item-1/state/undo", json=returned.json()["undo"], headers=DEVICE_TODAY)
 
@@ -135,3 +135,45 @@ def test_a_refused_lend_is_not_remembered(tmp_path: Path) -> None:
 
     assert [b["name"] for b in json.loads(file.read_text())["borrowers"]] == ["Jonas"]  # only the seed
     assert all(b["used"] is None for b in json.loads(file.read_text())["borrowers"])
+
+
+def test_gone_then_not_gone_through_the_endpoints() -> None:
+    client, stub = _make({**_item(), "soldTo": "", "soldPrice": 0, "soldDate": ""})
+
+    gone = client.post(
+        "/items/item-1/state/gone",
+        json={"reason": "Sold", "date": "2026-12-18", "buyer": "Max", "price": 40, "note": "eBay"},
+        headers=DEVICE_TODAY,
+    )
+
+    assert gone.status_code == 200
+    assert gone.json()["message"] == "Gone: sold to Max"
+    assert gone.json()["state"] == {
+        "status": "gone",
+        "loan": None,
+        "gone": {"reason": "Sold", "date": "2026-12-18", "buyer": "Max", "price": 40.0},
+    }
+    assert (stub.item["archived"], stub.item["soldDate"]) == (True, "2026-12-18")
+
+    back = client.post("/items/item-1/state/not-gone", headers=DEVICE_TODAY)
+
+    assert back.status_code == 200
+    assert back.json()["state"]["status"] == "home"
+    assert stub.item["archived"] is False
+
+
+def test_gone_refuses_an_unknown_reason_a_negative_price_and_unknown_keys() -> None:
+    client, stub = _make(_item())
+
+    for body in ({"reason": "Burnt"}, {"reason": "Sold", "price": -1}, {"reason": "Lost", "where": "x"}):
+        assert client.post("/items/item-1/state/gone", json=body).status_code == 422
+    assert stub.update_calls == []
+
+
+def test_not_gone_on_an_item_at_home_is_a_conflict() -> None:
+    client, _ = _make(_item())
+
+    response = client.post("/items/item-1/state/not-gone")
+
+    assert response.status_code == 409
+    assert "is not gone" in response.json()["detail"]

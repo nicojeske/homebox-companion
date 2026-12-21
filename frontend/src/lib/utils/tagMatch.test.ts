@@ -93,6 +93,10 @@ describe('pickerRows', () => {
 		const rows = pickerRows('hose', TAGS, none, []);
 		expect(rows.map((r) => (r.kind === 'tag' ? r.tag.id : 'create'))).toEqual(['3', 'create']);
 	});
+	it('does not flag Create with a close Tag that is already a chip', () => {
+		const rows = pickerRows('Powertool', TAGS, new Set(['1']), []);
+		expect(rows).toEqual([{ kind: 'create', name: 'Powertool', nearDuplicates: [] }]);
+	});
 	it('offers no Create when the matching Tag is already chosen', () => {
 		expect(pickerRows('kitchen', TAGS, new Set(['2']), [])).toEqual([]);
 	});

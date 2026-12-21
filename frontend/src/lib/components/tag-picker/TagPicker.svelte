@@ -12,9 +12,10 @@
 	 * The Tag picker (spec #40, Tag picker): removable chips and a type-ahead over the Tags that
 	 * exist in Homebox. The box empty shows Recent (the last 8 picked on this device). A typed name
 	 * that normalises to an existing Tag picks it (no Create row); Create appears only when nothing
-	 * matches, flagged when an existing Tag is close. Enter picks the top row, Backspace in an empty
-	 * box removes the last chip, Esc cancels. The check, Enter in an empty box or a press outside
-	 * calls `onsave` with the exact list of Tag ids.
+	 * matches, flagged when an existing Tag is close. Create adds a chip only: the new Tags are made
+	 * in Homebox when the picker saves, so Esc leaves nothing behind. Enter picks the top row,
+	 * Backspace in an empty box removes the last chip, Esc cancels. The check, Enter in an empty box
+	 * or a press outside creates the new Tags and calls `onsave` with the exact list of Tag ids.
 	 *
 	 * Offering a suggested Tag name (quick-add, "Fill empty fields from photos" later): pass
 	 * `suggestions` (shown as dashed "+ name" chips), or call the exported `addByName(name)`. A name
@@ -62,8 +63,18 @@
 	/** The row Enter would pick. */
 	let active = $state(0);
 
+	/** Chips for Tags to create on save carry this id prefix (never a Homebox id). */
+	const NEW_PREFIX = 'new:';
+	const isNew = (tag: TagLike) => tag.id.startsWith(NEW_PREFIX);
+
 	const chosenIds = $derived(new Set(chosen.map((tag) => tag.id)));
-	const rows = $derived(pickerRows(query, tagStore.tags, chosenIds, recent));
+	// A new chip counts as a Tag while typing, so typing its name again offers no second Create.
+	const known = $derived([...tagStore.tags, ...chosen.filter(isNew)]);
+	const rows = $derived(pickerRows(query, known, chosenIds, recent));
+	/** Recent has Tags, all of them already chips (the empty list then says so). */
+	const recentAllChosen = $derived(
+		recent.some((tag) => tagStore.tags.some((t) => t.id === tag.id))
+	);
 	const openSuggestions = $derived(
 		suggestions.filter((name) => {
 			const r = resolveTagName(name, tagStore.tags);
@@ -81,7 +92,7 @@
 		if (!tagStore.fetched) void tagStore.fetchTags().catch(() => undefined);
 		if (initialName) void addByName(initialName);
 		const outside = (event: PointerEvent) => {
-			if (root && event.target instanceof Node && !root.contains(event.target)) save();
+			if (root && event.target instanceof Node && !root.contains(event.target)) void save();
 		};
 		document.addEventListener('pointerdown', outside, true);
 		return () => document.removeEventListener('pointerdown', outside, true);
@@ -104,24 +115,25 @@
 		input?.focus();
 	}
 
-	async function create(name: string): Promise<void> {
-		if (creating) return;
-		creating = true;
-		createError = null;
-		try {
-			const tag = await tagsApi.create({ name });
-			tagStore.addTag(tag);
-			pick({ id: tag.id, name: tag.name });
-		} catch {
-			createError = `Could not create "${name}". Try again.`;
-		} finally {
-			creating = false;
-		}
+	function choose(row: (typeof rows)[number]): void {
+		pick(row.kind === 'tag' ? row.tag : { id: `${NEW_PREFIX}${row.name}`, name: row.name });
 	}
 
-	function choose(row: (typeof rows)[number]): void {
-		if (row.kind === 'tag') pick(row.tag);
-		else void create(row.name);
+	/** Make the new chips' Tags in Homebox, in order; false (with the reason) when one fails. */
+	async function createNewTags(): Promise<boolean> {
+		for (const pending of chosen.filter(isNew)) {
+			try {
+				const made = await tagsApi.create({ name: pending.name });
+				tagStore.addTag(made);
+				const tag = { id: made.id, name: made.name };
+				chosen = chosen.map((t) => (t.id === pending.id ? tag : t));
+				picked = picked.map((t) => (t.id === pending.id ? tag : t));
+			} catch {
+				createError = `Could not create "${pending.name}". Try again.`;
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -143,8 +155,13 @@
 		return 'typed';
 	}
 
-	function save(): void {
+	async function save(): Promise<void> {
 		if (saving || creating) return;
+		creating = true;
+		createError = null;
+		const made = await createNewTags();
+		creating = false;
+		if (!made) return;
 		recent = recordRecentTags(picked.filter((tag) => !initialIds.has(tag.id)));
 		onsave(chosen.map((tag) => tag.id));
 	}
@@ -157,7 +174,7 @@
 			event.preventDefault();
 			const row = rows[active];
 			if (row) choose(row);
-			else if (!query.trim()) save();
+			else if (!query.trim()) void save();
 		} else if (event.key === 'Backspace' && query === '' && chosen.length > 0) {
 			event.preventDefault();
 			remove(chosen[chosen.length - 1]);
@@ -216,7 +233,7 @@
 				disabled={saving}
 			/>
 		</div>
-		<Button variant="primary" size="sm" onclick={save} loading={saving}>
+		<Button variant="primary" size="sm" onclick={() => void save()} loading={saving || creating}>
 			<Check size={16} strokeWidth={2.5} />
 			<span class="sr-only">Save tags</span>
 		</Button>
@@ -258,7 +275,11 @@
 				{/each}
 			</ul>
 			{#if rows.length === 0}
-				<p class="px-md py-sm text-caption text-ink-pencil">No recent tags yet. Type to search.</p>
+				<p class="px-md py-sm text-caption text-ink-pencil">
+					{recentAllChosen
+						? 'Every recent tag is on. Type to search.'
+						: 'No recent tags yet. Type to search.'}
+				</p>
 			{/if}
 		</div>
 	{/if}

@@ -49,14 +49,53 @@ describe('TagPicker', () => {
 		expect(options[1]).toHaveTextContent('already exists · did you mean Power-Tools?');
 	});
 
-	it('creates a new Tag and adds the chip', async () => {
+	it('adds a new Tag as a chip and creates it in Homebox only on save', async () => {
 		const { box, onsave } = await open([]);
 		await fireEvent.input(box, { target: { value: 'Bicycle' } });
 		await fireEvent.keyDown(box, { key: 'Enter' });
-		await waitFor(() => expect(mocks.create).toHaveBeenCalledWith({ name: 'Bicycle' }));
 		expect(await screen.findByRole('button', { name: 'Remove Bicycle' })).toBeInTheDocument();
+		expect(mocks.create).not.toHaveBeenCalled();
+
 		await fireEvent.click(screen.getByRole('button', { name: 'Save tags' }));
-		expect(onsave).toHaveBeenCalledWith(['new']);
+
+		await waitFor(() => expect(onsave).toHaveBeenCalledWith(['new']));
+		expect(mocks.create).toHaveBeenCalledWith({ name: 'Bicycle' });
+		expect(JSON.parse(localStorage.getItem(RECENT_TAGS_KEY)!)).toEqual([
+			{ id: 'new', name: 'Bicycle' },
+		]);
+	});
+
+	it('creates nothing when a new Tag is discarded with Esc or removed', async () => {
+		const { box, onsave, oncancel } = await open([]);
+		await fireEvent.input(box, { target: { value: 'Bicycle' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		await fireEvent.input(box, { target: { value: 'Bicycle' } });
+		expect(screen.queryByText(/Create/)).not.toBeInTheDocument();
+
+		await fireEvent.keyDown(box, { key: 'Escape' });
+
+		expect(oncancel).toHaveBeenCalled();
+		expect(onsave).not.toHaveBeenCalled();
+		expect(mocks.create).not.toHaveBeenCalled();
+	});
+
+	it('keeps the picker open with the reason when creating a new Tag fails on save', async () => {
+		mocks.create.mockRejectedValue(new Error('down'));
+		const { box, onsave } = await open([]);
+		await fireEvent.input(box, { target: { value: 'Bicycle' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Save tags' }));
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('Could not create "Bicycle"');
+		expect(onsave).not.toHaveBeenCalled();
+	});
+
+	it('with every recent Tag already a chip, does not claim there are none', async () => {
+		localStorage.setItem(RECENT_TAGS_KEY, JSON.stringify([EXISTING[1]]));
+		await open();
+		expect(screen.queryByText(/No recent tags yet/)).not.toBeInTheDocument();
+		expect(screen.getByText('Every recent tag is on. Type to search.')).toBeInTheDocument();
 	});
 
 	it('shows Recent Tags with an empty box, and records the picked ones on save', async () => {

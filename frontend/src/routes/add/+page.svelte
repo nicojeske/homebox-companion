@@ -39,8 +39,9 @@
 			// The default checks a location against the tree: it has to be loaded first.
 			if (locationStore.flatList.length === 0) await locationNavigator.loadTree();
 			if (gone) return;
-			// Coming back after a save starts a new add (the location stays), not the old card.
-			if (quickAdd.phase === 'saved') quickAdd.addAnother();
+			// Coming back after a save starts a new add (the location stays), not the old card;
+			// photos that did not upload keep the card (and its Retry) until they go up or are let go.
+			if (quickAdd.phase === 'saved' && quickAdd.photoSummary.failed === 0) quickAdd.addAnother();
 			// The draft from an earlier visit comes back first; presets then meet it (and offer
 			// "Add to current draft" / "Start new"). Watching starts after, so it never saves
 			// the empty form over a draft that is still to be read.

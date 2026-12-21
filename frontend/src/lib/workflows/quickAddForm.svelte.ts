@@ -13,7 +13,7 @@
  */
 import type { BarcodeLookup } from '$lib/api/barcode';
 import type { HolderRef } from '$lib/api/entities';
-import type { QuickAddRequest } from '$lib/api/items';
+import type { DraftValues, QuickAddRequest } from '$lib/api/items';
 import { matchKey, resolveTagName, type TagLike } from '$lib/utils/tagMatch';
 
 export type FieldSource = 'lookup' | 'ai' | 'scan' | 'printed' | 'lastUsed' | 'locationPage';
@@ -73,6 +73,20 @@ export const MORE_FIELDS: readonly FieldName[] = [
 	'barcode',
 ];
 
+/**
+ * The form fields whose text can fill an existing item's empty field (This is it) and goes in the
+ * one-call save, with the server's key for each; the order is the order This is it names them.
+ */
+export const DRAFT_VALUE_FIELDS: readonly { name: FieldName; key: keyof DraftValues }[] = [
+	{ name: 'description', key: 'description' },
+	{ name: 'manufacturer', key: 'manufacturer' },
+	{ name: 'model', key: 'modelNumber' },
+	{ name: 'serial', key: 'serialNumber' },
+	{ name: 'price', key: 'purchasePrice' },
+	{ name: 'purchasedFrom', key: 'purchaseFrom' },
+	{ name: 'notes', key: 'notes' },
+];
+
 export interface FormLocation {
 	id: string;
 	/** The full path ("Garage › Shelf A"). */
@@ -109,6 +123,8 @@ export interface FormSnapshot {
 	moveFrom?: HolderRef | null;
 	/** Quantity was typed or set by a scan (not just its untouched default 1). */
 	quantityTouched?: boolean;
+	/** Items the person turned down with "It's another one" on the barcode sheet. */
+	rejectedDuplicates?: string[];
 }
 
 function emptyField(name: FieldName): FieldState {
@@ -128,6 +144,9 @@ export class QuickAddForm {
 	private _tagOffers = $state<string[]>([]);
 	private _moveFrom = $state<HolderRef | null>(null);
 	private _quantityTouched = $state(false);
+	private _rejectedDuplicates = $state<string[]>([]);
+	private _tagsEditing = $state(false);
+	private tagWaiters: (() => void)[] = [];
 
 	field(name: FieldName): FieldState {
 		return this.fields[name];
@@ -139,6 +158,44 @@ export class QuickAddForm {
 
 	get tags(): TagLike[] {
 		return this._tags;
+	}
+
+	/** Existing items the person said this draft is not ("It's another one"): Save's check skips them. */
+	get rejectedDuplicates(): readonly string[] {
+		return this._rejectedDuplicates;
+	}
+
+	rejectDuplicates(ids: readonly string[]): void {
+		this._rejectedDuplicates = [
+			...this._rejectedDuplicates,
+			...ids.filter((id) => !this._rejectedDuplicates.includes(id)),
+		];
+	}
+
+	/** The tag picker is open: its picked Tags reach the form only when it answers. */
+	get tagsEditing(): boolean {
+		return this._tagsEditing;
+	}
+
+	setTagsEditing(editing: boolean): void {
+		this._tagsEditing = editing;
+		if (editing) return;
+		this.tagWaiters.splice(0).forEach((resolve) => resolve());
+	}
+
+	/**
+	 * Resolves true once the tag picker is closed (a press on Save closes it, and it hands its
+	 * Tags over first); false when it is still open after `timeoutMs`.
+	 */
+	whenTagsSettled(timeoutMs: number): Promise<boolean> {
+		if (!this._tagsEditing) return Promise.resolve(true);
+		return new Promise((resolve) => {
+			const timer = setTimeout(() => resolve(false), timeoutMs);
+			this.tagWaiters.push(() => {
+				clearTimeout(timer);
+				resolve(true);
+			});
+		});
 	}
 
 	/** AI Tag names that did not become chips: the dashed "+ Tag" chips (#116). */
@@ -335,32 +392,33 @@ export class QuickAddForm {
 		return filled.length > 0 ? `More · ${filled.join(', ')}` : 'More';
 	}
 
+	/** The typed Price as a number, `undefined` when empty or not a number. */
+	private price(): number | undefined {
+		const text = this.fields.price.value.trim();
+		const price = Number(text.replace(',', '.'));
+		return text !== '' && Number.isFinite(price) ? price : undefined;
+	}
+
 	/** The one-call save's body. Throws while Name or Location is missing. */
 	request(): QuickAddRequest {
 		const location = this._location;
 		if (!this.canSave || !location) throw new Error(this.missingText);
 		const text = (n: FieldName) => this.fields[n].value.trim() || undefined;
 		const quantity = Math.trunc(Number(this.fields.quantity.value));
-		const price = Number(this.fields.price.value.trim().replace(',', '.'));
 		const body: QuickAddRequest = {
 			name: this.fields.name.value.trim(),
 			locationId: location.id,
 			quantity: Number.isFinite(quantity) && quantity >= 1 ? quantity : 1,
 			tagIds: this._tags.map((t) => t.id),
 		};
-		const optional = {
-			description: text('description'),
-			assetId: text('assetTag'),
-			manufacturer: text('manufacturer'),
-			modelNumber: text('model'),
-			serialNumber: text('serial'),
-			purchasePrice:
-				this.fields.price.value.trim() !== '' && Number.isFinite(price) ? price : undefined,
-			purchaseFrom: text('purchasedFrom'),
-			notes: text('notes'),
-			barcode: text('barcode'),
-		};
-		for (const [key, value] of Object.entries(optional)) {
+		for (const { name, key } of DRAFT_VALUE_FIELDS) {
+			const value = key === 'purchasePrice' ? this.price() : text(name);
+			if (value !== undefined) Object.assign(body, { [key]: value });
+		}
+		for (const [key, value] of [
+			['assetId', text('assetTag')],
+			['barcode', text('barcode')],
+		] as const) {
 			if (value !== undefined) Object.assign(body, { [key]: value });
 		}
 		if (body.assetId && this._moveFrom) body.moveTagFrom = this._moveFrom.id;
@@ -378,6 +436,7 @@ export class QuickAddForm {
 			tagOffers: this._tagOffers,
 			moveFrom: this._moveFrom,
 			quantityTouched: this._quantityTouched,
+			rejectedDuplicates: this._rejectedDuplicates,
 		}) as FormSnapshot;
 	}
 
@@ -398,6 +457,7 @@ export class QuickAddForm {
 		this._aiTagIds = [...(snapshot.aiTagIds ?? [])];
 		this._tagOffers = [...(snapshot.tagOffers ?? [])];
 		this._moveFrom = snapshot.moveFrom ? { ...snapshot.moveFrom } : null;
+		this._rejectedDuplicates = [...(snapshot.rejectedDuplicates ?? [])];
 		// Drafts from before the flag: a quantity other than the default was surely set.
 		this._quantityTouched =
 			snapshot.quantityTouched ??
@@ -432,6 +492,7 @@ export class QuickAddForm {
 		this._lookup = null;
 		this._moveFrom = null;
 		this._quantityTouched = false;
+		this._rejectedDuplicates = [];
 		if (options.keepLocation && this._location) this._location.source = 'lastUsed';
 		else this._location = null;
 	}

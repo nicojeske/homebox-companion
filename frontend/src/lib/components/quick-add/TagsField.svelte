@@ -24,6 +24,12 @@
 		offered = name;
 		open = true;
 	}
+
+	// Save waits for the picker to hand its Tags over (a press on Save closes it).
+	$effect(() => {
+		form.setTagsEditing(open);
+		return () => form.setTagsEditing(false);
+	});
 </script>
 
 <div

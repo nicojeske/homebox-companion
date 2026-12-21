@@ -4,10 +4,11 @@
  * the draft can give it (each line ticked); `ThisIsIt.apply` writes the ticked lines (fields,
  * tag and move in one call through the item state service, then the photo uploads), toasts
  * with an Undo that puts it all back, and clears the draft. Nothing the existing item already
- * has is overwritten: the lines only offer what is empty there.
+ * has is overwritten: the lines only offer what is empty there. `choose`, `justOpen` and
+ * `confirmOpen` hold the view's decisions: checklist, open at once, or ask before dropping the draft.
  */
 import { items, type FromDraftBody, type StateChangeResult } from '$lib/api/items';
-import { searchCounts } from '$lib/search/counts.svelte';
+import { refreshAfterItemWrite } from '$lib/services/itemStateChange';
 import { undoableToast } from '$lib/services/undoableToast';
 import { showToast } from '$lib/stores/ui.svelte';
 import type { DuplicateCandidate } from '$lib/api/items';
@@ -16,19 +17,21 @@ import { isTagged } from '$lib/utils/assetId';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { itemDetailWorkflow } from './item-detail.svelte';
 import {
+	DRAFT_VALUE_FIELDS,
 	FIELD_LABELS,
 	FIELD_NAMES,
-	type FieldName,
 	type QuickAddForm,
 } from './quickAddForm.svelte';
 import type { QuickAddPhotos } from './quickAddPhotos.svelte';
 
 /**
- * How long an uploaded photo is left alone before Undo deletes it: Homebox makes a thumbnail
- * for each upload, and deleting a photo before that can lock Homebox up (docs/homebox-api.md,
- * Photos). The API shows no thumbnail state, so Undo waits this long after the upload.
+ * Undo deletes the photos This is it uploaded, but only once Homebox has made each one's
+ * thumbnail: deleting a photo before that can lock Homebox up (docs/homebox-api.md, Photos). The
+ * item detail says it (`attachments[].hasThumbnail`), so Undo asks every `THUMBNAIL_POLL_MS` and
+ * gives up on a photo after `THUMBNAIL_WAIT_MS` (it is then left in place and reported).
  */
-export const THUMBNAIL_GRACE_MS = 3000;
+export const THUMBNAIL_POLL_MS = 1000;
+export const THUMBNAIL_WAIT_MS = 30_000;
 
 export type LineKey = 'photos' | 'tag' | 'fields' | 'move';
 
@@ -40,41 +43,18 @@ export interface ThisIsItLine {
 	body: FromDraftBody;
 }
 
-/** The draft fields This is it can fill, in the order the line names them. */
-const FILLABLE: {
-	name: FieldName;
-	label: string;
-	key: keyof NonNullable<FromDraftBody['values']>;
-}[] = [
-	{ name: 'description', label: FIELD_LABELS.description, key: 'description' },
-	{ name: 'manufacturer', label: FIELD_LABELS.manufacturer, key: 'manufacturer' },
-	{ name: 'model', label: FIELD_LABELS.model, key: 'modelNumber' },
-	{ name: 'serial', label: FIELD_LABELS.serial, key: 'serialNumber' },
-	{ name: 'price', label: FIELD_LABELS.price, key: 'purchasePrice' },
-	{ name: 'purchasedFrom', label: FIELD_LABELS.purchasedFrom, key: 'purchaseFrom' },
-	{ name: 'notes', label: FIELD_LABELS.notes, key: 'notes' },
-];
-
 const blank = (text: string | number | null | undefined): boolean =>
 	text === null || text === undefined || text === 0 || String(text).trim() === '';
 
 function fieldsLine(form: QuickAddForm, item: ItemDetail): ThisIsItLine | null {
 	const values: NonNullable<FromDraftBody['values']> = {};
 	const names: string[] = [];
-	for (const { name, label, key } of FILLABLE) {
+	for (const { name, key } of DRAFT_VALUE_FIELDS) {
+		const label = FIELD_LABELS[name];
 		const text = form.field(name).value.trim();
 		if (!text) continue;
-		const current: string | number | null | undefined =
-			key === 'modelNumber'
-				? item.modelNumber
-				: key === 'serialNumber'
-					? item.serialNumber
-					: key === 'purchasePrice'
-						? item.purchasePrice
-						: key === 'purchaseFrom'
-							? item.purchaseFrom
-							: item[key];
-		if (!blank(current)) continue;
+		// The item detail names these keys as the draft does.
+		if (!blank(item[key])) continue;
 		if (key === 'purchasePrice') {
 			const price = Number(text.replace(',', '.'));
 			if (!Number.isFinite(price) || price <= 0) continue;
@@ -131,7 +111,8 @@ export function planLines(
 			: null,
 		(() => {
 			const tag = form.field('assetTag').value.trim();
-			return tag && !isTagged(item.assetId)
+			// A tag still held elsewhere (Move tag here is pending) cannot go on this item.
+			return tag && !form.moveFrom && !isTagged(item.assetId)
 				? {
 						key: 'tag' as const,
 						label: `Put tag ${tag} on it`,
@@ -156,6 +137,21 @@ function newAttachmentIds(answer: unknown, known: string[]): string[] {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** Whether the photo may be deleted: it has its thumbnail, or it is no longer on the item. */
+async function thumbnailReady(itemId: string, attachmentId: string): Promise<boolean> {
+	const deadline = Date.now() + THUMBNAIL_WAIT_MS;
+	for (;;) {
+		try {
+			const attachment = (await items.get(itemId)).attachments.find((a) => a.id === attachmentId);
+			if (!attachment || attachment.hasThumbnail) return true;
+		} catch {
+			// A failed read is asked again until the deadline.
+		}
+		if (Date.now() >= deadline) return false;
+		await sleep(THUMBNAIL_POLL_MS);
+	}
+}
+
 export class ThisIsIt {
 	private _target = $state<DuplicateCandidate | null>(null);
 	private _item = $state<ItemDetail | null>(null);
@@ -163,6 +159,7 @@ export class ThisIsIt {
 	private _loading = $state(false);
 	private _applying = $state(false);
 	private _error = $state<string | null>(null);
+	private _confirming = $state<DuplicateCandidate | null>(null);
 
 	constructor(
 		private readonly form: QuickAddForm,
@@ -238,6 +235,50 @@ export class ThisIsIt {
 		}
 	}
 
+	/** The Just open question is up: the existing item that opens once it is answered. */
+	get confirming(): DuplicateCandidate | null {
+		return this._confirming;
+	}
+
+	/**
+	 * What This is it does on `candidate`: `'checklist'` (lines to tick), `'open'` (nothing to
+	 * give and the draft holds only presets: it is dropped, open the item), `'confirm'` (nothing
+	 * to give but the draft holds more: `confirming` asks first) or `'failed'`.
+	 */
+	async choose(
+		candidate: DuplicateCandidate,
+		signal?: AbortSignal
+	): Promise<'checklist' | 'open' | 'confirm' | 'failed'> {
+		const outcome = await this.begin(candidate, signal);
+		if (outcome === 'sheet') return 'checklist';
+		if (outcome === 'failed') return 'failed';
+		if (this.draftHoldsMore) {
+			this._confirming = candidate;
+			return 'confirm';
+		}
+		this.discard();
+		return 'open';
+	}
+
+	/** Just open (the sheet's or the checklist's button): ask before the draft is dropped. */
+	justOpen(candidate: DuplicateCandidate): void {
+		this.close();
+		this._confirming = candidate;
+	}
+
+	/** The question was answered yes: drop the draft; returns the item to open. */
+	confirmOpen(): string | null {
+		const target = this._confirming;
+		this._confirming = null;
+		if (!target) return null;
+		this.discard();
+		return target.id;
+	}
+
+	cancelConfirm(): void {
+		this._confirming = null;
+	}
+
 	toggle(key: LineKey): void {
 		const line = this._lines.find((l) => l.key === key);
 		if (line) line.checked = !line.checked;
@@ -252,7 +293,7 @@ export class ThisIsIt {
 	}
 
 	/** The ticked lines' one write, or `null` when none of them writes. */
-	private body(): FromDraftBody | null {
+	private writeBody(): FromDraftBody | null {
 		const body: FromDraftBody = {};
 		for (const line of this._lines) {
 			if (!line.checked) continue;
@@ -276,7 +317,7 @@ export class ThisIsIt {
 		this._applying = true;
 		this._error = null;
 		try {
-			const body = this.body();
+			const body = this.writeBody();
 			let result: StateChangeResult | null = null;
 			if (body) {
 				try {
@@ -285,17 +326,21 @@ export class ThisIsIt {
 					this._error = errorMessage(err, 'Could not update the item');
 					return false;
 				}
-				void searchCounts.refresh();
+				refreshAfterItemWrite();
 			}
-			const uploaded: { id: string; at: number }[] = [];
+			const uploaded: string[] = [];
 			let failed = 0;
 			if (this._lines.find((l) => l.key === 'photos')?.checked) {
 				const known = item.attachments.map((a) => a.id);
-				failed = await this.photos.uploadTo(async (file) => {
-					const answer = await items.uploadAttachment(target.id, file, { signal });
-					const at = Date.now();
-					newAttachmentIds(answer, known).forEach((id) => uploaded.push({ id, at }));
-				});
+				// The existing item keeps its own primary photo.
+				failed = await this.photos.uploadTo(
+					async (file, { primary }) => {
+						const answer = await items.uploadAttachment(target.id, file, { signal, primary });
+						newAttachmentIds(answer, known).forEach((id) => uploaded.push(id));
+					},
+					{ claimPrimary: false }
+				);
+				if (uploaded.length > 0) refreshAfterItemWrite();
 			}
 			const message = `Updated ${target.name} from your draft`;
 			undoableToast(
@@ -319,19 +364,19 @@ export class ThisIsIt {
 	private async undo(
 		itemId: string,
 		result: StateChangeResult | null,
-		uploaded: { id: string; at: number }[]
+		uploaded: string[]
 	): Promise<void> {
 		if (result) await items.undoState(itemId, result.undo);
 		let failed = 0;
-		for (const photo of uploaded) {
-			await sleep(Math.max(0, photo.at + THUMBNAIL_GRACE_MS - Date.now()));
+		for (const id of uploaded) {
 			try {
-				await items.deleteAttachment(itemId, photo.id);
+				if (!(await thumbnailReady(itemId, id))) throw new Error('no thumbnail yet');
+				await items.deleteAttachment(itemId, id);
 			} catch {
 				failed += 1;
 			}
 		}
-		void searchCounts.refresh();
+		refreshAfterItemWrite();
 		if (itemDetailWorkflow.item?.id === itemId) await itemDetailWorkflow.load(itemId);
 		if (failed > 0) throw new Error(`${failed} of the photos could not be removed`);
 	}

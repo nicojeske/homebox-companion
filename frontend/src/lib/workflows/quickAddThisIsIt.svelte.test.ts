@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 	upload: vi.fn(),
 	deleteAttachment: vi.fn(),
 	refreshCounts: vi.fn(),
+	revalidate: vi.fn(),
 	toast: vi.fn(),
 	load: vi.fn(),
 	shown: { id: null as string | null },
@@ -21,6 +22,9 @@ vi.mock('$lib/api/items', () => ({
 	},
 }));
 vi.mock('$lib/search/counts.svelte', () => ({ searchCounts: { refresh: mocks.refreshCounts } }));
+vi.mock('$lib/search/searchState.svelte', () => ({
+	searchState: { revalidate: mocks.revalidate },
+}));
 vi.mock('$lib/services/undoableToast', () => ({ undoableToast: mocks.toast }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: vi.fn() }));
 vi.mock('./item-detail.svelte', () => ({
@@ -36,7 +40,7 @@ import type { DuplicateCandidate } from '$lib/api/items';
 import type { ItemDetail } from '$lib/types';
 import { QuickAddForm } from './quickAddForm.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
-import { ThisIsIt, planLines } from './quickAddThisIsIt.svelte';
+import { THUMBNAIL_POLL_MS, ThisIsIt, planLines } from './quickAddThisIsIt.svelte';
 
 function existing(over: Partial<ItemDetail> = {}): ItemDetail {
 	return {
@@ -107,6 +111,13 @@ describe('planLines', () => {
 			existing({ assetId: '000-007', serialNumber: 'S-0' })
 		);
 		expect(labels(lines)).toEqual(['Add my 2 photos', 'Fill Model', 'Move it to Attic › Box']);
+	});
+
+	it('does not offer the tag while Move tag here is pending: its holder still has it', () => {
+		const { form, photos } = draft();
+		form.setMoveFrom({ id: 'holder', name: 'Saw', isLocation: false });
+		const lines = planLines(form, photos.items.length, existing());
+		expect(labels(lines)).not.toContain('Put tag 000-312 on it');
 	});
 
 	it('treats an automatic-zone asset ID as untagged', () => {
@@ -240,21 +251,73 @@ describe('ThisIsIt: apply', () => {
 		expect(discard).not.toHaveBeenCalled();
 	});
 
-	it('Undo puts the write back, then deletes the uploaded photos after Homebox had time for thumbnails', async () => {
+	it('Undo puts the write back, then deletes each uploaded photo only once Homebox made its thumbnail', async () => {
 		await flow.begin(candidate);
 		await flow.apply();
 		const undo = mocks.toast.mock.calls[0][1].run as () => Promise<void>;
 		mocks.undoState.mockResolvedValue(stateResult);
 		mocks.deleteAttachment.mockResolvedValue({});
+		const withThumbs = (n1: boolean, n2: boolean) =>
+			existing({
+				attachments: [
+					{ id: 'n1', hasThumbnail: n1 },
+					{ id: 'n2', hasThumbnail: n2 },
+				] as ItemDetail['attachments'],
+			});
+		mocks.get
+			.mockReset()
+			.mockResolvedValueOnce(withThumbs(false, false))
+			.mockResolvedValueOnce(withThumbs(true, false))
+			.mockResolvedValueOnce(withThumbs(true, false))
+			.mockResolvedValue(withThumbs(true, true));
 
 		const done = undo();
-		await vi.advanceTimersByTimeAsync(500);
+		await vi.advanceTimersByTimeAsync(10);
 		expect(mocks.deleteAttachment).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(THUMBNAIL_POLL_MS);
+		expect(mocks.deleteAttachment.mock.calls.map((c) => c[1])).toEqual(['n1']);
 		await vi.runAllTimersAsync();
 		await done;
 
 		expect(mocks.undoState).toHaveBeenCalledWith('old', stateResult.undo);
 		expect(mocks.deleteAttachment.mock.calls.map((c) => c[1])).toEqual(['n1', 'n2']);
+	});
+
+	it('Undo keeps a photo whose thumbnail never shows up, and says so', async () => {
+		await flow.begin(candidate);
+		await flow.toggle('tag');
+		await flow.apply();
+		const undo = mocks.toast.mock.calls[0][1].run as () => Promise<void>;
+		mocks.undoState.mockResolvedValue(stateResult);
+		mocks.get.mockReset().mockResolvedValue(
+			existing({
+				attachments: [
+					{ id: 'n1', hasThumbnail: false },
+					{ id: 'n2', hasThumbnail: false },
+				] as ItemDetail['attachments'],
+			})
+		);
+		const done = expect(undo()).rejects.toThrow('2 of the photos could not be removed');
+		await vi.runAllTimersAsync();
+		await done;
+		expect(mocks.deleteAttachment).not.toHaveBeenCalled();
+	});
+
+	it('refreshes the counts and an open Search after the write and after Undo', async () => {
+		await flow.begin(candidate);
+		await flow.toggle('photos');
+		await flow.apply();
+		expect(mocks.revalidate).toHaveBeenCalledTimes(1);
+		mocks.undoState.mockResolvedValue(stateResult);
+		await mocks.toast.mock.calls[0][1].run();
+		expect(mocks.revalidate).toHaveBeenCalledTimes(2);
+		expect(mocks.refreshCounts).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not claim the primary photo: the existing one stays', async () => {
+		await flow.begin(candidate);
+		await flow.apply();
+		expect(mocks.upload.mock.calls.map((c) => c[2].primary)).toEqual([false, false]);
 	});
 
 	it('Undo deletes nothing when the item changed since', async () => {
@@ -306,5 +369,54 @@ describe('ThisIsIt: begin', () => {
 		expect(flow.draftHoldsMore).toBe(false);
 		form.set('name', 'Drill', null);
 		expect(flow.draftHoldsMore).toBe(true);
+	});
+});
+
+describe('ThisIsIt: what the view does next', () => {
+	it('opens at once when there is nothing to tick and the draft holds only presets', async () => {
+		const discard = vi.fn();
+		const flow = new ThisIsIt(new QuickAddForm(), new QuickAddPhotos(), discard);
+		mocks.get.mockResolvedValue(existing());
+		expect(await flow.choose(candidate)).toBe('open');
+		expect(discard).toHaveBeenCalled();
+	});
+
+	it('asks first when the draft holds more than presets', async () => {
+		const form = new QuickAddForm();
+		form.set('name', 'Drill', null);
+		const discard = vi.fn();
+		const flow = new ThisIsIt(form, new QuickAddPhotos(), discard);
+		mocks.get.mockResolvedValue(existing());
+		expect(await flow.choose(candidate)).toBe('confirm');
+		expect(discard).not.toHaveBeenCalled();
+	});
+
+	it('shows the checklist when there is something to give', async () => {
+		const { form, photos } = draft();
+		const flow = new ThisIsIt(form, photos, vi.fn());
+		mocks.get.mockResolvedValue(existing());
+		expect(await flow.choose(candidate)).toBe('checklist');
+	});
+
+	it('Just open closes the checklist and asks first, and confirming discards the draft', () => {
+		const { form, photos } = draft();
+		const discard = vi.fn();
+		const flow = new ThisIsIt(form, photos, discard);
+		flow.justOpen(candidate);
+		expect(flow.confirming).toEqual(candidate);
+		expect(flow.open).toBe(false);
+		expect(discard).not.toHaveBeenCalled();
+		expect(flow.confirmOpen()).toBe('old');
+		expect(discard).toHaveBeenCalled();
+		expect(flow.confirming).toBeNull();
+	});
+
+	it('cancelling the question keeps the draft', () => {
+		const discard = vi.fn();
+		const flow = new ThisIsIt(new QuickAddForm(), new QuickAddPhotos(), discard);
+		flow.justOpen(candidate);
+		flow.cancelConfirm();
+		expect(flow.confirming).toBeNull();
+		expect(discard).not.toHaveBeenCalled();
 	});
 });

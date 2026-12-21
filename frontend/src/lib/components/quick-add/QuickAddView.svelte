@@ -6,6 +6,7 @@
 	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import type { DuplicateCandidate } from '$lib/api/items';
 	import LookupCard from './LookupCard.svelte';
@@ -53,47 +54,33 @@
 		if (add.saved) void goto(resolveNavHref(`/items/${add.saved.id}`));
 	}
 
-	// The duplicate sheet's Just open: confirm, then open the existing item and drop the draft.
-	let opening = $state<DuplicateCandidate | null>(null);
-
-	function openAndDiscard(target: DuplicateCandidate): void {
-		add.discardDraft();
+	function openExisting(id: string): void {
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
-		void goto(resolveNavHref(`/items/${target.id}`));
+		void goto(resolveNavHref(`/items/${id}`));
 	}
 
-	function justOpen(): void {
-		const target = opening;
-		if (!target) return;
-		opening = null;
-		openAndDiscard(target);
-	}
-
-	// This is it: the checklist of what the draft gives the existing item. With nothing to tick it
-	// just opens the item, asking first only when the draft holds more than presets.
+	// This is it and Just open: the workflow decides (`ThisIsIt.choose`, `confirmOpen`); the view
+	// only opens the item it names.
 	async function thisIsIt(candidate: DuplicateCandidate): Promise<void> {
-		const outcome = await add.thisIsIt.begin(candidate);
-		if (outcome !== 'nothing') return;
-		if (add.thisIsIt.draftHoldsMore) opening = candidate;
-		else openAndDiscard(candidate);
+		if ((await add.thisIsIt.choose(candidate)) === 'open') openExisting(candidate.id);
 	}
 
 	async function updateAndOpen(): Promise<void> {
 		const target = add.thisIsIt.target;
-		if (target && (await add.thisIsIt.apply())) {
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
-			void goto(resolveNavHref(`/items/${target.id}`));
-		}
+		if (target && (await add.thisIsIt.apply())) openExisting(target.id);
 	}
 
 	function justOpenFromChecklist(): void {
 		const target = add.thisIsIt.target;
-		add.thisIsIt.close();
-		opening = target;
+		if (target) add.thisIsIt.justOpen(target);
+	}
+
+	function confirmJustOpen(): void {
+		const id = add.thisIsIt.confirmOpen();
+		if (id) openExisting(id);
 	}
 
 	// A preset way in while a draft exists: Add to current draft (toast with Undo) or Start new.
-	const UNDO_TOAST_MS = 10_000;
 	let confirmingNew = $state(false);
 
 	function addToDraft(): void {
@@ -183,9 +170,9 @@
 			>
 				<QuickField {form} name="name" wide />
 				<LocationField {form} />
+				<AssetTagField {add} />
 				<QuickField {form} name="quantity" inputmode="numeric" />
 				<TagsField {form} />
-				<AssetTagField {add} />
 				<QuickField {form} name="description" multiline wide />
 				<details class="group border-b border-ruled-line py-xs lg:col-span-2">
 					<summary
@@ -201,6 +188,7 @@
 								multiline={name === 'notes'}
 								wide={name === 'notes'}
 								oncommit={name === 'barcode' ? () => void add.barcode.commit() : undefined}
+								error={name === 'barcode' ? add.barcode.error : null}
 							/>
 						{/each}
 					</div>
@@ -215,7 +203,7 @@
 	open={add.duplicates.length > 0 && !add.thisIsIt.open}
 	candidates={add.duplicates}
 	onanother={() => void add.anotherOne()}
-	onjustopen={(candidate) => (opening = candidate)}
+	onjustopen={(candidate) => add.thisIsIt.justOpen(candidate)}
 	onclose={() => add.dismissDuplicates()}
 >
 	{#snippet action(candidate)}
@@ -233,12 +221,12 @@
 	onjustopen={justOpenFromChecklist}
 />
 <ConfirmDialog
-	open={opening !== null}
+	open={add.thisIsIt.confirming !== null}
 	title="Discard this draft?"
-	message={`${opening?.name ?? 'The existing item'} opens and the item you were adding is dropped.`}
+	message={`${add.thisIsIt.confirming?.name ?? 'The existing item'} opens and the item you were adding is dropped.`}
 	confirmLabel="Discard draft"
-	onConfirm={justOpen}
-	onCancel={() => (opening = null)}
+	onConfirm={confirmJustOpen}
+	onCancel={() => add.thisIsIt.cancelConfirm()}
 />
 <ConfirmDialog
 	open={confirmingNew}

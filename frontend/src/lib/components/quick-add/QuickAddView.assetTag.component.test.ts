@@ -49,7 +49,7 @@ vi.mock('$lib/stores/locations.svelte', () => ({
 	locationStore: { pathOf: () => 'Garage', flatList: [], tree: [] },
 }));
 vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => ({
-	default: (await import('./LocationPickerStub.svelte')).default,
+	default: (await import('./tests/LocationPickerStub.svelte')).default,
 }));
 
 import { scanRouter } from '$lib/scan/scanRouter.svelte';

@@ -42,16 +42,8 @@ describe('last location used', () => {
 });
 
 describe('defaultLocation', () => {
-	it('prefers ?location= with the From location page chip', () => {
-		expect(defaultLocation({ fromQuery: 'a', remembered: 'b', pathOf })).toEqual({
-			id: 'a',
-			path: 'Garage › Shelf A',
-			source: 'locationPage',
-		});
-	});
-
-	it('else the remembered location with the Last used chip', () => {
-		expect(defaultLocation({ fromQuery: null, remembered: 'b', pathOf })).toEqual({
+	it('is the remembered location with the Last used chip', () => {
+		expect(defaultLocation({ remembered: 'b', pathOf })).toEqual({
 			id: 'b',
 			path: 'Attic',
 			source: 'lastUsed',
@@ -59,14 +51,10 @@ describe('defaultLocation', () => {
 	});
 
 	it('drops a remembered location that no longer exists', () => {
-		expect(defaultLocation({ fromQuery: null, remembered: 'gone', pathOf })).toBeNull();
+		expect(defaultLocation({ remembered: 'gone', pathOf })).toBeNull();
 	});
 
-	it('falls back to the remembered one when the query location does not exist', () => {
-		expect(defaultLocation({ fromQuery: 'gone', remembered: 'b', pathOf })?.id).toBe('b');
-	});
-
-	it('is empty with neither', () => {
-		expect(defaultLocation({ fromQuery: null, remembered: null, pathOf })).toBeNull();
+	it('is empty with nothing remembered', () => {
+		expect(defaultLocation({ remembered: null, pathOf })).toBeNull();
 	});
 });

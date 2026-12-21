@@ -486,3 +486,26 @@ describe('QuickAddForm: source values longer than the server accepts', () => {
 		expect(form.field('description').pills[0].value).toHaveLength(1000);
 	});
 });
+
+describe('QuickAddForm: the open tag picker', () => {
+	it('settles at once while the picker is closed', async () => {
+		const form = new QuickAddForm();
+		expect(await form.whenTagsSettled(50)).toBe(true);
+	});
+
+	it('waits for the picker to hand over its Tags, then settles', async () => {
+		const form = new QuickAddForm();
+		form.setTagsEditing(true);
+		const settled = form.whenTagsSettled(1000);
+		form.setTags([{ id: 't1', name: 'Tools' }]);
+		form.setTagsEditing(false);
+		expect(await settled).toBe(true);
+		expect(form.tags).toEqual([{ id: 't1', name: 'Tools' }]);
+	});
+
+	it('gives up when the picker stays open', async () => {
+		const form = new QuickAddForm();
+		form.setTagsEditing(true);
+		expect(await form.whenTagsSettled(20)).toBe(false);
+	});
+});

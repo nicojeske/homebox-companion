@@ -37,7 +37,7 @@ vi.mock('$lib/utils/quickAddLocation', async (importOriginal) => ({
 	loadLastLocation: () => mocks.lastLocation,
 }));
 vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => ({
-	default: (await import('$lib/components/quick-add/LocationPickerStub.svelte')).default,
+	default: (await import('$lib/components/quick-add/tests/LocationPickerStub.svelte')).default,
 }));
 vi.mock('$lib/stores/device.svelte', () => ({
 	device: { isTouch: false, isMouse: true, isWide: false },

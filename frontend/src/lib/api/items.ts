@@ -22,6 +22,8 @@ export interface CreateOptions {
 
 export interface UploadOptions {
 	signal?: AbortSignal;
+	/** Make this photo the item's primary one in the same call (docs/homebox-api.md, Photos). */
+	primary?: boolean;
 }
 
 /** Build a `?a=1&b=2` query string, omitting undefined/empty values. */
@@ -132,20 +134,27 @@ export interface ItemQrLookupResult {
 	locationName: string | null;
 }
 
-/** The body of `POST /api/items/quick-add` (`server/schemas/quick_add.py`). */
-export interface QuickAddRequest {
-	name: string;
-	locationId: string;
-	quantity: number;
-	tagIds: string[];
+/**
+ * The draft's text values that can fill an item's empty fields (`server/schemas/item_state.py`
+ * `DraftValues`); the one list both the one-call save and This is it carry.
+ */
+export interface DraftValues {
 	description?: string;
-	assetId?: string;
 	manufacturer?: string;
 	modelNumber?: string;
 	serialNumber?: string;
 	purchasePrice?: number;
 	purchaseFrom?: string;
 	notes?: string;
+}
+
+/** The body of `POST /api/items/quick-add` (`server/schemas/quick_add.py`). */
+export interface QuickAddRequest extends DraftValues {
+	name: string;
+	locationId: string;
+	quantity: number;
+	tagIds: string[];
+	assetId?: string;
 	barcode?: string;
 	moveTagFrom?: string;
 }
@@ -155,15 +164,7 @@ export interface QuickAddRequest {
  * empty fields only, `assetId` goes on an item that is not Tagged, `locationId` moves it.
  */
 export interface FromDraftBody {
-	values?: {
-		description?: string;
-		manufacturer?: string;
-		modelNumber?: string;
-		serialNumber?: string;
-		purchasePrice?: number;
-		purchaseFrom?: string;
-		notes?: string;
-	};
+	values?: DraftValues;
 	assetId?: string;
 	barcode?: string;
 	locationId?: string;
@@ -346,6 +347,7 @@ export const items = {
 
 		const formData = new FormData();
 		formData.append('file', file);
+		if (options.primary) formData.append('primary', 'true');
 		return requestFormData<unknown>(`/items/${itemId}/attachments`, formData, {
 			errorMessage: 'Failed to upload attachment',
 			signal: options.signal,

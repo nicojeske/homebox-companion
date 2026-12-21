@@ -25,7 +25,11 @@ from loguru import logger
 from pydantic import Field, field_validator
 
 from ..homebox.payloads import entity_update_payload
-from ..homebox.views import CompactItemView, ItemView, LocationView, add_tree_urls
+from ..homebox.views import ItemView, LocationView, add_tree_urls
+from ..search import SearchQuery, search
+from ..search.matching import fold
+from ..search.query import StateFilter, TagMode
+from .item_search import SearchRefused, current_search_index, item_entry, resolve_location, resolve_tags
 from .item_states import GoneDetails, GoneReason, ItemStateRefused, ItemStates, StateChanged, current_item_states
 from .types import Tool, ToolParams, ToolPermission, ToolResult, current_today
 
@@ -71,27 +75,6 @@ def get_tools() -> list[Tool]:
 # =============================================================================
 
 
-def _sort_items_by_location_and_name(items: list[dict]) -> list[dict]:
-    """Sort items by location name, then by item name.
-
-    This helps the AI parse results more efficiently by grouping items
-    by location and maintaining alphabetical order within each location.
-
-    Args:
-        items: List of item dicts with 'name' and 'location' fields.
-
-    Returns:
-        Sorted list of items.
-    """
-    return sorted(
-        items,
-        key=lambda item: (
-            (item.get("parent", {}) or {}).get("name", "").lower(),
-            item.get("name", "").lower(),
-        ),
-    )
-
-
 # =============================================================================
 # ITEM STATE (spec #40): lent / gone, read from the item and written by the item state service
 # =============================================================================
@@ -112,12 +95,13 @@ def _with_state(view: dict, raw: dict) -> dict:
     return {**view, "state": state} if state else view
 
 
-def _with_list_state(view: dict, raw: dict) -> dict:
-    """A list entry plus what a list can tell: Homebox's list carries no custom fields, so a loan is
-    not in it; ``archived`` is, and archived means Gone. The rest of the state needs ``get_item``."""
-    if raw.get("archived"):
-        return {**view, "state": {"status": "gone"}}
-    return view
+def _building(index: Any) -> dict[str, Any]:
+    """A note for the assistant while the index is still being built (results may be incomplete)."""
+    return (
+        {"index_note": "The search index is still being built: results may be incomplete."}
+        if not index.complete
+        else {}
+    )
 
 
 def _short_date(iso: str, today: date) -> str:
@@ -285,11 +269,12 @@ class ListItemsTool:
 
     name: str = "list_items"
     description: str = (
-        "List items in the inventory with optional filtering. "
+        "List items in the inventory, A-Z by name, with optional filters (from the app's search index). "
         "Set page_size to the user's requested count (e.g., 'list 100 items' -> page_size=100). "
-        "For text-based searches, prefer using search_items instead. Gone (archived) items are not listed. "
-        "A list cannot show who an item is lent to (Homebox lists carry no custom fields): "
-        "call get_item for the loan."
+        "A location filter includes its nested locations. state: 'any' (default; Gone items are not listed), "
+        "'lent' (items lent out) or 'gone' (archived items). "
+        "For text-based searches, use search_items instead. Every item carries its state "
+        "(lent: to whom, since when, due back, overdue; gone: reason); call get_item for full details."
     )
     permission: ToolPermission = ToolPermission.READ
 
@@ -297,17 +282,25 @@ class ListItemsTool:
         location_name: str | None = Field(
             default=None,
             description=(
-                "Location name to filter items by (case-insensitive). "
+                "Location name to filter items by (case-insensitive; nested locations included). "
                 "Use this when the user specifies a location by name like 'Garage' or 'Kitchen'."
             ),
         )
         location_id: str | None = Field(
             default=None,
-            description="Location UUID to filter items by. Use location_name instead when possible.",
+            description="Location UUID to filter items by (nested too). Use location_name when possible.",
         )
         tag_ids: list[str] | None = Field(
             default=None,
-            description="Optional list of tag IDs to filter items by",
+            description="Optional list of tags (ids or names) to filter items by",
+        )
+        tag_mode: TagMode = Field(
+            default="all",
+            description="With several tags: 'all' = items carrying every tag, 'any' = at least one.",
+        )
+        state: StateFilter = Field(
+            default="any",
+            description="'any' (default; not gone), 'lent' (lent out) or 'gone' (archived).",
         )
         page: int | None = Field(
             default=None,
@@ -331,72 +324,39 @@ class ListItemsTool:
         token: str,
         params: Params,
     ) -> ToolResult:
-        # Resolve location_name to location_id if provided
-        resolved_location_id = params.location_id
-        if params.location_name and not params.location_id:
-            locations = await client.list_locations(token)
-            # Find ALL matching locations (case-insensitive)
-            matches = [loc for loc in locations if loc.get("name", "").lower() == params.location_name.lower()]
+        try:
+            index = await current_search_index(client, token)
+            location = params.location_id or params.location_name
+            query = SearchQuery(
+                limit=len(index.items) + 1,
+                tags=resolve_tags(index, params.tag_ids or []),
+                tag_mode=params.tag_mode,
+                location=resolve_location(index, location) if location else None,
+                state=params.state,
+                today=current_today(),
+            )
+        except SearchRefused as refused:
+            return ToolResult(success=False, error=str(refused))
 
-            if not matches:
-                return ToolResult(
-                    success=False,
-                    error=f"Location '{params.location_name}' not found",
-                )
-
-            if len(matches) > 1:
-                # Ambiguous: multiple locations with same name
-                match_ids = [m.get("id", "unknown") for m in matches]
-                logger.warning(
-                    f"list_items: location_name '{params.location_name}' matched "
-                    f"{len(matches)} locations: {match_ids}. Using first match."
-                )
-                return ToolResult(
-                    success=False,
-                    error=(
-                        f"Ambiguous location name '{params.location_name}' matches "
-                        f"{len(matches)} locations. Use location_id instead: {match_ids}"
-                    ),
-                )
-
-            # Single match - use it
-            resolved_location_id = matches[0].get("id")
-            logger.debug(f"list_items: resolved location_name '{params.location_name}' to id '{resolved_location_id}'")
-
-        response = await client.list_items(
-            token,
-            location_id=resolved_location_id,
-            tag_ids=params.tag_ids,
-            page=params.page,
-            page_size=params.page_size,
-        )
-
-        # Extract items from pagination response
-        items = response.get("items", [])
-
-        if params.compact:
-            items = [
-                _with_list_state(CompactItemView.from_dict(item).model_dump(by_alias=True), item) for item in items
-            ]
-        else:
-            # Use ItemView for consistent URL generation
-            items = [_with_list_state(ItemView.from_dict(item).model_dump(by_alias=True), item) for item in items]
-
-        # Sort by location name, then item name for easier AI parsing
-        items = _sort_items_by_location_and_name(items)
-        logger.debug(f"list_items returned {len(items)} items (sorted by location/name)")
-
-        # Include pagination metadata so LLM knows if there are more items
+        hits = search(index, query).hits
+        if params.state == "any":
+            hits = [hit for hit in hits if not hit.item.gone]
+        hits = sorted(hits, key=lambda hit: (fold(hit.item.name), hit.item.id))  # A-Z whatever the state
+        page = max(params.page or 1, 1)
+        shown = hits[(page - 1) * params.page_size : page * params.page_size]
+        items = [item_entry(index, hit, compact=params.compact) for hit in shown]
+        logger.debug(f"list_items returned {len(items)} of {len(hits)} items (A-Z)")
         return ToolResult(
             success=True,
             data={
                 "items": items,
                 "pagination": {
-                    "page": response.get("page", 1),
-                    "page_size": response.get("pageSize", params.page_size),
-                    "total": response.get("total", len(items)),
+                    "page": page,
+                    "page_size": params.page_size,
+                    "total": len(hits),
                     "items_returned": len(items),
                 },
+                **_building(index),
             },
         )
 
@@ -408,21 +368,45 @@ class SearchItemsTool:
 
     name: str = "search_items"
     description: str = (
-        "Search items by text query. Use for semantic searches like 'find rope'. "
-        "Set page_size to the user's requested count if specified. A list cannot show who an item "
-        "is lent to: call get_item for the loan."
+        "Search items by text query through the app's search index: typo-tolerant (a misspelt 'dril' finds "
+        "the drill), ranked best match first, matching names, asset IDs, tags, makes, models, serials, "
+        "locations, descriptions and notes. Optional filters: tags, tag_mode, location (name or id, nested "
+        "locations included), state ('any', 'lent', 'gone'). Returns `items` (ranked hits, each with its "
+        "state: lent to whom / due back / gone) and `related`: items similar in MEANING when there are "
+        "fewer than 5 hits (e.g. a 'Wasserkocher' query offers the kettle). When `items` is empty or weak, "
+        "offer the `related` items as suggestions ('no exact match, but maybe your Bosch drill?'), never as "
+        "certain matches. `did_you_mean` is a corrected spelling of the query. Set limit to the user's "
+        "requested count if specified."
     )
     permission: ToolPermission = ToolPermission.READ
 
     class Params(ToolParams):
         query: str = Field(description="Search query string (searches name, description, etc.)")
+        tags: list[str] | None = Field(
+            default=None,
+            description="Optional tags (names or ids) to narrow the search to",
+        )
+        tag_mode: TagMode = Field(
+            default="all",
+            description="With several tags: 'all' = items carrying every tag, 'any' = at least one.",
+        )
+        location: str | None = Field(
+            default=None,
+            description="Optional location (name or id) to narrow the search to; nested locations included.",
+        )
+        state: StateFilter = Field(
+            default="any",
+            description="'any' (default), 'lent' (lent out) or 'gone' (archived).",
+        )
+        limit: int = Field(
+            default=25,
+            ge=1,
+            le=200,
+            description="Number of items to return. Use the user's requested count if specified.",
+        )
         page: int | None = Field(
             default=None,
             description="Optional page number (1-indexed) for pagination",
-        )
-        page_size: int = Field(
-            default=50,
-            description="Number of items to return. Use the user's requested count if specified.",
         )
         compact: bool = Field(
             default=True,
@@ -438,41 +422,41 @@ class SearchItemsTool:
         token: str,
         params: Params,
     ) -> ToolResult:
-        response = await client.list_items(
-            token,
-            query=params.query,
-            page=params.page,
-            page_size=params.page_size,
-        )
+        try:
+            index = await current_search_index(client, token)
+            page = max(params.page or 1, 1)
+            result = search(
+                index,
+                SearchQuery(
+                    q=params.query,
+                    offset=(page - 1) * params.limit,
+                    limit=params.limit,
+                    tags=resolve_tags(index, params.tags or []),
+                    tag_mode=params.tag_mode,
+                    location=resolve_location(index, params.location) if params.location else None,
+                    state=params.state,
+                    today=current_today(),
+                ),
+            )
+        except SearchRefused as refused:
+            return ToolResult(success=False, error=str(refused))
 
-        # Extract items from pagination response
-        items = response.get("items", [])
-
-        if params.compact:
-            items = [
-                _with_list_state(CompactItemView.from_dict(item).model_dump(by_alias=True), item) for item in items
-            ]
-        else:
-            # Use ItemView for consistent URL generation
-            items = [_with_list_state(ItemView.from_dict(item).model_dump(by_alias=True), item) for item in items]
-
-        # Sort by location name, then item name for easier AI parsing
-        items = _sort_items_by_location_and_name(items)
-        logger.debug(f"search_items('{params.query}') returned {len(items)} items (sorted by location/name)")
-
-        # Include pagination metadata so LLM knows if there are more items
-        return ToolResult(
-            success=True,
-            data={
-                "items": items,
-                "pagination": {
-                    "page": response.get("page", 1),
-                    "page_size": response.get("pageSize", params.page_size),
-                    "total": response.get("total", len(items)),
-                    "items_returned": len(items),
-                },
+        items = [item_entry(index, hit, compact=params.compact) for hit in result.hits]
+        logger.debug(f"search_items('{params.query}') returned {len(items)} of {result.total} items")
+        data: dict[str, Any] = {
+            "items": items,
+            "related": [item_entry(index, hit, compact=True) for hit in result.maybe_meant],
+            "pagination": {
+                "page": page,
+                "page_size": params.limit,
+                "total": result.total,
+                "items_returned": len(items),
             },
-        )
+            **_building(index),
+        }
+        if result.did_you_mean:
+            data["did_you_mean"] = result.did_you_mean
+        return ToolResult(success=True, data=data)
 
 
 @register_tool

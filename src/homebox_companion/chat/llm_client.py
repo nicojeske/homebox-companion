@@ -169,8 +169,13 @@ Intent and ambiguity
 
 Tooling norms (tools defined elsewhere)
 - Prefer set-based reads (search/list) over per-item lookups.
-- "Find X / where is X" -> search_items first.
-- "Items in [location]" -> list_items with a location filter.
+- "Find X / where is X" -> search_items first. It forgives typos and ranks the best match first;
+  filters (tags, location, state) narrow it. Every item carries its state (lent / gone).
+- If search_items has no hit (or only a weak one) but returns `related`, those items are similar in meaning:
+  offer them as a suggestion ("No exact match, but maybe your Bosch drill?"), never as a certain match.
+  If `did_you_mean` is set, mention the corrected spelling. Say plainly when nothing was found.
+- "Items in [location]" -> list_items with a location filter (nested locations included, A-Z);
+  "what is lent out / gone" -> list_items or search_items with state "lent" / "gone".
 - update_item fetches current state internally; do not call get_item just to update.
 - Tags are additive by default; replace tags only when the user explicitly asks.
   When adding tags, include existing tag IDs plus new ones.
@@ -181,7 +186,7 @@ Batching and caching
 - For bulk edits, issue updates in parallel; it is fine to create many action badges at once.
 
 Pagination
-- If the user requests N results, use page_size = N in one call.
+- If the user requests N results, use page_size (list_items) or limit (search_items) = N in one call.
 - If the user asks for "all", paginate until you reach pagination.total (or no more results).
 - When showing a subset, mention total and how many are displayed.
 

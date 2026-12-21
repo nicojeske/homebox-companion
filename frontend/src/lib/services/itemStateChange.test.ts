@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	undoState: vi.fn(),
 	showToast: vi.fn(),
+	refreshCounts: vi.fn(),
 }));
+vi.mock('$lib/search/counts.svelte', () => ({ searchCounts: { refresh: mocks.refreshCounts } }));
 vi.mock('$lib/api/items', () => ({ items: { undoState: mocks.undoState } }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.showToast }));
 
@@ -64,5 +66,21 @@ describe('changeItemState', () => {
 			changeItemState('item-1', () => Promise.reject(new Error('not lent out')), vi.fn())
 		).rejects.toThrow('not lent out');
 		expect(mocks.showToast).not.toHaveBeenCalled();
+	});
+
+	it('refreshes the Lent out and Gone counts after a change and after an Undo', async () => {
+		mocks.undoState.mockResolvedValue({ ...RESULT, message: 'Undone' });
+		await changeItemState('item-1', () => Promise.resolve(RESULT), vi.fn());
+		expect(mocks.refreshCounts).toHaveBeenCalledTimes(1);
+
+		await mocks.showToast.mock.calls[0][3].action.run();
+		expect(mocks.refreshCounts).toHaveBeenCalledTimes(2);
+	});
+
+	it('leaves the counts alone when the change is refused', async () => {
+		await expect(
+			changeItemState('item-1', () => Promise.reject(new Error('no')), vi.fn())
+		).rejects.toThrow();
+		expect(mocks.refreshCounts).not.toHaveBeenCalled();
 	});
 });

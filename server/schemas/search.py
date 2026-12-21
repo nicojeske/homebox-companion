@@ -80,3 +80,25 @@ class SearchResponse(BaseModel):
     did_you_mean: str | None = None
     places: list[SearchPlace] = Field(default_factory=list)
     maybe_meant: list[SearchHit] = Field(default_factory=list)
+
+
+class SearchLoanRef(BaseModel):
+    """An item on loan, as Home's Lent out card names it."""
+
+    id: str
+    name: str
+    lentTo: str
+    dueBack: str | None = None
+    daysOverdue: int = 0
+
+
+class SearchCountsResponse(BaseModel):
+    """``GET /api/search/counts``: ``lent`` (not gone), ``overdue`` (by the device's date) and ``gone``
+    counts; ``firstOverdue`` the most overdue loan, ``nextDue`` the loan due soonest that is not
+    overdue (due today counts), either ``None`` when there is none."""
+
+    lent: int
+    overdue: int
+    gone: int
+    firstOverdue: SearchLoanRef | None = None
+    nextDue: SearchLoanRef | None = None

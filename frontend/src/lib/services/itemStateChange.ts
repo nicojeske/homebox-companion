@@ -6,6 +6,7 @@
  * `onChanged` to reload once an Undo went through.
  */
 import { items, type StateChangeResult } from '$lib/api/items';
+import { searchCounts } from '$lib/search/counts.svelte';
 import { undoableToast } from './undoableToast';
 
 /**
@@ -18,9 +19,11 @@ export async function changeItemState(
 	onChanged: () => unknown
 ): Promise<{ result: StateChangeResult; toastId: number }> {
 	const result = await change(itemId);
+	void searchCounts.refresh();
 	const toastId = undoableToast(result.message, {
 		run: async () => {
 			await items.undoState(itemId, result.undo);
+			void searchCounts.refresh();
 			onChanged();
 		},
 		undone: `Undone: ${result.message}`,

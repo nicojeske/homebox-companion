@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NavContext } from '$lib/navigation/config';
-import { guideWords, homeShortcuts } from './home';
+import type { SearchCounts } from '$lib/types';
+import { guideWords, homeShortcuts, lentCard } from './home';
 
 const ctx = (deviceKind: 'touch' | 'mouse', printing = false): NavContext => ({
 	deviceKind,
@@ -48,5 +49,47 @@ describe('guideWords', () => {
 	it('is the single name for one entry and undefined for none', () => {
 		expect(guideWords([{ name: 'Drill' }])).toBe('Drill');
 		expect(guideWords([])).toBeUndefined();
+	});
+});
+
+describe('lentCard', () => {
+	const jonas = { id: 'a', name: 'Drill', lentTo: 'Jonas', dueBack: '2026-12-03', daysOverdue: 18 };
+	const mia = { id: 'b', name: 'Ladder', lentTo: 'Mia', dueBack: '2026-12-21', daysOverdue: 0 };
+	const counts = (over: Partial<SearchCounts>): SearchCounts => ({
+		lent: 5,
+		overdue: 0,
+		gone: 1,
+		firstOverdue: null,
+		nextDue: null,
+		...over,
+	});
+
+	it('reads "2 of 5 overdue" with the first overdue item and its borrower', () => {
+		expect(lentCard(counts({ overdue: 2, firstOverdue: jonas }), '2026-12-21')).toEqual({
+			count: 2,
+			of: 5,
+			late: true,
+			breakdown: 'overdue · Drill, Jonas',
+		});
+	});
+
+	it('reads "5 lent out" with the next item due when nothing is overdue', () => {
+		expect(lentCard(counts({ nextDue: mia }), '2026-12-21')).toEqual({
+			count: 5,
+			late: false,
+			breakdown: 'lent out · next Ladder, Mia, due today',
+		});
+		expect(
+			lentCard(counts({ nextDue: { ...mia, dueBack: '2027-01-04' } }), '2026-12-21')?.breakdown
+		).toBe('lent out · next Ladder, Mia, due 4\u00a0Jan\u00a02027');
+	});
+
+	it('names no next item when no loan has a due date', () => {
+		expect(lentCard(counts({}), '2026-12-21')?.breakdown).toBe('lent out');
+	});
+
+	it('is hidden when nothing is lent or the counts are not known yet', () => {
+		expect(lentCard(counts({ lent: 0 }))).toBeNull();
+		expect(lentCard(null)).toBeNull();
 	});
 });

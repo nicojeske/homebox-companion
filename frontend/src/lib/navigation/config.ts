@@ -5,6 +5,8 @@ import type { ScanStatus } from '$lib/types';
 import type { DeviceKind } from '$lib/stores/device.svelte';
 import type { PartIcon } from '$lib/components/partStyles';
 import {
+	ArchiveX,
+	HandHelping,
 	House,
 	Layers,
 	MessageSquare,
@@ -41,6 +43,8 @@ export type NavId =
 	| 'scan'
 	| 'move'
 	| 'scanShelf'
+	| 'lent'
+	| 'gone'
 	| 'printTags'
 	| 'chat'
 	| 'settings';
@@ -108,6 +112,23 @@ export interface NavEntry {
 	sidebarGroup: SidebarGroup;
 }
 
+/**
+ * Lent out and Gone are views of Search (`/search?state=…`): `navPath` gives them their own path
+ * for the active entry and the header title, so they and the Search tab never both light up.
+ */
+const NAV_PATH_LENT = '/search:lent';
+const NAV_PATH_GONE = '/search:gone';
+
+/** The path the shell matches nav entries and titles against: the URL's path, or a Search view's own. */
+export function navPath(url: Pick<URL, 'pathname' | 'searchParams'>): string {
+	if (url.pathname === '/search') {
+		const state = url.searchParams.get('state');
+		if (state === 'lent') return NAV_PATH_LENT;
+		if (state === 'gone') return NAV_PATH_GONE;
+	}
+	return url.pathname;
+}
+
 export const NAV_DESTINATIONS: Readonly<Record<NavId, NavDestination>> = {
 	home: {
 		id: 'home',
@@ -155,6 +176,23 @@ export const NAV_DESTINATIONS: Readonly<Record<NavId, NavDestination>> = {
 		activeRoutes: ['/location', '/capture', '/review', '/summary', '/success'],
 		touchOnly: true,
 		sidebarGroup: 'do',
+	},
+	lent: {
+		id: 'lent',
+		label: 'Lent out',
+		// A view of Search; the header and the active entry follow `navPath`.
+		href: '/search?state=lent',
+		icon: HandHelping,
+		activeRoutes: [NAV_PATH_LENT],
+		sidebarGroup: 'check',
+	},
+	gone: {
+		id: 'gone',
+		label: 'Gone',
+		href: '/search?state=gone',
+		icon: ArchiveX,
+		activeRoutes: [NAV_PATH_GONE],
+		sidebarGroup: 'check',
 	},
 	printTags: {
 		id: 'printTags',
@@ -218,7 +256,15 @@ export const PHONE_TAB_SLOTS: readonly TabSlotConfig[] = [
  * Move things, Scan a shelf, Lent out, Gone, Locations, Print tags, Chat, Settings.
  * A later spec inserts its id at that position; touch-only entries drop out on mouse.
  */
-export const MORE_SHEET: readonly NavId[] = ['move', 'scanShelf', 'printTags', 'chat', 'settings'];
+export const MORE_SHEET: readonly NavId[] = [
+	'move',
+	'scanShelf',
+	'lent',
+	'gone',
+	'printTags',
+	'chat',
+	'settings',
+];
 
 /** A column of the phone tab bar, resolved for the current context. */
 export type TabSlot =
@@ -290,7 +336,7 @@ const SIDEBAR_GROUPS: readonly { group: SidebarGroup; label: string | null }[] =
 
 /**
  * Order inside a sidebar group when it differs from declaration order: Scan sits last in Do,
- * as the group's button. Later specs add their ids here (Lent out, Gone, Locations).
+ * as the group's button. Later specs add their ids here (Locations).
  */
 const SIDEBAR_ORDER: readonly NavId[] = [
 	'home',
@@ -298,6 +344,8 @@ const SIDEBAR_ORDER: readonly NavId[] = [
 	'scanShelf',
 	'printTags',
 	'scan',
+	'lent',
+	'gone',
 	'search',
 	'chat',
 	'settings',

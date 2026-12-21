@@ -10,6 +10,7 @@
 	import { getScanHref, resolveNavHref } from '$lib/navigation/config';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { device } from '$lib/stores/device.svelte';
+	import { searchCounts } from '$lib/search/counts.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
@@ -17,9 +18,10 @@
 	import SearchField from '$lib/components/SearchField.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import ShortcutDivider from '$lib/components/ShortcutDivider.svelte';
+	import AttentionCard from '$lib/components/AttentionCard.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import ItemRow from '$lib/components/items/ItemRow.svelte';
-	import { guideWords, homeShortcuts, RECENT_COUNT } from '$lib/components/home/home';
+	import { guideWords, homeShortcuts, lentCard, RECENT_COUNT } from '$lib/components/home/home';
 	import type { SearchHit, SearchIndexStatus } from '$lib/types';
 
 	let query = $state('');
@@ -36,6 +38,8 @@
 			printing: printerSettings.printingAvailable,
 		})
 	);
+	/** Needs attention: the Lent out card (none while nothing is lent). */
+	const lent = $derived(lentCard(searchCounts.counts));
 	const words = $derived(entries ? guideWords(entries) : undefined);
 	/** Typed detail under a divider: Print tags shows the number the next print takes. */
 	const nextTag = $derived(printerSettings.nextTag);
@@ -75,6 +79,7 @@
 			await getInitPromise();
 			if (!routeGuards.home()) return;
 			if (printerSettings.printingAvailable) void printerSettings.ensureLoaded();
+			void searchCounts.refresh();
 			await loadRecent();
 		})();
 		return () => {
@@ -93,6 +98,20 @@
 <div class="grid grid-cols-1 gap-x-section lg:grid-cols-2 lg:items-start">
 	<div>
 		<SearchField bind:value={query} hint={device.isMouse} />
+
+		{#if lent}
+			<SectionTab label="Needs attention" />
+			<div class="grid grid-cols-2 gap-[10px]">
+				<AttentionCard
+					title="Lent out"
+					count={lent.count}
+					of={lent.of}
+					late={lent.late}
+					breakdown={lent.breakdown}
+					href={resolveNavHref('/search?state=lent')}
+				/>
+			</div>
+		{/if}
 
 		{#if shortcuts.length > 0}
 			<SectionTab label="Shortcuts" />

@@ -10,7 +10,11 @@ const mocks = vi.hoisted(() => ({
 	openRow: vi.fn(),
 	toast: vi.fn(),
 	refresh: vi.fn(),
-	workflow: { item: { id: 'i1', name: 'Thing' }, openRowKey: null, stateChanging: false } as {
+	workflow: {
+		item: { id: 'i1', name: 'Thing', attachments: [] },
+		openRowKey: null,
+		stateChanging: false,
+	} as {
 		item: unknown;
 		openRowKey: string | null;
 		stateChanging: boolean;
@@ -36,7 +40,7 @@ vi.mock('./compare/CompareView.svelte', async () => ({
 
 import NeedsALook from './NeedsALook.svelte';
 
-const item = { id: 'i1', name: 'Thing' } as never;
+const item = { id: 'i1', name: 'Thing', attachments: [] } as never;
 
 function answer(a: Partial<ItemProblems>): void {
 	mocks.problems.mockResolvedValue({ problems: [], dismissed: [], ...a });

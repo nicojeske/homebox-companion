@@ -26,6 +26,7 @@ import { changeItemState, refreshAfterItemWrite } from '$lib/services/itemStateC
 import { createLogger } from '$lib/utils/logger';
 import { itemRow, rowChange } from '$lib/utils/itemRows';
 import {
+	fillPhotoCount,
 	openTagSuggestions,
 	replacementRows,
 	rowSuggestions,
@@ -95,6 +96,7 @@ export class ItemDetailWorkflow {
 	private _fillReplacements = $state<RowSuggestions>({});
 	private _fillTags = $state<string[]>([]);
 	private _fillPhotos = $state(0);
+	private _fillInBlock = $state(false);
 	private _aiUnavailable = $state<string | null>(null);
 	private _fillAbort: AbortController | null = null;
 	private _loadedId: string | null = null;
@@ -141,6 +143,11 @@ export class ItemDetailWorkflow {
 	/** Photo fix: row key (`name` included) -> the AI's replacement for that filled field. */
 	get fillReplacements(): RowSuggestions {
 		return this._fillReplacements;
+	}
+
+	/** The last Photo fix was started from the Needs a look block, which then shows its result. */
+	get fillInBlock(): boolean {
+		return this._fillInBlock;
 	}
 
 	/** Photos the last Fill call looked at (for "Looking at 3 photos…"). */
@@ -352,14 +359,19 @@ export class ItemDetailWorkflow {
 		}
 	}
 
-	/** Read the item's photos and keep what the server offers for its empty fields. */
-	async runFill(photoCount: number): Promise<void> {
+	/**
+	 * Read the item's photos and keep what the server offers (values for empty fields,
+	 * replacements for filled ones). `inBlock`: started from the Needs a look block, which shows
+	 * the result itself.
+	 */
+	async runFill(photoCount: number, inBlock = false): Promise<void> {
 		const item = this._item;
 		if (!item || this._fillStatus === 'running') return;
 		this._fillAbort?.abort();
 		const abort = (this._fillAbort = new AbortController());
 		this._fillStatus = 'running';
 		this._fillPhotos = photoCount;
+		this._fillInBlock = inBlock;
 		try {
 			const result = await itemFill.fromPhotos(item.id, abort.signal);
 			if (abort.signal.aborted) return;
@@ -437,6 +449,7 @@ export class ItemDetailWorkflow {
 		this._fillReplacements = {};
 		this._fillTags = [];
 		this._fillPhotos = 0;
+		this._fillInBlock = false;
 	}
 
 	// =========================================================================
@@ -684,12 +697,19 @@ export class ItemDetailWorkflow {
 			this._photoError = 'Only photos can be added.';
 			return false;
 		}
+		const wasBare = fillPhotoCount(this._item) === 0;
 		this._photosUploading = true;
 		this._photoError = null;
 		try {
 			for (const image of images) {
 				await itemsApi.uploadAttachment(this._item.id, image);
 				await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+			}
+			refreshAfterItemWrite();
+			// The first photo of a No photo item is read at once (the Photo fix, spec #45); the
+			// upload counts whatever it finds.
+			if (wasBare && this._item && this._aiUnavailable === null) {
+				void this.runFill(fillPhotoCount(this._item), true);
 			}
 			return true;
 		} catch (error) {

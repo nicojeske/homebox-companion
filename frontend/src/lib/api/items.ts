@@ -171,7 +171,13 @@ export interface FromDraftBody {
 }
 
 /** One of an item's open hints (`server/services/item_problems.py`), in the server's order. */
-export type ItemProblem = 'no_photo' | 'not_tagged' | 'vague_name';
+export type ItemProblem = 'no_photo' | 'not_tagged' | 'vague_name' | 'catch_all';
+
+/** `GET /items/{id}/problems`: the hints, and the Catch-all location behind `catch_all`. */
+export interface ItemProblems {
+	problems: ItemProblem[];
+	catchAll?: { id: string; name: string } | null;
+}
 
 /** `POST /items/quick-add`'s answer: the created item and, with Move tag here, the old holder. */
 export interface QuickAddResult {
@@ -220,7 +226,7 @@ export const items = {
 
 	/** An item's open problems ("hints" on Quick-add's confirmation), from the search index. */
 	problems: (itemId: string, signal?: AbortSignal) =>
-		request<{ problems: ItemProblem[] }>(`/items/${itemId}/problems`, { signal }),
+		request<ItemProblems>(`/items/${itemId}/problems`, { signal }),
 
 	create: (data: BatchCreateRequest, options: CreateOptions = {}) =>
 		request<BatchCreateResponse>('/items', {

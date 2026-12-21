@@ -9,6 +9,7 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import type { LocationPage } from '$lib/api/locations';
 	import { countsLine } from '$lib/locations/page';
+	import CatchAllMark from '$lib/components/locations/CatchAllMark.svelte';
 	import LocationBreadcrumb from './LocationBreadcrumb.svelte';
 
 	interface Props {
@@ -30,7 +31,13 @@
 		<LocationBreadcrumb {ancestors} />
 		{@render gear?.()}
 	</div>
-	<h1 class="mt-xs break-words font-record text-card-name text-ink">{location.name}</h1>
+	<div class="mt-xs flex flex-wrap items-center gap-x-sm">
+		<h1 class="break-words font-record text-card-name text-ink">{location.name}</h1>
+		{#if location.catchAll}
+			<CatchAllMark size={20} />
+			<span class="text-label text-ink-faded">Catch-all</span>
+		{/if}
+	</div>
 	{#if location.description}
 		<p class="text-body text-ink-faded">{location.description}</p>
 	{/if}

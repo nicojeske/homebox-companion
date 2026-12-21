@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '$lib/api/client';
 
@@ -33,11 +33,18 @@ const page = (extra = {}) => ({
 			{ id: 'garage', name: 'Garage' },
 			{ id: 'shelf', name: 'Shelf B' },
 		],
+		catchAll: false,
 	},
 	counts: { items: 38, lent: 2, gone: 1 },
 	subLocations: [
-		{ id: 'top', name: 'Top', nestedCount: 6, photos: [{ itemId: 'i1', imageId: 'p1' }] },
-		{ id: 'bin', name: 'Bin', nestedCount: 0, photos: [] },
+		{
+			id: 'top',
+			name: 'Top',
+			nestedCount: 6,
+			catchAll: false,
+			photos: [{ itemId: 'i1', imageId: 'p1' }],
+		},
+		{ id: 'bin', name: 'Bin', nestedCount: 0, catchAll: false, photos: [] },
 	],
 	items: [
 		{ id: 'i1', name: 'Drill', imageId: 'p1', assetId: '000-007', state: home, subLocation: null },
@@ -130,6 +137,49 @@ describe('Location page', () => {
 		render(LocationPage);
 		const cell = await screen.findByRole('link', { name: /Drill/ });
 		expect(within(cell).getByText('Lent')).toBeInTheDocument();
+	});
+
+	it('marks a catch-all location on the hero card and on its tile, and no other', async () => {
+		render(LocationPage);
+		await screen.findByRole('heading', { name: 'Shelf B' });
+		expect(screen.queryByLabelText('Catch-all location')).not.toBeInTheDocument();
+		expect(screen.queryByText('Catch-all')).not.toBeInTheDocument();
+
+		mocks.page.mockResolvedValue(
+			page({
+				location: {
+					id: 'shelf',
+					name: 'Shelf B',
+					description: '',
+					path: [{ id: 'shelf', name: 'Shelf B' }],
+					catchAll: true,
+				},
+				subLocations: [{ id: 'bin', name: 'Bin', nestedCount: 0, catchAll: true, photos: [] }],
+			})
+		);
+		cleanup();
+		render(LocationPage);
+		const hero = (await screen.findByRole('heading', { name: 'Shelf B' })).closest('div')!;
+		expect(within(hero.parentElement!).getByText('Catch-all')).toBeInTheDocument();
+		const tile = screen.getByRole('link', { name: /^Bin/ });
+		expect(within(tile).getByLabelText('Catch-all location')).toBeInTheDocument();
+	});
+
+	it('has the catch-all switch in the settings sheet, reflecting the flag', async () => {
+		mocks.page.mockResolvedValue(
+			page({
+				location: {
+					id: 'shelf',
+					name: 'Shelf B',
+					description: '',
+					path: [{ id: 'shelf', name: 'Shelf B' }],
+					catchAll: true,
+				},
+			})
+		);
+		render(LocationPage);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Location settings' }));
+		expect(await screen.findByRole('switch', { name: /real home/ })).toBeChecked();
 	});
 
 	it('says so when the location does not exist and links to All locations', async () => {

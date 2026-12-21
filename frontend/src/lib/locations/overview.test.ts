@@ -17,6 +17,7 @@ function entry(
 		itemCount,
 		lentCount: 0,
 		directCount: 0,
+		catchAll: false,
 		photos: [],
 		...extra,
 	};

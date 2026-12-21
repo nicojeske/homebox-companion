@@ -30,6 +30,8 @@ export interface LocationOverviewEntry {
 	lentCount: number;
 	/** Items directly in it. */
 	directCount: number;
+	/** Flagged as a Catch-all location. */
+	catchAll: boolean;
 	/** Up to four, newest first; Rooms only. */
 	photos: LocationPhoto[];
 }
@@ -47,11 +49,19 @@ export interface LocationPage {
 		description: string;
 		/** Rooms first, the location itself last. */
 		path: { id: string; name: string }[];
+		/** Flagged as a Catch-all location. */
+		catchAll: boolean;
 	};
 	/** Over everything inside: items (gone ones not), the lent ones of those, the gone ones. */
 	counts: { items: number; lent: number; gone: number };
 	/** Direct sub-locations A-Z; `nestedCount` counts items in it and below it. */
-	subLocations: { id: string; name: string; nestedCount: number; photos: LocationPhoto[] }[];
+	subLocations: {
+		id: string;
+		name: string;
+		nestedCount: number;
+		catchAll: boolean;
+		photos: LocationPhoto[];
+	}[];
 	/** A-Z. `subLocation`: where it is, when it is not directly here. */
 	items: LocationPageItem[];
 	status: SearchIndexStatus;

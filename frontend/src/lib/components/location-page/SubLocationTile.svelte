@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** A sub-location tile: a strip of up to four photos, the name, and the nested count or "empty". */
 	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
+	import CatchAllMark from '$lib/components/locations/CatchAllMark.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import type { LocationPage } from '$lib/api/locations';
@@ -31,7 +32,10 @@
 		{/each}
 	</span>
 	<span class="flex min-h-touch items-center justify-between gap-sm px-md py-xs">
-		<span class="min-w-0 truncate font-record text-typed-entry text-ink">{tile.name}</span>
+		<span class="flex min-w-0 items-center gap-xs">
+			<span class="min-w-0 truncate font-record text-typed-entry text-ink">{tile.name}</span>
+			{#if tile.catchAll}<CatchAllMark />{/if}
+		</span>
 		{#if tile.nestedCount > 0}
 			<span class="shrink-0 font-record text-label text-ink-faded">{tile.nestedCount}</span>
 		{:else}

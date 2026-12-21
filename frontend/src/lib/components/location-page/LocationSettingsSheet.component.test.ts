@@ -33,6 +33,7 @@ const location = {
 		{ id: 'garage', name: 'Garage' },
 		{ id: 'shelf', name: 'Shelf B' },
 	],
+	catchAll: false,
 };
 
 const text = (s: string) => createRawSnippet(() => ({ render: () => `<p>${s}</p>` }));

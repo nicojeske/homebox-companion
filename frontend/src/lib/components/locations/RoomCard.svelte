@@ -9,6 +9,7 @@
 	import IndexCard from '$lib/components/IndexCard.svelte';
 	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
 	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
+	import CatchAllMark from './CatchAllMark.svelte';
 	import PlaceLink from './PlaceLink.svelte';
 	import { countLine, type RoomView } from '$lib/locations/overview';
 
@@ -31,6 +32,7 @@
 		>
 			{room.name}
 		</PlaceLink>
+		{#if room.catchAll}<CatchAllMark />{/if}
 		<span class="shrink-0 font-record text-label text-ink-faded">{countLine(room)}</span>
 	{/snippet}
 
@@ -56,13 +58,14 @@
 						>
 							{row.node.name}
 						</PlaceLink>
-						{#if row.node.itemCount > 0}
-							<span class="shrink-0 font-record text-label text-ink-faded"
-								>{row.node.itemCount}</span
-							>
-						{:else}
-							<span class="shrink-0 text-caption text-ink-pencil">empty</span>
-						{/if}
+						<span class="flex shrink-0 items-center gap-sm">
+							{#if row.node.catchAll}<CatchAllMark />{/if}
+							{#if row.node.itemCount > 0}
+								<span class="font-record text-label text-ink-faded">{row.node.itemCount}</span>
+							{:else}
+								<span class="text-caption text-ink-pencil">empty</span>
+							{/if}
+						</span>
 					</div>
 					{#if row.deeper.length > 0}
 						<p class="flex flex-wrap items-baseline gap-x-sm pb-xs font-record text-label text-ink">

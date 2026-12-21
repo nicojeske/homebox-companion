@@ -233,6 +233,24 @@ describe('QuickAddView: saving', () => {
 		expect(screen.queryByLabelText('Name')).toBeNull();
 	});
 
+	it('names the catch-all location in its hint', async () => {
+		mocks.quickAdd.mockResolvedValue({
+			item: { id: 'i1', name: 'Bosch drill 18V', assetId: '000-007' },
+			movedFrom: null,
+		});
+		mocks.problems.mockResolvedValue({
+			problems: ['catch_all'],
+			catchAll: { id: 'a', name: 'Garage misc' },
+		});
+		setup();
+		await fillAndSave();
+
+		const card = await screen.findByRole('region', { name: 'Item saved' });
+		expect(
+			await within(card).findByText('In a catch-all location: Garage misc')
+		).toBeInTheDocument();
+	});
+
 	it('Open item goes to the item page', async () => {
 		mocks.quickAdd.mockResolvedValue({
 			item: { id: 'i1', name: 'Kabel', assetId: null },

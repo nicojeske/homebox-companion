@@ -9,6 +9,7 @@
 	import { page } from '$app/state';
 	import EmptyDrawer from '$lib/components/EmptyDrawer.svelte';
 	import IndexingNote from '$lib/components/IndexingNote.svelte';
+	import CatchAllSwitch from '$lib/components/location-page/CatchAllSwitch.svelte';
 	import ItemGrid from '$lib/components/location-page/ItemGrid.svelte';
 	import LocationHero from '$lib/components/location-page/LocationHero.svelte';
 	import LocationSettingsSheet from '$lib/components/location-page/LocationSettingsSheet.svelte';
@@ -67,7 +68,15 @@
 			bind:open={settingsOpen}
 			location={data.location}
 			onchanged={() => loader.reload()}
-		/>
+		>
+			{#snippet catchall()}
+				<CatchAllSwitch
+					locationId={data.location.id}
+					catchAll={data.location.catchAll}
+					onchanged={() => loader.reload()}
+				/>
+			{/snippet}
+		</LocationSettingsSheet>
 		<SubLocationTiles tiles={data.subLocations} />
 		<ItemGrid items={data.items} />
 	{:else if loader.status === 'failed'}

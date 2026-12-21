@@ -26,6 +26,7 @@ const place = (
 	itemCount,
 	lentCount: 0,
 	directCount: 0,
+	catchAll: false,
 	photos: [],
 	...extra,
 });
@@ -42,7 +43,7 @@ beforeEach(() => {
 				photos: [{ itemId: 'i1', imageId: 'p1' }],
 			}),
 			place('attic', 'Attic', null, 0),
-			place('shelf', 'Shelf', 'garage', 10),
+			place('shelf', 'Shelf', 'garage', 10, { catchAll: true }),
 			place('top', 'Top', 'shelf', 6),
 			place('box', 'Box', 'garage', 3),
 			place('lights', 'Lights bag', 'box', 5),
@@ -51,6 +52,14 @@ beforeEach(() => {
 });
 
 describe('Locations screen', () => {
+	it('marks a catch-all location in the outline with the inbox icon, and no other', async () => {
+		render(Locations);
+		const shelf = (await screen.findByRole('link', { name: 'Shelf' })).closest('li')!;
+		expect(within(shelf).getByLabelText('Catch-all location')).toBeInTheDocument();
+		const box = screen.getByRole('link', { name: 'Box' }).closest('li')!;
+		expect(within(box).queryByLabelText('Catch-all location')).not.toBeInTheDocument();
+	});
+
 	it('shows one card per Room A-Z with its count line, outline and links', async () => {
 		render(Locations);
 		const garage = await screen.findByRole('link', { name: 'Garage' });

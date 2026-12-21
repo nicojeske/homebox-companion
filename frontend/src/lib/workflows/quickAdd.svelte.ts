@@ -56,6 +56,8 @@ export interface SavedItem {
 	path: string;
 	assetId: string | null;
 	problems: ItemProblem[];
+	/** The Catch-all location behind the `catch_all` hint. */
+	catchAll?: { id: string; name: string } | null;
 }
 
 export class QuickAdd {
@@ -201,8 +203,8 @@ export class QuickAdd {
 			this._saved = { id, name, path, assetId, problems: [] };
 			this._photoTotal = draft.photos.length;
 			this._phase = 'saved';
-			void this.readProblems(id).then((problems) => {
-				if (this._saved?.id === id) this._saved = { ...this._saved, problems };
+			void this.readProblems(id).then((read) => {
+				if (this._saved?.id === id) this._saved = { ...this._saved, ...read };
 			});
 		} else {
 			this._draftRestored = true;
@@ -472,7 +474,7 @@ export class QuickAdd {
 			this._photoTotal = this.photos.items.length;
 			await this.keepSavedDraft(created);
 			await this.uploadPhotos(created.id, signal);
-			const saved = { ...created, problems: await this.readProblems(created.id, signal) };
+			const saved = { ...created, ...(await this.readProblems(created.id, signal)) };
 			await this.keepSavedDraft(saved);
 			this._saved = saved;
 			this._phase = 'saved';
@@ -489,11 +491,14 @@ export class QuickAdd {
 		);
 	}
 
-	private readProblems(itemId: string, signal?: AbortSignal): Promise<ItemProblem[]> {
+	private readProblems(
+		itemId: string,
+		signal?: AbortSignal
+	): Promise<Pick<SavedItem, 'problems' | 'catchAll'>> {
 		return items
 			.problems(itemId, signal)
-			.then((r) => r.problems)
-			.catch(() => []);
+			.then((r) => ({ problems: r.problems, catchAll: r.catchAll ?? null }))
+			.catch(() => ({ problems: [], catchAll: null }));
 	}
 
 	/** Confirmation's Retry: upload the photos that failed, then read the hints again. */
@@ -503,7 +508,7 @@ export class QuickAdd {
 		this._saving = true;
 		try {
 			await this.uploadPhotos(saved.id, signal);
-			this._saved = { ...saved, problems: await this.readProblems(saved.id, signal) };
+			this._saved = { ...saved, ...(await this.readProblems(saved.id, signal)) };
 			await this.keepSavedDraft(saved);
 		} finally {
 			this._saving = false;

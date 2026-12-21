@@ -151,7 +151,18 @@
 	<div
 		class="grid grid-cols-1 items-start gap-section lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)]"
 	>
-		<PhotosField photos={add.photos} />
+		<div class="flex min-w-0 flex-col gap-sm">
+			<PhotosField photos={add.photos} />
+			{#if add.ai.statusText}
+				<p
+					role="status"
+					data-testid="ai-status"
+					class="text-label {add.ai.status === 'unavailable' ? 'text-ink-faded' : 'text-ink'}"
+				>
+					{add.ai.statusText}
+				</p>
+			{/if}
+		</div>
 
 		<div class="flex min-w-0 flex-col gap-md">
 			{#if form.lookup}

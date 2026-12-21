@@ -44,7 +44,12 @@
 			await quickAdd.restoreDraft();
 			if (gone) return;
 			quickAdd.open({ location: preset, barcode });
-			stopWatching = quickAdd.watchDraft();
+			const stopDraft = quickAdd.watchDraft();
+			const stopAi = quickAdd.watchAi();
+			stopWatching = () => {
+				stopDraft();
+				stopAi();
+			};
 			ready = true;
 		})();
 		return () => {

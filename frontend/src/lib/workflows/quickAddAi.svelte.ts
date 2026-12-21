@@ -1,0 +1,175 @@
+/**
+ * The photo AI on the Quick-add form (spec #42, ticket #115): every time a photo is added or
+ * removed, the AI looks at all the photos again (one call, the server's Quick-add path of
+ * detect: one item, no duplicate matching) and its answer goes through the form's merge rule.
+ * Empty fields fill with the AI chip; a differing value for a filled field (the AI's own
+ * earlier answer included) only becomes an "AI: ... use" pill. A run still going when the next
+ * one starts is cancelled; no photos, no call.
+ *
+ * Tags (#116) hook in through `onAnswer`, which gets the whole answer (`tag_ids`, `suggested_tags`).
+ */
+import { vision } from '$lib/api/vision';
+import type { DetectedItem } from '$lib/types';
+import { untrack } from 'svelte';
+import type { FieldName, QuickAddForm } from './quickAddForm.svelte';
+import type { QuickAddPhotos } from './quickAddPhotos.svelte';
+
+/** Five photos with a product context can take a while; the default 60 s is too tight. */
+const AI_TIMEOUT_MS = 120_000;
+
+export type AiStatus = 'idle' | 'looking' | 'filled' | 'nothing' | 'unavailable';
+
+export interface QuickAddAiOptions {
+	/** Called with every answer (after the fields were filled): the seam for AI Tags (#116). */
+	onAnswer?: (item: DetectedItem) => void;
+}
+
+/** The answer's text fields, in the order they are applied. */
+function answerFields(item: DetectedItem): [FieldName, string][] {
+	const price = item.purchase_price;
+	return [
+		['name', item.name ?? ''],
+		['description', item.description ?? ''],
+		['quantity', item.quantity != null ? String(item.quantity) : ''],
+		['manufacturer', item.manufacturer ?? ''],
+		['model', item.model_number ?? ''],
+		['serial', item.serial_number ?? ''],
+		['price', price != null && price > 0 ? String(price) : ''],
+		['notes', item.notes ?? ''],
+	];
+}
+
+export class QuickAddAi {
+	private _status = $state<AiStatus>('idle');
+	private _photoCount = $state(0);
+	private controller: AbortController | null = null;
+	private seen = '';
+
+	constructor(
+		private readonly form: QuickAddForm,
+		private readonly photos: QuickAddPhotos,
+		private readonly options: QuickAddAiOptions = {}
+	) {}
+
+	get status(): AiStatus {
+		return this._status;
+	}
+
+	/** The AI status line under the photos; null when there is nothing to say. */
+	get statusText(): string | null {
+		switch (this._status) {
+			case 'looking':
+				return `Looking at ${this._photoCount} ${this._photoCount === 1 ? 'photo' : 'photos'}…`;
+			case 'filled':
+				return 'Filled empty fields · another photo refines it';
+			case 'nothing':
+				return "Couldn't tell what this is · another photo may help";
+			case 'unavailable':
+				return 'AI unavailable · type the rest';
+			default:
+				return null;
+		}
+	}
+
+	/** Which photos are on the form, ignoring order (making another primary is not a new look). */
+	private key(): string {
+		return this.photos.items
+			.map((p) => p.id)
+			.sort()
+			.join(',');
+	}
+
+	/** The current photos are known and need no run (they came back with a restored draft). */
+	settle(): void {
+		this.seen = this.key();
+	}
+
+	/** Cancel a run in progress and clear the status. */
+	cancel(): void {
+		this.controller?.abort();
+		this.controller = null;
+		this._status = 'idle';
+	}
+
+	/**
+	 * Run the AI over the form's photos now, cancelling a run still going. Resolves when the
+	 * answer is applied (or the run is cancelled or failed).
+	 */
+	async refresh(): Promise<void> {
+		this.controller?.abort();
+		this.controller = null;
+		const files = this.photos.items.map((p) => p.file);
+		if (files.length === 0) {
+			this._status = 'idle';
+			return;
+		}
+		const controller = new AbortController();
+		this.controller = controller;
+		this._photoCount = files.length;
+		this._status = 'looking';
+		try {
+			const response = await vision.detect(files[0], {
+				singleItem: true,
+				quickAdd: true,
+				additionalImages: files.slice(1),
+				extraInstructions: this.lookupContext(),
+				signal: controller.signal,
+				timeout: AI_TIMEOUT_MS,
+			});
+			if (controller.signal.aborted) return;
+			const item = response.items[0];
+			if (!item) {
+				this._status = 'nothing';
+				return;
+			}
+			for (const [name, value] of answerFields(item)) this.form.fill(name, value, 'ai');
+			this._status = 'filled';
+			this.options.onAnswer?.(item);
+		} catch {
+			// A cancelled run is not a failure; the run that cancelled it owns the status.
+			if (controller.signal.aborted) return;
+			this._status = 'unavailable';
+		} finally {
+			if (this.controller === controller) this.controller = null;
+		}
+	}
+
+	/** What the barcode lookup found, for the AI to confirm or correct from the photos. */
+	private lookupContext(): string | undefined {
+		const lookup = this.form.lookup;
+		if (lookup?.status !== 'hit' || !lookup.product) return undefined;
+		const { title, brand, model, category } = lookup.product;
+		const known = [
+			['Title', title],
+			['Brand', brand],
+			['Model', model],
+			['Category', category],
+		]
+			.filter(([, v]) => v)
+			.map(([k, v]) => `${k}: ${v}`)
+			.join('; ');
+		return `A barcode lookup found this product: ${known}. Use the photos to confirm or correct it.`;
+	}
+
+	/**
+	 * Run whenever a photo is added or removed. `enabled` is false while the form is saving or
+	 * showing the confirmation: photos leaving then (uploaded) are no reason to look again.
+	 * Returns the stop function.
+	 */
+	watch(enabled: () => boolean): () => void {
+		this.settle();
+		return $effect.root(() => {
+			$effect(() => {
+				const key = this.key();
+				const on = enabled();
+				if (key === this.seen) return;
+				this.seen = key;
+				untrack(() => {
+					if (on) void this.refresh();
+					else this.cancel();
+				});
+			});
+			return () => this.cancel();
+		});
+	}
+}

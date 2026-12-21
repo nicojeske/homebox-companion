@@ -4,6 +4,7 @@
  * with photos left) and the words for the sticky bar. The runner (`shelfSubmit.svelte.ts`) acts
  * on these; the components only draw them. #177 and #178 add their blockers to `cardBlockers`.
  */
+import { lookalikeOf, type DuplicateResults } from '$lib/shelf/duplicates';
 import type { ShelfCardRecord, ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 
 /** Why a card cannot be submitted yet; the order is the order the bar lists them in. */
@@ -22,10 +23,13 @@ export function hasName(card: ShelfCardRecord): boolean {
 }
 
 /** What stops the card until the person resolves it on the card. */
-export function cardBlockers(card: ShelfCardRecord): BlockerKind[] {
+export function cardBlockers(card: ShelfCardRecord, looksLikeAnother = false): BlockerKind[] {
 	// A card whose item exists is past blocking.
 	if (card.submit?.item) return [];
-	return hasName(card) ? [] : ['noName'];
+	const kinds: BlockerKind[] = [];
+	if (looksLikeAnother) kinds.push('sameCard');
+	if (!hasName(card)) kinds.push('noName');
+	return kinds;
 }
 
 /** The cards that go: left-out cards have left `record.cards` (#172), so these are all of them, in list order. */
@@ -48,11 +52,17 @@ export interface SubmitState {
 	allAdded: boolean;
 }
 
-export function submitState(record: ShelfSessionRecord): SubmitState {
+/** `duplicates` is the lookalike answer (#178): a card that still looks like an earlier one blocks. */
+export function submitState(
+	record: ShelfSessionRecord,
+	duplicates: DuplicateResults = {}
+): SubmitState {
 	const included = includedCards(record);
 	const waiting = included.filter((c) => !c.submit?.item);
-	const blocked = waiting.filter((c) => cardBlockers(c).length > 0);
-	const kinds = new Set(blocked.flatMap(cardBlockers));
+	const blockersOf = (c: ShelfCardRecord) =>
+		cardBlockers(c, lookalikeOf(record, duplicates, c.id) !== null);
+	const blocked = waiting.filter((c) => blockersOf(c).length > 0);
+	const kinds = new Set(blocked.flatMap(blockersOf));
 	return {
 		included,
 		waiting,

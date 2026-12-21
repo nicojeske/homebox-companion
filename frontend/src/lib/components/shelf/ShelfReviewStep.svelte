@@ -5,16 +5,19 @@
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { cardRows, itemsHeading, tileNotices } from '$lib/shelf/review';
+	import { duplicateCards, lookalikeOf, sameThing, twoOfThem } from '$lib/shelf/duplicates';
 	import { leaveOut, leftOutRows, putBack } from '$lib/shelf/leftOut';
 	import { goToStep } from '$lib/shelf/navigate';
 	import { removeTile } from '$lib/shelf/tiles';
 	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 	import { shelfAnalysis } from '$lib/workflows/shelfAnalysis.svelte';
+	import { shelfDuplicates } from '$lib/workflows/shelfDuplicates.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import ShelfCardRow from './ShelfCardRow.svelte';
 	import ShelfSubmitBar from './ShelfSubmitBar.svelte';
 	import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
 	import { openDone } from '$lib/shelf/navigate';
+	import ShelfCardSheet from './ShelfCardSheet.svelte';
 	import TilePhoto from './TilePhoto.svelte';
 
 	/**
@@ -31,6 +34,30 @@
 	const path = $derived(
 		shelfSession.location ? (locationStore.pathOf(shelfSession.location) ?? null) : null
 	);
+
+	/** The card whose form is open (a full-screen sheet over the list). */
+	let openCard = $state<string | null>(null);
+
+	/** The duplicate check: when cards appear and when a name, serial or barcode changes. */
+	$effect(() => {
+		if (record) shelfDuplicates.watch(duplicateCards(record));
+	});
+
+	/** Same thing: leaves this card out as "same as card n"; Undo is Put back. */
+	function same(cardId: string, earlierId: string): void {
+		let done = false;
+		shelfSession.update((r) => {
+			done = sameThing(r, cardId, earlierId);
+		});
+		if (!done) return;
+		showToast('Left out as the same thing.', 'success', UNDO_TOAST_MS, {
+			action: { label: 'Undo', run: () => put(cardId) },
+		});
+	}
+
+	function two(cardId: string, earlierId: string): void {
+		shelfSession.update((r) => twoOfThem(r, cardId, earlierId));
+	}
 
 	async function retry(tileId: string): Promise<void> {
 		const result = await shelfAnalysis.retry(tileId);
@@ -121,13 +148,18 @@
 	{#if rows.length > 0}
 		<ul class="space-y-sm" aria-label="Cards">
 			{#each rows as row (row.id)}
+				{@const lookalike = record ? lookalikeOf(record, shelfDuplicates.results, row.id) : null}
 				<ShelfCardRow
 					{row}
+					{lookalike}
 					adding={shelfSubmit.currentId === row.id}
 					retryingPhotos={shelfSubmit.retrying.includes(row.id)}
+					onopen={() => (openCard = row.id)}
 					onleaveout={() => leaveCardOut(row.id)}
 					onname={(name) => setName(row.id, name)}
 					onretryphotos={() => void retryPhotos(row.id)}
+					onsame={() => lookalike && same(row.id, lookalike.cardId)}
+					ontwo={() => lookalike && two(row.id, lookalike.cardId)}
 				/>
 			{/each}
 		</ul>
@@ -173,3 +205,7 @@
 
 	<ShelfSubmitBar />
 </div>
+
+{#if openCard}
+	<ShelfCardSheet cardId={openCard} onclose={() => (openCard = null)} />
+{/if}

@@ -34,6 +34,25 @@ describe('submit state', () => {
 		expect(blockerLine(submitState(record))).toBeNull();
 	});
 
+	it('a card that still looks like an earlier one blocks Submit all and is listed in the line', () => {
+		const record = {
+			...newSessionRecord('l', 'review', 0),
+			cards: [make('a', 'Hinge'), make('b', 'Hinge'), make('c', '')],
+		};
+		const results = {
+			b: { candidates: [], matches: [{ cardId: 'a', reasons: ['name' as const] }] },
+		};
+		const state = submitState(record, results as never);
+		expect(state.blocked.map((c) => c.id)).toEqual(['b', 'c']);
+		expect(blockerLine(state)).toBe(
+			'2 need a look before Submit all (Looks like another card, No name)'
+		);
+		record.cards[1].notSame = ['a'];
+		expect(blockerLine(submitState(record, results as never))).toBe(
+			'1 need a look before Submit all (No name)'
+		);
+	});
+
 	it('tells failed, photo-issue and finished cards apart', () => {
 		const record = {
 			...newSessionRecord('l', 'review', 0),

@@ -2,6 +2,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import { openDone } from '$lib/shelf/navigate';
 	import { blockerLine, submitState } from '$lib/shelf/submit';
+	import { shelfDuplicates } from '$lib/workflows/shelfDuplicates.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
 
@@ -11,7 +12,9 @@
 	 * "k failed · Retry failed" after a run that had failures, and Done when every item exists
 	 * or the failed cards were left out (cards with photos owed keep their own Retry). Print n (#179) joins it.
 	 */
-	const state = $derived(shelfSession.record ? submitState(shelfSession.record) : null);
+	const state = $derived(
+		shelfSession.record ? submitState(shelfSession.record, shelfDuplicates.results) : null
+	);
 	const line = $derived(state ? blockerLine(state) : null);
 	const failed = $derived(state?.failed.length ?? 0);
 	/** Every item exists (some photos may be owed, or the failed cards were left out): Done opens. */

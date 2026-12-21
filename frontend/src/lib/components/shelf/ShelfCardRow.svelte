@@ -3,6 +3,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
+	import { reasonLine, type CardLookalike } from '$lib/shelf/duplicates';
 	import type { CardRow } from '$lib/shelf/review';
 	import { splitNumber } from '$lib/shelf/review';
 	import TilePhoto from './TilePhoto.svelte';
@@ -26,6 +27,10 @@
 		/** Submit all is writing this card now. */
 		adding?: boolean;
 		retryingPhotos?: boolean;
+		/** An earlier card this one looks like (#178): a red border and Same thing / Two of them. */
+		lookalike?: CardLookalike | null;
+		onsame?: () => void;
+		ontwo?: () => void;
 	}
 	let {
 		row,
@@ -35,9 +40,14 @@
 		onretryphotos,
 		adding = false,
 		retryingPhotos = false,
+		lookalike = null,
+		onsame,
+		ontwo,
 	}: Props = $props();
 
-	const red = $derived(!row.added && (row.blockers.length > 0 || row.error !== null));
+	const red = $derived(
+		!row.added && (row.blockers.length > 0 || row.error !== null || lookalike !== null)
+	);
 	/** What was typed in the name field: it stays up while typing, though the name clears the blocker. */
 	let typed = $state('');
 	const nameless = $derived(row.blockers.includes('noName'));
@@ -82,6 +92,7 @@
 
 <li
 	class="rounded-card border bg-card-stock {red ? 'border-late-red' : 'border-card-edge'}"
+	data-lookalike={lookalike ? lookalike.cardId : undefined}
 	aria-busy={adding}
 >
 	<div class="flex items-stretch">
@@ -144,6 +155,23 @@
 					>
 				{/if}
 			{/if}
+		</div>
+	{/if}
+	{#if lookalike}
+		<div
+			class="space-y-sm border-t border-late-red p-sm"
+			role="group"
+			aria-label="Looks like another card"
+		>
+			<p class="text-label text-late-red">
+				Looks like card {lookalike.position}
+				{#if lookalike.name}· <span class="font-semibold">{lookalike.name}</span>{/if}
+				· {reasonLine(lookalike.reasons)}
+			</p>
+			<div class="flex flex-wrap gap-sm">
+				<Button variant="line" size="sm" onclick={onsame}>Same thing</Button>
+				<Button variant="line" size="sm" onclick={ontwo}>Two of them</Button>
+			</div>
 		</div>
 	{/if}
 </li>

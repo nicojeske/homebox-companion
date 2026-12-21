@@ -60,6 +60,8 @@ export interface ShelfCardRecord {
 	customFields?: Record<string, string>;
 	/** What Submit all did with the card (#171); absent until the run reaches it. */
 	submit?: ShelfCardSubmit;
+	/** Earlier cards the person answered "Two of them" to (#178): the pair's warning stays cleared. */
+	notSame?: string[];
 }
 
 /**
@@ -75,6 +77,17 @@ export interface ShelfCardSubmit {
 }
 
 /**
+ * What "Same thing" added to the earlier card (#178), so Put back can undo exactly that: the
+ * photo ids it appended, the empty fields it filled (with the value written) and the tag number
+ * it moved over (with its Move tag here holder).
+ */
+export interface ShelfCardMerge {
+	photoIds: string[];
+	fields: { name: string; value: string }[];
+	tag: string | null;
+}
+
+/**
  * Why a card is left out (spec #46): "removed" (× on Review, #172); "have" (#177: the card is
  * an item already in Homebox and Submit all updates it: `will` is the line "moves here, +1
  * photo, +tag", `plan` is the update #177 applies); "same" (#178: the card is the same thing as
@@ -83,7 +96,7 @@ export interface ShelfCardSubmit {
 export type ShelfLeftOutReason =
 	| { kind: 'removed' }
 	| { kind: 'have'; itemId: string; itemName: string; will: string; plan?: unknown }
-	| { kind: 'same'; cardId: string };
+	| { kind: 'same'; cardId: string; merged?: ShelfCardMerge };
 
 /**
  * A left-out entry keeps the whole card (it is no longer in `cards`, so Submit all, Print n and

@@ -3,11 +3,19 @@
 
 Every non-streamed completion returns the same two detected items, so Capture > Review >
 Summary > Success can be walked (a single-item analysis, such as the item page's Fill empty fields
-from photos, gets one flat item with every field filled). Every streamed completion (Chat) returns one canned reply.
-It cannot call tools, so chat approvals stay untestable with it.
+from photos, gets one flat item with every field filled). A streamed completion (Chat) returns one canned
+reply, except when the last user message matches a scripted pattern, which it answers with tool calls so
+chat approvals can be walked:
+  "lent (the) <item> to <name> [until <date>]"
+      -> search_items(<item>), then lend_item(first hit's id, borrower, due_back)
+  "threw (the) <item> away"
+      -> search_items(<item>), then mark_gone(first hit's id, "Thrown away")
+`until` takes an ISO date, otherwise it is passed through as typed (the tool rejects a bad one).
+After the write tool's result (or an approval decision) the canned reply comes back.
 """
 
 import json
+import re
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -45,6 +53,46 @@ ANALYSIS = {
     "suggestedTags": ["Power Tools", "Garage Stuff"],
 }
 CHAT_REPLY = "I am a fake model used for a live check. You have a few locations: Garage, Kitchen and Office."
+LENT = re.compile(r"\blent (?:the )?(?P<item>.+?) to (?P<who>\w+)(?: until (?P<due>[\w-]+))?\W*$", re.I)
+THREW = re.compile(r"\bthrew (?:the )?(?P<item>.+?) away\W*$", re.I)
+
+
+def _text(message: dict) -> str:
+    content = message.get("content")
+    return content if isinstance(content, str) else json.dumps(content)
+
+
+def scripted_call(messages: list[dict]) -> tuple[str, dict] | None:
+    """The (tool name, arguments) the fake should call for this conversation, or None for the canned reply."""
+    last_user = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=None)
+    if last_user is None:
+        return None
+    ask = _text(messages[last_user]).strip()
+    after = messages[last_user + 1 :]
+    lent = LENT.search(ask)
+    threw = THREW.search(ask)
+    if lent:
+        item, final = lent["item"], "lend_item"
+    elif threw:
+        item, final = threw["item"], "mark_gone"
+    else:
+        return None
+    if not after:
+        return "search_items", {"query": item}
+    called = [tc["function"]["name"] for m in after for tc in m.get("tool_calls") or []]
+    if called != ["search_items"] or after[-1].get("role") != "tool":
+        return None  # the write was already proposed and answered
+    found = re.search(r'"id":\s*"([^"]+)"', _text(after[-1]))
+    if not found:
+        return None
+    args: dict = {"item_id": found[1]}
+    if final == "mark_gone":
+        return final, {**args, "reason": "Thrown away"}
+    if lent:
+        args["borrower"] = lent["who"]
+        if lent["due"]:
+            args["due_back"] = lent["due"]
+    return final, args
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -66,10 +114,25 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("content-type", "text/event-stream")
             self.end_headers()
             chunk = {"id": "x", "object": "chat.completion.chunk", "created": now, "model": model}
-            for choice in (
-                {"index": 0, "delta": {"role": "assistant", "content": CHAT_REPLY}, "finish_reason": None},
-                {"index": 0, "delta": {}, "finish_reason": "stop"},
-            ):
+            call = scripted_call(body.get("messages", []))
+            if call:
+                name, args = call
+                tool_call = {
+                    "index": 0,
+                    "id": f"call_{name}",
+                    "type": "function",
+                    "function": {"name": name, "arguments": json.dumps(args)},
+                }
+                choices = (
+                    {"index": 0, "delta": {"role": "assistant", "tool_calls": [tool_call]}, "finish_reason": None},
+                    {"index": 0, "delta": {}, "finish_reason": "tool_calls"},
+                )
+            else:
+                choices = (
+                    {"index": 0, "delta": {"role": "assistant", "content": CHAT_REPLY}, "finish_reason": None},
+                    {"index": 0, "delta": {}, "finish_reason": "stop"},
+                )
+            for choice in choices:
                 self.wfile.write(f"data: {json.dumps({**chunk, 'choices': [choice]})}\n\n".encode())
             self.wfile.write(b"data: [DONE]\n\n")
             return

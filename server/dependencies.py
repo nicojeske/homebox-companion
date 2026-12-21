@@ -28,8 +28,11 @@ if TYPE_CHECKING:
 from homebox_companion.core.config import Settings
 from homebox_companion.core.field_preferences import FieldPreferences, load_field_preferences
 from homebox_companion.core.persistent_settings import DATA_DIR
+from homebox_companion.search import SearchIndex
 from homebox_companion.search.embedder import Embedder
 from homebox_companion.search.embedding_model import default_model_dir
+from homebox_companion.search.indexes import SearchIndexes
+from homebox_companion.search.snapshot import SNAPSHOT_DIR
 from server.services.asset_id_reader import AssetIdReader
 from server.services.barcode_lookup import BARCODE_LOOKUP_CACHE_FILE, BarcodeLookup
 from server.services.borrowers import BORROWERS_FILE, Borrowers
@@ -419,9 +422,30 @@ async def get_token(
     raise HTTPException(status_code=401, detail="Invalid or expired token")
 
 
+@lru_cache(maxsize=1)
+def get_search_indexes() -> SearchIndexes:
+    """Every group's search index, with snapshots in the data directory (beside settings.yaml).
+
+    The app makes its ``write_through`` the Homebox client's write listener (``server/app.py``).
+    """
+    return SearchIndexes(DATA_DIR / SNAPSHOT_DIR)
+
+
 # =============================================================================
 # COMPOSITE DEPENDENCIES (depend on core dependencies above)
 # =============================================================================
+
+
+async def get_search_index(
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    indexes: Annotated[SearchIndexes, Depends(get_search_indexes)],
+) -> SearchIndex:
+    """The search index of the group this request acts on (``X-Group-Id``, else the user's default).
+
+    Can be overridden in tests using app.dependency_overrides[get_search_index].
+    """
+    return await indexes.for_token(client, token)
 
 
 def get_printer_settings(

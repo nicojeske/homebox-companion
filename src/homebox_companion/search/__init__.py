@@ -1,1 +1,26 @@
-"""Search: the local embedder behind "Maybe you meant" (ADR 0003)."""
+"""The companion's own search index over every Homebox item (ADR 0001, spec #41).
+
+- ``records``: what the index keeps per item and location.
+- ``index``: one group's ``SearchIndex``: refresh from Homebox, write-through, status.
+- ``snapshot``: saving and loading an index (format-versioned) in the data directory.
+- ``indexes``: ``SearchIndexes``, one index per Homebox group, and the client's write listener.
+- ``query``: ``search(index, SearchQuery)``, the one search function.
+- ``embedder`` / ``embedding_model``: the local embedder behind "Maybe you meant" (ADR 0003).
+"""
+
+from .index import HomeboxReader, IndexStatus, SearchIndex
+from .query import SearchHit, SearchQuery, SearchResult, search
+from .records import IndexedItem, IndexedLocation, LocationEntry
+
+__all__ = [
+    "HomeboxReader",
+    "IndexStatus",
+    "IndexedItem",
+    "IndexedLocation",
+    "LocationEntry",
+    "SearchHit",
+    "SearchIndex",
+    "SearchQuery",
+    "SearchResult",
+    "search",
+]

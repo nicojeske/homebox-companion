@@ -1,0 +1,342 @@
+"""One Homebox group's search index (ADR 0001; spec #41, Index): its items, locations and Tags,
+how it is refreshed from Homebox, and how a companion write updates it at once.
+
+**Refresh** (the first build is a refresh of an empty index): one ``GET /entities`` request for
+every item summary (archived included, no paging, so a rename mid-listing skips nothing), the
+tag list and the location tree, then a full ``GET /entities/{id}`` (through the client's read
+limiter) only for items that are new or whose ``updatedAt`` or ``imageId`` differs from the
+index (``imageId`` because photo changes don't move ``updatedAt``, see docs/homebox-api.md).
+Items gone from Homebox are dropped. Newest items are fetched first, and each one is searchable
+as soon as it arrives, so a first build answers from what is indexed so far. Concurrent refreshes
+merge into the running one.
+
+**Write-through** (``apply``): every companion write reaches the index through the client's write
+listener (``HomeboxClient.write_listener``, wired in ``SearchIndexes``) with the write's response,
+the full entity, and updates that one item without waiting for a refresh. A refresh running at
+the time leaves the items written meanwhile as the write left them.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Protocol
+
+from loguru import logger
+
+from ..core.exceptions import HomeboxAPIError
+from .records import (
+    IndexedItem,
+    IndexedLocation,
+    LocationEntry,
+    item_from_homebox,
+    item_from_snapshot,
+    locations_from_tree,
+    parse_time,
+)
+from .snapshot import read_snapshot, write_snapshot
+
+if TYPE_CHECKING:
+    from ..homebox.client import HomeboxWrite
+
+FETCH_WORKERS = 4
+"""Full item fetches in flight during a refresh; the client's read limiter sets the pace."""
+
+
+class HomeboxReader(Protocol):
+    """The reads the index makes: a subset of ``HomeboxClient`` (tests pass a fake)."""
+
+    async def list_items(self, token: str, *, include_archived: bool = False) -> dict[str, Any]: ...
+
+    async def get_item(self, token: str, item_id: str) -> dict[str, Any]: ...
+
+    async def get_item_paced(self, token: str, item_id: str) -> dict[str, Any]: ...
+
+    async def list_tags(self, token: str) -> list[dict[str, Any]]: ...
+
+    async def get_location_tree(self, token: str) -> list[dict[str, Any]]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class IndexStatus:
+    """Where the index stands. ``building``: the first build is running (results come from what is
+    indexed so far, ``indexed`` of ``total``; otherwise both are the number of items held).
+    ``refreshing``: any refresh is running.
+    ``updated_at``: when the last refresh finished (ISO 8601, UTC), ``None`` before the first."""
+
+    building: bool
+    refreshing: bool
+    indexed: int
+    total: int
+    updated_at: str | None
+
+
+def _is_location(entity: dict[str, Any]) -> bool:
+    return bool((entity.get("entityType") or {}).get("isLocation"))
+
+
+def _created(summary: dict[str, Any]) -> datetime:
+    return parse_time(summary.get("createdAt") or "")
+
+
+def _is_not_found(error: HomeboxAPIError) -> bool:
+    return error.context.get("status_code") == 404
+
+
+class SearchIndex:
+    """One group's index. Read it through ``homebox_companion.search.search`` and the lookups
+    below; change it only through ``refresh`` and ``apply``."""
+
+    def __init__(self, group_id: str, snapshot: Path | None = None) -> None:
+        self.group_id = group_id
+        self.snapshot = snapshot
+        """Where the index is saved after every refresh (``None``: kept in memory only)."""
+        self.items: dict[str, IndexedItem] = {}
+        self.locations: dict[str, IndexedLocation] = {}
+        self.tags: dict[str, str] = {}
+        """Tag names by id."""
+        self.complete = False
+        """A refresh has finished at least once: every item Homebox had then is in the index."""
+        self.stale = True
+        """Homebox may hold changes the index lacks (new, or loaded from a snapshot): the next
+        request refreshes it (``ensure_fresh``)."""
+        self.updated_at: str | None = None
+        self.changed = False
+        """Changed since it was last saved or loaded."""
+        self._task: asyncio.Task[None] | None = None
+        self._pending = 0
+        self._total = 0
+        self._written: set[str] = set()
+
+    # -- reading ---------------------------------------------------------------------------
+
+    @property
+    def status(self) -> IndexStatus:
+        refreshing = self.refreshing
+        building = refreshing and not self.complete
+        if building:
+            indexed, total = self._total - self._pending, self._total
+        else:
+            indexed = total = len(self.items)
+        return IndexStatus(
+            building=building,
+            refreshing=refreshing,
+            indexed=indexed,
+            total=total,
+            updated_at=self.updated_at,
+        )
+
+    @property
+    def refreshing(self) -> bool:
+        return self._task is not None and not self._task.done()
+
+    def path(self, item: IndexedItem) -> list[IndexedLocation]:
+        """The item's location path, Rooms first, its own location last."""
+        return self.location_path(item.parent_id)
+
+    def location_path(self, location_id: str | None) -> list[IndexedLocation]:
+        """A location's path, Rooms first, itself last; ``[]`` for an unknown location."""
+        path: list[IndexedLocation] = []
+        seen: set[str] = set()
+        while location_id and location_id in self.locations and location_id not in seen:
+            seen.add(location_id)
+            location = self.locations[location_id]
+            path.append(location)
+            location_id = location.parent_id
+        return path[::-1]
+
+    def tag_names(self, item: IndexedItem) -> list[str]:
+        """The item's Tag names from the tag list (Tags Homebox no longer has are left out)."""
+        return [self.tags[tag_id] for tag_id in item.tag_ids if tag_id in self.tags]
+
+    def location_entries(self) -> list[LocationEntry]:
+        """Every location with its path and item count (nested items included, gone ones not)."""
+        counts: dict[str, int] = dict.fromkeys(self.locations, 0)
+        for item in self.items.values():
+            if item.gone:
+                continue
+            for location in self.path(item):
+                counts[location.id] += 1
+        return [
+            LocationEntry(
+                location=location, path=tuple(self.location_path(location.id)), item_count=counts[location.id]
+            )
+            for location in self.locations.values()
+        ]
+
+    # -- refreshing ------------------------------------------------------------------------
+
+    def refresh(self, reader: HomeboxReader, token: str) -> asyncio.Task[None]:
+        """Start a refresh, or join the one running. Await the task to wait for it; it never
+        raises (a failed refresh is logged and leaves the index ``stale``)."""
+        if self._task is None or self._task.done():
+            self._task = asyncio.create_task(self._refresh(reader, token), name=f"search-refresh-{self.group_id}")
+        return self._task
+
+    def ensure_fresh(self, reader: HomeboxReader, token: str) -> None:
+        """Start a refresh when the index is ``stale`` and none is running (first build, restart)."""
+        if self.stale and not self.refreshing:
+            self.refresh(reader, token)
+
+    async def _refresh(self, reader: HomeboxReader, token: str) -> None:
+        self._written = set()
+        try:
+            listing = await reader.list_items(token, include_archived=True)
+            summaries: list[dict[str, Any]] = [s for s in listing.get("items") or [] if s.get("id")]
+            self._set_tags(await reader.list_tags(token))
+            self._set_locations(await reader.get_location_tree(token))
+            listed = {summary["id"] for summary in summaries}
+            for item_id in [i for i in self.items if i not in listed and i not in self._written]:
+                del self.items[item_id]
+                self.changed = True
+            wanted = [s["id"] for s in sorted(summaries, key=_created, reverse=True) if self._differs(s)]
+            self._total, self._pending = len(summaries), len(wanted)
+            await self._fetch_all(reader, token, wanted)
+            self.complete = True
+            self.stale = False
+            self.updated_at = datetime.now(UTC).isoformat()
+            self.changed = True
+            logger.info(f"Search index for group {self.group_id}: {len(self.items)} items, {len(wanted)} fetched")
+        except Exception as error:
+            logger.warning(f"Search index refresh for group {self.group_id} failed: {error!r}")
+        finally:
+            self._pending = 0
+        await self.save()
+
+    # -- snapshot --------------------------------------------------------------------------
+
+    async def save(self) -> None:
+        """Save the index to its snapshot when it changed since it was last saved or loaded."""
+        if self.snapshot is None or not self.changed:
+            return
+        data = self.to_snapshot()
+        self.changed = False
+        try:
+            await asyncio.to_thread(write_snapshot, self.snapshot, data)
+        except OSError as error:
+            self.changed = True
+            logger.warning(f"Could not save the search index snapshot {self.snapshot}: {error!r}")
+
+    def to_snapshot(self) -> dict[str, Any]:
+        """The index as plain data (``snapshot.write_snapshot`` adds the format version)."""
+        return {
+            "group_id": self.group_id,
+            "complete": self.complete,
+            "updated_at": self.updated_at,
+            "tags": self.tags,
+            "locations": [asdict(location) for location in self.locations.values()],
+            "items": [asdict(item) for item in self.items.values()],
+        }
+
+    @classmethod
+    def load(cls, group_id: str, snapshot: Path) -> SearchIndex:
+        """The group's index from its snapshot, or an empty one (no snapshot, another format
+        version): either way ``stale``, so the next request refreshes or builds it."""
+        index = cls(group_id, snapshot)
+        data = read_snapshot(snapshot)
+        if data is None:
+            return index
+        try:
+            index.items = {raw["id"]: item_from_snapshot(raw) for raw in data["items"]}
+            index.locations = {raw["id"]: IndexedLocation(**raw) for raw in data["locations"]}
+            index.tags = dict(data["tags"])
+        except (KeyError, TypeError) as error:
+            logger.warning(f"Search index snapshot {snapshot} doesn't fit this version, rebuilding: {error!r}")
+            return cls(group_id, snapshot)
+        index.complete = bool(data.get("complete"))
+        index.updated_at = data.get("updated_at")
+        return index
+
+    def _differs(self, summary: dict[str, Any]) -> bool:
+        known = self.items.get(summary["id"])
+        return (
+            known is None
+            or known.updated_at != (summary.get("updatedAt") or "")
+            or known.image_id != (summary.get("imageId") or None)
+        )
+
+    async def _fetch_all(self, reader: HomeboxReader, token: str, item_ids: list[str]) -> None:
+        queue: asyncio.Queue[str] = asyncio.Queue()
+        for item_id in item_ids:
+            queue.put_nowait(item_id)
+
+        async def worker() -> None:
+            while not queue.empty():
+                item_id = queue.get_nowait()
+                try:
+                    raw = await reader.get_item_paced(token, item_id)
+                except HomeboxAPIError as error:
+                    if not _is_not_found(error):
+                        raise
+                    raw = None  # deleted since the listing
+                if item_id not in self._written:
+                    if raw is None:
+                        self._remove(item_id)
+                    else:
+                        self._upsert(raw)
+                self._pending -= 1
+
+        await asyncio.gather(*(worker() for _ in range(min(FETCH_WORKERS, len(item_ids)))))
+
+    # -- writing ---------------------------------------------------------------------------
+
+    async def apply(self, reader: HomeboxReader, token: str, write: HomeboxWrite) -> None:
+        """Update the index from one companion write (see ``HomeboxWrite``)."""
+        match write.kind:
+            case "item":
+                entity = write.entity
+                if entity is None:
+                    try:
+                        entity = await reader.get_item(token, write.entity_id)
+                    except HomeboxAPIError as error:
+                        if not _is_not_found(error):
+                            raise
+                        self._written.add(write.entity_id)
+                        self._remove(write.entity_id)
+                        return
+                if _is_location(entity):
+                    self._set_locations(await reader.get_location_tree(token))
+                else:
+                    self._written.add(write.entity_id)
+                    self._upsert(entity)
+            case "item_deleted":
+                if write.entity_id in self.locations:
+                    self._set_locations(await reader.get_location_tree(token))
+                self._written.add(write.entity_id)
+                self._remove(write.entity_id)
+            case "tag":
+                self._set_tags(await reader.list_tags(token))
+            case "location":
+                self._set_locations(await reader.get_location_tree(token))
+
+    def _upsert(self, raw: dict[str, Any]) -> None:
+        item = item_from_homebox(raw)
+        self._learn_names(raw)
+        self.items[item.id] = item
+        self.changed = True
+
+    def _learn_names(self, raw: dict[str, Any]) -> None:
+        """Tags and a location the item names that the lists don't have yet (made since)."""
+        for tag in raw.get("tags") or []:
+            if tag.get("id") and tag["id"] not in self.tags:
+                self.tags[tag["id"]] = tag.get("name") or ""
+        parent = raw.get("parent") or {}
+        if parent.get("id") and parent["id"] not in self.locations:
+            self.locations[parent["id"]] = IndexedLocation(
+                id=parent["id"], name=parent.get("name") or "", parent_id=None
+            )
+
+    def _remove(self, item_id: str) -> None:
+        if self.items.pop(item_id, None) is not None:
+            self.changed = True
+
+    def _set_tags(self, tags: Iterable[dict[str, Any]]) -> None:
+        self.tags = {tag["id"]: tag.get("name") or "" for tag in tags if tag.get("id")}
+        self.changed = True
+
+    def _set_locations(self, tree: list[dict[str, Any]]) -> None:
+        self.locations = locations_from_tree(tree)
+        self.changed = True

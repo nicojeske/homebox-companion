@@ -14,6 +14,14 @@ Probe: `tests/test_item_state_probe_live.py` (field round-trip).
 - `soldDate` is `YYYY-MM-DD`; unset reads back `""`, and `None`, `""` or `"0001-01-01"` all clear it. `soldPrice` is a float.
 - Two-step create: `POST /items`, then a PUT for the extended fields (manufacturer, model, serial).
 
+## What a write answers
+
+Seen live against 0.26.1 while building the search index's write-through (spec #41, ticket #96; covered by `tests/test_homebox_client_writes.py` with recorded shapes, no live probe).
+
+- `POST /entities`, `PUT /entities/{id}`, `POST /entities/{id}/attachments` and `PUT /entities/{id}/attachments/{aid}` all answer with the **whole item**, as `GET /entities/{id}` returns it (`fields`, `notes`, `parent`, `tags`, and `imageId` when there is a primary photo). `DELETE` answers with nothing.
+- `GET /groups` answers with the group the request acts on (`X-Tenant`, else the user's default group); a group the user isn't in answers **403**. `GET /users/self` carries `defaultGroupId` and `groupIds`.
+- `GET /entities/tree` lists every location nested under `children` (`id`, `name`, `type: "location"`), one request for the whole tree.
+
 ## Reading items
 
 - **Item lists carry no custom fields.** `GET /entities` (lists, search, recent) returns `archived` but not `fields`. A list that needs a custom field (Lent to, Due back) costs one `GET /entities/{id}` per item, or a query on the field's value. Probe: `tests/test_search_index_probe_live.py`.

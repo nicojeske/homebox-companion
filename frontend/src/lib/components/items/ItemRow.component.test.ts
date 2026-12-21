@@ -40,6 +40,25 @@ describe('the shared item row', () => {
 		expect(screen.getByText('000-016')).toBeInTheDocument();
 	});
 
+	it('with pathLinks, each path segment opens its location page and the rest of the row still opens the item', () => {
+		render(ItemRow, { item: hit(), href: '/items/grinder', pathLinks: true });
+		const row = screen.getByRole('link', { name: 'Angle Grinder' });
+		expect(row).toHaveAttribute('href', '/items/grinder');
+		expect(screen.getByRole('link', { name: 'Shelf A' })).toHaveAttribute('href', '/locations/s');
+		expect(screen.getByRole('link', { name: 'Basement' })).toHaveAttribute('href', '/locations/b');
+		// No link sits inside another.
+		expect(document.querySelector('a a')).toBeNull();
+	});
+
+	it('with pathLinks on a button row, the row still acts and the segments are links', async () => {
+		const onclick = vi.fn();
+		render(ItemRow, { item: hit(), onclick, pathLinks: true });
+		screen.getByRole('button', { name: 'Angle Grinder' }).click();
+		expect(onclick).toHaveBeenCalledTimes(1);
+		expect(screen.getByRole('link', { name: 'Box 3' })).toHaveAttribute('href', '/locations/x');
+		expect(document.querySelector('button a')).toBeNull();
+	});
+
 	it('shows the quantity above one', () => {
 		render(ItemRow, { item: hit({ quantity: 200 }) });
 		expect(screen.getByText('200 pcs')).toBeInTheDocument();

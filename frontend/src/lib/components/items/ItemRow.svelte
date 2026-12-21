@@ -9,6 +9,7 @@
 	 * Lent out view's loan line). Put it in a DrawerList.
 	 */
 	import type { Snippet } from 'svelte';
+	import { resolveNavHref } from '$lib/navigation/config';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import { matchLineFor, miniStampFor, pathLine, type RowItem } from './itemRow';
 	import { thumbnailUrl } from './thumbnails.svelte';
@@ -23,13 +24,31 @@
 		detail?: Snippet;
 		/** A short label after the path, e.g. "not tagged" (the item pickers). */
 		mark?: string | null;
+		/** The path's segments are links to their location pages (Search); the item's path is locations only. */
+		pathLinks?: boolean;
 	}
 
-	let { item, href, onclick, selected = false, detail, mark = null }: Props = $props();
+	let {
+		item,
+		href,
+		onclick,
+		selected = false,
+		detail,
+		mark = null,
+		pathLinks = false,
+	}: Props = $props();
 
 	const stamp = $derived(miniStampFor(item.state));
 	const match = $derived(matchLineFor(item));
 	const photo = $derived(thumbnailUrl(item.id, item.thumbnailId));
+	const subLinks = $derived(
+		pathLinks
+			? item.path.map((s) => ({
+					name: s.name,
+					href: resolveNavHref(`/locations/${encodeURIComponent(s.id)}`),
+				}))
+			: undefined
+	);
 </script>
 
 {#snippet matchLine()}
@@ -51,6 +70,7 @@
 	name={item.name}
 	sub={pathLine(item.path)}
 	subFromLeft
+	{subLinks}
 	callNumber={item.assetId}
 	quantity={item.quantity}
 	{photo}

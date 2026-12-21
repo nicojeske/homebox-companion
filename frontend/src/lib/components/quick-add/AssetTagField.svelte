@@ -4,7 +4,6 @@
 	import Button from '$lib/components/Button.svelte';
 	import { Printer } from 'lucide-svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
-	import { searchHref } from '$lib/search/params';
 	import { device } from '$lib/stores/device.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { tagPrint, describeTags } from '$lib/workflows/tagPrint.svelte';
@@ -43,7 +42,7 @@
 		if (notice?.kind !== 'held') return;
 		if (notice.holder.isLocation) {
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
-			await goto(resolveNavHref(searchHref({ loc: notice.holder.id })));
+			await goto(resolveNavHref(`/locations/${encodeURIComponent(notice.holder.id)}`));
 		} else {
 			await goto(resolve('/items/[id]', { id: notice.holder.id }));
 		}

@@ -212,15 +212,6 @@ describe('Search state: actions', () => {
 		expect(urls).toEqual(['/search?q=drill&state=gone']);
 		await vi.runAllTimersAsync();
 	});
-
-	it('opens a Place: its Location becomes the filter, the query is cleared, other filters stay', async () => {
-		const { state, query, urls, open } = setup();
-		query.mockResolvedValue(answer());
-		open('q=garage&state=lent');
-		state.openPlace('loc-1');
-		expect(urls).toEqual(['/search?loc=loc-1&state=lent']);
-		await vi.runAllTimersAsync();
-	});
 });
 
 describe('Search state: paging', () => {

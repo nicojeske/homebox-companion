@@ -119,6 +119,17 @@ describe('Asset tag field (touch)', () => {
 		stop();
 	});
 
+	it('Open that location opens the location page when a location holds the tag', async () => {
+		mocks.holdersOf.mockResolvedValue({
+			assetId: '001-044',
+			holders: [{ id: 'shelf-1', name: 'Shelf', isLocation: true }],
+		});
+		render(QuickAddView, { add });
+		await add.assetTag.enter('001-044');
+		await fireEvent.click(await screen.findByRole('button', { name: 'Open that location' }));
+		expect(mocks.goto).toHaveBeenCalledWith('/locations/shelf-1');
+	});
+
 	it('a refused number shows the refusal and leaves the field unchanged', async () => {
 		const stop = add.startScanning();
 		render(QuickAddView, { add });

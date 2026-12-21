@@ -252,9 +252,12 @@ export interface LocationCreateRequest {
 	parent_id?: string | null;
 }
 
-/** Request to update a location */
+/**
+ * Request to change a location: only the keys given change. `parent_id: null` moves it to the
+ * top level; leaving `parent_id` out keeps the parent.
+ */
 export interface LocationUpdateRequest {
-	name: string;
+	name?: string;
 	description?: string;
 	parent_id?: string | null;
 }

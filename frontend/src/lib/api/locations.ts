@@ -28,7 +28,7 @@ export const locations = {
 
 	update: (id: string, data: LocationUpdateRequest) =>
 		request<Location>(`/locations/${id}`, {
-			method: 'PUT',
+			method: 'PATCH',
 			body: JSON.stringify(data),
 		}),
 };

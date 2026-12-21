@@ -49,6 +49,14 @@ Probe: `tests/test_item_state_probe_live.py` (photos for AI).
 - **Deleting the primary photo leaves no primary**: Homebox doesn't promote the next one, and the item's `imageId` goes away. Probe: `tests/test_search_index_probe_live.py`.
 - **Hazard: deleting a photo before Homebox has made its thumbnail can wedge Homebox.** Seen by hand (no probe, since it breaks the container): upload two photos, make the second primary, delete it at once. Homebox's thumbnail job then fails (`FOREIGN KEY constraint failed`) and from then on every login and write answers `database is locked (SQLITE_BUSY)` (401 / 500) for as long as watched (over a minute; the container was then removed, so whether a restart clears it is unchecked). Uploading one photo and deleting it at once did not trigger it. Wait until the attachment has its `thumbnail` before deleting it (the companion's item detail answers `attachments[].hasThumbnail`).
 
+## Locations
+
+Probes: `tests/test_location_probe_live.py`, `tests/test_location_service_live.py`.
+
+- **Deleting a location orphans what is inside.** `DELETE /entities/{id}` moves child locations and items (archived ones too, which stay archived) to the top level; there is no guard. The companion's location service refuses a delete unless the place is empty.
+- **`PATCH /entities/{id}` with `{"parentId": "<id>"}` moves an entity and touches nothing else**, answering 200 with the full entity. **`{"parentId": null}` is a no-op** (null means "not given"): top level is only reachable through the full-replace PUT with `parentId: null`. The service uses the GET-merge-PUT for every location change.
+- **Homebox does not stop a location from becoming its own ancestor**; the service's move guard reads the location tree.
+
 ## Sessions and groups
 
 - **Login sets `hb.auth.token` cookies, and Homebox prefers a cookie over the `Authorization` bearer token.** A client that keeps cookies acts as whoever logged in last, for every token it sends. The companion's one shared `HomeboxClient` therefore keeps no cookies (spec #41 live review; regression test `tests/test_homebox_client_writes.py`).

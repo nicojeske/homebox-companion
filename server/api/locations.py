@@ -1,15 +1,16 @@
 """Location API routes."""
 
 import asyncio
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from loguru import logger
 
 from homebox_companion import HomeboxClient
 
-from ..dependencies import get_client, get_token
-from ..schemas.locations import LocationCreate, LocationUpdate
+from ..dependencies import get_client, get_local_date, get_token
+from ..schemas.locations import LocationCreate, LocationPatch
+from ..services import locations
 
 router = APIRouter()
 
@@ -47,46 +48,13 @@ async def get_location(
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
 ) -> dict[str, Any]:
-    """Fetch a specific location by ID with its children enriched with their own children info."""
-    # Fetch location details and flat list (for itemCount) in parallel
+    """Fetch a specific location by ID, with its direct sub-locations as ``children``."""
     location, all_locations = await asyncio.gather(
         client.get_location(token, location_id),
         client.list_locations(token),
     )
     itemcount_lookup = {loc["id"]: loc.get("itemCount", 0) for loc in all_locations}
-
-    # Enrich the location itself with itemCount
     location["itemCount"] = itemcount_lookup.get(location_id, location.get("itemCount", 0))
-
-    # Enrich children with their own children info (for nested navigation)
-    children = location.get("children", [])
-    if children:
-        # Fetch all child details in parallel for better performance
-        async def fetch_child_details(child: dict[str, Any]) -> dict[str, Any]:
-            try:
-                child_details = await client.get_location(token, child["id"])
-                return {
-                    "id": child_details.get("id"),
-                    "name": child_details.get("name"),
-                    "description": child_details.get("description", ""),
-                    "itemCount": itemcount_lookup.get(child["id"], 0),
-                    "children": child_details.get("children", []),
-                }
-            except Exception as e:
-                # Graceful degradation: if we can't get details, include basic info
-                child_id = child.get("id")
-                logger.warning(f"Failed to get details for child location {child_id}: {e}")
-                return {
-                    "id": child.get("id"),
-                    "name": child.get("name"),
-                    "description": child.get("description", ""),
-                    "itemCount": itemcount_lookup.get(child.get("id", ""), 0),
-                    "children": [],
-                }
-
-        enriched_children = await asyncio.gather(*[fetch_child_details(child) for child in children])
-        location["children"] = list(enriched_children)
-
     return location
 
 
@@ -96,27 +64,41 @@ async def create_location(
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
 ) -> dict[str, Any]:
-    """Create a new location."""
-    return await client.create_location(
-        token,
-        name=data.name,
-        description=data.description,
-        parent_id=data.parent_id,
+    """Create a new location, top level or under ``parent_id``."""
+    return await locations.create_location(
+        client, token, name=data.name, description=data.description, parent_id=data.parent_id
     )
 
 
-@router.put("/locations/{location_id}")
+@router.patch("/locations/{location_id}")
 async def update_location(
     location_id: str,
-    data: LocationUpdate,
+    data: LocationPatch,
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
 ) -> dict[str, Any]:
-    """Update an existing location."""
-    return await client.update_location(
-        token,
-        location_id=location_id,
-        name=data.name,
-        description=data.description,
-        parent_id=data.parent_id,
-    )
+    """Change a location's name, description or parent; whatever is not given stays as it is.
+
+    ``parent_id: null`` moves it to the top level. 409 when the new parent is the location itself
+    or anything under it.
+    """
+    given = data.model_dump(exclude_unset=True)
+    changes = {("parentId" if key == "parent_id" else key): value for key, value in given.items()}
+    if changes.get("name") is None:
+        changes.pop("name", None)
+    if changes.get("description") is None:
+        changes.pop("description", None)
+    return await locations.update_location(client, token, location_id, changes)
+
+
+@router.delete("/locations/{location_id}", status_code=204)
+async def delete_location(
+    location_id: str,
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    today: Annotated[date, Depends(get_local_date)],
+    move_gone_to: Annotated[str | None, Query(description="Move the gone items in it here first")] = None,
+) -> None:
+    """Delete a location. 409 naming the counts unless it is empty, or holds only gone items and
+    ``move_gone_to`` names a location to move them to."""
+    await locations.delete_location(client, token, location_id, move_gone_to=move_gone_to, today=today)

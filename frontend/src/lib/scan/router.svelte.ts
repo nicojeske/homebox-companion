@@ -25,7 +25,7 @@
 
 import { parseScannedCode, type ScannedCode } from '$lib/utils/scanCode';
 import { decideScan, scanSucceeded, type ScanDecision, type ScanLookup } from './rule';
-import { foreignCodeMessage } from './task';
+import { foreignCodeMessage, type TaskTarget } from './task';
 
 /** A toast's button: Open on the foreign-code warning. */
 export interface ToastAction {
@@ -71,6 +71,8 @@ export type TaskOutcome = boolean | void | { notForTask: string | null };
 export interface ScanTask {
 	/** What the task strip names: "Moving" reads "Moving: scans go to this task". */
 	label: string;
+	/** The strip's "this task" (default) or "this field" for a task that is one field. */
+	target?: TaskTarget;
 	/** The code kinds the task uses; any other kind gets the warning toast with Open. */
 	handles: readonly CodeKind[];
 	/** Receives every handled code, resolved, with the raw scanned text. The next code waits for it. */

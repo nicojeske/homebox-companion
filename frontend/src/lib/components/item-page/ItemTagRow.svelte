@@ -48,6 +48,8 @@
 				onRefusalChange={(blocked) => (refused = blocked)}
 				onMoved={() => void itemDetailWorkflow.assetIdMoved()}
 				scanTaskLabel="Editing"
+				scanTaskTarget="field"
+				focusOnOpen
 				{scanOnOpen}
 				onScanned={(assetId) => void itemDetailWorkflow.saveRow('assetId', assetId)}
 			/>

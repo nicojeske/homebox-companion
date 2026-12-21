@@ -33,10 +33,13 @@
 		}
 	}
 
-	// Focus the first field when the sheet opens.
+	// Focus the first field when the sheet opens; a choice of chips in a fieldset (the Gone
+	// sheet's Reason) is a field too.
 	$effect(() => {
 		if (open) {
-			void tick().then(() => panel?.querySelector<HTMLElement>('input, select, textarea')?.focus());
+			void tick().then(() =>
+				panel?.querySelector<HTMLElement>('input, select, textarea, fieldset button')?.focus()
+			);
 		}
 	});
 </script>

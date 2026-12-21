@@ -8,7 +8,11 @@ const mocks = vi.hoisted(() => ({
 	checkAssetId: vi.fn(),
 	openCamera: vi.fn(),
 	touch: true,
-	tasks: [] as Array<{ onCode: (code: unknown, raw: string) => unknown }>,
+	tasks: [] as Array<{
+		label: string;
+		target?: string;
+		onCode: (code: unknown, raw: string) => unknown;
+	}>,
 }));
 vi.mock('$lib/api/items', () => ({
 	items: { get: mocks.get, update: mocks.update, checkAssetId: mocks.checkAssetId },
@@ -112,6 +116,14 @@ describe('ItemTagRow', () => {
 				expect.objectContaining({ assetId: '001-050' })
 			)
 		);
+	});
+
+	it('the open edit holds the scans as a field ("Editing: scans go to this field") and takes the typing', async () => {
+		await renderRow(null);
+		await fireEvent.click(screen.getByRole('button', { name: 'Add an asset ID' }));
+
+		expect(mocks.tasks.at(-1)).toMatchObject({ label: 'Editing', target: 'field' });
+		await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox')));
 	});
 
 	it('a held number scanned is not saved', async () => {

@@ -15,6 +15,12 @@ describe('GoneSheet', () => {
 		ongone.mockReset().mockResolvedValue(true);
 	});
 
+	it('starts at the Reason, not the date', async () => {
+		mount();
+
+		await waitFor(() => expect(document.activeElement).toBe(button('Sold')));
+	});
+
 	it('needs a reason before Mark gone works', async () => {
 		mount();
 		expect(button('Mark gone').disabled).toBe(true);

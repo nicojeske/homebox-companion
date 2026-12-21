@@ -20,6 +20,7 @@ const snap = (id: string): StateUndo => ({
 });
 const done = (id: string): BulkOutcome => ({
 	kind: 'done',
+	highlight: false,
 	label: 'moved',
 	snapshot: snap(id),
 	state: { status: 'home', loan: null },

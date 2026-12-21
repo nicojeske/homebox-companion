@@ -6,13 +6,12 @@
  *   $effect(() => selectionBar.use(() => (phoneMode ? { count, onaction, onleave } : null)));
  */
 import { untrack } from 'svelte';
-import type { BulkActionHandler, BulkActionId } from './actions';
+import type { BulkActionHandler } from './actions';
 
 export interface PhoneBarSpec {
 	count: number;
 	onaction?: BulkActionHandler;
 	onleave: () => void;
-	disabled?: ReadonlySet<BulkActionId>;
 }
 
 type Getter = () => PhoneBarSpec | null;

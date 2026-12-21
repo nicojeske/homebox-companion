@@ -12,6 +12,7 @@
  * stays until the next bulk action replaces it; the Destination is restored only if it was set
  * within the last hour.
  */
+import { errorMessage } from '$lib/utils/errorMessage';
 import { deleteDB, openDB, type IDBPDatabase } from 'idb';
 import { items, type StateUndo } from '$lib/api/items';
 import { createLogger } from '$lib/utils/logger';
@@ -34,8 +35,10 @@ export interface UndoEntryInput {
 	itemId: string;
 	name: string;
 	photoId: string | null;
-	/** What the log shows: "moved", "returned from Jonas and moved", "gone · sold"... */
+	/** What the log shows: "moved", "returned from Jonas and moved", "sold"... */
 	label: string;
+	/** The label is brass: the change ends or switches a loan or brings an item back. */
+	highlight?: boolean;
 	/** Where the item was filed (the log's "→ Garage"), when it was filed under a Destination. */
 	destination?: string;
 	/** Absent on a row that wrote nothing (no-op, failed): there is nothing to undo. */
@@ -168,7 +171,7 @@ export class UndoStore {
 		try {
 			await items.undoState(entry.itemId, $state.snapshot(entry.snapshot), { force: true });
 		} catch (error) {
-			return { ok: false, reason: error instanceof Error ? error.message : 'Undo failed' };
+			return { ok: false, reason: errorMessage(error, 'Undo failed') };
 		}
 		entry.undone = true;
 		await this.#save();

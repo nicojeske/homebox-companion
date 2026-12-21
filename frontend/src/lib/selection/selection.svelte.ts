@@ -1,7 +1,7 @@
 /**
  * The selection of item lists (spec #44, Selection): which items are ticked, kept as id to item
- * so a bulk action can name them whatever list they were ticked in. Not tied to a screen: Search,
- * the location page and Cleanup each own an instance and pass their ordered rows.
+ * so a bulk action can name them whatever list they were ticked in. Not tied to a screen: Search
+ * and the location page each own an instance and pass their ordered rows.
  *
  * `active` is select mode (the phone's round checks and bar); ticking anything turns it on, so
  * the desk's checkboxes need no separate mode. `leave()` ends it and clears the ticks.

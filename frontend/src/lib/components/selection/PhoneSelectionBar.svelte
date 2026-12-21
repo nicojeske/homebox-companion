@@ -24,10 +24,9 @@
 		onaction?: BulkActionHandler;
 		/** × : leave select mode. */
 		onleave: () => void;
-		disabled?: ReadonlySet<BulkActionId>;
 	}
 
-	let { count, onaction, onleave, disabled }: Props = $props();
+	let { count, onaction, onleave }: Props = $props();
 
 	let more = $state(false);
 
@@ -36,7 +35,7 @@
 		onaction?.(id);
 	}
 
-	const BUTTON = `flex min-h-12 min-w-12 flex-1 flex-col items-center justify-center gap-xs rounded-control text-caption text-brass-ink disabled:opacity-50 ${FOCUS_RING}`;
+	const BUTTON = `flex min-h-touch min-w-0 flex-1 flex-col items-center justify-center gap-xs rounded-control text-caption text-brass-ink ${FOCUS_RING}`;
 </script>
 
 <div
@@ -45,19 +44,19 @@
 	class="pb-safe fixed inset-x-0 bottom-0 z-50 border-t-2 border-brass-fill bg-brass-wash font-interface"
 	style="transform: translateZ(0); -webkit-transform: translateZ(0);"
 >
-	<div class="mx-auto flex min-h-14 max-w-xl items-center gap-xs px-xs">
+	<div class="mx-auto flex min-h-14 max-w-xl items-center px-xs">
 		<button
 			type="button"
-			class="grid h-12 w-12 shrink-0 place-items-center rounded-control text-ink {FOCUS_RING}"
+			class="grid min-h-touch min-w-touch shrink-0 place-items-center rounded-control text-ink {FOCUS_RING}"
 			aria-label="Leave select mode"
 			onclick={onleave}
 		>
 			<X size={22} aria-hidden="true" />
 		</button>
-		<strong class="mr-sm shrink-0 text-button-label text-ink">{selectedLabel(count)}</strong>
+		<strong class="mx-xs shrink-0 text-button-label text-ink">{selectedLabel(count)}</strong>
 		{#each PHONE_BAR_ACTIONS as id (id)}
 			{@const Icon = ACTION_ICONS[id]}
-			<button type="button" class={BUTTON} disabled={disabled?.has(id)} onclick={() => press(id)}>
+			<button type="button" class={BUTTON} onclick={() => press(id)}>
 				<Icon size={20} aria-hidden="true" />
 				<span>{actionLabel(id, 'phone')}</span>
 			</button>
@@ -76,11 +75,10 @@
 			<li class={id === 'delete' ? 'mt-md border-t border-ruled-line pt-sm' : ''}>
 				<button
 					type="button"
-					class="flex min-h-touch w-full items-center gap-md rounded-control px-sm text-left text-body disabled:opacity-50 {id ===
+					class="flex min-h-touch w-full items-center gap-md rounded-control px-sm text-left text-body {id ===
 					'delete'
 						? 'font-bold text-late-red'
 						: 'text-ink'} {FOCUS_RING}"
-					disabled={disabled?.has(id)}
 					onclick={() => press(id)}
 				>
 					<Icon size={20} aria-hidden="true" />

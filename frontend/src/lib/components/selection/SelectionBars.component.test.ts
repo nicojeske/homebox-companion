@@ -38,16 +38,6 @@ describe('PhoneSelectionBar', () => {
 		expect(onaction).toHaveBeenCalledWith('removeTag');
 		expect(screen.queryByRole('button', { name: 'Add tag' })).toBeNull();
 	});
-
-	it('disables an action that cannot run on this selection', () => {
-		render(PhoneSelectionBar, {
-			count: 1,
-			onleave: () => {},
-			disabled: new Set(['move'] as const),
-		});
-		expect(screen.getByRole('button', { name: 'Move' })).toBeDisabled();
-		expect(screen.getByRole('button', { name: 'Lend' })).toBeEnabled();
-	});
 });
 
 describe('DeskSelectionBar', () => {

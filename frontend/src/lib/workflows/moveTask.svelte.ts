@@ -42,6 +42,8 @@ export interface LogRow {
 	status: 'queued' | 'done' | 'noop' | 'failed';
 	/** "moved", "returned from Jonas and moved", "already here"... */
 	label: string;
+	/** The label is brass (the change ends or switches a loan, or brings an item back). */
+	highlight: boolean;
 	/** Why a write failed (status failed). */
 	reason: string;
 	undone: boolean;
@@ -68,6 +70,7 @@ interface SessionRow {
 	under: MoveDestination;
 	status: LogRow['status'];
 	label: string;
+	highlight: boolean;
 	reason: string;
 	entryId: string | null;
 }
@@ -235,6 +238,7 @@ export class MoveTask {
 				under,
 				status: 'failed',
 				label: '',
+				highlight: false,
 				reason: entry.reason ?? '',
 				entryId: entry.id,
 			};
@@ -288,6 +292,7 @@ export class MoveTask {
 			under: { ...under },
 			status: 'queued',
 			label: '',
+			highlight: false,
 			reason: '',
 			entryId: null,
 		};
@@ -325,8 +330,10 @@ export class MoveTask {
 			await this.#settle(row, {
 				status: 'done',
 				label: outcome.label,
+				highlight: outcome.highlight,
 				snapshot: outcome.snapshot,
 			});
+			row.highlight = outcome.highlight;
 			row.status = 'done';
 			this.#wroteSinceRefresh = true;
 		} finally {
@@ -340,7 +347,7 @@ export class MoveTask {
 	/** Store the settled outcome: a new entry, or the row's failed entry changed in place. */
 	async #settle(
 		row: SessionRow,
-		outcome: Pick<UndoEntryInput, 'status' | 'reason' | 'label' | 'snapshot'>
+		outcome: Pick<UndoEntryInput, 'status' | 'reason' | 'label' | 'highlight' | 'snapshot'>
 	): Promise<void> {
 		const fields = {
 			itemId: row.itemId,
@@ -384,6 +391,7 @@ export class MoveTask {
 				destination: destinationShort(row.under),
 				status: row.status,
 				label: row.label,
+				highlight: row.highlight,
 				reason: row.reason,
 				undone: false,
 				changedAgain: false,
@@ -405,6 +413,7 @@ export class MoveTask {
 			destination: entry.destination ?? '',
 			status,
 			label: entry.label,
+			highlight: entry.highlight ?? false,
 			reason: entry.reason ?? '',
 			undone: entry.undone,
 			changedAgain,

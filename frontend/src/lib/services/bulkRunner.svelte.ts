@@ -14,6 +14,7 @@
  *
  * `onsettled(unresolvedIds)` tells the screen that started the run which items stay selected.
  */
+import { errorMessage } from '$lib/utils/errorMessage';
 import { createLogger } from '$lib/utils/logger';
 import { showToast } from '$lib/stores/ui.svelte';
 import { BULK_CONCURRENCY, runPool } from './bulkPool';
@@ -38,9 +39,6 @@ export interface Problem {
 	kind: 'failed' | 'notDone';
 	reason: string;
 }
-
-const reasonOf = (error: unknown) =>
-	error instanceof Error ? error.message : 'Something went wrong';
 
 export class BulkRunner {
 	/** A proposed run waiting for the confirm sheet's button. */
@@ -286,7 +284,10 @@ export class BulkRunner {
 					try {
 						outcome = await perform(row.id);
 					} catch (error) {
-						outcome = { kind: 'failed' as const, reason: reasonOf(error) };
+						outcome = {
+							kind: 'failed' as const,
+							reason: errorMessage(error, 'Something went wrong'),
+						};
 					}
 					if (outcome.kind === 'done') {
 						await this.#store.add('bulk', {

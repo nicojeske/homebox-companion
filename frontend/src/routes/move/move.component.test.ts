@@ -5,10 +5,12 @@ const h = vi.hoisted(() => ({
 	to: null as string | null,
 	setLocation: vi.fn(),
 	events: [] as string[],
+	replaceState: vi.fn(),
 }));
 
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(),
+	replaceState: h.replaceState,
 	afterNavigate: vi.fn(),
 	beforeNavigate: vi.fn(),
 }));
@@ -56,6 +58,7 @@ beforeEach(() => {
 	h.to = null;
 	h.events = [];
 	h.setLocation.mockReset();
+	h.replaceState.mockReset();
 });
 
 describe('Move page', () => {
@@ -66,9 +69,17 @@ describe('Move page', () => {
 		expect(h.events).toEqual(['start', 'set:shelf']);
 	});
 
+	it('drops ?to= from the URL once applied, so a reload does not re-apply it', async () => {
+		h.to = 'shelf';
+		render(MovePage);
+		await vi.waitFor(() => expect(h.setLocation).toHaveBeenCalledWith('shelf'));
+		expect(h.replaceState).toHaveBeenCalledWith('/move', {});
+	});
+
 	it('without ?to= the Destination stays as the task restored it', async () => {
 		render(MovePage);
 		await vi.waitFor(() => expect(h.events).toEqual(['start']));
 		expect(h.setLocation).not.toHaveBeenCalled();
+		expect(h.replaceState).not.toHaveBeenCalled();
 	});
 });

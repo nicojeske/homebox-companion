@@ -8,9 +8,10 @@
  */
 import { items, type GoneInput } from '$lib/api/items';
 import type { ItemState } from '$lib/types';
+import { errorMessage } from '$lib/utils/errorMessage';
 import { sameBorrower } from '$lib/utils/lendForm';
 import { fileUnder, type Destination, type WriteOutcome } from './destinationWriter';
-import { tagItem, type TagOp, type TagRef } from './tagWriter';
+import { changeTagOnItem, type TagOp, type TagRef } from './tagWriter';
 
 /** A selected item with what the confirm sheet can say about it before anything is written. */
 export interface BulkTarget {
@@ -91,17 +92,14 @@ export function performerFor(spec: BulkActionSpec): Performer {
 		case 'destination':
 			return (id) => fileUnder(id, spec.destination);
 		case 'tag':
-			return (id) => tagItem(id, spec.op, spec.tag);
+			return (id) => changeTagOnItem(id, spec.op, spec.tag);
 		case 'delete':
 			return async (id) => {
 				try {
 					await items.delete(id);
 					return { kind: 'deleted' };
 				} catch (error) {
-					return {
-						kind: 'failed',
-						reason: error instanceof Error ? error.message : 'Something went wrong',
-					};
+					return { kind: 'failed', reason: errorMessage(error, 'Something went wrong') };
 				}
 			};
 	}

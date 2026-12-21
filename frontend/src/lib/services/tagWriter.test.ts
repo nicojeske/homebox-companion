@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), addTag: vi.fn(), removeTag: vi.f
 vi.mock('$lib/api/items', () => ({ items: mocks }));
 
 import { ApiError } from '$lib/api/client';
-import { tagItem } from './tagWriter';
+import { changeTagOnItem } from './tagWriter';
 
 const HOME = { status: 'home', loan: null } as const;
 const snapshot = { before: { fields: {}, entity: {} }, after: { fields: {}, entity: {} } };
@@ -20,7 +20,7 @@ function itemHas(...ids: string[]) {
 	});
 }
 
-describe('tagItem', () => {
+describe('changeTagOnItem', () => {
 	beforeEach(() => {
 		for (const m of Object.values(mocks)) m.mockReset();
 		mocks.addTag.mockResolvedValue(answer);
@@ -29,9 +29,10 @@ describe('tagItem', () => {
 
 	it('adds the Tag where it is missing and returns the snapshot', async () => {
 		itemHas('t1');
-		expect(await tagItem('item-1', 'add', kitchen)).toEqual({
+		expect(await changeTagOnItem('item-1', 'add', kitchen)).toEqual({
 			kind: 'done',
 			label: 'tagged Kitchen',
+			highlight: false,
 			snapshot,
 			state: HOME,
 			name: 'Drill',
@@ -42,7 +43,7 @@ describe('tagItem', () => {
 
 	it('skips a carrier of the Tag without calling the service', async () => {
 		itemHas('t2');
-		expect(await tagItem('item-1', 'add', kitchen)).toEqual({
+		expect(await changeTagOnItem('item-1', 'add', kitchen)).toEqual({
 			kind: 'noop',
 			label: 'already tagged Kitchen',
 			name: 'Drill',
@@ -53,14 +54,14 @@ describe('tagItem', () => {
 
 	it('removes the Tag where it is carried', async () => {
 		itemHas('t1', 't2');
-		const outcome = await tagItem('item-1', 'remove', kitchen);
+		const outcome = await changeTagOnItem('item-1', 'remove', kitchen);
 		expect(outcome).toMatchObject({ kind: 'done', label: 'Kitchen removed' });
 		expect(mocks.removeTag).toHaveBeenCalledWith('item-1', 't2');
 	});
 
 	it('skips an item without the Tag on Remove', async () => {
 		itemHas('t1');
-		expect(await tagItem('item-1', 'remove', kitchen)).toMatchObject({
+		expect(await changeTagOnItem('item-1', 'remove', kitchen)).toMatchObject({
 			kind: 'noop',
 			label: 'no Kitchen tag',
 		});
@@ -70,10 +71,16 @@ describe('tagItem', () => {
 	it('counts a 409 (changed since the read) as a skip, other errors as failed', async () => {
 		itemHas('t1');
 		mocks.addTag.mockRejectedValueOnce(new ApiError(409, 'has that tag already'));
-		expect(await tagItem('item-1', 'add', kitchen)).toMatchObject({ kind: 'noop' });
+		expect(await changeTagOnItem('item-1', 'add', kitchen)).toMatchObject({ kind: 'noop' });
 		mocks.addTag.mockRejectedValueOnce(new Error('boom'));
-		expect(await tagItem('item-1', 'add', kitchen)).toEqual({ kind: 'failed', reason: 'boom' });
+		expect(await changeTagOnItem('item-1', 'add', kitchen)).toEqual({
+			kind: 'failed',
+			reason: 'boom',
+		});
 		mocks.get.mockRejectedValueOnce(new Error('gone'));
-		expect(await tagItem('item-1', 'add', kitchen)).toEqual({ kind: 'failed', reason: 'gone' });
+		expect(await changeTagOnItem('item-1', 'add', kitchen)).toEqual({
+			kind: 'failed',
+			reason: 'gone',
+		});
 	});
 });

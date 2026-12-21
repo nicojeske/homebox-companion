@@ -20,7 +20,7 @@
 
 <div class="flex flex-col" data-testid="destination-divider">
 	<span
-		class="relative z-[1] inline-flex items-center self-start rounded-divider-tab bg-brass-fill px-md py-xs font-interface text-caption font-extrabold text-on-brass"
+		class="relative z-10 inline-flex items-center self-start rounded-divider-tab bg-brass-fill px-md py-xs font-interface text-caption font-extrabold text-on-brass"
 	>
 		Scanned items go to
 	</span>

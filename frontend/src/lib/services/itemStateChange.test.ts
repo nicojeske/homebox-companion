@@ -14,6 +14,7 @@ vi.mock('$lib/api/items', () => ({ items: { undoState: mocks.undoState } }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.showToast }));
 
 import { changeItemState, refreshAfterItemWrite } from './itemStateChange';
+import { itemWriteSignal } from './itemWriteSignal.svelte';
 
 const RESULT = {
 	message: 'Returned',
@@ -103,5 +104,13 @@ describe('refreshAfterItemWrite', () => {
 		expect(mocks.revalidate).toHaveBeenCalledTimes(1);
 		await mocks.showToast.mock.calls[0][3].action.run();
 		expect(mocks.revalidate).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('refreshAfterItemWrite', () => {
+	it('tells open item views to read their item again', () => {
+		const before = itemWriteSignal.version;
+		refreshAfterItemWrite();
+		expect(itemWriteSignal.version).toBe(before + 1);
 	});
 });

@@ -9,15 +9,17 @@
 import { items, type StateChangeResult } from '$lib/api/items';
 import { searchCounts } from '$lib/search/counts.svelte';
 import { searchState } from '$lib/search/searchState.svelte';
+import { itemWriteSignal } from './itemWriteSignal.svelte';
 import { undoableToast } from './undoableToast';
 
 /**
  * What the screens re-read after a state-changing write or its Undo (spec #41, Counts): the
  * Lent out / Gone counts and an open Search. Every path that writes an item's state calls this:
  * `changeItemState` below, and Quick-add's This is it (`FromDraft`). Chat approvals have their
- * own (`chatToolRefresh.ts`).
+ * own (`chatToolRefresh.ts`). It also tells the open item view (`itemWriteSignal`) to read its item again.
  */
 export function refreshAfterItemWrite(): void {
+	itemWriteSignal.bump();
 	void searchCounts.refresh();
 	searchState.revalidate();
 }

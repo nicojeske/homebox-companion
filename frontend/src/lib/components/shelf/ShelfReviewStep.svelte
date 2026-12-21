@@ -14,6 +14,7 @@
 	import { shelfDuplicates } from '$lib/workflows/shelfDuplicates.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import ShelfCardRow from './ShelfCardRow.svelte';
+	import ShelfCardSheet from './ShelfCardSheet.svelte';
 	import TilePhoto from './TilePhoto.svelte';
 
 	/**
@@ -30,6 +31,9 @@
 	const path = $derived(
 		shelfSession.location ? (locationStore.pathOf(shelfSession.location) ?? null) : null
 	);
+
+	/** The card whose form is open (a full-screen sheet over the list). */
+	let openCard = $state<string | null>(null);
 
 	/** The duplicate check: when cards appear and when a name, serial or barcode changes. */
 	$effect(() => {
@@ -134,6 +138,7 @@
 				<ShelfCardRow
 					{row}
 					{lookalike}
+					onopen={() => (openCard = row.id)}
 					onleaveout={() => leaveCardOut(row.id)}
 					onsame={() => lookalike && same(row.id, lookalike.cardId)}
 					ontwo={() => lookalike && two(row.id, lookalike.cardId)}
@@ -180,3 +185,7 @@
 		</details>
 	{/if}
 </div>
+
+{#if openCard}
+	<ShelfCardSheet cardId={openCard} onclose={() => (openCard = null)} />
+{/if}

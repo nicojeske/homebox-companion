@@ -10,6 +10,7 @@
  */
 import type { BarcodeLookup } from '$lib/api/barcode';
 import { vision } from '$lib/api/vision';
+import { tagStore } from '$lib/stores/tags.svelte';
 import type { DetectedItem } from '$lib/types';
 import { untrack } from 'svelte';
 import type { FieldName, QuickAddForm } from './quickAddForm.svelte';
@@ -23,6 +24,11 @@ export type AiStatus = 'idle' | 'looking' | 'filled' | 'nothing' | 'unavailable'
 export interface QuickAddAiOptions {
 	/** Called with every answer (after the fields were filled): the seam for AI Tags (#116). */
 	onAnswer?: (item: DetectedItem) => void;
+	/**
+	 * More for the AI to go on, joined to the barcode lookup's context (the shelf scan's card
+	 * form names the item a several-things card is about). Read at each run.
+	 */
+	context?: () => string | undefined;
 }
 
 /** The answer's text fields, in the order they are applied. */
@@ -57,6 +63,19 @@ export function lookupContext(lookup: BarcodeLookup | null): string | undefined 
 		.map(([k, v]) => `${k}: ${v}`)
 		.join('; ');
 	return `A barcode lookup found this product: ${known}. Use the photos to confirm or correct it.`;
+}
+
+/** The AI's Tags (#116): existing ones by id, new ones by name; the form decides chip or offer. */
+export async function offerAiTags(
+	form: QuickAddForm,
+	item: DetectedItem & { suggested_tags?: string[] | null }
+): Promise<void> {
+	const known = await tagStore.fetchTags().catch(() => tagStore.tags);
+	const names = [
+		...(item.tag_ids ?? []).flatMap((id) => known.find((t) => t.id === id)?.name ?? []),
+		...(item.suggested_tags ?? []),
+	];
+	form.offerAiTags(names, known);
 }
 
 export class QuickAddAi {
@@ -164,7 +183,8 @@ export class QuickAddAi {
 
 	/** What the barcode lookup found, for the AI to confirm or correct from the photos. */
 	private lookupContext(): string | undefined {
-		return lookupContext(this.form.lookup);
+		const parts = [lookupContext(this.form.lookup), this.options.context?.()].filter(Boolean);
+		return parts.length > 0 ? parts.join(' ') : undefined;
 	}
 
 	/**

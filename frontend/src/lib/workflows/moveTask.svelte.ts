@@ -6,14 +6,15 @@
  * the Destination writer under the Destination at scan time, so changing the Destination later
  * never touches it. The outcome is a done row (held in the undo store, so Undo and the next
  * visit's "earlier" log work), a grey no-op row ("already here", nothing written) or a failed row
- * (reason, Retry). Only done rows persist. Later tickets plug in at `#fileItem` (newest-row Undo
- * rules, #135; Waiting for a destination, #136) and at the Destination kinds (#137).
+ * (reason, Retry). Every settled row is held in the undo store (so the log survives a reload); only
+ * an item's newest live row can be undone (`#changedAgain`). Later tickets plug in at `#fileItem`
+ * (Waiting for a destination, #136) and at the Destination kinds (#137).
  */
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { safeReturnTo } from '$lib/navigation/returnTo';
 import type { MoveCode } from '$lib/scan/moveCode';
 import type { Destination, WriteOutcome } from '$lib/services/destinationWriter';
-import type { UndoEntry, UndoStore } from '$lib/services/undoStore.svelte';
+import type { UndoEntry, UndoEntryInput, UndoStore } from '$lib/services/undoStore.svelte';
 
 type LocationDestination = Extract<Destination, { kind: 'location' }>;
 
@@ -43,6 +44,8 @@ export interface LogRow {
 	/** Why a write failed (status failed). */
 	reason: string;
 	undone: boolean;
+	/** A newer row of the same item can still be undone: this one is grey and has no Undo. */
+	changedAgain: boolean;
 	canUndo: boolean;
 	canRetry: boolean;
 }
@@ -62,9 +65,12 @@ interface SessionRow {
 
 const HOME = '/';
 
+/** A row that wrote something and has not been undone. */
+const isLive = (entry: UndoEntry): boolean => (entry.status ?? 'done') === 'done' && !entry.undone;
+
 export class MoveTask {
 	#deps: MoveTaskDeps;
-	/** This visit's rows, newest first. Noop and failed rows are not persisted. */
+	/** This visit's rows, newest first; a settled row points at its undo store entry. */
 	#session = $state<SessionRow[]>([]);
 	/** Entries already in the store when the visit began: they show under "earlier". */
 	#earlierIds = $state<string[]>([]);
@@ -100,13 +106,18 @@ export class MoveTask {
 	/** Rows from earlier visits (within their 7 days), newest first. */
 	get earlierRows(): LogRow[] {
 		return this.#deps.store.moveLog
-			.filter((entry) => this.#earlierIds.includes(entry.id))
+			.filter((entry) => this.#earlierIds.includes(entry.id) && !this.#inSession(entry.id))
 			.map((entry) => this.#viewEntry(entry));
 	}
 
 	/** Rows of this visit that are filed and not undone. */
 	get doneCount(): number {
 		return this.visitRows.filter((r) => r.status === 'done' && !r.undone).length;
+	}
+
+	/** Undo last is on while some row still has Undo. */
+	get canUndoLast(): boolean {
+		return this.#undoLastEntry() !== undefined;
 	}
 
 	get queuedCount(): number {
@@ -162,9 +173,33 @@ export class MoveTask {
 		if (!result.ok) this.#deps.toast(result.reason, 'error');
 	}
 
+	/** Undo the newest row that still has Undo (grey, no-op, failed and undone rows are skipped). */
+	async undoLast(): Promise<void> {
+		const entry = this.#undoLastEntry();
+		if (entry) await this.undo(entry.id);
+	}
+
 	async retry(key: string): Promise<void> {
-		const row = this.#session.find((r) => r.key === key);
-		if (!row || row.status !== 'failed') return;
+		let row = this.#session.find((r) => r.key === key);
+		if (!row) {
+			// A failed row from an earlier visit is retried as part of this one.
+			const entry = this.#deps.store.moveLog.find((e) => e.id === key);
+			if (entry?.status !== 'failed' || entry.under?.kind !== 'location') return;
+			row = {
+				key: `row-${++this.#seq}`,
+				itemId: entry.itemId,
+				name: entry.name,
+				photoId: entry.photoId,
+				under: entry.under,
+				status: 'failed',
+				label: '',
+				reason: entry.reason ?? '',
+				entryId: entry.id,
+			};
+			this.#session = [row, ...this.#session];
+			row = this.#session[0];
+		}
+		if (row.status !== 'failed') return;
 		row.status = 'queued';
 		row.reason = '';
 		await this.#write(row);
@@ -206,26 +241,24 @@ export class MoveTask {
 		try {
 			const outcome = await this.#deps.fileUnder(row.itemId, row.under);
 			if (outcome.kind === 'failed') {
-				row.status = 'failed';
 				row.reason = outcome.reason;
+				await this.#settle(row, { status: 'failed', reason: outcome.reason, label: '' });
+				row.status = 'failed';
 				return;
 			}
 			row.name = outcome.name;
 			row.photoId = outcome.photoId;
 			row.label = outcome.label;
 			if (outcome.kind === 'noop') {
+				await this.#settle(row, { status: 'noop', label: outcome.label });
 				row.status = 'noop';
 				return;
 			}
-			const entry = await this.#deps.store.add('move', {
-				itemId: row.itemId,
-				name: outcome.name,
-				photoId: outcome.photoId,
+			await this.#settle(row, {
+				status: 'done',
 				label: outcome.label,
-				destination: row.under.name,
 				snapshot: outcome.snapshot,
 			});
-			row.entryId = entry.id;
 			row.status = 'done';
 			this.#wroteSinceRefresh = true;
 		} finally {
@@ -236,37 +269,79 @@ export class MoveTask {
 		}
 	}
 
-	#view(row: SessionRow): LogRow {
-		const entry = row.entryId ? this.#deps.store.moveLog.find((e) => e.id === row.entryId) : null;
-		const undone = entry?.undone ?? false;
-		return {
-			key: row.key,
+	/** Store the settled outcome: a new entry, or the row's failed entry changed in place. */
+	async #settle(
+		row: SessionRow,
+		outcome: Pick<UndoEntryInput, 'status' | 'reason' | 'label' | 'snapshot'>
+	): Promise<void> {
+		const fields = {
 			itemId: row.itemId,
 			name: row.name,
 			photoId: row.photoId,
 			destination: row.under.name,
-			status: row.status,
-			label: row.label,
-			reason: row.reason,
-			undone,
-			canUndo: row.status === 'done' && !undone,
-			canRetry: row.status === 'failed',
+			under: $state.snapshot(row.under) as Destination,
+			reason: '',
+			...outcome,
 		};
+		if (row.entryId) {
+			await this.#deps.store.update(row.entryId, fields);
+		} else {
+			row.entryId = (await this.#deps.store.add('move', fields)).id;
+		}
+	}
+
+	#inSession(entryId: string): boolean {
+		return this.#session.some((r) => r.entryId === entryId);
+	}
+
+	/** A done, live row of the same item sits above this one (newer) in the log. */
+	#changedAgain(entry: UndoEntry): boolean {
+		const log = this.#deps.store.moveLog;
+		const at = log.indexOf(entry);
+		return log.slice(0, at).some((e) => e.itemId === entry.itemId && isLive(e));
+	}
+
+	#undoLastEntry(): UndoEntry | undefined {
+		return this.#deps.store.moveLog.find((e) => isLive(e) && !this.#changedAgain(e));
+	}
+
+	#view(row: SessionRow): LogRow {
+		const entry = row.entryId ? this.#deps.store.moveLog.find((e) => e.id === row.entryId) : null;
+		if (!entry || row.status === 'queued') {
+			return {
+				key: row.key,
+				itemId: row.itemId,
+				name: row.name,
+				photoId: row.photoId,
+				destination: row.under.name,
+				status: row.status,
+				label: row.label,
+				reason: row.reason,
+				undone: false,
+				changedAgain: false,
+				canUndo: false,
+				canRetry: false,
+			};
+		}
+		return { ...this.#viewEntry(entry), key: row.key };
 	}
 
 	#viewEntry(entry: UndoEntry): LogRow {
+		const status = entry.status ?? 'done';
+		const changedAgain = status === 'done' && !entry.undone && this.#changedAgain(entry);
 		return {
 			key: entry.id,
 			itemId: entry.itemId,
 			name: entry.name,
 			photoId: entry.photoId,
 			destination: entry.destination ?? '',
-			status: 'done',
+			status,
 			label: entry.label,
-			reason: '',
+			reason: entry.reason ?? '',
 			undone: entry.undone,
-			canUndo: !entry.undone,
-			canRetry: false,
+			changedAgain,
+			canUndo: isLive(entry) && !changedAgain,
+			canRetry: status === 'failed',
 		};
 	}
 }

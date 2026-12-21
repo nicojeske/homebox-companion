@@ -154,7 +154,7 @@ describe('filing items', () => {
 		expect(refresh).toHaveBeenCalledTimes(1);
 	});
 
-	it('shows "already here" as a grey row without Undo, and stores nothing', async () => {
+	it('shows "already here" as a grey row without Undo, and keeps it in the log', async () => {
 		const { task, store } = await ready();
 		outcomes.push({ kind: 'noop', label: 'already here', name: 'Drill', photoId: null });
 		await task.handleCode(code('drill'));
@@ -164,7 +164,7 @@ describe('filing items', () => {
 			label: 'already here',
 			canUndo: false,
 		});
-		expect(store.moveLog).toHaveLength(0);
+		expect(store.moveLog).toMatchObject([{ status: 'noop' }]);
 		expect(task.doneCount).toBe(0);
 	});
 
@@ -215,6 +215,148 @@ describe('filing items', () => {
 		await task.undo(task.visitRows[0].key);
 		expect(toast).toHaveBeenCalledWith('nope', 'error');
 		expect(task.visitRows[0]).toMatchObject({ undone: false, canUndo: true });
+	});
+});
+
+describe('Undo rules', () => {
+	async function ready() {
+		const made = makeTask();
+		await made.task.start();
+		await made.task.handleCode(code('garage'));
+		return made;
+	}
+	const scanDrill = async (task: MoveTask) => {
+		await task.handleCode(code('drill'));
+		await task.whenIdle();
+	};
+
+	it('greys an older row once the item is filed again, and gives Undo back when the newer one is undone', async () => {
+		const { task } = await ready();
+		await scanDrill(task);
+		await task.handleCode(code('attic'));
+		await scanDrill(task);
+
+		const [newer, older] = task.visitRows;
+		expect(newer).toMatchObject({ canUndo: true, changedAgain: false });
+		expect(older).toMatchObject({ canUndo: false, changedAgain: true, destination: 'Garage' });
+
+		await task.undo(newer.key);
+		expect(task.visitRows[0]).toMatchObject({ undone: true, canUndo: false });
+		expect(task.visitRows[1]).toMatchObject({ canUndo: true, changedAgain: false });
+	});
+
+	it('files a fresh row when the newest row of the item is undone', async () => {
+		const { task } = await ready();
+		await scanDrill(task);
+		await task.undo(task.visitRows[0].key);
+		await scanDrill(task);
+		expect(task.visitRows).toHaveLength(2);
+		expect(task.visitRows[0]).toMatchObject({ canUndo: true, undone: false });
+		expect(task.visitRows[1]).toMatchObject({ undone: true, canUndo: false });
+	});
+
+	it('does not let a no-op or failed scan take Undo from the row before', async () => {
+		const { task } = await ready();
+		await scanDrill(task);
+		outcomes.push({ kind: 'noop', label: 'already here', name: 'Drill', photoId: null });
+		await scanDrill(task);
+		outcomes.push({ kind: 'failed', reason: 'down' });
+		await scanDrill(task);
+		expect(task.visitRows.map((r) => r.canUndo)).toEqual([false, false, true]);
+	});
+
+	it('Undo last undoes the newest row that still has Undo, skipping grey, no-op, failed and undone rows', async () => {
+		const { task } = await ready();
+		codes.saw = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
+		codes.hammer = { kind: 'item', itemId: 'i3', name: 'Hammer', photoId: null };
+		await task.handleCode(code('saw')); // i2, will be undone
+		await task.whenIdle();
+		await task.handleCode(code('hammer')); // i3 done, stays undoable
+		await task.whenIdle();
+		await scanDrill(task); // i1 older row, goes grey
+		await task.handleCode(code('attic'));
+		await scanDrill(task); // i1 newer row, undone below
+		await task.undo(task.visitRows[0].key);
+		outcomes.push({ kind: 'noop', label: 'already here', name: 'Saw', photoId: null });
+		await task.handleCode(code('saw')); // no-op row on top
+		await task.whenIdle();
+		outcomes.push({ kind: 'failed', reason: 'down' });
+		await task.handleCode(code('hammer')); // failed row on top
+		await task.whenIdle();
+		mocks.undoState.mockClear();
+
+		// Newest to oldest: failed hammer, no-op saw, undone drill, drill (Undo again), hammer, saw.
+		expect(task.canUndoLast).toBe(true);
+		await task.undoLast();
+		const undone = task.visitRows.filter((r) => r.undone).map((r) => r.itemId);
+		expect(mocks.undoState).toHaveBeenCalledTimes(1);
+		expect(mocks.undoState.mock.calls[0][0]).toBe('i1');
+		expect(undone.sort()).toEqual(['i1', 'i1']);
+	});
+
+	it('cannot undo last when nothing has Undo', async () => {
+		const { task } = await ready();
+		expect(task.canUndoLast).toBe(false);
+		await task.undoLast();
+		expect(mocks.undoState).not.toHaveBeenCalled();
+	});
+});
+
+describe('the log after a reload', () => {
+	it('brings back every kind of row, with grey and undone state and the same buttons', async () => {
+		const first = makeTask();
+		await first.task.start();
+		await first.task.handleCode(code('garage'));
+		await first.task.handleCode(code('drill'));
+		await first.task.whenIdle();
+		await first.task.handleCode(code('attic'));
+		await first.task.handleCode(code('drill'));
+		await first.task.whenIdle();
+		outcomes.push({ kind: 'noop', label: 'already here', name: 'Drill', photoId: null });
+		await first.task.handleCode(code('drill'));
+		await first.task.whenIdle();
+		outcomes.push({ kind: 'failed', reason: 'Homebox is down' });
+		await first.task.handleCode(code('drill'));
+		await first.task.whenIdle();
+
+		const second = makeTask();
+		await second.task.start();
+		expect(second.task.earlierRows).toMatchObject([
+			{ status: 'failed', reason: 'Homebox is down', canRetry: true, canUndo: false },
+			{ status: 'noop', label: 'already here', canUndo: false, canRetry: false },
+			{ status: 'done', destination: 'Attic', canUndo: true },
+			{ status: 'done', destination: 'Garage', canUndo: false, changedAgain: true },
+		]);
+	});
+
+	it('retries a failed row from an earlier visit under its own destination', async () => {
+		const first = makeTask();
+		await first.task.start();
+		await first.task.handleCode(code('garage'));
+		outcomes.push({ kind: 'failed', reason: 'down' });
+		await first.task.handleCode(code('drill'));
+		await first.task.whenIdle();
+
+		const second = makeTask();
+		await second.task.start();
+		await second.task.handleCode(code('attic'));
+		await second.task.retry(second.task.earlierRows[0].key);
+		await second.task.whenIdle();
+		expect(fileUnder).toHaveBeenLastCalledWith('i1', expect.objectContaining({ id: 'garage' }));
+		expect(second.task.visitRows[0]).toMatchObject({ status: 'done', destination: 'Garage' });
+		expect(second.store.moveLog).toHaveLength(1);
+	});
+
+	it('keeps an undone row undone', async () => {
+		const first = makeTask();
+		await first.task.start();
+		await first.task.handleCode(code('garage'));
+		await first.task.handleCode(code('drill'));
+		await first.task.whenIdle();
+		await first.task.undo(first.task.visitRows[0].key);
+		const second = makeTask();
+		await second.task.start();
+		expect(second.task.earlierRows[0]).toMatchObject({ undone: true, canUndo: false });
 	});
 });
 

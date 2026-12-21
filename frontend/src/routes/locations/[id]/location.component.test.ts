@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '$lib/api/client';
 
@@ -12,7 +12,7 @@ vi.mock('$app/state', () => ({
 		},
 	},
 }));
-vi.mock('$lib/api/locations', () => ({ locations: { page: mocks.page } }));
+vi.mock('$lib/api/locations', () => ({ locations: { page: mocks.page, update: vi.fn() } }));
 vi.mock('$lib/api/items', () => ({
 	items: { getThumbnail: vi.fn(() => new Promise(() => {})) },
 }));
@@ -146,5 +146,13 @@ describe('Location page', () => {
 		mocks.page.mockResolvedValue(page({ items: [], subLocations: [] }));
 		render(LocationPage);
 		await waitFor(() => expect(screen.getByText('Nothing directly here.')).toBeInTheDocument());
+	});
+
+	it('opens the settings sheet from the gear', async () => {
+		render(LocationPage);
+		await screen.findByRole('heading', { name: 'Shelf B' });
+		expect(screen.queryByLabelText('Name')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Location settings' }));
+		expect(screen.getByLabelText('Name')).toHaveValue('Shelf B');
 	});
 });

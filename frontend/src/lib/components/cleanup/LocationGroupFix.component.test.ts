@@ -42,7 +42,13 @@ const empty: ProblemGroup = {
 };
 
 function open(group: ProblemGroup) {
-	const props = { group, dismissLabel: 'Leave it', ondismiss: vi.fn(), onchanged: vi.fn() };
+	const props = {
+		group,
+		dismissLabel: 'Leave it',
+		ondismiss: vi.fn(),
+		onchanged: vi.fn(),
+		onmerge: vi.fn(),
+	};
 	render(LocationGroupFix, props);
 	return props;
 }
@@ -104,5 +110,36 @@ describe('LocationGroupFix', () => {
 		const { ondismiss } = open(set);
 		await fireEvent.click(screen.getByRole('button', { name: 'Leave it' }));
 		expect(ondismiss).toHaveBeenCalledWith(set);
+	});
+});
+
+describe('LocationGroupFix merge buttons', () => {
+	it('Merge these 2 opens the flow with every place ticked', async () => {
+		const onmerge = vi.fn();
+		render(LocationGroupFix, {
+			group: set,
+			dismissLabel: 'Leave it',
+			ondismiss: vi.fn(),
+			onchanged: vi.fn(),
+			onmerge,
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Merge these 2' }));
+		expect(onmerge).toHaveBeenCalledWith(['a', 'b']);
+	});
+
+	it('Merge with another location opens it with the first place ticked, also for one place', async () => {
+		const onmerge = vi.fn();
+		render(LocationGroupFix, {
+			group: empty,
+			dismissLabel: 'Leave it',
+			ondismiss: vi.fn(),
+			onchanged: vi.fn(),
+			onmerge,
+		});
+
+		expect(screen.queryByRole('button', { name: /Merge these/ })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Merge with another location…' }));
+		expect(onmerge).toHaveBeenCalledWith(['e']);
 	});
 });

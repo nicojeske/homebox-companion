@@ -40,6 +40,7 @@
 	import LocationGroupFix from './LocationGroupFix.svelte';
 	import ScopeChip from './ScopeChip.svelte';
 	import TagGroupFix from './TagGroupFix.svelte';
+	import { locationMergeFlow } from '$lib/workflows/locationMerge.svelte';
 	import { tagMergeFlow } from '$lib/workflows/tagMerge.svelte';
 
 	interface Props {
@@ -171,6 +172,7 @@
 						await page.reload();
 						await queue.afterChange();
 					}}
+					onmerge={(ids) => void locationMergeFlow.start(ids)}
 				/>
 			{:else if entry.group && entry.group.kind === 'messy_tag'}
 				<TagGroupFix

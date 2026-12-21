@@ -9,6 +9,7 @@
 - ``POST /items/{id}/state/from-draft``: Quick-add's This is it: a draft's values, Asset ID and
   location on an existing item, nothing overwritten (spec #42).
 - ``POST /items/{id}/state/add-tag`` / ``remove-tag``: one Tag on or off, the others stay (bulk, spec #44).
+- ``POST /items/{id}/state/relocate``: a new location, the loan or gone state kept (Cleanup's location merge).
 - ``POST /items/{id}/state/merge-tags``: merged Tags off, the survivor on (Cleanup's Tag merge, spec #45).
 - ``POST /items/{id}/state/undo``: write back the ``undo`` snapshot any of these answered with.
 
@@ -45,6 +46,7 @@ from server.services.item_state import (
     MergeTags,
     Move,
     NotGone,
+    Relocate,
     RemoveTag,
     Returned,
     StateChange,
@@ -112,6 +114,12 @@ async def not_gone(item_id: str, ctx: Context) -> StateChangeResponse:
 async def move_item(item_id: str, request: MoveRequest, ctx: Context) -> StateChangeResponse:
     """Move: sets the location; a lent item's loan ends, a gone item comes back (409 when already there)."""
     return await ctx.change(item_id, Move(request.location_id))
+
+
+@router.post("/items/{item_id}/state/relocate")
+async def relocate_item(item_id: str, request: MoveRequest, ctx: Context) -> StateChangeResponse:
+    """Merge locations: sets the location and keeps the loan or gone state (409 when already there)."""
+    return await ctx.change(item_id, Relocate(request.location_id))
 
 
 @router.post("/items/{item_id}/state/add-tag")

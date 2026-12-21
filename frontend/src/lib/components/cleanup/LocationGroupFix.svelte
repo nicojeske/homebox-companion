@@ -28,9 +28,11 @@
 		ondismiss: (group: ProblemGroup) => void;
 		/** A write went through: read the list again. */
 		onchanged: () => void | Promise<void>;
+		/** Open the merge flow with these locations ticked. */
+		onmerge: (ids: string[]) => void;
 	}
 
-	let { group, dismissLabel, onclose, ondismiss, onchanged }: Props = $props();
+	let { group, dismissLabel, onclose, ondismiss, onchanged, onmerge }: Props = $props();
 
 	/** Typed names by place id; a place not typed in shows its own. */
 	let typed = $state<Record<string, string>>({});
@@ -111,6 +113,19 @@
 		{/if}
 	</div>
 	<p class="text-label text-ink-faded">{groupReasonText(group)}</p>
+	<div class="flex flex-wrap gap-sm">
+		{#if group.places.length > 1}
+			<Button size="sm" onclick={() => onmerge(group.places.map((p) => p.id))}
+				>Merge these {group.places.length}</Button
+			>
+		{/if}
+		<Button
+			variant="line"
+			size="sm"
+			onclick={() => onmerge(group.places.slice(0, 1).map((p) => p.id))}
+			>Merge with another location…</Button
+		>
+	</div>
 	<ul class="flex flex-col gap-sm" aria-label="Locations in this group">
 		{#each group.places as place (place.id)}
 			<li class="flex flex-col gap-xs rounded-card border border-card-edge bg-card-stock p-md">

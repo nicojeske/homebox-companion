@@ -7,6 +7,8 @@
 export interface MergeCandidate {
 	id: string;
 	name: string;
+	/** A second line that tells equal names apart (a location's path). */
+	detail?: string;
 }
 
 /** One item that has to move (a Tag's carrier, a location's content). */
@@ -70,4 +72,18 @@ export function tagSummary(plan: MergePlan): string {
 	const tail = "This can't be undone.";
 	if (plan.items.length === 0) return `No items to retag, ${deleted} deleted. ${tail}`;
 	return `${plural(plan.items.length, 'item', 'items')} retagged, ${deleted} deleted after every item moved. ${tail}`;
+}
+
+/**
+ * The location merge's summary: "23 items moved (lent and gone ones too), 4 sub-locations
+ * re-parented, 2 locations deleted after everything moved." `subLocations` = how many direct
+ * sub-locations the merged-away locations have.
+ */
+export function locationSummary(plan: MergePlan, subLocations: number): string {
+	const parts = [
+		`${plural(plan.items.length, 'item', 'items')} moved (lent and gone ones too)`,
+		`${plural(subLocations, 'sub-location', 'sub-locations')} re-parented`,
+		`${plural(plan.merged.length, 'location', 'locations')} deleted after everything moved`,
+	];
+	return `${parts.join(', ')}. This can't be undone.`;
 }

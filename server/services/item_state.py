@@ -13,7 +13,8 @@ Gone (spec #40, States in Homebox): Homebox's ``archived`` is the truth. ``Gone`
 Notes line (``Gone: given away to Lisa · box of cables``); ``NotGone`` takes all of that back
 (the Notes line only while it still reads as one ``Gone`` writes for the recorded reason). Lend
 on a gone item brings it back first; ``MoveGone`` (the location service's delete) moves one and
-keeps it gone. ``Gone reason`` / ``Gone date`` on an item that isn't archived are ignored and
+keeps it gone; ``Relocate`` (Merge locations) moves any item and keeps its loan or gone state.
+``Gone reason`` / ``Gone date`` on an item that isn't archived are ignored and
 dropped by its next change (``_plan``).
 
 ``FromDraft`` (Quick-add's This is it, spec #42) is the one change that writes more than state: a
@@ -152,6 +153,16 @@ class MoveGone:
 
 
 @dataclass(frozen=True)
+class Relocate:
+    """Put the item in another location and keep its state (Merge locations, spec #45): a loan
+    stays, a gone item stays gone. A merge is not a move to a destination. 409 when it is in
+    that location already. ``location_name`` is filled in by ``change_item_state`` like ``Move``'s."""
+
+    location_id: str
+    location_name: str = ""
+
+
+@dataclass(frozen=True)
 class FromDraft:
     """Quick-add's "This is it" (spec #42): a draft's values on an existing item, in one write.
 
@@ -195,7 +206,7 @@ class MergeTags:
 
 
 type StateChange = (
-    Lend | Returned | Gone | NotGone | Move | MoveGone | FromDraft | AddTag | RemoveTag | MergeTags | Undo
+    Lend | Returned | Gone | NotGone | Move | MoveGone | Relocate | FromDraft | AddTag | RemoveTag | MergeTags | Undo
 )
 
 GONE_REASONS: tuple[str, ...] = get_args(GoneReason.__value__)
@@ -404,6 +415,12 @@ def _move_gone(item: dict[str, Any], change: MoveGone) -> tuple[StateWrite, str]
     return StateWrite(entity={"parentId": change.location_id}), f"Moved to {change.location_name}"
 
 
+def _relocate(item: dict[str, Any], change: Relocate) -> tuple[StateWrite, str]:
+    if parent_ref(item).get("id") == change.location_id:
+        raise HTTPException(status_code=409, detail=f"{_name(item)} is already in {change.location_name}")
+    return StateWrite(entity={"parentId": change.location_id}), f"Moved to {change.location_name}"
+
+
 def _is_blank(value: Any) -> bool:
     return value is None or value == 0 or (isinstance(value, str) and not value.strip())
 
@@ -483,6 +500,8 @@ def _plan(item: dict[str, Any], change: StateChange, today: date) -> tuple[State
             write, message = _move(item, change)
         case MoveGone():
             write, message = _move_gone(item, change)
+        case Relocate():
+            write, message = _relocate(item, change)
         case FromDraft():
             write, message = _from_draft(item, change)
         case AddTag():
@@ -532,7 +551,7 @@ def _values_of(item: dict[str, Any], write: StateWrite) -> tuple[dict[str, Any],
     return _values_of_write(_current(item, write))
 
 
-async def _with_destination[C: Move | MoveGone | FromDraft](
+async def _with_destination[C: Move | MoveGone | Relocate | FromDraft](
     client: HomeboxClient, token: str, change: C, location_id: str
 ) -> C:
     """``change`` with the destination's name, read from Homebox (404 when it is missing, 422 for an item)."""
@@ -548,7 +567,7 @@ async def change_item_state(
     """Make one state change on the item: one GET-merge-PUT. 404 for a missing item, 409 when the
     change does not apply (Returned at home, an Undo after the item changed), 422 for bad input."""
     item = await get_entity_or_404(client, token, item_id)
-    if isinstance(change, Move | MoveGone | FromDraft) and change.location_id:
+    if isinstance(change, Move | MoveGone | Relocate | FromDraft) and change.location_id:
         change = await _with_destination(client, token, change, change.location_id)
     write, message = _plan(item, change, today)
     before = _current(item, write)

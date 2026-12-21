@@ -1,0 +1,88 @@
+/**
+ * The tile model of Capture (spec #46): plain functions over the session record, so every change
+ * goes through `shelfSession.update`. A tile is one thing (default; several photos of it, the
+ * first is primary) or several things (one photo, read into a card per item at Find items).
+ * Number, barcode and the mark are filled by the scan tickets; the analysed flag by Find items.
+ */
+import type { ShelfSessionRecord, ShelfTileRecord } from '$lib/services/shelfSessionStore';
+
+export interface CaptureLimits {
+	maxImages: number;
+	maxFileSizeMb: number;
+}
+
+export const DEFAULT_LIMITS: CaptureLimits = { maxImages: 30, maxFileSizeMb: 10 };
+
+export function newTile(id: string, photoId: string): ShelfTileRecord {
+	return { id, photoIds: [photoId], kind: 'one', number: null, barcode: null, analysed: false };
+}
+
+/** Photos in all, across every tile. */
+export function photoCount(record: ShelfSessionRecord): number {
+	return record.tiles.reduce((n, t) => n + t.photoIds.length, 0);
+}
+
+/** How many more photos fit. */
+export function roomFor(count: number, limits: CaptureLimits): number {
+	return Math.max(0, limits.maxImages - count);
+}
+
+/** Why a file cannot be added (a message for a toast), or null when it can. */
+export function checkFile(file: File, count: number, limits: CaptureLimits): string | null {
+	if (count >= limits.maxImages) return `Maximum ${limits.maxImages} images allowed`;
+	if (file.size > limits.maxFileSizeMb * 1024 * 1024)
+		return `File ${file.name} is too large (max ${limits.maxFileSizeMb}MB)`;
+	return null;
+}
+
+function markNewestOneThing(record: ShelfSessionRecord): void {
+	const ones = record.tiles.filter((t) => t.kind === 'one');
+	record.marks.tile = ones.length ? ones[ones.length - 1].id : null;
+}
+
+/** A new tile with its first photo; it becomes the marked tile. */
+export function addTile(record: ShelfSessionRecord, photoId: string): ShelfTileRecord {
+	const tile = newTile(crypto.randomUUID(), photoId);
+	record.tiles.push(tile);
+	record.marks.tile = tile.id;
+	return tile;
+}
+
+/** + photo: false when the tile is gone, several things, or already read. */
+export function addPhotoToTile(
+	record: ShelfSessionRecord,
+	tileId: string,
+	photoId: string
+): boolean {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile || tile.kind !== 'one' || tile.analysed) return false;
+	tile.photoIds.push(photoId);
+	return true;
+}
+
+/** Removes a photo; the tile goes with its last one. Returns the photo ids to delete from the store. */
+export function removePhoto(record: ShelfSessionRecord, tileId: string, photoId: string): string[] {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile || !tile.photoIds.includes(photoId)) return [];
+	tile.photoIds = tile.photoIds.filter((p) => p !== photoId);
+	if (tile.photoIds.length === 0) {
+		record.tiles = record.tiles.filter((t) => t.id !== tileId);
+		if (record.marks.tile === tileId) markNewestOneThing(record);
+	}
+	return [photoId];
+}
+
+/** Switches a tile's kind; false when it holds more than one photo (to several) or is analysed. */
+export function setTileKind(
+	record: ShelfSessionRecord,
+	tileId: string,
+	kind: ShelfTileRecord['kind']
+): boolean {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile || tile.analysed) return false;
+	if (kind === tile.kind) return true;
+	if (kind === 'several' && tile.photoIds.length > 1) return false;
+	tile.kind = kind;
+	if (kind === 'several' && record.marks.tile === tileId) markNewestOneThing(record);
+	return true;
+}

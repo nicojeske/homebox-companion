@@ -17,10 +17,18 @@ const log = createLogger({ prefix: 'ShelfSession' });
 export type ShelfStep = 'location' | 'capture' | 'review';
 export const SHELF_STEPS: readonly ShelfStep[] = ['location', 'capture', 'review'];
 
-/** A tile on Capture. Later tickets add the tile's own fields; photos are ids into the blob store. */
+/** A tile on Capture: one thing (default) or several things. Photos are ids into the blob store. */
 export interface ShelfTileRecord {
 	id: string;
+	/** The first is primary. A several-things tile has exactly one. */
 	photoIds: string[];
+	kind: 'one' | 'several';
+	/** The tag number the tile holds (a spare tag or Print tag, #168/#169); null until then. */
+	number: string | null;
+	/** A product barcode scanned onto the tile (#168). */
+	barcode: string | null;
+	/** Find items has read the tile (#170): it can no longer switch kind. */
+	analysed: boolean;
 }
 
 /** A card on Review. Later tickets add the form snapshot and the rest. */

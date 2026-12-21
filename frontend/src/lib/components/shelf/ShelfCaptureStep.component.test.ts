@@ -1,0 +1,103 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ toast: vi.fn() }));
+
+vi.mock('$lib/api/settings', () => ({
+	getConfig: async () => ({ capture_max_images: 2, capture_max_file_size_mb: 1 }),
+}));
+vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
+vi.mock('$lib/stores/locations.svelte', () => ({
+	locationStore: { flatList: [{}], pathOf: () => 'Garage › Shelf 2' },
+}));
+vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => ({
+	default: (await import('./tests/PickerStub.svelte')).default,
+}));
+vi.mock('$lib/utils/logger', () => ({
+	createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+}));
+
+import { ShelfSession } from '$lib/workflows/shelfSession.svelte';
+
+const session = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock('$lib/workflows/shelfSession.svelte', async (orig) => {
+	const mod = await orig<typeof import('$lib/workflows/shelfSession.svelte')>();
+	return {
+		...mod,
+		get shelfSession() {
+			return session.current;
+		},
+	};
+});
+
+import ShelfCaptureStep from './ShelfCaptureStep.svelte';
+
+function store() {
+	const photos = new Map<string, Blob>();
+	return {
+		load: async () => null,
+		save: async () => true,
+		clear: async () => photos.clear(),
+		summary: async () => null,
+		putPhoto: async (id: string, b: Blob) => (photos.set(id, b), true),
+		getPhoto: async (id: string) => photos.get(id) ?? null,
+		deletePhotos: async (ids: readonly string[]) => ids.forEach((i) => photos.delete(i)),
+	};
+}
+
+beforeEach(async () => {
+	mocks.toast.mockClear();
+	URL.createObjectURL = () => 'blob:x';
+	URL.revokeObjectURL = () => {};
+	const s = new ShelfSession({ store: store(), debounceMs: 0 });
+	await s.start('loc', 'capture');
+	session.current = s;
+});
+
+const shoot = async (name: string) => {
+	const input = document.querySelector('input[capture]') as HTMLInputElement;
+	await fireEvent.change(input, { target: { files: [new File(['x'], name)] } });
+};
+
+describe('ShelfCaptureStep', () => {
+	it('shows the path, a Take photo tile and a disabled Find items', () => {
+		render(ShelfCaptureStep);
+		expect(screen.getByText('Garage › Shelf 2')).toBeInTheDocument();
+		expect(screen.getByText('Take photo')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /Find items in 0 tiles/ })).toBeDisabled();
+	});
+
+	it('a photo makes tile 1; + photo adds to it', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: 1 photo,/);
+		await fireEvent.click(screen.getByRole('button', { name: 'Add photo to tile 1' }));
+		await shoot('b.jpg');
+		await screen.findByLabelText(/Tile 1: 2 photos,/);
+	});
+
+	it('several things hides + photo and can switch back', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: /);
+		await fireEvent.click(screen.getByLabelText('Tile 1 options'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Several things' }));
+		await waitFor(() =>
+			expect(screen.queryByRole('button', { name: 'Add photo to tile 1' })).toBeNull()
+		);
+		await fireEvent.click(screen.getByLabelText('Tile 1 options'));
+		await fireEvent.click(screen.getByRole('button', { name: 'One thing' }));
+		await screen.findByRole('button', { name: 'Add photo to tile 1' });
+	});
+
+	it('says so at the photo limit', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await shoot('b.jpg');
+		await screen.findByLabelText(/Tile 2: /);
+		await shoot('c.jpg');
+		await waitFor(() =>
+			expect(mocks.toast).toHaveBeenCalledWith('Maximum 2 images allowed', 'warning')
+		);
+	});
+});

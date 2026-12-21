@@ -1,3 +1,4 @@
+import { newTile } from '$lib/shelf/tiles';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	newSessionRecord,
@@ -79,8 +80,8 @@ describe('ShelfSession', () => {
 		await s.load();
 		await s.start('loc-1', 'capture');
 		store.saves = 0;
-		s.update((r) => r.tiles.push({ id: 't1', photoIds: [] }));
-		s.update((r) => r.tiles.push({ id: 't2', photoIds: [] }));
+		s.update((r) => r.tiles.push({ ...newTile('t1', 'x'), photoIds: [] }));
+		s.update((r) => r.tiles.push({ ...newTile('t2', 'x'), photoIds: [] }));
 		expect(store.saves).toBe(0);
 		await vi.advanceTimersByTimeAsync(600);
 		expect(store.saves).toBe(1);
@@ -121,7 +122,7 @@ describe('ShelfSession', () => {
 		const s = make();
 		await s.load();
 		await s.start('loc-1', 'capture');
-		s.update((r) => r.tiles.push({ id: 't1', photoIds: [] }));
+		s.update((r) => r.tiles.push({ ...newTile('t1', 'x'), photoIds: [] }));
 		clock = 5000;
 		await s.setLocation('loc-9');
 		expect(store.record).toMatchObject({ location: 'loc-9', updatedAt: 5000 });
@@ -133,7 +134,7 @@ describe('ShelfSession', () => {
 		await s.load();
 		await s.start('loc-1', 'capture');
 		const id = await s.addPhoto(new Blob(['a']));
-		s.update((r) => r.tiles.push({ id: 't1', photoIds: [id] }));
+		s.update((r) => r.tiles.push({ ...newTile('t1', 'x'), photoIds: [id] }));
 		await s.discard();
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(s.exists).toBe(false);
@@ -146,7 +147,7 @@ describe('ShelfSession', () => {
 		await s.load();
 		await s.start('loc-1', 'capture');
 		expect(s.hasWork).toBe(false);
-		s.update((r) => r.tiles.push({ id: 't1', photoIds: [] }));
+		s.update((r) => r.tiles.push({ ...newTile('t1', 'x'), photoIds: [] }));
 		expect(s.hasWork).toBe(true);
 	});
 });

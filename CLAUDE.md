@@ -34,7 +34,9 @@
 
 - `src/homebox_companion/`: the Python library: `ai/` (LiteLLM calls, prompts), `core/` (config, `HBC_*` settings), `homebox/` (async Homebox client), `chat/`, `mcp/`, `tools/vision/`.
 - `server/`: FastAPI app (`app.py`), one `APIRouter` per domain in `server/api/` mounted at `/api/<domain>`, request/response models in `server/schemas/`.
+- `server/services/item_state.py`: the item state service, the only writer of Lent out / Returned / Gone / Not gone after all / Move (one GET-merge-PUT each, Undo snapshot). The chat tools reach it through `ItemStates` (`mcp/item_states.py`), which the server injects into `ToolExecutor`: the library never imports `server/`.
 - `frontend/src/routes/`: SvelteKit SPA routes; `routes/dev/` is dev-only (404 in builds).
+- `frontend/src/lib/components/item-page/` (the item page's card, rows, photos, status card), `state-sheets/` (Lend, Gone, Delete, location picker sheets, reused by bulk actions), `tag-picker/`.
 - `frontend/src/lib/workflows/`: scan-flow state (see below).
 - `frontend/src/lib/navigation/`: nav entries as data (`config.ts`, which later specs extend), the `/` shortcut (`shortcuts.ts`), safe login return-to (`returnTo.ts`). Route guards: `lib/utils/routeGuard.ts`.
 - `frontend/src/lib/components/shell/`: phone header, tab bar, More sheet; desktop sidebar and top bar.

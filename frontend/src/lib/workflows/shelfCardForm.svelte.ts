@@ -7,7 +7,7 @@
  * sends its current name and description along as context.
  *
  * Seams for later tickets: `scan` (#175 registers it as the task while the form is open),
- * `printTag` (#179), `barcode`'s match callback (#177 makes the card a likely duplicate), crop
+ * `barcode`'s match callback (#177 makes the card a likely duplicate), crop
  * and Tell the AI (#174) work on `photos` and `form`.
  */
 import { entities } from '$lib/api/entities';
@@ -25,8 +25,10 @@ import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm, type FormSnapshot } from './quickAddForm.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
+import { QuickAddPrintTag } from './quickAddPrintTag.svelte';
 import { QuickAddScan } from './quickAddScan.svelte';
 import { shelfSession, type ShelfSession } from './shelfSession.svelte';
+import { tagPrint } from './tagPrint.svelte';
 
 /** How long Done waits for the open tag picker to hand over its Tags. */
 const TAGS_WAIT_MS = 3000;
@@ -88,8 +90,13 @@ export class CardFormSession implements FieldsSession {
 		pathOf: (id) => locationStore.pathOf(id),
 		notify: (message, undo) => notify(message, undo),
 	});
-	/** The card form has no Print tag button yet (#179). */
-	readonly printTag = null;
+	/** Print tag (#179), Quick-add's: reserves a pair, the number shows on the card, written at Submit all. */
+	readonly printTag = new QuickAddPrintTag(this.form, {
+		reserve: (count) => printerSettings.reserve(count),
+		print: (pairs, options) => tagPrint.print(pairs, options),
+		reprintLastAction: () => tagPrint.reprintLastAction(),
+		notify: (message, action) => showToast(message, 'success', UNDO_TOAST_MS, { action }),
+	});
 
 	private _ready = $state(false);
 	/** The session id of each File on the form. */

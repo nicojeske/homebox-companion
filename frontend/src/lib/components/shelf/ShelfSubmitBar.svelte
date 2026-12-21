@@ -1,5 +1,15 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { Printer } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
+	import { printTargets, untaggedCards } from '$lib/shelf/printN';
+	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+	import { showToast } from '$lib/stores/ui.svelte';
+	import { formatAssetId } from '$lib/utils/assetId';
+	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
+	import { shelfPrintN } from '$lib/workflows/shelfPrintN.svelte';
+	import { describeTags, tagPrint } from '$lib/workflows/tagPrint.svelte';
+	import ShelfPrintRun from './ShelfPrintRun.svelte';
 	import { openDone } from '$lib/shelf/navigate';
 	import { blockerLine, submitState } from '$lib/shelf/submit';
 	import { shelfDuplicates } from '$lib/workflows/shelfDuplicates.svelte';
@@ -10,7 +20,8 @@
 	 * Review's sticky bar (spec #46, #171): Submit all n with progress ("Adding 4 of 12…"), the
 	 * blockers line above it ("2 need a look before Submit all (Likely duplicate, No name)"),
 	 * "k failed · Retry failed" after a run that had failures, and Done when every item exists
-	 * or the failed cards were left out (cards with photos owed keep their own Retry). Print n (#179) joins it.
+	 * or the failed cards were left out (cards with photos owed keep their own Retry). Print n (#179)
+	 * sits beside it: it numbers the untagged cards in list order; the numbers show on the cards.
 	 */
 	const state = $derived(
 		shelfSession.record ? submitState(shelfSession.record, shelfDuplicates.results) : null
@@ -19,6 +30,30 @@
 	const failed = $derived(state?.failed.length ?? 0);
 	/** Every item exists (some photos may be owed, or the failed cards were left out): Done opens. */
 	const allAdded = $derived(!!state?.allAdded);
+
+	const untagged = $derived(shelfSession.record ? untaggedCards(shelfSession.record).length : 0);
+	onMount(() => void printerSettings.ensureLoaded());
+
+	/** Call straight from the click (the printer picker needs the gesture). */
+	function printN(): void {
+		const record = shelfSession.record;
+		if (!record) return;
+		void shelfPrintN.start(printTargets(record), () => {
+			const run = shelfPrintN.run;
+			const sent = run?.entries?.filter((e) => e.row < run.printed) ?? [];
+			const spare = sent.find((e) => e.spare);
+			if (run?.pairs && sent.length > 0) {
+				showToast(
+					`Printed ${describeTags(run.pairs.slice(0, run.printed))} in list order` +
+						(spare ? ` · ${formatAssetId(spare.number)} is a spare` : ''),
+					'success',
+					UNDO_TOAST_MS,
+					{ action: tagPrint.reprintLastAction() }
+				);
+			}
+			shelfPrintN.close();
+		});
+	}
 
 	async function go(): Promise<void> {
 		if (allAdded) return void (await openDone());
@@ -35,22 +70,36 @@
 		{:else if failed > 0 && !shelfSubmit.running}
 			<p class="text-center text-caption text-late-red" role="status">{failed} failed</p>
 		{/if}
-		<Button
-			variant="primary"
-			full
-			loading={shelfSubmit.running}
-			disabled={shelfSubmit.running || (!allAdded && state.blocked.length > 0)}
-			onclick={() => void go()}
-		>
-			{#if shelfSubmit.running && shelfSubmit.progress}
-				Adding {shelfSubmit.progress.current} of {shelfSubmit.progress.total}…
-			{:else if allAdded}
-				Done
-			{:else if failed > 0}
-				Retry failed
-			{:else}
-				Submit all {state.waiting.length}
-			{/if}
-		</Button>
+		<ShelfPrintRun service={shelfPrintN} />
+		<div class="flex gap-sm">
+			<Button
+				variant="line"
+				disabled={shelfSubmit.running || shelfPrintN.printing || untagged === 0}
+				loading={shelfPrintN.printing}
+				onclick={printN}
+			>
+				<Printer size={18} aria-hidden="true" />
+				{untagged === 0 ? 'All tagged' : `Print ${untagged}`}
+			</Button>
+			<Button
+				variant="primary"
+				full
+				loading={shelfSubmit.running}
+				disabled={shelfSubmit.running ||
+					shelfPrintN.printing ||
+					(!allAdded && state.blocked.length > 0)}
+				onclick={() => void go()}
+			>
+				{#if shelfSubmit.running && shelfSubmit.progress}
+					Adding {shelfSubmit.progress.current} of {shelfSubmit.progress.total}…
+				{:else if allAdded}
+					Done
+				{:else if failed > 0}
+					Retry failed
+				{:else}
+					Submit all {state.waiting.length}
+				{/if}
+			</Button>
+		</div>
 	</div>
 {/if}

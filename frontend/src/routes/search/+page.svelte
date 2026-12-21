@@ -37,6 +37,7 @@
 	import { searchKey } from '$lib/search/params';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
 	import { moveSpec, type BulkActionSpec, type BulkTarget } from '$lib/services/bulkActions';
+	import { bulkPrintTags } from '$lib/workflows/bulkPrintTags.svelte';
 	import { bulkRunner } from '$lib/services/bulkRunner.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import type { BulkActionHandler } from '$lib/selection/actions';
@@ -82,6 +83,16 @@
 	const onBulkAction: BulkActionHandler = (id) => {
 		if (bulkRunner.running) return;
 		if (id === 'move') movePicking = true;
+		if (id === 'print') {
+			void bulkPrintTags.start(
+				selection.items.map((hit) => ({
+					id: hit.id,
+					name: hit.name,
+					photoId: hit.thumbnailId,
+					assetId: hit.assetId,
+				}))
+			);
+		}
 	};
 
 	function hitOf(id: string): SearchHit | undefined {

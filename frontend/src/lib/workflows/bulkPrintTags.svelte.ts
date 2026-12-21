@@ -120,14 +120,9 @@ export class BulkPrintTagsService {
 
 		const untagged = targets.filter((t) => !isTagged(t.assetId)).length;
 		const spares = targets.length % 2;
-		const run: BulkPrintRun = {
-			phase: 'printing',
-			entries: null,
-			pairs: null,
-			printed: 0,
-			error: null,
-		};
-		this.run = run;
+		this.run = { phase: 'printing', entries: null, pairs: null, printed: 0, error: null };
+		// Read it back: only the state proxy is reactive.
+		const run = this.run;
 		this.open = true;
 		const numbers = untagged + spares > 0 ? this.#deps.settings.reserve(untagged + spares) : [];
 		const pairs = Promise.resolve(numbers).then((reserved) => {

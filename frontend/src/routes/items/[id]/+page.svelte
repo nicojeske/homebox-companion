@@ -9,7 +9,6 @@
 	import ItemCard from '$lib/components/item-page/ItemCard.svelte';
 	import ItemDetails from '$lib/components/item-page/ItemDetails.svelte';
 	import ItemFoot from '$lib/components/item-page/ItemFoot.svelte';
-	import ItemPhotos from '$lib/components/item-page/ItemPhotos.svelte';
 	import ItemStatusCard from '$lib/components/item-page/ItemStatusCard.svelte';
 	import ItemTagRow from '$lib/components/item-page/ItemTagRow.svelte';
 	import { items as itemsApi } from '$lib/api/items';
@@ -37,7 +36,6 @@
 	const item = $derived(itemDetailWorkflow.item);
 
 	let homeboxUrl = $state<string | null>(null);
-	let photos = $state<ItemPhotos | null>(null);
 
 	$effect(() => useFullWidth());
 
@@ -72,12 +70,6 @@
 			revoke?.();
 		};
 	});
-
-	/** The card photo opens the viewer; with no photo it takes you to the Photos section. */
-	function openPhotos(): void {
-		if (item && item.attachments.length > 0) photos?.openViewer(cardPhotoId);
-		else photos?.reveal();
-	}
 
 	// Scans reach this page through the app-wide scan router: outside an edit the scan rule
 	// opens what was scanned; while the asset ID edit is open, `AssetIdInput` holds the scans.
@@ -145,19 +137,13 @@
 			class="grid grid-cols-1 items-start gap-section lg:grid-cols-[minmax(380px,520px)_minmax(0,1fr)]"
 		>
 			<div class="flex flex-col gap-md">
-				<ItemCard
-					{item}
-					photoUrl={cardPhotoUrl}
-					onphoto={openPhotos}
-					stamp={stamp ? cardStamp : undefined}
-				/>
+				<ItemCard {item} photoUrl={cardPhotoUrl} stamp={stamp ? cardStamp : undefined} />
 				<ItemStatusCard state={item.state} />
 				<ItemActions {item} />
 			</div>
 			<div class="flex min-w-0 flex-col gap-section">
 				<ItemDetails {item} />
 				<ItemTagRow {item} />
-				<ItemPhotos bind:this={photos} {item} />
 				<ItemFoot {item} {homeboxUrl} />
 			</div>
 		</div>

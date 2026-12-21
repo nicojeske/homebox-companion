@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { Check, Pencil, Printer } from 'lucide-svelte';
+	import { Check, Pencil, Printer, QrCode } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { AssetIdInput } from '$lib/components/form';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { isAutoCallNumber } from '$lib/components/callNumber';
+	import { device } from '$lib/stores/device.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import type { ItemDetail } from '$lib/types';
@@ -23,8 +24,11 @@
 	const editing = $derived(itemDetailWorkflow.openRowKey === 'assetId');
 	let draft = $state<string | null>(null);
 	let refused = $state(false);
+	/** "or scan a spare": the edit opens with the camera already reading into it. */
+	let scanOnOpen = $state(false);
 
-	function open(): void {
+	function open(withCamera = false): void {
+		scanOnOpen = withCamera && device.isTouch;
 		draft = item.assetId;
 		itemDetailWorkflow.openRow('assetId');
 	}
@@ -44,6 +48,8 @@
 				onRefusalChange={(blocked) => (refused = blocked)}
 				onMoved={() => void itemDetailWorkflow.assetIdMoved()}
 				scanTaskLabel="Editing"
+				{scanOnOpen}
+				onScanned={(assetId) => void itemDetailWorkflow.saveRow('assetId', assetId)}
 			/>
 			{#if itemDetailWorkflow.rowError}
 				<p role="alert" class="text-label text-late-red">{itemDetailWorkflow.rowError}</p>
@@ -75,7 +81,7 @@
 			<button
 				type="button"
 				class="group flex min-h-touch items-center gap-sm rounded-tag text-left {FOCUS_RING}"
-				onclick={open}
+				onclick={() => open()}
 				aria-label={item.assetId ? `Edit asset ID ${item.assetId}` : 'Add an asset ID'}
 			>
 				{#if item.assetId}
@@ -104,6 +110,14 @@
 				<span></span>
 			{/if}
 		</div>
+		{#if !itemDetailWorkflow.isTagged && device.isTouch}
+			<div class="pb-sm">
+				<Button variant="text" size="sm" onclick={() => open(true)}>
+					<QrCode size={16} />
+					or scan a spare
+				</Button>
+			</div>
+		{/if}
 		{#if printerSettings.printingAvailable && printerSettings.printDisabledReason}
 			<p class="pb-sm text-caption text-ink-faded">{printerSettings.printDisabledReason}</p>
 		{/if}

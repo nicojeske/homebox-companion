@@ -52,6 +52,10 @@
 		moveFrom?: HolderRef | null;
 		/** Given for items not created yet: Move tag here records the move instead of writing. */
 		onMoveFromChange?: (holder: HolderRef | null) => void;
+		/** A scan set a number nothing refuses: the owner may save it at once. */
+		onScanned?: (assetId: string) => void;
+		/** Touch: open the camera as soon as the field mounts ("or scan a spare"). */
+		scanOnOpen?: boolean;
 	}
 
 	let {
@@ -66,6 +70,8 @@
 		onMoved,
 		moveFrom = null,
 		onMoveFromChange,
+		onScanned,
+		scanOnOpen = false,
 	}: Props = $props();
 
 	/** A change of number forgets a recorded move (it was for the old number). */
@@ -88,7 +94,10 @@
 		unregisterScanTask = scanRouter.registerTask(task);
 	}
 
-	onMount(holdScans);
+	onMount(() => {
+		holdScans();
+		if (scanOnOpen && device.isTouch) cameraScan.open();
+	});
 
 	// The Undo toast outlives the field (the edit form may close first): once gone, Undo only
 	// tells the page, without reading this field's props.
@@ -172,7 +181,9 @@
 	async function handleCode(code: ScannedCode): Promise<boolean> {
 		if (code.kind !== 'asset') return false;
 		setValue(code.assetId);
-		return (await refusalCheck.checkNow(code.assetId, excludeItemId)) === null;
+		const accepted = (await refusalCheck.checkNow(code.assetId, excludeItemId)) === null;
+		if (accepted) onScanned?.(code.assetId);
+		return accepted;
 	}
 
 	function handleInputChange(e: Event) {

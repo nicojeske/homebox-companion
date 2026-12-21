@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Camera, Ellipsis, Images, MapPin, Plus, Sparkles, X } from 'lucide-svelte';
+	import { Camera, Check, Ellipsis, Images, MapPin, Plus, Sparkles, X } from 'lucide-svelte';
 	import { entities } from '$lib/api/entities';
 	import { getConfig } from '$lib/api/settings';
 	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
 	import { resolve } from '$app/paths';
@@ -12,12 +13,14 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { addFiles, removeTilePhoto } from '$lib/shelf/capture';
+	import { cardsOfTile } from '$lib/shelf/leftOut';
 	import { CaptureScan } from '$lib/shelf/captureScan.svelte';
 	import {
 		DEFAULT_LIMITS,
 		markTile,
 		pendingTiles,
 		photoCount,
+		removeTile,
 		setTileKind,
 		type CaptureLimits,
 	} from '$lib/shelf/tiles';
@@ -135,6 +138,32 @@
 		menuOpen = false;
 	}
 
+	/** Removing a photo of a tile that was read also takes the tile's cards: ask first. */
+	let dropAsk = $state<{ tileId: string; cards: number } | null>(null);
+
+	function removePhotoOf(
+		tile: { id: string; analysed: boolean; photoIds: string[] },
+		photoId: string
+	) {
+		if (tile.analysed && shelfSession.record) {
+			dropAsk = { tileId: tile.id, cards: cardsOfTile(shelfSession.record, tile.id) };
+			return;
+		}
+		const last = tile.photoIds.length === 1;
+		void removeTilePhoto(shelfSession, tile.id, photoId);
+		if (last) photosOpen = false;
+	}
+
+	function dropTile(tileId: string): void {
+		let photos: string[] = [];
+		shelfSession.update((r) => {
+			photos = removeTile(r, tileId);
+		});
+		void shelfSession.removePhotos(photos);
+		dropAsk = null;
+		photosOpen = false;
+	}
+
 	function openMenu(id: string): void {
 		menuTile = id;
 		menuOpen = true;
@@ -204,6 +233,15 @@
 					{#key tile.photoIds[0]}
 						<TilePhoto load={() => shelfSession.photoBlob(tile.photoIds[0])} />
 					{/key}
+					{#if tile.analysed}
+						<span
+							class="absolute bottom-xs left-xs flex size-6 items-center justify-center rounded-round bg-brass-fill text-ink"
+							role="img"
+							aria-label="Read"
+						>
+							<Check size={14} aria-hidden="true" />
+						</span>
+					{/if}
 					{#if tile.number}
 						<span
 							class="absolute inset-x-0 bottom-0 bg-card-stock/90 px-sm py-xs text-center font-record text-call-number-lg text-ink"
@@ -384,11 +422,7 @@
 						type="button"
 						class="absolute right-0 top-0 flex min-h-touch min-w-touch items-center justify-center bg-oak-raised/90 {FOCUS_RING}"
 						aria-label="Remove photo {j + 1}"
-						onclick={() => {
-							const last = photosFor.photoIds.length === 1;
-							void removeTilePhoto(shelfSession, photosFor.id, photoId);
-							if (last) photosOpen = false;
-						}}
+						onclick={() => removePhotoOf(photosFor, photoId)}
 					>
 						<X size={16} aria-hidden="true" />
 					</button>
@@ -397,3 +431,15 @@
 		</ul>
 	{/if}
 </Sheet>
+
+<ConfirmDialog
+	open={dropAsk !== null}
+	title="Remove this tile?"
+	message={dropAsk && dropAsk.cards > 0
+		? `It was read: its ${dropAsk.cards} ${dropAsk.cards === 1 ? 'card goes' : 'cards go'} with it, left out ones too.`
+		: 'It was read, and nothing was found on it.'}
+	confirmLabel="Remove tile"
+	danger
+	onConfirm={() => dropAsk && dropTile(dropAsk.tileId)}
+	onCancel={() => (dropAsk = null)}
+/>

@@ -79,6 +79,7 @@ export default plugin(
 				},
 				gridTemplateColumns: {
 					'list-detail': `minmax(${widths['list-pane-min']}, ${widths['list-pane-max']}) minmax(0, 1fr)`,
+					'list-fill-detail': `minmax(0, 1fr) ${widths['detail-pane']}`,
 				},
 				boxShadow: shadowClasses,
 			},

@@ -37,7 +37,7 @@
 			{#if tile.catchAll}<CatchAllMark />{/if}
 		</span>
 		{#if tile.nestedCount > 0}
-			<span class="shrink-0 font-record text-label text-ink-faded">{tile.nestedCount}</span>
+			<span class="shrink-0 text-label text-ink-faded">{tile.nestedCount}</span>
 		{:else}
 			<span class="shrink-0 text-caption text-ink-pencil">empty</span>
 		{/if}

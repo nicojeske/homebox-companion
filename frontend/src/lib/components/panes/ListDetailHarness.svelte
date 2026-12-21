@@ -3,7 +3,7 @@
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import ListDetail from './ListDetail.svelte';
 
-	let { onclear }: { onclear?: () => void } = $props();
+	let { onclear, listPane }: { onclear?: () => void; listPane?: 'narrow' | 'fill' } = $props();
 
 	const rows = [
 		{ id: 'drill', name: 'Drill' },
@@ -19,6 +19,7 @@
 	key="q=x"
 	hrefFor={(id) => `/items/${id}`}
 	{onclear}
+	{listPane}
 >
 	{#snippet list({ onopen, openId })}
 		<div role="search"><input aria-label="Search the catalogue" /></div>

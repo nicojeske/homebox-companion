@@ -36,7 +36,7 @@
 			{room.name}
 		</PlaceLink>
 		{#if room.catchAll}<CatchAllMark />{/if}
-		<span class="shrink-0 font-record text-label text-ink-faded">{countLine(room)}</span>
+		<span class="shrink-0 text-label text-ink-faded">{countLine(room)}</span>
 	{/snippet}
 
 	{#if showStrip}
@@ -64,25 +64,27 @@
 						<span class="flex shrink-0 items-center gap-sm">
 							{#if row.node.catchAll}<CatchAllMark />{/if}
 							{#if row.node.itemCount > 0}
-								<span class="font-record text-label text-ink-faded">{row.node.itemCount}</span>
+								<span class="text-label text-ink-faded">{row.node.itemCount}</span>
 							{:else}
 								<span class="text-caption text-ink-pencil">empty</span>
 							{/if}
 						</span>
 					</div>
 					{#if row.deeper.length > 0}
-						<p class="flex flex-wrap items-baseline gap-x-sm pb-xs font-record text-label text-ink">
+						<p class="flex flex-wrap items-baseline gap-x-sm pb-xs text-label text-ink">
 							{#each row.deeper as link, i (link.node.id)}
 								{#if i > 0}<span class="text-ink-pencil" aria-hidden="true">·</span>{/if}
 								{#if link.deeper}<span class="text-ink-pencil" aria-hidden="true">›</span>{/if}
 								<span>
 									<PlaceLink
 										id={link.node.id}
-										class="underline underline-offset-2 {hitClass(link.hit)}"
+										class="font-record underline underline-offset-2 {hitClass(link.hit)}"
 									>
 										{link.node.name}
 									</PlaceLink>
-									<span class="text-ink-pencil">{link.node.itemCount}</span>
+									<span class="text-ink-pencil"
+										>{link.node.itemCount > 0 ? link.node.itemCount : 'empty'}</span
+									>
 								</span>
 							{/each}
 						</p>

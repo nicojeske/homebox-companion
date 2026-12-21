@@ -51,7 +51,7 @@
 		{/if}
 	</span>
 	<span class="min-w-0 {gone ? 'text-ink-pencil' : 'text-ink'}">
-		<span class="block truncate text-caption font-semibold">{item.name}</span>
+		<span class="block truncate font-record text-caption font-semibold">{item.name}</span>
 		<span class="block truncate font-record text-caption text-ink-faded"
 			>{tagLabel(item.assetId)}{item.subLocation ? ` · ${item.subLocation.name}` : ''}</span
 		>

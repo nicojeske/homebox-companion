@@ -8,8 +8,7 @@
 	import { locations } from '$lib/api/locations';
 	import Button from '$lib/components/Button.svelte';
 	import { DASHED_CHIP_LOOK, FOCUS_RING } from '$lib/components/partStyles';
-	import { searchState } from '$lib/search/searchState.svelte';
-	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
+	import { refreshAfterLocationWrite } from '$lib/services/locationWrite';
 	import { showToast } from '$lib/stores/ui.svelte';
 
 	interface Props {
@@ -42,10 +41,7 @@
 		saving = true;
 		try {
 			const made = await locations.create({ name: trimmed, parent_id: parentId });
-			// The location tree feeds the pickers; Search's tree and counts follow the write-through.
-			await locationNavigator.loadTree();
-			// eslint-disable-next-line no-restricted-syntax -- a location write, not an item write: only Search's tree and counts of places change
-			searchState.revalidate();
+			await refreshAfterLocationWrite();
 			close();
 			await oncreated?.(made.id);
 		} catch {

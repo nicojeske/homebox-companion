@@ -1,14 +1,16 @@
 <script lang="ts">
-	/** An on/off switch above the items grid (Include sub-locations). */
+	/** An on/off switch with a label and an optional line under it (Include sub-locations, Catch-all). */
 	import { FOCUS_RING } from '$lib/components/partStyles';
 
 	interface Props {
 		label: string;
+		/** A smaller line under the label, part of the switch's name. */
+		hint?: string;
 		checked: boolean;
 		onchange: (on: boolean) => void;
 	}
 
-	let { label, checked, onchange }: Props = $props();
+	let { label, hint, checked, onchange }: Props = $props();
 </script>
 
 <button
@@ -30,5 +32,8 @@
 				: 'left-1'}"
 		></span>
 	</span>
-	{label}
+	<span class="min-w-0">
+		{label}
+		{#if hint}<span class="block text-label text-ink-faded">{hint}</span>{/if}
+	</span>
 </button>

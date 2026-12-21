@@ -167,4 +167,30 @@ describe('Locations screen', () => {
 		});
 		expect(screen.queryByRole('button', { name: '+ New location' })).not.toBeInTheDocument();
 	});
+
+	it('sets counts in the interface face and names in Courier (the Typed Record Rule)', async () => {
+		render(Locations);
+		const garage = await screen.findByRole('link', { name: 'Garage' });
+		expect(garage.className).toContain('font-record');
+		expect(screen.getByText('51 items · 2 lent').className).not.toContain('font-record');
+		const shelf = screen.getByRole('link', { name: 'Shelf' }).closest('li')!;
+		expect(within(shelf).getByText('10').className).not.toContain('font-record');
+		const lights = screen.getByRole('link', { name: 'Lights bag' }).parentElement!;
+		expect(within(lights).getByText('5').className).not.toContain('font-record');
+	});
+
+	it('reads "empty", not 0, for an empty place in a deeper run', async () => {
+		mocks.overview.mockResolvedValue({
+			status: READY,
+			locations: [
+				place('garage', 'Garage', null, 3),
+				place('box', 'Box', 'garage', 3),
+				place('bag', 'Bag', 'box', 0),
+			],
+		});
+		render(Locations);
+		const bag = (await screen.findByRole('link', { name: 'Bag' })).parentElement!;
+		expect(bag).toHaveTextContent('Bag empty');
+		expect(bag).not.toHaveTextContent('0');
+	});
 });

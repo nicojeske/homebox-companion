@@ -5,6 +5,7 @@
 	 * is toasted and the switch goes back to the saved state.
 	 */
 	import { locations } from '$lib/api/locations';
+	import ItemGridSwitch from './ItemGridSwitch.svelte';
 	import { errorMessage } from '$lib/utils/errorMessage';
 	import { showToast } from '$lib/stores/ui.svelte';
 
@@ -20,14 +21,13 @@
 
 	let busy = $state(false);
 
-	async function change(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
-		const box = event.currentTarget;
-		const next = box.checked;
+	async function change(next: boolean): Promise<void> {
+		if (busy) return;
 		busy = true;
 		try {
 			await locations.update(locationId, { catch_all: next });
 		} catch (err) {
-			box.checked = catchAll;
+			// The switch shows the saved flag (a prop), so it is already back.
 			showToast(errorMessage(err, 'Could not save'), 'error');
 			return;
 		} finally {
@@ -37,19 +37,9 @@
 	}
 </script>
 
-<div class="space-y-xs">
-	<label class="flex min-h-touch cursor-pointer items-center gap-md">
-		<input
-			type="checkbox"
-			role="switch"
-			class="h-5 w-5 shrink-0"
-			checked={catchAll}
-			disabled={busy}
-			onchange={change}
-		/>
-		<span class="min-w-0 flex-1">
-			<span class="block text-label font-bold">Catch-all location</span>
-			<span class="block text-label text-ink-faded">Things here still need a real home</span>
-		</span>
-	</label>
-</div>
+<ItemGridSwitch
+	label="Catch-all location"
+	hint="Things here still need a real home"
+	checked={catchAll}
+	onchange={change}
+/>

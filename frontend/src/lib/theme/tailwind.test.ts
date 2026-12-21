@@ -99,11 +99,16 @@ describe('night drawer scales', () => {
 
 describe('desk layout widths and small measures', () => {
 	it('provides the pane and top-bar widths from tokens.js (DESIGN.md, Desk layout)', async () => {
-		const root = await compile('max-w-detail-pane max-w-top-bar-field grid-cols-list-detail');
+		const root = await compile(
+			'max-w-detail-pane max-w-top-bar-field grid-cols-list-detail grid-cols-list-fill-detail'
+		);
 		expect(decls(root, '.max-w-detail-pane')['max-width']).toBe('620px');
 		expect(decls(root, '.max-w-top-bar-field')['max-width']).toBe('560px');
 		expect(decls(root, '.grid-cols-list-detail')['grid-template-columns']).toBe(
 			'minmax(380px, 460px) minmax(0, 1fr)'
+		);
+		expect(decls(root, '.grid-cols-list-fill-detail')['grid-template-columns']).toBe(
+			'minmax(0, 1fr) 620px'
 		);
 	});
 

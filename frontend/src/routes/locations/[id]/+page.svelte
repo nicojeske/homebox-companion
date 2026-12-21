@@ -155,7 +155,7 @@
 					/>
 				{/snippet}
 			</LocationSettingsSheet>
-			<SubLocationTiles tiles={data.subLocations}>
+			<SubLocationTiles tiles={data.subLocations} compact={openIdNow !== null}>
 				{#snippet extra()}
 					<NewPlace
 						label="+ New"
@@ -165,7 +165,13 @@
 					/>
 				{/snippet}
 			</SubLocationTiles>
-			<ItemGrid items={data.items} {emptyText} {onopen} openId={openIdNow}>
+			<ItemGrid
+				items={data.items}
+				{emptyText}
+				{onopen}
+				openId={openIdNow}
+				compact={openIdNow !== null}
+			>
 				{#snippet header()}
 					<ItemGridSwitch
 						label="Include sub-locations"
@@ -191,6 +197,7 @@
 		key={`${locationId}:${includeSub}:${showGone}`}
 		hrefFor={(id) => resolveNavHref(`/items/${id}`)}
 		backLabel="Back to items"
+		listPane="fill"
 	>
 		{#snippet list({ onopen, openId: openIdNow })}
 			{@render content(onopen, openIdNow)}

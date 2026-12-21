@@ -6,6 +6,7 @@
  * To plug in a new action: add a variant to `BulkActionSpec`, one case in `performerFor` (what one
  * item's write is, returning a `WriteOutcome`) and one in `confirmFor` (the confirm sheet's words).
  */
+import { items, type GoneInput } from '$lib/api/items';
 import type { ItemState } from '$lib/types';
 import { fileUnder, type Destination, type WriteOutcome } from './destinationWriter';
 import { tagItem, type TagOp, type TagRef } from './tagWriter';
@@ -20,22 +21,12 @@ export interface BulkTarget {
 	parentId?: string | null;
 	/** The Tags it carries, when known (a Search hit's), for the tag actions' confirm sheet. */
 	tags?: TagRef[];
+	/** Its asset ID, when known (Print tags, and Delete's "asset tags become spare" line). */
+	assetId?: string | null;
 }
 
 export type BulkActionSpec =
-	| {
-			/** Writes each item through the Destination writer (Move; later Lend, Gone, Returned, Not gone after all). */
-			kind: 'destination';
-			destination: Destination;
-			/** The batch's name for the undo store: "Move to Garage". */
-			name: string;
-			/** After the count in the toast: "12 moved to Garage". */
-			past: string;
-			/** The result sheet's title while running and after: "Moving to Garage". */
-			title: string;
-			/** The confirm button once the count is known: "Move". */
-			verb: string;
-	  }
+	| DestinationSpec
 	| {
 			/** Add tag / Remove tag: one Tag on or off each item through the item state service. */
 			kind: 'tag';
@@ -45,9 +36,34 @@ export type BulkActionSpec =
 			past: string;
 			title: string;
 			verb: string;
+	  }
+	| {
+			/** Deletes each item for good (no Undo: the batch has no snapshots). */
+			kind: 'delete';
+			name: string;
+			past: string;
+			title: string;
+			verb: string;
 	  };
 
-export type Performer = (itemId: string) => Promise<WriteOutcome>;
+type DestinationSpec = {
+	/** Writes each item through the Destination writer (Move; later Lend, Gone, Returned, Not gone after all). */
+	kind: 'destination';
+	destination: Destination;
+	/** The batch's name for the undo store: "Move to Garage". */
+	name: string;
+	/** After the count in the toast: "12 moved to Garage". */
+	past: string;
+	/** The result sheet's title while running and after: "Moving to Garage". */
+	title: string;
+	/** The confirm button once the count is known: "Move". */
+	verb: string;
+};
+
+/** Bulk Delete's outcome: the item is gone for good, so there is no snapshot and no Undo entry. */
+export type BulkOutcome = WriteOutcome | { kind: 'deleted' };
+
+export type Performer = (itemId: string) => Promise<BulkOutcome>;
 
 export function performerFor(spec: BulkActionSpec): Performer {
 	switch (spec.kind) {
@@ -55,6 +71,18 @@ export function performerFor(spec: BulkActionSpec): Performer {
 			return (id) => fileUnder(id, spec.destination);
 		case 'tag':
 			return (id) => tagItem(id, spec.op, spec.tag);
+		case 'delete':
+			return async (id) => {
+				try {
+					await items.delete(id);
+					return { kind: 'deleted' };
+				} catch (error) {
+					return {
+						kind: 'failed',
+						reason: error instanceof Error ? error.message : 'Something went wrong',
+					};
+				}
+			};
 	}
 }
 
@@ -106,6 +134,28 @@ export function tagsOn(targets: readonly BulkTarget[]): (TagRef & { count: numbe
 	return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
+/** Bulk Gone from the Gone sheet, filled once for the whole selection (#141 builds on this). */
+export function goneSpec(input: GoneInput): BulkActionSpec {
+	return {
+		kind: 'destination',
+		destination: { kind: 'gone', reason: input.reason, input },
+		name: 'Mark gone',
+		past: 'marked gone',
+		title: 'Marking gone',
+		verb: 'Mark gone',
+	};
+}
+
+export function deleteSpec(): BulkActionSpec {
+	return {
+		kind: 'delete',
+		name: 'Delete',
+		past: 'deleted',
+		title: 'Deleting',
+		verb: 'Delete',
+	};
+}
+
 export interface Confirmation {
 	/** The sheet's title. */
 	title: string;
@@ -121,8 +171,10 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[]): Confirmation {
 	const n = targets.length;
-	const items = `${n} ${plural(n, 'item', 'items')}`;
+	const count = `${n} ${plural(n, 'item', 'items')}`;
 	switch (spec.kind) {
+		case 'delete':
+			return { title: spec.name, headline: count, lines: [], button: `${spec.verb} ${n}` };
 		case 'destination': {
 			const d = spec.destination;
 			const lent = targets.filter((t) => t.state?.status === 'lent').length;
@@ -144,12 +196,12 @@ export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[])
 					lines.push(`${already} ${plural(already, 'is', 'are')} already there and skipped.`);
 				return {
 					title: spec.name,
-					headline: `${items} → ${d.name}`,
+					headline: `${count} → ${d.name}`,
 					lines,
 					button: `${spec.verb} ${n}`,
 				};
 			}
-			return { title: spec.name, headline: items, lines, button: `${spec.verb} ${n}` };
+			return { title: spec.name, headline: count, lines, button: `${spec.verb} ${n}` };
 		}
 		case 'tag': {
 			const carriers = targets.filter((x) => x.tags?.some((tag) => tag.id === spec.tag.id)).length;
@@ -164,7 +216,7 @@ export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[])
 			}
 			return {
 				title: spec.name,
-				headline: `${items} · ${spec.tag.name}`,
+				headline: `${count} · ${spec.tag.name}`,
 				lines,
 				button: `${spec.verb} ${n}`,
 			};

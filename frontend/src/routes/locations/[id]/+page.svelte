@@ -80,6 +80,7 @@
 			state: item.state,
 			parentId: item.locationId,
 			tags: item.tags,
+			assetId: item.assetId,
 		};
 	}
 

@@ -25,9 +25,18 @@
 		ongone: (input: GoneInput) => Promise<boolean>;
 		/** The change is being written (button loading). */
 		busy?: boolean;
+		/** Ask Sold for a price: false for a bulk Gone, where one price for many items makes no sense. */
+		withPrice?: boolean;
 	}
 
-	let { open = $bindable(), itemName, lentTo = null, ongone, busy = false }: Props = $props();
+	let {
+		open = $bindable(),
+		itemName,
+		lentTo = null,
+		ongone,
+		busy = false,
+		withPrice = true,
+	}: Props = $props();
 
 	let reason = $state<GoneReason | null>(null);
 	let date = $state('');
@@ -39,7 +48,7 @@
 	let wasOpen = false;
 
 	const input = $derived(goneInput({ reason, date, buyer, price, recipient, note }));
-	const badPrice = $derived(reason === 'Sold' && Number.isNaN(parsePrice(price)));
+	const badPrice = $derived(withPrice && reason === 'Sold' && Number.isNaN(parsePrice(price)));
 
 	// A fresh form each time the sheet opens.
 	$effect(() => {
@@ -85,7 +94,7 @@
 		</div>
 
 		{#if reason === 'Sold'}
-			<div class="grid grid-cols-2 gap-md">
+			<div class={withPrice ? 'grid grid-cols-2 gap-md' : ''}>
 				<div class="space-y-xs">
 					<label for="gone-buyer" class="block text-label font-bold">Buyer</label>
 					<input
@@ -97,20 +106,22 @@
 						bind:value={buyer}
 					/>
 				</div>
-				<div class="space-y-xs">
-					<label for="gone-price" class="block text-label font-bold">Price</label>
-					<input
-						id="gone-price"
-						class="input"
-						type="text"
-						inputmode="decimal"
-						autocomplete="off"
-						placeholder="Optional"
-						aria-invalid={badPrice}
-						aria-describedby={badPrice ? 'gone-price-error' : undefined}
-						bind:value={price}
-					/>
-				</div>
+				{#if withPrice}
+					<div class="space-y-xs">
+						<label for="gone-price" class="block text-label font-bold">Price</label>
+						<input
+							id="gone-price"
+							class="input"
+							type="text"
+							inputmode="decimal"
+							autocomplete="off"
+							placeholder="Optional"
+							aria-invalid={badPrice}
+							aria-describedby={badPrice ? 'gone-price-error' : undefined}
+							bind:value={price}
+						/>
+					</div>
+				{/if}
 			</div>
 			{#if badPrice}
 				<p id="gone-price-error" class="text-label text-late-red">

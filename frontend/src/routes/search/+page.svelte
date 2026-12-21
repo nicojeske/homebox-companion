@@ -65,6 +65,7 @@
 			state: hit.state,
 			parentId: hit.path.at(-1)?.id ?? null,
 			tags: hit.tags,
+			assetId: hit.assetId,
 		};
 	}
 

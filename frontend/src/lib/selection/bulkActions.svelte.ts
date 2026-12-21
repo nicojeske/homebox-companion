@@ -6,6 +6,7 @@
  */
 import { moveSpec, type BulkActionSpec, type BulkTarget } from '$lib/services/bulkActions';
 import { bulkRunner } from '$lib/services/bulkRunner.svelte';
+import { bulkPrintTags } from '$lib/workflows/bulkPrintTags.svelte';
 import type { BulkActionHandler } from './actions';
 import type { Selection } from './selection.svelte';
 
@@ -13,6 +14,8 @@ export class BulkActions<T extends { id: string }> {
 	movePicking = $state(false);
 	addTagPicking = $state(false);
 	removeTagPicking = $state(false);
+	deleting = $state(false);
+	goneOpen = $state(false);
 
 	constructor(
 		private readonly selection: Selection<T>,
@@ -45,5 +48,17 @@ export class BulkActions<T extends { id: string }> {
 		if (id === 'move') this.movePicking = true;
 		if (id === 'addTag') this.addTagPicking = true;
 		if (id === 'removeTag') this.removeTagPicking = true;
+		if (id === 'gone') this.goneOpen = true;
+		if (id === 'delete') this.deleting = true;
+		if (id === 'print') {
+			void bulkPrintTags.start(
+				this.targets.map((t) => ({
+					id: t.id,
+					name: t.name,
+					photoId: t.photoId,
+					assetId: t.assetId ?? null,
+				}))
+			);
+		}
 	};
 }

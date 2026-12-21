@@ -45,9 +45,7 @@ from server.schemas.item_state import (
     StateUndo,
     StateWrite,
 )
-from server.services.entity_writes import get_entity_or_404, is_location, require_unchanged
-from server.services.item_fields import merge_custom_fields
-from server.services.product_barcodes import (
+from server.services.companion_fields import (
     DUE_BACK_FIELD,
     GONE_DATE_FIELD,
     GONE_REASON_FIELD,
@@ -55,6 +53,8 @@ from server.services.product_barcodes import (
     LENT_TO_FIELD,
     STATE_FIELDS,
 )
+from server.services.entity_writes import get_entity_or_404, is_location, require_unchanged
+from server.services.item_fields import merge_custom_fields
 
 if TYPE_CHECKING:
     from homebox_companion import HomeboxClient

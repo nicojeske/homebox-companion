@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from homebox_companion import HomeboxClient
 from server.services.borrowers import Borrowers
-from server.services.product_barcodes import LENT_TO_FIELD
+from server.services.companion_fields import LENT_TO_FIELD
 
 from ..dependencies import get_borrowers, get_client, get_token
 

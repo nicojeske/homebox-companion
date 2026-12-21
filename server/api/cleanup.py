@@ -2,7 +2,7 @@
 
 Answered from the requesting group's search index (a stale index starts a refresh in the
 background) by the problems service, ``server.services.cleanup``. Static ``/cleanup/...`` paths only:
-later tickets add kinds, not parametrised paths before these.
+a new kind is a query value, not a parametrised path before these.
 """
 
 from __future__ import annotations

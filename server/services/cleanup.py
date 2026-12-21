@@ -1,12 +1,13 @@
 """The problems service (spec #45, Cleanup; ticket #147): every open **Data-quality problem** of a
 Homebox group, computed from its Search index, the Catch-all set and the Dismissals.
 
-Item kinds today (``ITEM_PROBLEMS``, rules in ``item_problems.py``): No photo, Not tagged, Vague
-name, In a catch-all. Desk kinds are **groups** (``Group``, ``Cleanup.groups``): Likely duplicate
-(finder in ``duplicate_groups.py``). A new group kind (Shared asset ID, Messy tags and locations)
-plugs in as a finder that reads the index and the held dismissals and answers ``Group`` s, a kind
-registered in ``dismissals.KINDS``, and one line in ``_build`` (``groups[kind] = ...``); the cache,
-scope, counts (each group counts 1, under its kind) and Dismissals here stay as they are.
+Item kinds (``ITEM_PROBLEMS``, rules in ``item_problems.py``): No photo, Not tagged, Vague name, In
+a catch-all. Desk kinds are **groups** (``Group``, ``Cleanup.groups``): Likely duplicate
+(``duplicate_groups.py``), Shared asset ID (``shared_asset_ids.py``), Messy tags (``messy_tags.py``)
+and Messy locations (``messy_locations.py``). A new group kind plugs in as a finder that reads the
+index and the held dismissals and answers ``Group`` s, a kind registered in ``dismissals.KINDS``,
+and one line in ``_build`` (``groups[kind] = ...``); the cache, scope, counts (each group counts 1,
+under its kind) and Dismissals here stay as they are.
 
 - ``Cleanup`` is the one entry point. It reads: ``overview`` (counts), ``rows``, ``item`` (one item's
   open and dismissed problems), ``dismissed``; and it is the only writer of Dismissals: ``dismiss``

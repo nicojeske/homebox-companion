@@ -88,7 +88,7 @@ async function renderDetails() {
 
 const LINK = 'Suggest from photos';
 
-describe('Fill empty fields from photos', () => {
+describe('Suggest from photos', () => {
 	beforeEach(() => {
 		itemDetailWorkflow.reset();
 		mocks.get.mockReset().mockResolvedValue(ITEM);

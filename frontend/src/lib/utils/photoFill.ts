@@ -1,5 +1,5 @@
 /**
- * Fill empty fields from photos (spec #40): which suggestions the item page offers, and the
+ * Suggest from photos (spec #40): which suggestions the item page offers, and the
  * text each one saves. Pure: the workflow holds the state, the components draw it.
  */
 import type { PhotoFillReplacements, PhotoFillSuggestions } from '$lib/api/itemFill';

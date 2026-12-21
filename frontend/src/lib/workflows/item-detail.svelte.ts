@@ -55,7 +55,7 @@ const PRINTED_TOAST_MS = 10_000;
 /** The open-row key of the Tag picker: it counts as the page's one open row. */
 export const TAGS_ROW = 'tags';
 
-/** "Fill empty fields from photos": idle, the AI reading, done (suggestions may be empty), failed. */
+/** "Suggest from photos": idle, the AI reading, done (suggestions may be empty), failed. */
 export type FillStatus = 'idle' | 'running' | 'done' | 'failed';
 
 /** Why the Fill link is disabled when the server has no LLM key. */
@@ -90,7 +90,7 @@ export class ItemDetailWorkflow {
 	private _isPrinting = $state(false);
 	private _error = $state<string | null>(null);
 
-	// "Fill empty fields from photos": suggestions only, kept until the page is left.
+	// "Suggest from photos": suggestions only, kept until the page is left.
 	private _fillStatus = $state<FillStatus>('idle');
 	private _fillRows = $state<RowSuggestions>({});
 	private _fillReplacements = $state<RowSuggestions>({});
@@ -346,7 +346,7 @@ export class ItemDetailWorkflow {
 	}
 
 	// =========================================================================
-	// FILL EMPTY FIELDS FROM PHOTOS
+	// SUGGEST FROM PHOTOS
 	// =========================================================================
 
 	/** Ask the server whether AI can run; unknown (config unreachable) counts as available. */

@@ -39,7 +39,7 @@ DETECTIONS = {
         },
     ]
 }
-# One item's photos analysed on its own (the item page's "Fill empty fields from photos"): a single flat item.
+# One item's photos analysed on its own (the item page's "Suggest from photos"): a single flat item.
 ANALYSIS = {
     "name": "Cordless Screwdriver Bosch IXO",
     "description": "Blue and green cordless screwdriver with charging cable",

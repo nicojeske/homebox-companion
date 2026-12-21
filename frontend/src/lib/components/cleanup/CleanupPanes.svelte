@@ -3,7 +3,7 @@
 	 * Cleanup's panes (DESIGN.md, Desk layout > Cleanup), as `lib/cleanup/layout.ts` sets them:
 	 * pushed screens below 1024px (the one the route is on), list | fix from 1024px with the kinds
 	 * as a select in the list, and three panes from 1280px: kinds 240px | list 340-400px | fix.
-	 * Later tickets (one at a time, desk kinds, room walk) fill the same snippets: `home` is what
+	 * The views (Cleanup, One at a time) fill the same snippets: `home` is what
 	 * the list pane shows while no kind is open.
 	 */
 	import type { Snippet } from 'svelte';

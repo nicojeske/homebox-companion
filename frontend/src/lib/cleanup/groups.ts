@@ -1,6 +1,6 @@
 /**
  * Desk kinds that are lists of groups (spec #45): what a group row says and what dismissing a
- * group stores. A new group kind (Shared asset ID, Messy tags) adds its entries to `titleOf`,
+ * group stores. A new group kind adds its entries to `titleOf`,
  * `reasonWords` and `groupDismissals` here, the server kind to `GroupKind` in
  * `lib/api/cleanup.ts` and `groups` on its entry in `kinds.ts`. Likely duplicates list items
  * (`members`); Messy locations list locations (`places`).

@@ -7,6 +7,7 @@ import json
 import threading
 import time
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import TYPE_CHECKING, Annotated
 
 import httpx
@@ -22,7 +23,9 @@ if TYPE_CHECKING:
     from homebox_companion.mcp.executor import ToolExecutor
 
 from homebox_companion.core.field_preferences import FieldPreferences, load_field_preferences
+from homebox_companion.core.persistent_settings import DATA_DIR
 from server.services.asset_id_reader import AssetIdReader
+from server.services.barcode_lookup import BARCODE_LOOKUP_CACHE_FILE, BarcodeLookup
 from server.services.printer_settings import CeilingCheck, PrinterSettingsService, get_ceiling_check
 
 
@@ -294,6 +297,15 @@ def get_asset_id_reader(client: Annotated[HomeboxClient, Depends(get_client)]) -
     Can be overridden in tests using app.dependency_overrides[get_asset_id_reader].
     """
     return AssetIdReader(client)
+
+
+@lru_cache(maxsize=1)
+def get_barcode_lookup() -> BarcodeLookup:
+    """The process-wide product barcode lookup, caching in the data directory.
+
+    Can be overridden in tests using app.dependency_overrides[get_barcode_lookup].
+    """
+    return BarcodeLookup(DATA_DIR / BARCODE_LOOKUP_CACHE_FILE)
 
 
 async def get_token(

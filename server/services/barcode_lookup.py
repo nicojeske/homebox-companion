@@ -34,6 +34,8 @@ import httpx
 from loguru import logger
 from pydantic import BaseModel
 
+BARCODE_LOOKUP_CACHE_FILE = "barcode_lookups.json"
+"""The cache's file name in the companion's data directory."""
 UPCITEMDB_TRIAL_URL = "https://api.upcitemdb.com/prod/trial/lookup"
 MISS_TTL_SECONDS = 30 * 24 * 60 * 60
 """How long a miss is kept before UPCitemdb is asked again."""

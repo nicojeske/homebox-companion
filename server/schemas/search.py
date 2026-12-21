@@ -20,10 +20,22 @@ class SearchIndexStatus(BaseModel):
     updated_at: str | None
 
 
+class SnippetPart(BaseModel):
+    """A piece of a match line's text; ``match`` pieces are what the query matched (highlight them)."""
+
+    text: str
+    match: bool
+
+
 class SearchHit(BaseModel):
     """One item in the results: a drawer list row. ``path``: Rooms first, the item's own location
-    last; ``thumbnailId``: the primary photo's attachment id; ``matchField``: the field the best
-    match came from (``None`` for an empty query)."""
+    last; ``thumbnailId``: the primary photo's attachment id.
+
+    The match line (``None`` / empty for an empty query): ``matchField`` is the kind of field the
+    best match came from (``name``, ``asset_id``, ``tags``, ``manufacturer``, ``model``,
+    ``barcode``, ``serial``, ``location``, ``description``, ``notes``, or ``field`` for another
+    custom field), ``matchLabel`` how to name it ("Serial", "Notes", "Tag", a custom field's own
+    name), ``snippet`` that field's text around the match, one line, "…" where text was left out."""
 
     id: str
     name: str
@@ -36,13 +48,17 @@ class SearchHit(BaseModel):
     createdAt: str
     updatedAt: str
     matchField: str | None = None
+    matchLabel: str | None = None
+    snippet: list[SnippetPart] = Field(default_factory=list)
 
 
 class SearchResponse(BaseModel):
-    """A page of hits (``offset``, ``limit``), the ``total`` across every page, and the index status."""
+    """A page of hits (``offset``, ``limit``), the ``total`` across every page, and the index
+    status. ``did_you_mean``: the query with misspelt words corrected ("Did you mean: drill?")."""
 
     hits: list[SearchHit]
     total: int
     offset: int
     limit: int
     status: SearchIndexStatus
+    did_you_mean: str | None = None

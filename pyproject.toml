@@ -36,6 +36,7 @@ dependencies = [
     "onnxruntime>=1.32",
     "numpy>=2.3",
     "tokenizers>=0.21",
+    "rapidfuzz>=4.0.1",
 ]
 
 [project.urls]

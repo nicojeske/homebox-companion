@@ -106,6 +106,9 @@ class SearchIndex:
         self.updated_at: str | None = None
         self.changed = False
         """Changed since it was last saved or loaded."""
+        self.revision = 0
+        """Counts every change to items, Tags or locations, so what the search function derives
+        from them (``matching.Corpus``) knows when to rebuild."""
         self._task: asyncio.Task[None] | None = None
         self._pending = 0
         self._total = 0
@@ -191,14 +194,14 @@ class SearchIndex:
             listed = {summary["id"] for summary in summaries}
             for item_id in [i for i in self.items if i not in listed and i not in self._written]:
                 del self.items[item_id]
-                self.changed = True
+                self._touch()
             wanted = [s["id"] for s in sorted(summaries, key=_created, reverse=True) if self._differs(s)]
             self._total, self._pending = len(summaries), len(wanted)
             await self._fetch_all(reader, token, wanted)
             self.complete = True
             self.stale = False
             self.updated_at = datetime.now(UTC).isoformat()
-            self.changed = True
+            self._touch()
             logger.info(f"Search index for group {self.group_id}: {len(self.items)} items, {len(wanted)} fetched")
         except Exception as error:
             logger.warning(f"Search index refresh for group {self.group_id} failed: {error!r}")
@@ -316,7 +319,7 @@ class SearchIndex:
         item = item_from_homebox(raw)
         self._learn_names(raw)
         self.items[item.id] = item
-        self.changed = True
+        self._touch()
 
     def _learn_names(self, raw: dict[str, Any]) -> None:
         """Tags and a location the item names that the lists don't have yet (made since)."""
@@ -329,14 +332,18 @@ class SearchIndex:
                 id=parent["id"], name=parent.get("name") or "", parent_id=None
             )
 
+    def _touch(self) -> None:
+        self.changed = True
+        self.revision += 1
+
     def _remove(self, item_id: str) -> None:
         if self.items.pop(item_id, None) is not None:
-            self.changed = True
+            self._touch()
 
     def _set_tags(self, tags: Iterable[dict[str, Any]]) -> None:
         self.tags = {tag["id"]: tag.get("name") or "" for tag in tags if tag.get("id")}
-        self.changed = True
+        self._touch()
 
     def _set_locations(self, tree: list[dict[str, Any]]) -> None:
         self.locations = locations_from_tree(tree)
-        self.changed = True
+        self._touch()

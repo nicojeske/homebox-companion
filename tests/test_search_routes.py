@@ -85,10 +85,37 @@ def test_a_fresh_install_builds_the_index_and_lists_recently_added_with_state_an
         "createdAt": homebox.items["drill"]["createdAt"],
         "updatedAt": homebox.items["drill"]["updatedAt"],
         "matchField": None,
+        "matchLabel": None,
+        "snippet": [],
     }
     assert kettle["state"]["status"] == "gone"
     assert kettle["state"]["gone"]["reason"] == "Lost"
     assert homebox.calls["list_items"] == 1
+
+
+def test_a_typed_query_answers_ranked_hits_with_match_line_and_did_you_mean(tmp_path: Path) -> None:
+    homebox = _homebox()
+    homebox.edit("drill", serialNumber="XK-22-9981")
+    indexes = SearchIndexes(tmp_path)
+    with _app(homebox, indexes) as http:
+        for _ in range(100):
+            if not http.get("/search").json()["status"]["refreshing"]:
+                break
+
+        dril = http.get("/search", params={"q": "dril"}).json()
+        assert [hit["name"] for hit in dril["hits"]] == ["Drill"]
+        assert dril["did_you_mean"] == "drill"
+        assert (dril["hits"][0]["matchField"], dril["hits"][0]["matchLabel"]) == ("name", "Name")
+
+        serial = http.get("/search", params={"q": "229"}).json()
+        hit = serial["hits"][0]
+        assert (hit["matchField"], hit["matchLabel"]) == ("serial", "Serial")
+        assert hit["snippet"] == [
+            {"text": "XK-", "match": False},
+            {"text": "22-9", "match": True},
+            {"text": "981", "match": False},
+        ]
+        assert serial["did_you_mean"] is None
 
 
 @pytest.mark.parametrize(("offset", "limit"), [(-1, 50), (0, 0), (0, 201)])

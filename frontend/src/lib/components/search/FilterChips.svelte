@@ -17,6 +17,7 @@
 	import type { StateFilter } from '$lib/api/search';
 	import { searchState } from '$lib/search/searchState.svelte';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
+	import { device } from '$lib/stores/device.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { tagStore } from '$lib/stores/tags.svelte';
 
@@ -58,11 +59,25 @@
 		{ value: 'gone', label: 'Gone', hint: 'Newest first' },
 	];
 
-	const unsetClass = `label-chip`;
-	const setClass =
-		'inline-flex min-h-9 items-stretch rounded-control border border-brass-ink bg-brass-wash font-interface text-section-tab font-bold text-ink';
+	// On touch every chip, the All / Any switch and a chip's × are 44px (the touch floor); a mouse
+	// gets the 36px chips DESIGN.md draws.
+	const touch = $derived(device.isTouch);
+	const unsetClass = $derived(`label-chip ${touch ? 'min-h-touch' : ''}`);
+	const setClass = $derived(
+		`inline-flex ${touch ? 'min-h-touch' : 'min-h-9'} items-stretch rounded-control border border-brass-ink bg-brass-wash font-interface text-section-tab font-bold text-ink`
+	);
 	const setBody = `relative inline-flex min-w-0 items-center gap-sm rounded-l-control pl-gutter pr-sm ${FOCUS_RING}`;
-	const setRemove = `relative inline-flex items-center rounded-r-control pl-xs pr-sm text-ink-faded hover:text-ink ${FOCUS_RING} ${TOUCH_HIT_AREA}`;
+	const setRemove = $derived(
+		`relative inline-flex items-center rounded-r-control text-ink-faded hover:text-ink ${FOCUS_RING} ${
+			touch ? 'min-w-touch justify-center' : `pl-xs pr-sm ${TOUCH_HIT_AREA}`
+		}`
+	);
+	const switchClass = $derived(
+		`inline-flex ${touch ? 'min-h-touch' : 'min-h-9'} overflow-hidden rounded-control border border-card-edge bg-oak-raised font-interface text-label font-bold`
+	);
+	const switchOption = $derived(
+		`relative px-md ${FOCUS_RING} ${touch ? 'min-w-touch' : TOUCH_HIT_AREA}`
+	);
 </script>
 
 <div class="flex flex-wrap items-center gap-sm" role="group" aria-label="Filters">
@@ -86,18 +101,14 @@
 			</button>
 		</span>
 		{#if params.tags.length >= 2}
-			<div
-				role="radiogroup"
-				aria-label="Items with"
-				class="inline-flex min-h-9 overflow-hidden rounded-control border border-card-edge bg-oak-raised font-interface text-label font-bold"
-			>
+			<div role="radiogroup" aria-label="Items with" class={switchClass}>
 				{#each [['all', 'All'], ['any', 'Any']] as const as [mode, label] (mode)}
 					<button
 						type="button"
 						role="radio"
 						aria-checked={params.tagMode === mode}
 						onclick={() => searchState.setFilters({ tagMode: mode })}
-						class="relative px-md {FOCUS_RING} {TOUCH_HIT_AREA} {params.tagMode === mode
+						class="{switchOption} {params.tagMode === mode
 							? 'bg-brass-wash text-ink'
 							: 'text-ink-faded hover:text-ink'}"
 						title={mode === 'all'

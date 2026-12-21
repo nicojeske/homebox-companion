@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { NavContext } from '$lib/navigation/config';
 import type { SearchCounts } from '$lib/types';
-import { guideWords, homeShortcuts, lentCard, resumeDraftCard } from './home';
+import { guideWords, homeShortcuts, lentCard, resumeDraftCard, resumeShelfCard } from './home';
 
 const ctx = (deviceKind: 'touch' | 'mouse', printing = false): NavContext => ({
 	deviceKind,
 	demo: false,
-	scanShelfHref: '/location',
 	printing,
 });
 
@@ -15,13 +14,8 @@ describe('homeShortcuts', () => {
 		const rows = homeShortcuts(ctx('touch'));
 		expect(rows.map((r) => [r.id, r.label, r.href])).toEqual([
 			['move', 'Move things', '/move'],
-			['scanShelf', 'Scan a shelf', '/location'],
+			['scanShelf', 'Scan a shelf', '/shelf/location'],
 		]);
-	});
-
-	it('follows the scan flow destination for Scan a shelf', () => {
-		const rows = homeShortcuts({ ...ctx('touch'), scanShelfHref: '/capture' });
-		expect(rows[1].href).toBe('/capture');
 	});
 
 	it('is empty on a mouse device that cannot print, so the row is hidden', () => {
@@ -116,5 +110,37 @@ describe('resumeDraftCard', () => {
 
 	it('is no card without a draft', () => {
 		expect(resumeDraftCard(null, now)).toBeNull();
+	});
+});
+
+describe('resumeShelfCard', () => {
+	const now = 1_000_000_000;
+	const base = {
+		step: 'capture' as const,
+		location: 'loc',
+		tiles: 3,
+		cards: 0,
+		photo: null,
+		updatedAt: now - 120_000,
+	};
+	const pathOf = (id: string) => (id === 'loc' ? 'Garage › Shelf 2' : undefined);
+
+	it('counts tiles before Review and resumes on the step', () => {
+		expect(resumeShelfCard(base, pathOf, now)).toEqual({
+			path: 'Garage › Shelf 2',
+			count: '3 tiles',
+			age: '2 minutes ago',
+			photo: null,
+			href: '/shelf/capture',
+		});
+	});
+
+	it('counts cards on Review, singular for one', () => {
+		const card = resumeShelfCard({ ...base, step: 'review', cards: 1 }, pathOf, now);
+		expect(card).toMatchObject({ count: '1 card', href: '/shelf/review' });
+	});
+
+	it('has no card without a session', () => {
+		expect(resumeShelfCard(null, pathOf, now)).toBeNull();
 	});
 });

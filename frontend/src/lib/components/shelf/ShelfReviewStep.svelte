@@ -14,6 +14,9 @@
 	import { shelfDuplicates } from '$lib/workflows/shelfDuplicates.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import ShelfCardRow from './ShelfCardRow.svelte';
+	import ShelfSubmitBar from './ShelfSubmitBar.svelte';
+	import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
+	import { openDone } from '$lib/shelf/navigate';
 	import ShelfCardSheet from './ShelfCardSheet.svelte';
 	import TilePhoto from './TilePhoto.svelte';
 
@@ -59,6 +62,17 @@
 	async function retry(tileId: string): Promise<void> {
 		const result = await shelfAnalysis.retry(tileId);
 		if (result === 'failed') showToast("That tile still couldn't be read.", 'warning');
+	}
+
+	function setName(cardId: string, name: string): void {
+		shelfSession.update((r) => {
+			const card = r.cards.find((c) => c.id === cardId);
+			if (card) card.form.fields.name = { value: name, source: null, pills: [] };
+		});
+	}
+
+	async function retryPhotos(cardId: string): Promise<void> {
+		if ((await shelfSubmit.retryPhotos(cardId)) === 'done') await openDone();
 	}
 
 	/** × on a card: it goes to Left out as "removed", with an Undo toast. */
@@ -138,8 +152,12 @@
 				<ShelfCardRow
 					{row}
 					{lookalike}
+					adding={shelfSubmit.currentId === row.id}
+					retryingPhotos={shelfSubmit.retrying.includes(row.id)}
 					onopen={() => (openCard = row.id)}
 					onleaveout={() => leaveCardOut(row.id)}
+					onname={(name) => setName(row.id, name)}
+					onretryphotos={() => void retryPhotos(row.id)}
 					onsame={() => lookalike && same(row.id, lookalike.cardId)}
 					ontwo={() => lookalike && two(row.id, lookalike.cardId)}
 				/>
@@ -184,6 +202,8 @@
 			</ul>
 		</details>
 	{/if}
+
+	<ShelfSubmitBar />
 </div>
 
 {#if openCard}

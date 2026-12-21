@@ -10,12 +10,11 @@
 	import { getIsDemoModeExplicit } from '$lib/api/settings';
 	import { cleanupCounts } from '$lib/cleanup/counts.svelte';
 	import { cleanupCard } from '$lib/cleanup/homeCard';
-	import { getScanHref, resolveNavHref } from '$lib/navigation/config';
+	import { resolveNavHref } from '$lib/navigation/config';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { device } from '$lib/stores/device.svelte';
 	import { searchCounts } from '$lib/search/counts.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
-	import { scanWorkflow } from '$lib/workflows/scan.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
 	import SearchField from '$lib/components/SearchField.svelte';
@@ -32,10 +31,13 @@
 		lentCard,
 		RECENT_COUNT,
 		loadDraftSummary,
+		loadShelfSummary,
 		resumeDraftCard,
+		resumeShelfCard,
 	} from '$lib/components/home/home';
 	import CleanupCard from '$lib/components/home/CleanupCard.svelte';
 	import ResumeDraftCard from '$lib/components/home/ResumeDraftCard.svelte';
+	import ResumeShelfCard from '$lib/components/home/ResumeShelfCard.svelte';
 	import RecentPlaceCard from '$lib/components/home/RecentPlaceCard.svelte';
 	import {
 		loadRecentPlaces,
@@ -43,6 +45,10 @@
 		type RecentPlace,
 	} from '$lib/locations/recentPlaces';
 	import type { DraftSummary } from '$lib/services/quickAddDraftStore';
+	import type { ShelfSummary } from '$lib/services/shelfSessionStore';
+	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
+	import { locationStore } from '$lib/stores/locations.svelte';
+	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import type { SearchHit, SearchIndexStatus } from '$lib/types';
 
 	let query = $state('');
@@ -58,7 +64,6 @@
 		homeShortcuts({
 			deviceKind: device.kind,
 			demo: getIsDemoModeExplicit(),
-			scanShelfHref: getScanHref(scanWorkflow.state.status),
 			printing: printerSettings.printingAvailable,
 		})
 	);
@@ -69,6 +74,22 @@
 	/** Needs attention: the Quick-add draft, when one is stored on this device. */
 	let draftSummary = $state<DraftSummary | null>(null);
 	const resume = $derived(resumeDraftCard(draftSummary));
+	/** Needs attention: the shelf scan session, touch only (the scan flow is touch only). */
+	let shelfSummary = $state<ShelfSummary | null>(null);
+	const resumeShelf = $derived(
+		device.isTouch ? resumeShelfCard(shelfSummary, (id) => locationStore.pathOf(id)) : null
+	);
+
+	async function loadShelf(): Promise<void> {
+		shelfSummary = await loadShelfSummary();
+		if (shelfSummary?.location && locationStore.flatList.length === 0)
+			await locationNavigator.loadTree();
+	}
+
+	async function discardShelf(): Promise<void> {
+		await shelfSession.discard();
+		shelfSummary = null;
+	}
 	const words = $derived(entries ? guideWords(entries) : undefined);
 	/** Typed detail under a divider: Print tags shows the number the next print takes. */
 	const nextTag = $derived(printerSettings.nextTag);
@@ -123,6 +144,7 @@
 			void cleanupCounts.refresh();
 			void loadPlaces();
 			void loadDraftSummary().then((s) => (draftSummary = s));
+			void loadShelf();
 			await loadRecent();
 		})();
 		return () => {
@@ -142,7 +164,7 @@
 	<div>
 		<SearchField bind:value={query} hint={device.isMouse} />
 
-		{#if lent || cleanup || resume}
+		{#if lent || cleanup || resume || resumeShelf}
 			<SectionTab label="Needs attention" />
 			{#if lent || cleanup}
 				<div class="grid grid-cols-2 gap-pair">
@@ -161,8 +183,17 @@
 					{/if}
 				</div>
 			{/if}
-			{#if resume}
+			{#if resumeShelf}
 				<div class={lent || cleanup ? 'mt-pair' : ''}>
+					<ResumeShelfCard
+						card={resumeShelf}
+						href={resolveNavHref(resumeShelf.href)}
+						ondiscard={() => void discardShelf()}
+					/>
+				</div>
+			{/if}
+			{#if resume}
+				<div class={lent || cleanup || resumeShelf ? 'mt-pair' : ''}>
 					<ResumeDraftCard card={resume} href={resolveNavHref('/add')} />
 				</div>
 			{/if}

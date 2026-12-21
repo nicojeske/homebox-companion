@@ -60,9 +60,10 @@ def _changes(request: QuickAddRequest, tag_ids: list[str]) -> ItemUpdateRequest:
         include={"asset_id", *DraftValues.model_fields},
     )
     barcode = normalized_or_422(request.barcode) if request.barcode else None
-    return ItemUpdateRequest.model_validate(
-        {**given, "tagIds": tag_ids, **({"fields": {BARCODE_FIELD: barcode}} if barcode else {})}
-    )
+    fields = {name: value for name, value in request.custom_fields.items() if value.strip()}
+    if barcode:
+        fields[BARCODE_FIELD] = barcode
+    return ItemUpdateRequest.model_validate({**given, "tagIds": tag_ids, **({"fields": fields} if fields else {})})
 
 
 async def _roll_back(

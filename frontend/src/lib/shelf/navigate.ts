@@ -7,6 +7,7 @@ import { goto } from '$app/navigation';
 import { resolveNavHref } from '$lib/navigation/config';
 import type { ShelfStep } from '$lib/services/shelfSessionStore';
 import { shelfSession } from '$lib/workflows/shelfSession.svelte';
+import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
 import { shelfPath } from './entry';
 
 export async function goToStep(step: ShelfStep, opts: { replace?: boolean } = {}): Promise<void> {
@@ -20,4 +21,22 @@ export async function pickShelfLocation(locationId: string): Promise<void> {
 	if (shelfSession.exists) await shelfSession.setLocation(locationId);
 	else await shelfSession.start(locationId, 'capture');
 	await goToStep('capture');
+}
+
+/**
+ * Submit all finished: Done opens with what was added, then the session is cleared (the summary
+ * lives in `shelfSubmit.done`, so Done needs nothing from the session).
+ */
+export async function openDone(): Promise<void> {
+	if (!shelfSubmit.finish()) return;
+	// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+	await goto(resolveNavHref('/shelf/done'), { replaceState: true });
+	await shelfSession.discard();
+}
+
+/** Scan another shelf: a new session at the same location, on Capture with an empty grid. */
+export async function scanAnotherShelf(locationId: string): Promise<void> {
+	shelfSubmit.clearDone();
+	await shelfSession.start(locationId, 'capture');
+	await goToStep('capture', { replace: true });
 }

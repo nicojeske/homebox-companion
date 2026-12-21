@@ -28,6 +28,8 @@ class QuickAddRequest(BaseModel):
     notes: str | None = None
     barcode: str | None = None
     """Product barcode; stored in the ``Barcode`` custom field, normalised (GTIN-13 or EAN-8)."""
+    custom_fields: dict[str, str] = Field(default_factory=dict, alias="customFields")
+    """Custom field values by display name (the AI's, from Submit all); blank values are dropped."""
     move_tag_from: str | None = Field(default=None, alias="moveTagFrom")
     """Id of the entity that holds ``assetId`` now. Its asset ID is cleared first, then the item is made."""
 

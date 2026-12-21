@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProblemRow } from '$lib/api/cleanup';
-import { groupByRoom } from './rooms';
+import { groupByRoom, walkHref, walkRooms } from './rooms';
 
 const row = (itemId: string, room: ProblemRow['room']): ProblemRow => ({
 	kind: 'no_photo',
@@ -34,5 +34,26 @@ describe('groupByRoom', () => {
 			['z', 'Zed', true],
 			['none', 'No room', false],
 		]);
+	});
+});
+
+describe('walkRooms', () => {
+	it('adds the walk kinds per Room, A to Z, and leaves out No room', () => {
+		const rooms = {
+			not_tagged: [
+				{ id: 'k', name: 'Kitchen', count: 2 },
+				{ id: 'none', name: 'No room', count: 5 },
+			],
+			no_photo: [
+				{ id: 'k', name: 'Kitchen', count: 1 },
+				{ id: 'a', name: 'Attic', count: 4 },
+			],
+			vague_name: [{ id: 'z', name: 'Zed', count: 9 }],
+		};
+		expect(walkRooms(rooms, ['not_tagged', 'no_photo'])).toEqual([
+			{ id: 'a', name: 'Attic', count: 4 },
+			{ id: 'k', name: 'Kitchen', count: 3 },
+		]);
+		expect(walkHref('a b')).toBe('/cleanup/walk/a%20b');
 	});
 });

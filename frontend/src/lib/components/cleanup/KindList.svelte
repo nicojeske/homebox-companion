@@ -14,6 +14,7 @@
 	import SelectionHeaderButton from '$lib/components/selection/SelectionHeaderButton.svelte';
 	import type { CleanupSelection } from '$lib/cleanup/cleanupSelection.svelte';
 	import { cleanupHref } from '$lib/cleanup/kinds';
+	import { walkHref } from '$lib/cleanup/rooms';
 	import { oneAtATimeHref } from '$lib/cleanup/queue';
 	import Chip from '$lib/components/Chip.svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
@@ -148,7 +149,14 @@
 			{#each page.groups as group, i (group.id)}
 				<SectionTab label={group.name} count={group.count} level={3} flush={i === 0}>
 					{#snippet actions()}
-						{#if group.walkable}{@render oneByOne(group.id, group.count)}{/if}
+						{#if group.walkable}
+							{@render oneByOne(group.id, group.count)}
+							{#if device.isTouch}
+								<Chip href={resolveNavHref(walkHref(group.id))} ariaLabel="Walk {group.name}"
+									>Walk</Chip
+								>
+							{/if}
+						{/if}
 						{@render selectAll(group.rows)}
 					{/snippet}
 				</SectionTab>

@@ -65,6 +65,11 @@ export interface AssetIdWrite {
 	previousAssetId: number;
 }
 
+/** The answer to moving an Asset ID off its holder: who held it, and what the item carried. */
+export interface AssetIdMove extends AssetIdWrite {
+	holder: { id: string; name: string; isLocation: boolean };
+}
+
 export interface ItemUpdateData {
 	assetId?: string | null;
 	name?: string;
@@ -167,6 +172,31 @@ export const items = {
 			body: JSON.stringify({
 				assetId: write.assetId,
 				previousAssetId: write.previousAssetId,
+			}),
+			signal,
+		}),
+
+	/**
+	 * Move tag here: clear the holder of `assetId` (an item or a location) and put the number on
+	 * `itemId`, one server operation. Without `itemId` (the item does not exist yet) it only
+	 * clears the holder.
+	 */
+	moveAssetId: (assetId: string, itemId?: string, signal?: AbortSignal) =>
+		request<AssetIdMove>('/asset-ids/move', {
+			method: 'POST',
+			body: JSON.stringify({ assetId, itemId }),
+			signal,
+		}),
+
+	/** Undo `moveAssetId`: one server operation that puts both Asset IDs back. */
+	restoreAssetIdMove: (move: AssetIdMove, itemId?: string, signal?: AbortSignal) =>
+		request<{ message: string }>('/asset-ids/move/restore', {
+			method: 'POST',
+			body: JSON.stringify({
+				assetId: move.assetId,
+				itemId,
+				previousAssetId: move.previousAssetId,
+				holderId: move.holder.id,
 			}),
 			signal,
 		}),

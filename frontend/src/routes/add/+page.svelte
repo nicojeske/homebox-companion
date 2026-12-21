@@ -47,7 +47,12 @@
 			await quickAdd.restoreDraft();
 			if (gone) return;
 			quickAdd.open({ location: preset, barcode, tag });
-			stopWatching = quickAdd.watchDraft();
+			const stopDraft = quickAdd.watchDraft();
+			const stopAi = quickAdd.watchAi();
+			stopWatching = () => {
+				stopDraft();
+				stopAi();
+			};
 			// Scans fill this form on a touch device; a mouse device has no scan task. Registered
 			// last and only while the page is up, so no task outlives it.
 			if (device.isTouch) stopScanning = quickAdd.startScanning();

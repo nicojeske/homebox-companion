@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+	detect: vi.fn(),
 	quickAdd: vi.fn(),
 	problems: vi.fn(),
 	likelyDuplicates: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock('$lib/api/items', () => ({
 		fromDraft: mocks.fromDraft,
 	},
 }));
+vi.mock('$lib/api/vision', () => ({ vision: { detect: mocks.detect } }));
 vi.mock('$lib/api/barcode', () => ({
 	barcode: { items: mocks.matchItems, lookup: mocks.lookup },
 }));
@@ -91,7 +93,12 @@ function memoryStore(draft: StoredDraft | null = null) {
 
 function setup(prefill = true, store: DraftStore = memoryStore().store) {
 	add = new QuickAdd(store);
-	stopWatching = add.watchDraft();
+	const stopDraft = add.watchDraft();
+	const stopAi = add.watchAi();
+	stopWatching = () => {
+		stopDraft();
+		stopAi();
+	};
 	if (prefill) add.form.setLocation({ id: 'a', path: 'Garage › Shelf A' }, 'lastUsed');
 	return render(QuickAddView, { add });
 }
@@ -687,5 +694,38 @@ describe('QuickAddView: barcode lookup', () => {
 		expect(
 			screen.getByRole('button', { name: 'Use Lookup value for Name: Stabilo Point 88' })
 		).toBeInTheDocument();
+	});
+});
+
+describe('QuickAddView: the photo AI', () => {
+	const jpeg = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
+	const answer = (name: string) => ({
+		items: [{ name, quantity: 1 }],
+		message: '',
+		compressed_images: [],
+	});
+
+	it('shows the AI status under the photos and fills the form with the AI chip', async () => {
+		let release!: (v: unknown) => void;
+		mocks.detect.mockReturnValue(new Promise((r) => (release = r)));
+		setup();
+		expect(screen.queryByTestId('ai-status')).not.toBeInTheDocument();
+		add.photos.add([jpeg('a.jpg'), jpeg('b.jpg')]);
+		expect(await screen.findByText('Looking at 2 photos…')).toBeInTheDocument();
+		release(answer('Drill'));
+		expect(
+			await screen.findByText('Filled empty fields · another photo refines it')
+		).toBeInTheDocument();
+		expect(screen.getByLabelText('Name')).toHaveValue('Drill');
+		expect(add.form.field('name').source).toBe('ai');
+	});
+
+	it('says AI unavailable and the form keeps working when the call fails', async () => {
+		mocks.detect.mockRejectedValue(new Error('500'));
+		setup();
+		add.photos.add([jpeg('a.jpg')]);
+		expect(await screen.findByText('AI unavailable · type the rest')).toBeInTheDocument();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Saw' } });
+		expect(saveButton()).toBeEnabled();
 	});
 });

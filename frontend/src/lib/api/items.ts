@@ -64,6 +64,8 @@ export interface AssetIdWrite {
 	assetId: string;
 	/** The previous Asset ID as a number (0 = none), for `restoreAssetId`. */
 	previousAssetId: number;
+	/** Who else held the previous number then (a shared Asset ID): Undo may give it back. */
+	previousSharedWith: string[];
 }
 
 /** The answer to moving an Asset ID off its holder: who held it, and what the item carried. */
@@ -173,6 +175,7 @@ export const items = {
 			body: JSON.stringify({
 				assetId: write.assetId,
 				previousAssetId: write.previousAssetId,
+				previousSharedWith: write.previousSharedWith,
 			}),
 			signal,
 		}),
@@ -196,6 +199,7 @@ export const items = {
 				assetId: move.assetId,
 				itemId,
 				previousAssetId: move.previousAssetId,
+				previousSharedWith: move.previousSharedWith,
 				holderId: move.holder.id,
 			}),
 			signal,

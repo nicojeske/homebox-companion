@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from fastapi import HTTPException
+
 from server.services.item_fields import merge_custom_fields
 
 __all__ = [
@@ -87,3 +89,11 @@ def merge_barcode_field(fields: list[dict[str, Any]] | None, code: str | None) -
     if normalized is None:
         raise ValueError(f"{code!r} is not a product barcode")
     return merge_custom_fields(fields, {BARCODE_FIELD: normalized})
+
+
+def normalized_or_422(code: str) -> str:
+    """The normalised barcode for a route, or a 422 when ``code`` is not a product barcode."""
+    normalized = normalize_product_barcode(code)
+    if normalized is None:
+        raise HTTPException(status_code=422, detail=f"{code!r} is not a product barcode")
+    return normalized

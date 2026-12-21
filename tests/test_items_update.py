@@ -8,6 +8,7 @@ filtering, and the custom-fields merge rule.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import pytest
@@ -37,20 +38,24 @@ class _StubHomeboxClient:
 
 
 class _StubAssetIdReader:
-    """Stand-in for AssetIdReader: ``holders`` maps an asset ID number to who holds it."""
+    """Stand-in for AssetIdReader: ``holders`` maps an asset ID number to who holds it (one or several)."""
 
-    def __init__(self, holders: dict[int, AssetIdHolder] | None = None) -> None:
+    def __init__(self, holders: Mapping[int, AssetIdHolder | list[AssetIdHolder]] | None = None) -> None:
         self.holders = holders or {}
 
-    async def holder(self, token: str, asset_id: int, *, exclude_id: str | None = None) -> AssetIdHolder | None:
+    async def holders_of(self, token: str, asset_id: int, *, exclude_id: str | None = None) -> list[AssetIdHolder]:
         found = self.holders.get(asset_id)
-        return None if found is None or found.id == exclude_id else found
+        every: list[AssetIdHolder] = [] if found is None else found if isinstance(found, list) else [found]
+        return [h for h in every if h.id != exclude_id]
+
+    async def holder(self, token: str, asset_id: int, *, exclude_id: str | None = None) -> AssetIdHolder | None:
+        return next(iter(await self.holders_of(token, asset_id, exclude_id=exclude_id)), None)
 
 
 def _make_client(
     item: dict[str, Any],
     tags: list[dict[str, Any]] | None = None,
-    holders: dict[int, AssetIdHolder] | None = None,
+    holders: Mapping[int, AssetIdHolder] | None = None,
 ) -> tuple[TestClient, _StubHomeboxClient]:
     from server.api import items as items_module
     from server.dependencies import get_asset_id_reader, get_client, get_token

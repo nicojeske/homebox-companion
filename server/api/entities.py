@@ -26,24 +26,24 @@ from homebox_companion.core.exceptions import HomeboxAPIError
 from server.schemas.entities import AssetHoldersResponse, EntityHolder
 from server.schemas.items import ItemPathSegment
 from server.services.asset_ids import normalize_asset_id
+from server.services.entity_paths import fetch_ancestors
+from server.services.entity_writes import is_location
 
 from ..dependencies import get_client, get_token
 
 router = APIRouter()
 
 
-def _project(entity: dict[str, Any], raw_path: list[dict[str, Any]]) -> EntityHolder:
-    """Project a raw Homebox entity and its path (which ends with the entity itself)."""
+def _project(entity: dict[str, Any], path: list[ItemPathSegment]) -> EntityHolder:
+    """Project a raw Homebox entity and its location path."""
     return EntityHolder(
         id=entity["id"],
         name=entity.get("name", ""),
-        isLocation=bool((entity.get("entityType") or {}).get("isLocation")),
+        isLocation=is_location(entity),
         archived=bool(entity.get("archived")),
         assetId=entity.get("assetId") or None,
         thumbnailId=entity.get("imageId"),
-        path=[
-            ItemPathSegment(id=seg["id"], name=seg.get("name", "")) for seg in raw_path if seg.get("id") != entity["id"]
-        ],
+        path=path,
     )
 
 
@@ -51,15 +51,14 @@ async def _holder(client: HomeboxClient, token: str, summary: dict[str, Any]) ->
     """A holder from its /assets hit, completed with the full entity (photo) and its path."""
     full, path = await asyncio.gather(
         client.get_item(token, summary["id"]),
-        client.get_item_path(token, summary["id"]),
+        fetch_ancestors(client, token, summary["id"]),
         return_exceptions=True,
     )
     if isinstance(full, BaseException):
         logger.warning(f"Failed to fetch holder {summary['id']}, photo will be empty: {full}")
         full = {}
     if isinstance(path, BaseException):
-        logger.warning(f"Failed to fetch path for holder {summary['id']}, path will be empty: {path}")
-        path = []
+        raise path
     return _project({**summary, **full}, path)
 
 
@@ -95,7 +94,7 @@ async def get_entity(
     """One item or location by its ID, or 404 when Homebox has no such entity."""
     full, path = await asyncio.gather(
         client.get_item(token, entity_id),
-        client.get_item_path(token, entity_id),
+        fetch_ancestors(client, token, entity_id),
         return_exceptions=True,
     )
     if isinstance(full, HomeboxAPIError) and full.context.get("status_code") in (400, 404):
@@ -103,6 +102,5 @@ async def get_entity(
     if isinstance(full, BaseException):
         raise full
     if isinstance(path, BaseException):
-        logger.warning(f"Failed to fetch path for entity {entity_id}, path will be empty: {path}")
-        path = []
+        raise path
     return _project(full, path)

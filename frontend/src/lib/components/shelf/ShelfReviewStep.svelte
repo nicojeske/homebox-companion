@@ -16,9 +16,11 @@
 	 * rows and add their parts to the list.
 	 */
 	const record = $derived(shelfSession.record);
-	const rows = $derived(record ? cardRows(record, (id) => locationStore.pathOf(id)) : []);
+	const rows = $derived(record ? cardRows(record, (id) => locationStore.pathOf(id) ?? null) : []);
 	const notices = $derived(record ? tileNotices(record) : []);
-	const path = $derived(shelfSession.location ? locationStore.pathOf(shelfSession.location) : null);
+	const path = $derived(
+		shelfSession.location ? (locationStore.pathOf(shelfSession.location) ?? null) : null
+	);
 
 	async function retry(tileId: string): Promise<void> {
 		const result = await shelfAnalysis.retry(tileId);

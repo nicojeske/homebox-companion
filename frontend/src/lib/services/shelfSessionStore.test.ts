@@ -62,7 +62,7 @@ describe('IdbShelfStore', () => {
 		await store.putPhoto('p1', new Blob(['abcd']));
 		const rec = newSessionRecord('loc-1', 'review', 9);
 		rec.tiles.push(tile('t1', ['p1']), tile('t2', []));
-		rec.cards.push({ id: 'c1' });
+		rec.cards.push({ id: 'c1', tileId: 't1', photoIds: ['p1'], form: {} as never });
 		await store.save(rec);
 		const summary = await store.summary();
 		expect(summary).toMatchObject({

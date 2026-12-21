@@ -206,5 +206,5 @@ export const shelfAnalysis = new ShelfAnalysis({
 		const prefs = await fieldPreferences.get();
 		return prefs.default_tag_id;
 	},
-	pathOf: (id) => locationStore.pathOf(id),
+	pathOf: (id) => locationStore.pathOf(id) ?? null,
 });

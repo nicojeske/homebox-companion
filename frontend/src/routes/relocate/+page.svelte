@@ -414,7 +414,7 @@
 					<p class="font-interface text-body">No items moved yet.</p>
 					<p class="font-interface text-label text-ink-pencil">
 						{#if relocateWorkflow.targetLocation}
-							Scan an item QR code to move it.
+							Scan an item to move it.
 						{:else}
 							Scan a location first.
 						{/if}

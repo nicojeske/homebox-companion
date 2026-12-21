@@ -14,6 +14,7 @@
 		<div
 			aria-hidden="true"
 			data-testid="frame-flash"
+			style="view-transition-name: frame-flash;"
 			class="pointer-events-none fixed inset-0 z-overlay {flash.ok
 				? 'shadow-flash-ok animate-frame-flash'
 				: 'shadow-flash-fail animate-frame-flash-fail'}"

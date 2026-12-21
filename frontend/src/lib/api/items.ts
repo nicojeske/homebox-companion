@@ -333,9 +333,12 @@ export const items = {
 			signal,
 		}),
 
-	/** Undo a state change with its snapshot (409 when the item has changed since). */
-	undoState: (itemId: string, undo: StateUndo) =>
-		request<StateChangeResult>(`/items/${itemId}/state/undo`, {
+	/**
+	 * Undo a state change with its snapshot (409 when the item has changed since). `force` skips
+	 * that check: the undo store's Undo touches only the snapshot's fields and does not ask.
+	 */
+	undoState: (itemId: string, undo: StateUndo, options: { force?: boolean } = {}) =>
+		request<StateChangeResult>(`/items/${itemId}/state/undo${options.force ? '?force=true' : ''}`, {
 			method: 'POST',
 			body: JSON.stringify(undo),
 		}),

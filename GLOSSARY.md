@@ -74,6 +74,10 @@ _Avoid_: Initial import, bulk scan
 Adding one single new thing on one screen, started from a scan, a photo or a typed name.
 _Avoid_: Single add, fast capture
 
+**Draft**:
+The one **Quick-add** form kept on this device (fields, photos, lookup result) until it is saved or discarded; it survives a reload and never expires.
+_Avoid_: Unsaved item, session, autosave
+
 **Gone**:
 Said of an item that has left the household for good (sold, given away, thrown away or lost), kept in the inventory as a record of what it was and where it went.
 _Avoid_: Disposed, archived, deleted, retired
@@ -127,6 +131,14 @@ _Avoid_: Inbox (unqualified), default location
 **Likely duplicate**:
 Two or more items that look like the same physical thing (same **Product barcode**, very similar name, or same serial number) until the user confirms or rejects it.
 _Avoid_: Duplicate (unqualified), match
+
+**This is it**:
+The user's answer, on a **Likely duplicate** found for a **Draft**, that the existing item is the thing being added: the **Draft**'s photos, **Asset tag** and location go onto that item instead of a new one being made, filling only what is empty there.
+_Avoid_: Merge, link, duplicate resolved
+
+**Hint**:
+A **Data-quality problem** of one item read right after it was saved in **Quick-add** (no photo, not **Tagged**, vague name), shown as a chip on the confirmation and never blocking the save.
+_Avoid_: Warning, suggestion
 
 **Unused tag**:
 A **Tag** that no item carries any more.

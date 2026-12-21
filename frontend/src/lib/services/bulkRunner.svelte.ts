@@ -297,6 +297,9 @@ export class BulkRunner {
 							snapshot: outcome.snapshot,
 						});
 						run.rows[i] = { ...row, status: 'done' };
+					} else if (outcome.kind === 'deleted') {
+						// Nothing to undo: the row is done, the batch keeps no entry for it.
+						run.rows[i] = { ...row, status: 'done' };
 					} else if (outcome.kind === 'noop') {
 						run.rows[i] = { ...row, status: 'skipped', reason: outcome.label };
 					} else {

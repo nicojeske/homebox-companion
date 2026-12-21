@@ -110,6 +110,14 @@ class MoveRequest(BaseModel):
     location_id: str = Field(alias="locationId")
 
 
+class TagRequest(BaseModel):
+    """``POST /items/{id}/state/add-tag`` and ``remove-tag``: the Tag."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tag_id: str = Field(alias="tagId")
+
+
 class DraftValues(BaseModel):
     """The text values of a Quick-add draft that may fill an existing item's empty fields."""
 

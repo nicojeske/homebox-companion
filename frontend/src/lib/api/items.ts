@@ -325,6 +325,20 @@ export const items = {
 			body: JSON.stringify({ locationId }),
 		}),
 
+	/** Add one Tag, the others stay (409 when the item carries it). Bulk Add tag. */
+	addTag: (itemId: string, tagId: string) =>
+		request<StateChangeResult>(`/items/${itemId}/state/add-tag`, {
+			method: 'POST',
+			body: JSON.stringify({ tagId }),
+		}),
+
+	/** Remove one Tag, the others stay (409 when the item does not carry it). Bulk Remove tag. */
+	removeTag: (itemId: string, tagId: string) =>
+		request<StateChangeResult>(`/items/${itemId}/state/remove-tag`, {
+			method: 'POST',
+			body: JSON.stringify({ tagId }),
+		}),
+
 	/** This is it: a draft's values, tag and location on an existing item (nothing overwritten). */
 	fromDraft: (itemId: string, body: FromDraftBody, signal?: AbortSignal) =>
 		request<StateChangeResult>(`/items/${itemId}/state/from-draft`, {

@@ -14,14 +14,12 @@ import type { GoneReason, ItemDetail, ItemState } from '$lib/types';
 import { sameBorrower } from '$lib/utils/lendForm';
 
 /** Where an item is filed. `returned` and `notGone` are the bulk Returned / Not gone after all actions. */
-export type GoneDetails = Pick<GoneInput, 'date' | 'buyer' | 'recipient' | 'note'>;
-
 export type Destination =
 	/** `path`: the names above `name`, top level first, for the Move task's divider. */
 	| { kind: 'location'; id: string; name: string; path?: string[] }
 	| { kind: 'lend'; borrower: string; dueBack?: string | null }
-	/** `details`: what the Gone sheet asked besides the reason (never a price: bulk Gone has none). */
-	| { kind: 'gone'; reason: GoneReason; details?: GoneDetails }
+	/** `input`: the whole Gone sheet (date, buyer, recipient, note), filled once for a bulk Gone. */
+	| { kind: 'gone'; reason: GoneReason; input?: GoneInput }
 	| { kind: 'returned' }
 	| { kind: 'notGone' };
 
@@ -81,7 +79,7 @@ function plan(item: ItemDetail, destination: Destination): Plan {
 				lentTo !== null ? `loan to ${lentTo} ended` : `gone · ${destination.reason.toLowerCase()}`;
 			return {
 				label,
-				write: () => items.gone(item.id, { reason: destination.reason, ...destination.details }),
+				write: () => items.gone(item.id, destination.input ?? { reason: destination.reason }),
 			};
 		}
 		case 'returned':

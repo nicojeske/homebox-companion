@@ -21,7 +21,7 @@ describe('BulkStateSheets', () => {
 		expect(onpropose.mock.calls[0][0].destination).toMatchObject({
 			kind: 'gone',
 			reason: 'Sold',
-			details: { buyer: 'Max' },
+			input: { buyer: 'Max' },
 		});
 		expect(JSON.stringify(onpropose.mock.calls[0][0])).not.toContain('price');
 	});

@@ -32,7 +32,7 @@
 <GoneSheet
 	bind:open={gone}
 	itemName={label}
-	noPrice
+	withPrice={false}
 	ongone={async (input) => {
 		onpropose(goneSpec(input));
 		return true;

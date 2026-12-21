@@ -170,18 +170,17 @@ describe('Destination: Gone for a reason', () => {
 		expect(outcome).toMatchObject({ kind: 'done', label: 'gone · lost' });
 	});
 
-	it('sends the sheet details along with the reason', async () => {
+	it('writes the whole Gone sheet (date, buyer, note) when the destination carries it', async () => {
 		itemIs(HOME);
-		await fileUnder('item-1', {
-			kind: 'gone',
-			reason: 'Sold',
-			details: { buyer: 'Max', date: '2026-12-18' },
-		});
-		expect(mocks.gone).toHaveBeenCalledWith('item-1', {
-			reason: 'Sold',
-			buyer: 'Max',
-			date: '2026-12-18',
-		});
+		const input = {
+			reason: 'Given away' as const,
+			date: '2026-02-03',
+			recipient: 'Ben',
+			note: 'x',
+		};
+		await fileUnder('item-1', { kind: 'gone', reason: 'Given away', input });
+
+		expect(mocks.gone).toHaveBeenCalledWith('item-1', input);
 	});
 
 	it('ends a loan first', async () => {

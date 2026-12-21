@@ -1,0 +1,221 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BulkPrintTagsService, MAX_ITEMS, type PrintTarget } from './bulkPrintTags.svelte';
+import { TagPrintError, type TagPair, type TagPrintOptions } from './tagPrint.svelte';
+
+function item(n: number, assetId: string | null = null): PrintTarget {
+	return { id: `i${n}`, name: `Item ${n}`, photoId: null, assetId };
+}
+
+/** A fake print pipeline: rows "print" in order; row `failAt` fails on its first attempt. */
+function setup(opts: { next?: number; failAt?: number; reason?: string | null } = {}) {
+	let next = opts.next ?? 1281;
+	const events: string[] = [];
+	const reserve = vi.fn(async (count: number) => {
+		events.push(`reserve ${count}`);
+		const numbers = Array.from({ length: count }, (_, i) => next + i);
+		next += count;
+		return numbers;
+	});
+	let failAt = opts.failAt;
+	let lastPrint: TagPair[] | null = null;
+	const print = vi.fn(
+		async (pairs: readonly TagPair[] | Promise<readonly TagPair[]>, o: TagPrintOptions = {}) => {
+			const known = [...(await pairs)];
+			lastPrint = known;
+			for (let row = o.fromRow ?? 0; row < known.length; row++) {
+				if (row === failAt) {
+					failAt = undefined;
+					throw new TagPrintError('Printer is off', 'prepare', known, row);
+				}
+				events.push(`sent ${row}`);
+				o.onRowPrinted?.(row);
+			}
+			return { pairs: known, printerName: 'P' };
+		}
+	);
+	const rememberLastPrint = vi.fn((p: readonly TagPair[]) => (lastPrint = [...p]));
+	const writeAssetId = vi.fn(async (id: string, assetId: string) => {
+		events.push(`write ${id} ${assetId}`);
+	});
+	const service = new BulkPrintTagsService({
+		tagPrint: {
+			print,
+			rememberLastPrint,
+			get lastPrint() {
+				return lastPrint;
+			},
+		},
+		settings: { reserve, printDisabledReason: opts.reason ?? null },
+		writeAssetId,
+		afterWrites: vi.fn(),
+	});
+	return { service, events, reserve, print, writeAssetId, rememberLastPrint };
+}
+
+describe('Print tags on five items, three untagged', () => {
+	const items = [item(1, '001-010'), item(2), item(3), item(4, '001-020'), item(5)];
+
+	it('numbers untagged from the next number in list order, reprints tagged, spares the odd tag', async () => {
+		const { service, reserve, print } = setup();
+		await service.start(items);
+
+		expect(reserve).toHaveBeenCalledWith(4); // three new + one spare, in one reservation
+		const pairs = (await print.mock.calls[0][0]) as TagPair[];
+		expect(pairs).toEqual([
+			[1010, 1281],
+			[1282, 1020],
+			[1283, 1284],
+		]);
+		expect(service.run?.phase).toBe('done');
+	});
+
+	it('writes each untagged item right after its row is sent, not before', async () => {
+		const { service, events } = setup();
+		await service.start(items);
+
+		expect(events).toEqual([
+			'reserve 4',
+			'sent 0',
+			'write i2 001-281',
+			'sent 1',
+			'write i3 001-282',
+			'sent 2',
+			'write i5 001-283',
+		]);
+	});
+
+	it('lists every item and the spare in print order', async () => {
+		const { service } = setup();
+		await service.start(items);
+
+		expect(service.stickingList.map((e) => [e.name, e.number, e.spare])).toEqual([
+			['Item 1', 1010, false],
+			['Item 2', 1281, false],
+			['Item 3', 1282, false],
+			['Item 4', 1020, false],
+			['Item 5', 1283, false],
+			['spare', 1284, true],
+		]);
+	});
+
+	it('keeps the list until closed', async () => {
+		const { service } = setup();
+		await service.start(items);
+		expect(service.open).toBe(true);
+		service.close();
+		expect(service.open).toBe(false);
+	});
+});
+
+describe('counts and reservation', () => {
+	it('an even count of untagged items has no spare', async () => {
+		const { service, reserve } = setup();
+		await service.start([item(1), item(2)]);
+		expect(reserve).toHaveBeenCalledWith(2);
+	});
+
+	it('reserves nothing when every item is tagged and the count is even', async () => {
+		const { service, reserve, print } = setup();
+		await service.start([item(1, '001-005'), item(2, '001-006')]);
+		expect(reserve).not.toHaveBeenCalled();
+		expect(await print.mock.calls[0][0]).toEqual([[1005, 1006]]);
+	});
+
+	it('treats an automatic-zone asset id as untagged', async () => {
+		const { service, writeAssetId } = setup();
+		await service.start([item(1, '999-005'), item(2)]);
+		expect(writeAssetId).toHaveBeenCalledTimes(2);
+	});
+
+	it('refuses 101 items before reserving, and takes 100', async () => {
+		const { service, reserve } = setup();
+		await service.start(Array.from({ length: MAX_ITEMS + 1 }, (_, i) => item(i)));
+		expect(service.refusal?.message).toBe('Select at most 100 items to print');
+		expect(reserve).not.toHaveBeenCalled();
+		expect(service.run).toBeNull();
+
+		await service.start(Array.from({ length: MAX_ITEMS }, (_, i) => item(i)));
+		expect(reserve).toHaveBeenCalledWith(100);
+	});
+
+	it('says so and links to Settings when the Next tag number is not set', async () => {
+		const { service, reserve } = setup({
+			reason: 'Set the Next tag number in Settings → Printer',
+		});
+		await service.start([item(1)]);
+		expect(service.refusal).toEqual({
+			message: 'Set the Next tag number in Settings → Printer',
+			settingsLink: true,
+		});
+		expect(reserve).not.toHaveBeenCalled();
+	});
+});
+
+describe('a failure mid-run', () => {
+	const items = [item(1), item(2), item(3), item(4)];
+
+	it('stops and shows which rows printed', async () => {
+		const { service, writeAssetId } = setup({ failAt: 1 });
+		await service.start(items);
+
+		expect(service.run?.phase).toBe('failed');
+		expect(service.run?.printed).toBe(1);
+		expect(service.run?.error).toBe('Printer is off');
+		expect(writeAssetId.mock.calls.map((c) => c[0])).toEqual(['i1', 'i2']);
+		expect(service.stickingList.map((e) => e.name)).toEqual(['Item 1', 'Item 2']);
+	});
+
+	it('Resume prints from the failed row with the same numbers', async () => {
+		const { service, print, writeAssetId } = setup({ failAt: 1 });
+		await service.start(items);
+		await service.resume();
+
+		expect(print.mock.calls[1][0]).toEqual([
+			[1281, 1282],
+			[1283, 1284],
+		]);
+		expect(print.mock.calls[1][1]?.fromRow).toBe(1);
+		expect(service.run?.phase).toBe('done');
+		expect(writeAssetId.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+			['i1', '001-281'],
+			['i2', '001-282'],
+			['i3', '001-283'],
+			['i4', '001-284'],
+		]);
+		expect(service.stickingList).toHaveLength(4);
+	});
+
+	it('Stop here leaves the rest untagged, writes nothing more, remembers what printed', async () => {
+		const { service, writeAssetId, rememberLastPrint } = setup({ failAt: 1 });
+		await service.start(items);
+		service.stopHere();
+
+		expect(service.run?.phase).toBe('stopped');
+		expect(writeAssetId).toHaveBeenCalledTimes(2);
+		expect(rememberLastPrint).toHaveBeenCalledWith([[1281, 1282]]);
+		expect(service.stickingList.map((e) => e.name)).toEqual(['Item 1', 'Item 2']);
+	});
+
+	it('a failed write does not stop printing and is listed with its reason', async () => {
+		const { service, writeAssetId } = setup();
+		writeAssetId.mockRejectedValueOnce(new Error('Asset ID is held'));
+		await service.start(items);
+
+		expect(service.run?.phase).toBe('done');
+		expect(writeAssetId).toHaveBeenCalledTimes(4);
+		const failed = service.stickingList.filter((e) => e.writeError);
+		expect(failed.map((e) => [e.name, e.writeError])).toEqual([['Item 1', 'Asset ID is held']]);
+	});
+});
+
+describe('Reprint last', () => {
+	it('covers the whole run, spare included', async () => {
+		const { service, print } = setup();
+		await service.start([item(1), item(2), item(3)]);
+		await service.reprintLast();
+		expect(print.mock.calls[1][0]).toEqual([
+			[1281, 1282],
+			[1283, 1284],
+		]);
+	});
+});

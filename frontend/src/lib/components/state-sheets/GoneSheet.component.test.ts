@@ -21,14 +21,6 @@ describe('GoneSheet', () => {
 		await waitFor(() => expect(document.activeElement).toBe(button('Sold')));
 	});
 
-	it('offers no price field for Sold without price (bulk)', async () => {
-		mount({ noPrice: true });
-		await fireEvent.click(button('Sold'));
-
-		expect(screen.queryByLabelText('Price')).toBeNull();
-		expect(screen.getByLabelText('Buyer')).toBeTruthy();
-	});
-
 	it('needs a reason before Mark gone works', async () => {
 		mount();
 		expect(button('Mark gone').disabled).toBe(true);
@@ -37,6 +29,14 @@ describe('GoneSheet', () => {
 
 		expect(button('Lost').getAttribute('aria-pressed')).toBe('true');
 		expect(button('Mark gone').disabled).toBe(false);
+	});
+
+	it('asks Sold for the buyer only, no price, when the price is left out (bulk Gone)', async () => {
+		mount({ withPrice: false });
+		await fireEvent.click(button('Sold'));
+
+		expect(screen.getByLabelText('Buyer')).toBeTruthy();
+		expect(screen.queryByLabelText('Price')).toBeNull();
 	});
 
 	it('asks Sold for buyer and price and sends them with the date', async () => {

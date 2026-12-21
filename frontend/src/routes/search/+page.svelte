@@ -35,16 +35,25 @@
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { device } from '$lib/stores/device.svelte';
 	import { searchKey } from '$lib/search/params';
+	import BulkDeleteSheet from '$lib/components/state-sheets/BulkDeleteSheet.svelte';
+	import BulkStateSheets from '$lib/components/selection/BulkStateSheets.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
+	import AddTagSheet from '$lib/components/state-sheets/AddTagSheet.svelte';
+	import RemoveTagSheet from '$lib/components/state-sheets/RemoveTagSheet.svelte';
 	import {
+		addTagSpec,
+		deleteSpec,
 		moveSpec,
 		notGoneSpec,
 		returnedSpec,
+		removeTagSpec,
+		tagsOn,
 		type BulkActionSpec,
 		type BulkTarget,
 	} from '$lib/services/bulkActions';
-	import BulkStateSheets from '$lib/components/selection/BulkStateSheets.svelte';
+	import { bulkPrintTags } from '$lib/workflows/bulkPrintTags.svelte';
 	import { bulkRunner } from '$lib/services/bulkRunner.svelte';
+	import { isTagged } from '$lib/utils/assetId';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import type { BulkActionHandler } from '$lib/selection/actions';
 	import { selectionBar } from '$lib/selection/phoneBar.svelte';
@@ -67,7 +76,10 @@
 
 	let movePicking = $state(false);
 	let lending = $state(false);
-	let marking = $state(false);
+	let addTagPicking = $state(false);
+	let removeTagPicking = $state(false);
+	let deleting = $state(false);
+	let goneOpen = $state(false);
 
 	/** A hit as the bulk runner's target: what the confirm sheet can say before anything is written. */
 	function targetOf(hit: SearchHit): BulkTarget {
@@ -77,6 +89,7 @@
 			photoId: hit.thumbnailId,
 			state: hit.state,
 			parentId: hit.path.at(-1)?.id ?? null,
+			tags: hit.tags,
 		};
 	}
 
@@ -91,10 +104,23 @@
 	const onBulkAction: BulkActionHandler = (id) => {
 		if (bulkRunner.running) return;
 		if (id === 'move') movePicking = true;
-		else if (id === 'lend') lending = true;
-		else if (id === 'gone') marking = true;
-		else if (id === 'returned') propose(returnedSpec());
-		else if (id === 'notGone') propose(notGoneSpec());
+		if (id === 'addTag') addTagPicking = true;
+		if (id === 'removeTag') removeTagPicking = true;
+		if (id === 'print') {
+			void bulkPrintTags.start(
+				selection.items.map((hit) => ({
+					id: hit.id,
+					name: hit.name,
+					photoId: hit.thumbnailId,
+					assetId: hit.assetId,
+				}))
+			);
+		}
+		if (id === 'gone') goneOpen = true;
+		if (id === 'lend') lending = true;
+		if (id === 'returned') propose(returnedSpec());
+		if (id === 'notGone') propose(notGoneSpec());
+		if (id === 'delete') deleting = true;
 	};
 
 	function hitOf(id: string): SearchHit | undefined {
@@ -210,13 +236,6 @@
 	{/snippet}
 </ListDetail>
 
-<BulkStateSheets
-	bind:lend={lending}
-	bind:gone={marking}
-	count={selection.count}
-	onpropose={propose}
-/>
-
 <LocationPickerSheet
 	bind:open={movePicking}
 	itemName="{selection.count} {selection.count === 1 ? 'item' : 'items'}"
@@ -227,4 +246,38 @@
 		propose(moveSpec({ id: locationId, name }));
 		return true;
 	}}
+/>
+
+<AddTagSheet
+	bind:open={addTagPicking}
+	itemName="{selection.count} {selection.count === 1 ? 'item' : 'items'}"
+	onpick={(tag) => {
+		propose(addTagSpec(tag));
+		return true;
+	}}
+/>
+
+<RemoveTagSheet
+	bind:open={removeTagPicking}
+	itemName="{selection.count} {selection.count === 1 ? 'item' : 'items'}"
+	tags={tagsOn(selection.items.map(targetOf))}
+	onpick={(tag) => propose(removeTagSpec(tag))}
+/>
+
+<BulkDeleteSheet
+	bind:open={deleting}
+	names={selection.items.map((hit) => hit.name)}
+	taggedCount={selection.items.filter((hit) => isTagged(hit.assetId)).length}
+	onmarkgone={() => (goneOpen = true)}
+	ondelete={() => {
+		propose(deleteSpec());
+		void bulkRunner.confirm();
+	}}
+/>
+
+<BulkStateSheets
+	bind:lend={lending}
+	bind:gone={goneOpen}
+	count={selection.count}
+	onpropose={propose}
 />

@@ -25,8 +25,8 @@
 		ongone: (input: GoneInput) => Promise<boolean>;
 		/** The change is being written (button loading). */
 		busy?: boolean;
-		/** No price field for Sold (bulk Gone: set a price on the item page). */
-		noPrice?: boolean;
+		/** Ask Sold for a price: false for a bulk Gone, where one price for many items makes no sense. */
+		withPrice?: boolean;
 	}
 
 	let {
@@ -35,7 +35,7 @@
 		lentTo = null,
 		ongone,
 		busy = false,
-		noPrice = false,
+		withPrice = true,
 	}: Props = $props();
 
 	let reason = $state<GoneReason | null>(null);
@@ -48,7 +48,7 @@
 	let wasOpen = false;
 
 	const input = $derived(goneInput({ reason, date, buyer, price, recipient, note }));
-	const badPrice = $derived(reason === 'Sold' && Number.isNaN(parsePrice(price)));
+	const badPrice = $derived(withPrice && reason === 'Sold' && Number.isNaN(parsePrice(price)));
 
 	// A fresh form each time the sheet opens.
 	$effect(() => {
@@ -94,7 +94,7 @@
 		</div>
 
 		{#if reason === 'Sold'}
-			<div class={noPrice ? '' : 'grid grid-cols-2 gap-md'}>
+			<div class={withPrice ? 'grid grid-cols-2 gap-md' : ''}>
 				<div class="space-y-xs">
 					<label for="gone-buyer" class="block text-label font-bold">Buyer</label>
 					<input
@@ -106,7 +106,7 @@
 						bind:value={buyer}
 					/>
 				</div>
-				{#if !noPrice}
+				{#if withPrice}
 					<div class="space-y-xs">
 						<label for="gone-price" class="block text-label font-bold">Price</label>
 						<input

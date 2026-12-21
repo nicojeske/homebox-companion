@@ -133,7 +133,7 @@ def test_move_to_where_a_gone_item_sits_brings_it_back() -> None:
 def test_move_endpoint() -> None:
     client, _ = _make(_item())
     place = _Place(_item())
-    client.app.dependency_overrides[get_client] = lambda: place  # ty: ignore[unresolved-attribute]
+    client.app.dependency_overrides[get_client] = lambda: place
 
     response = client.post("/items/item-1/state/move", json={"locationId": "loc-b"}, headers=DEVICE_TODAY)
 

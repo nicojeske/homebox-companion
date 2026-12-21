@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Any, get_args
 from fastapi import HTTPException
 from loguru import logger
 
+from homebox_companion.homebox.payloads import entity_update_payload, parent_ref
 from server.schemas.item_state import (
     GoneReason,
     GoneState,
@@ -44,13 +45,7 @@ from server.schemas.item_state import (
     StateUndo,
     StateWrite,
 )
-from server.services.entity_writes import (
-    entity_update_payload,
-    get_entity_or_404,
-    is_location,
-    parent_ref,
-    require_unchanged,
-)
+from server.services.entity_writes import get_entity_or_404, is_location, require_unchanged
 from server.services.item_fields import merge_custom_fields
 from server.services.product_barcodes import (
     DUE_BACK_FIELD,

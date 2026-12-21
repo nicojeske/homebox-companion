@@ -186,6 +186,7 @@ class ToolExecutorHolder:
             The shared ToolExecutor instance.
         """
         from homebox_companion.mcp.executor import ToolExecutor
+        from server.services.item_state_tools import ItemStateTools
 
         current_client_id = id(client)
 
@@ -193,7 +194,7 @@ class ToolExecutorHolder:
         if self._executor is None or self._client_id != current_client_id:
             if self._executor is not None:
                 logger.debug("Client changed, recreating ToolExecutor")
-            self._executor = ToolExecutor(client)
+            self._executor = ToolExecutor(client, item_states=ItemStateTools(get_borrowers))
             self._client_id = current_client_id
             logger.debug("Created shared ToolExecutor instance")
 

@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from homebox_companion import HomeboxClient
 from homebox_companion.search import SearchIndex
-from server.services.cleanup import Cleanup, ProblemRow
+from server.services.cleanup import Cleanup, Group, Member, ProblemRow
 from server.services.item_problems import ItemProblem
 
 from ..dependencies import get_cleanup, get_client, get_search_index, get_token
@@ -22,6 +22,10 @@ from ..schemas.cleanup import (
     DismissalCount,
     DismissalList,
     DismissalModel,
+    GroupKind,
+    GroupList,
+    GroupModel,
+    MemberModel,
     ProblemRowModel,
     ProblemRows,
     RoomCountModel,
@@ -94,6 +98,38 @@ async def cleanup_items(
     """The open rows of one item kind, optionally of one Room (``room``: its id, or ``none``)."""
     _check_scope(index, scope)
     return ProblemRows(rows=[_row(row) for row in await cleanup.rows(index, kind, room=room, scope=scope)])
+
+
+def _member(member: Member) -> MemberModel:
+    return MemberModel(
+        itemId=member.item_id,
+        name=member.name,
+        imageId=member.image_id,
+        assetId=member.asset_id,
+        path=list(member.path),
+        room=RoomRef(id=member.room_id, name=member.room_name or "") if member.room_id else None,
+    )
+
+
+def _group(group: Group) -> GroupModel:
+    return GroupModel(
+        kind=group.kind,
+        id=group.id,
+        members=[_member(member) for member in group.members],
+        reasons=list(group.reasons),
+    )
+
+
+@router.get("/cleanup/groups")
+async def cleanup_groups(
+    kind: GroupKind,
+    index: Annotated[SearchIndex, Depends(_fresh)],
+    cleanup: Annotated[Cleanup, Depends(get_cleanup)],
+    scope: Scope = None,
+) -> GroupList:
+    """A desk kind's open groups with their members; under ``in`` those with a member inside."""
+    _check_scope(index, scope)
+    return GroupList(groups=[_group(group) for group in await cleanup.groups(index, kind, scope=scope)])
 
 
 @router.get("/cleanup/dismissals")

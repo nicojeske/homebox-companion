@@ -32,3 +32,5 @@ class ItemProblemsResponse(BaseModel):
     catchAll: CatchAllPlace | None = None
     dismissed: list[ItemProblem] = []
     vagueReason: VagueReasonModel | None = None
+    duplicateGroup: list[str] = []
+    """The item ids of the Likely duplicate group it is in (itself included), else empty."""

@@ -6,18 +6,35 @@
  * a kind's list loads in `#loadRows`, its counts come from `overview.counts`, its Dismissal
  * shape is in `server/services/dismissals.py`.
  */
-import { cleanup, type CleanupOverview, type Dismissal, type ProblemRow } from '$lib/api/cleanup';
+import {
+	cleanup,
+	type CleanupOverview,
+	type Dismissal,
+	type GroupKind,
+	type ProblemGroup,
+	type ProblemRow,
+} from '$lib/api/cleanup';
 import { entities } from '$lib/api/entities';
 import type { ItemProblem } from '$lib/api/items';
 import { locations } from '$lib/api/locations';
 import { cleanupCounts } from '$lib/cleanup/counts.svelte';
-import { kindById, kindOfProblem, type CleanupKind, type CleanupKindId } from '$lib/cleanup/kinds';
+import { groupDismissals, groupTitle } from '$lib/cleanup/groups';
+import {
+	CLEANUP_KINDS,
+	countKey,
+	kindById,
+	kindOfProblem,
+	type CleanupKind,
+	type CleanupKindId,
+} from '$lib/cleanup/kinds';
 import { groupByRoom, type RoomGroup } from '$lib/cleanup/rooms';
 import { undoableToast } from '$lib/services/undoableToast';
 
 export interface CleanupDeps {
 	overview(scope: string | null): Promise<CleanupOverview>;
 	rows(problem: ItemProblem, scope: string | null): Promise<ProblemRow[]>;
+	/** A desk kind's open groups. */
+	groups(kind: GroupKind, scope: string | null): Promise<ProblemGroup[]>;
 	dismissals: {
 		list(): Promise<Dismissal[]>;
 		add(list: Dismissal[]): Promise<unknown>;
@@ -53,6 +70,8 @@ export class CleanupPage {
 	overview = $state<CleanupOverview | null>(null);
 	kindId = $state<CleanupKindId | null>(null);
 	rows = $state<ProblemRow[]>([]);
+	/** The open desk kind's groups (a kind with `groups`), else empty. */
+	groupRows = $state<ProblemGroup[]>([]);
 	rowsStatus = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
 	dismissedEntries = $state<DismissedEntry[]>([]);
 	dismissedLoaded = $state(false);
@@ -85,8 +104,9 @@ export class CleanupPage {
 	}
 
 	countOf(id: CleanupKindId): number {
-		const problem = kindById(id)?.problem;
-		return problem ? (this.overview?.counts[problem] ?? 0) : 0;
+		const kind = kindById(id);
+		const key = kind && countKey(kind);
+		return key ? (this.overview?.counts[key] ?? 0) : 0;
 	}
 
 	/** Follow the URL: the scope, the open kind (none on Home) and their numbers. */
@@ -95,7 +115,10 @@ export class CleanupPage {
 		const scopeChanged = scope !== this.scope;
 		this.scope = scope;
 		this.kindId = kind ?? null;
-		if (scopeChanged) this.rows = [];
+		if (scopeChanged) {
+			this.rows = [];
+			this.groupRows = [];
+		}
 		if (!scope) this.scopePath = null;
 		await Promise.all([
 			this.#loadOverview(mine),
@@ -125,17 +148,25 @@ export class CleanupPage {
 	}
 
 	async #loadRows(mine: number): Promise<void> {
-		const problem = this.kind?.problem;
-		if (!this.kind || !problem) {
+		const { problem, groups } = this.kind ?? {};
+		if (!problem && !groups) {
 			this.rows = [];
+			this.groupRows = [];
 			this.rowsStatus = 'idle';
 			return;
 		}
-		if (this.rows.length === 0) this.rowsStatus = 'loading';
+		if (this.rows.length === 0 && this.groupRows.length === 0) this.rowsStatus = 'loading';
 		try {
-			const rows = await this.deps.rows(problem, this.scope);
-			if (mine !== this.#generation) return;
-			this.rows = rows;
+			// A desk kind of groups loads its own list; a later group kind adds nothing here.
+			if (groups) {
+				const found = await this.deps.groups(groups, this.scope);
+				if (mine !== this.#generation) return;
+				this.groupRows = found;
+			} else if (problem) {
+				const rows = await this.deps.rows(problem, this.scope);
+				if (mine !== this.#generation) return;
+				this.rows = rows;
+			}
 			this.rowsStatus = 'ready';
 		} catch {
 			if (mine === this.#generation) this.rowsStatus = 'error';
@@ -174,6 +205,61 @@ export class CleanupPage {
 		return next === row.itemId ? null : next;
 	}
 
+	/**
+	 * Dismiss a whole group (every pair of it, one call) with its kind's label. Like `dismiss`:
+	 * the group leaves the list and the counts drop at once, the toast's Undo restores every pair;
+	 * returns the group to open next, or throws with everything put back.
+	 */
+	async dismissGroup(group: ProblemGroup): Promise<string | null> {
+		const kind = this.kind;
+		const ids = this.groupRows.map((g) => g.id);
+		const at = ids.indexOf(group.id);
+		const next = ids[at + 1] ?? ids[at - 1] ?? null;
+		const entries = groupDismissals(group);
+
+		this.#applyGroupDismissed(group, -1);
+		try {
+			await this.deps.dismissals.add(entries);
+		} catch (err) {
+			this.#applyGroupDismissed(group, +1, at);
+			throw err;
+		}
+		void this.deps.counts.refresh();
+		this.deps.undoToast(`${kind?.dismissLabel ?? 'Dismissed'}: ${groupTitle(group)}`, {
+			run: async () => {
+				await this.deps.dismissals.remove(entries);
+				this.deps.counts.adjust(+1);
+				await this.reload();
+				void this.deps.counts.refresh();
+			},
+			undone: `Back on the list: ${groupTitle(group)}`,
+		});
+		return next === group.id ? null : next;
+	}
+
+	#applyGroupDismissed(group: ProblemGroup, direction: 1 | -1, at?: number): void {
+		const overview = this.overview;
+		if (overview) {
+			overview.counts[group.kind] = Math.max(0, (overview.counts[group.kind] ?? 0) + direction);
+			overview.total = Math.max(0, overview.total + direction);
+			overview.dismissed = Math.max(
+				0,
+				overview.dismissed - direction * groupDismissals(group).length
+			);
+		}
+		this.deps.counts.adjust(direction);
+		if (direction === -1) this.groupRows = this.groupRows.filter((g) => g.id !== group.id);
+		else if (!this.groupRows.some((g) => g.id === group.id)) {
+			const list = [...this.groupRows];
+			list.splice(
+				at === undefined ? list.length : Math.max(0, Math.min(at, list.length)),
+				0,
+				group
+			);
+			this.groupRows = list;
+		}
+	}
+
 	/** Move the shown numbers and the open list by one dismissed (-1) or brought back (+1) row. */
 	#applyDismissed(row: ProblemRow, direction: 1 | -1, at?: number): void {
 		const overview = this.overview;
@@ -194,15 +280,23 @@ export class CleanupPage {
 	/** Read every dismissal and the names of what they are about. */
 	async loadDismissed(): Promise<void> {
 		const list = await this.deps.dismissals.list();
+		// A pair (Likely duplicate) is named by both its items; others by their first subject.
 		const names = await Promise.all(
-			list.map((d) => this.deps.holderName(d.subject[0]).catch(() => null))
+			list.map(async (d) => {
+				const found = await Promise.all(
+					(d.kind === 'duplicate' ? d.subject : d.subject.slice(0, 1)).map((id) =>
+						this.deps.holderName(id).catch(() => null)
+					)
+				);
+				return found.map((n) => n ?? 'An item that is gone').join(' and ');
+			})
 		);
 		this.dismissedEntries = list.map((dismissal, i) => ({
 			dismissal,
 			kind: PROBLEM_OF_KIND[dismissal.kind]
 				? kindOfProblem(dismissal.kind as ItemProblem)
-				: undefined,
-			name: names[i] ?? 'An item that is gone',
+				: CLEANUP_KINDS.find((k) => k.groups === dismissal.kind),
+			name: names[i],
 		}));
 		this.dismissedLoaded = true;
 	}
@@ -211,7 +305,8 @@ export class CleanupPage {
 	async restore(entry: DismissedEntry): Promise<void> {
 		await this.deps.dismissals.remove([entry.dismissal]);
 		this.dismissedEntries = this.dismissedEntries.filter((e) => e !== entry);
-		this.deps.counts.adjust(+1);
+		// A pair's restore changes a group count by an unknown amount: the refresh below corrects it.
+		if (entry.dismissal.subject.length === 1) this.deps.counts.adjust(+1);
 		await this.reload();
 		void this.deps.counts.refresh();
 	}
@@ -220,6 +315,7 @@ export class CleanupPage {
 export const cleanupPage = new CleanupPage({
 	overview: (scope) => cleanup.overview(scope),
 	rows: async (problem, scope) => (await cleanup.items(problem, { scope })).rows,
+	groups: async (kind, scope) => (await cleanup.groups(kind, { scope })).groups,
 	dismissals: {
 		list: async () => (await cleanup.dismissals.list()).dismissals,
 		add: (list) => cleanup.dismissals.add(list),

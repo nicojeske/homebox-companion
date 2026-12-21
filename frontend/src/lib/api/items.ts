@@ -189,6 +189,8 @@ export interface ItemProblems {
 	catchAll?: { id: string; name: string } | null;
 	dismissed?: ItemProblem[];
 	vagueReason?: VagueReason | null;
+	/** The item ids of the Likely duplicate group it is in (itself included); empty when in none. */
+	duplicateGroup?: string[];
 }
 
 /** `POST /items/quick-add`'s answer: the created item and, with Move tag here, the old holder. */

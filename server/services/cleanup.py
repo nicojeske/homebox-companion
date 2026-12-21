@@ -2,10 +2,11 @@
 Homebox group, computed from its Search index, the Catch-all set and the Dismissals.
 
 Item kinds today (``ITEM_PROBLEMS``, rules in ``item_problems.py``): No photo, Not tagged, Vague
-name, In a catch-all. Later kinds (Likely duplicate groups, Shared asset ID, Messy tags and
-locations) plug in the same way: a finder that reads the index and answers rows, a kind registered
-in ``dismissals.KINDS``, and a branch in ``_build``; the cache, scope, counts and Dismissals here
-stay as they are.
+name, In a catch-all. Desk kinds are **groups** (``Group``, ``Cleanup.groups``): Likely duplicate
+(finder in ``duplicate_groups.py``). A new group kind (Shared asset ID, Messy tags and locations)
+plugs in as a finder that reads the index and the held dismissals and answers ``Group`` s, a kind
+registered in ``dismissals.KINDS``, and one line in ``_build`` (``groups[kind] = ...``); the cache,
+scope, counts (each group counts 1, under its kind) and Dismissals here stay as they are.
 
 - ``Cleanup`` is the one entry point. It reads: ``overview`` (counts), ``rows``, ``item`` (one item's
   open and dismissed problems), ``dismissed``; and it is the only writer of Dismissals: ``dismiss``
@@ -25,17 +26,21 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
+from homebox_companion.core import config
 from homebox_companion.search import SearchIndex
 
 from .catch_all import CatchAllLocations, flagged_in
 from .dismissals import Dismissal, Dismissals, existing_in
+from .duplicate_groups import duplicate_groups
 from .item_problems import ITEM_PROBLEMS, Finding, ItemProblem, item_findings, name_counts, name_key
 
-__all__ = ["NO_ROOM", "Cleanup", "ItemState", "Overview", "ProblemRow", "RoomCount"]
+__all__ = ["GROUP_KINDS", "NO_ROOM", "Cleanup", "Group", "ItemState", "Member", "Overview", "ProblemRow", "RoomCount"]
 
 NO_ROOM = "none"
 """The ``room`` of items whose location chain reaches no Room (no location at all)."""
 NO_ROOM_NAME = "No room"
+GROUP_KINDS = ("duplicate",)
+"""The kinds of ``Cleanup.groups`` (a desk kind's groups), by the server's name for them."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +64,36 @@ class ProblemRow:
 
 
 @dataclass(frozen=True, slots=True)
+class Member:
+    """One item of a group, as a list shows it (``ProblemRow``'s fields without a problem)."""
+
+    item_id: str
+    name: str
+    image_id: str | None
+    asset_id: str
+    path: tuple[str, ...]
+    room_id: str | None
+    room_name: str | None
+    inside: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
+class Group:
+    """One open group of a desk kind: ``id`` (the route subject, stable while the group stays the
+    same), ``members`` in list order, ``reasons`` why they are linked (kind specific, short codes)."""
+
+    kind: str
+    id: str
+    members: tuple[Member, ...]
+    reasons: tuple[str, ...] = ()
+
+    @property
+    def inside(self) -> frozenset[str]:
+        """Ids of the locations any member is in or below, for ``scope``."""
+        return frozenset().union(*(member.inside for member in self.members))
+
+
+@dataclass(frozen=True, slots=True)
 class RoomCount:
     id: str
     name: str
@@ -77,10 +112,12 @@ class Overview:
 
 @dataclass(frozen=True, slots=True)
 class ItemState:
-    """One item's problems: ``open`` as findings, ``dismissed`` as kinds."""
+    """One item's problems: ``open`` as findings, ``dismissed`` as kinds, and the ids of the
+    Likely duplicate group it is in (itself included; empty when in none)."""
 
     open: list[Finding] = field(default_factory=list)
     dismissed: list[ItemProblem] = field(default_factory=list)
+    duplicate_group: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +125,7 @@ class Snapshot:
     """A group's unscoped result at one moment."""
 
     rows: dict[str, list[ProblemRow]]
+    groups: dict[str, list[Group]]
     items: dict[str, ItemState]
     dismissed: list[Dismissal]
 
@@ -121,6 +159,8 @@ class Cleanup:
             inside = _scoped(rows, scope)
             counts[kind] = len(inside)
             rooms[kind] = _room_counts(inside)
+        for kind, groups in snapshot.groups.items():
+            counts[kind] = len(_scoped(groups, scope))
         return Overview(counts, rooms, len(snapshot.dismissed), index.status.building)
 
     async def rows(
@@ -132,6 +172,11 @@ class Cleanup:
         if room is not None:
             rows = [row for row in rows if (row.room_id or NO_ROOM) == room]
         return rows
+
+    async def groups(self, index: SearchIndex, kind: str, *, scope: str | None = None) -> list[Group]:
+        """The open groups of a desk ``kind`` (``GROUP_KINDS``; unknown kind: none) with a member
+        inside ``scope`` (a location id, nested), in list order."""
+        return _scoped((await self._snapshot(index)).groups.get(kind, []), scope)
 
     async def item(self, index: SearchIndex, item_id: str) -> ItemState | None:
         """The item's open and dismissed problems; ``None`` when the index lacks it."""
@@ -157,7 +202,7 @@ class Cleanup:
     async def _snapshot(self, index: SearchIndex) -> Snapshot:
         stored = await self._dismissals.all(index.group_id, existing_in(index))
         flagged = await flagged_in(self._catch_all, index)
-        key = (index.revision, flagged, self._dismissals.version)
+        key = (index.revision, flagged, self._dismissals.version, config.settings.duplicate_name_threshold)
         cached = _caches.setdefault(self._dismissals, {}).get(index.group_id)
         if cached and cached[0]() is index and cached[1] == key:
             return cached[2]
@@ -197,7 +242,35 @@ def _build(index: SearchIndex, flagged: frozenset[str], stored: list[Dismissal])
                 rows[finding.kind].append(_row(index, item, finding))
         if state.open or state.dismissed:
             items[item.id] = state
-    return Snapshot(rows, items, dismissed)
+    groups = {"duplicate": _duplicate_groups(index, held)}
+    for group in groups["duplicate"]:
+        ids = tuple(member.item_id for member in group.members)
+        for member in ids:
+            items[member] = replace(items.get(member, ItemState()), duplicate_group=ids)
+    return Snapshot(rows, groups, items, dismissed)
+
+
+def _duplicate_groups(index: SearchIndex, held: set[tuple[str, tuple[str, ...]]]) -> list[Group]:
+    pairs = {subject for kind, subject in held if kind == "duplicate"}
+    found = duplicate_groups(index, pairs, config.settings.duplicate_name_threshold)
+    return [
+        Group("duplicate", g.id, tuple(_member(index, index.items[i]) for i in g.members), g.reasons) for g in found
+    ]
+
+
+def _member(index: SearchIndex, item) -> Member:
+    chain = index.location_path(index.location_of(item))
+    room = chain[0] if chain else None
+    return Member(
+        item_id=item.id,
+        name=item.name,
+        image_id=item.image_id,
+        asset_id=item.asset_id,
+        path=tuple(place.name for place in index.path(item)),
+        room_id=room.id if room else None,
+        room_name=room.name if room else None,
+        inside=frozenset(place.id for place in chain),
+    )
 
 
 def _row(index: SearchIndex, item, finding: Finding) -> ProblemRow:
@@ -220,7 +293,7 @@ def _row(index: SearchIndex, item, finding: Finding) -> ProblemRow:
     )
 
 
-def _scoped(rows: list[ProblemRow], scope: str | None) -> list[ProblemRow]:
+def _scoped[T: (ProblemRow, Group)](rows: list[T], scope: str | None) -> list[T]:
     return rows if scope is None else [row for row in rows if scope in row.inside]
 
 

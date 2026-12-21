@@ -26,6 +26,7 @@
 	import CleanupPanes from './CleanupPanes.svelte';
 	import DismissedSection from './DismissedSection.svelte';
 	import FixPane from './FixPane.svelte';
+	import GroupFix from './GroupFix.svelte';
 	import KindDrawers from './KindDrawers.svelte';
 	import KindList from './KindList.svelte';
 	import ScopeChip from './ScopeChip.svelte';
@@ -64,6 +65,7 @@
 	const homeHref = $derived(cleanupHref(undefined, undefined, page.scope));
 	const listHref = $derived(cleanupHref(kind, undefined, page.scope));
 	const openRow = $derived(page.rows.find((r) => r.itemId === subject));
+	const openGroup = $derived(page.groupRows.find((g) => g.id === subject));
 
 	const headline = $derived(
 		page.total === 0
@@ -77,17 +79,18 @@
 	}
 
 	/** After a dismissal: the desk opens the next row, the phone returns to the list. */
-	async function dismiss(itemId: string): Promise<void> {
-		const row = page.rows.find((r) => r.itemId === itemId);
-		if (!row) return;
+	async function dismiss(id: string): Promise<void> {
+		const group = page.groupRows.find((g) => g.id === id);
+		const row = page.rows.find((r) => r.itemId === id);
+		if (!group && !row) return;
 		let next: string | null;
 		try {
-			next = await page.dismiss(row);
+			next = group ? await page.dismissGroup(group) : await page.dismiss(row!);
 		} catch (err) {
 			showToast(`Could not dismiss: ${errorMessage(err, 'try again')}`, 'error');
 			return;
 		}
-		if (itemId !== subject) return;
+		if (id !== subject) return;
 		go(device.isWide && next ? cleanupHref(kind, next, page.scope) : listHref);
 	}
 
@@ -173,17 +176,26 @@
 		{#if !device.isWide}
 			<BackLink href={listHref} label={page.kind?.label ?? 'Back'} />
 		{/if}
-		<FixPane
-			itemId={subject}
-			row={openRow}
-			onclose={device.isWide ? () => go(listHref) : undefined}
-			ondismiss={(row) => void dismiss(row.itemId)}
-			ondeleted={() => {
-				void page.reload();
-				go(listHref);
-			}}
-			onchanged={() => void page.reload()}
-		/>
+		{#if page.kind?.groups}
+			{#if openGroup}
+				<GroupFix
+					group={openGroup}
+					dismissLabel={page.kind.dismissLabel}
+					onclose={device.isWide ? () => go(listHref) : undefined}
+					ondismiss={(group) => void dismiss(group.id)}
+				/>
+			{/if}
+		{:else}<FixPane
+				itemId={subject}
+				row={openRow}
+				onclose={device.isWide ? () => go(listHref) : undefined}
+				ondismiss={(row) => void dismiss(row.itemId)}
+				ondeleted={() => {
+					void page.reload();
+					go(listHref);
+				}}
+				onchanged={() => void page.reload()}
+			/>{/if}
 	{/if}
 {/snippet}
 

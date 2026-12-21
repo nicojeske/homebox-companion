@@ -43,13 +43,27 @@ async def test_returns_the_open_hints_of_one_item() -> None:
         "catchAll": None,
         "dismissed": [],
         "vagueReason": {"kind": "generic_word", "text": "generic word", "sharedWith": 0},
+        "duplicateGroup": [],
     }
     assert http.get("/items/ok/problems").json() == {
         "problems": [],
         "catchAll": None,
         "dismissed": [],
         "vagueReason": None,
+        "duplicateGroup": [],
     }
+
+
+@pytest.mark.asyncio
+async def test_names_the_items_of_the_duplicate_group_it_is_in() -> None:
+    homebox = FakeHomebox()
+    for n in ("b", "a"):
+        homebox.add_item(n, "USB-C Kabel", image_id="att", assetId="000-123")
+    homebox.add_item("c", "Router", image_id="att", assetId="000-124")
+    http = await _client(homebox)
+
+    assert http.get("/items/a/problems").json()["duplicateGroup"] == ["a", "b"]
+    assert http.get("/items/c/problems").json()["duplicateGroup"] == []
 
 
 @pytest.mark.asyncio
@@ -110,8 +124,12 @@ async def test_catch_all_hint_names_the_flagged_location_for_items_in_or_below_i
     homebox.add_location("loc", "Garage misc")
     homebox.add_location("shelf", "Shelf", parent="loc")
     homebox.add_location("other", "Attic")
-    for item_id, parent in (("a", "loc"), ("b", "shelf"), ("c", "other")):
-        homebox.add_item(item_id, f"Bosch drill {item_id} 18V", parent=parent, image_id="x", assetId="000-123")
+    for item_id, name, parent in (
+        ("a", "Bosch drill 18V", "loc"),
+        ("b", "Hedge trimmer", "shelf"),
+        ("c", "Soldering iron", "other"),
+    ):
+        homebox.add_item(item_id, name, parent=parent, image_id="x", assetId="000-123")
     store = CatchAllLocations(tmp_path / "catch-all.json")
     await store.set_flag("group-1", "loc", True)
     http = await _client(homebox)
@@ -122,6 +140,7 @@ async def test_catch_all_hint_names_the_flagged_location_for_items_in_or_below_i
         "catchAll": {"id": "loc", "name": "Garage misc"},
         "dismissed": [],
         "vagueReason": None,
+        "duplicateGroup": [],
     }
     assert http.get("/items/b/problems").json()["catchAll"] == {"id": "loc", "name": "Garage misc"}
     assert http.get("/items/c/problems").json() == {
@@ -129,4 +148,5 @@ async def test_catch_all_hint_names_the_flagged_location_for_items_in_or_below_i
         "catchAll": None,
         "dismissed": [],
         "vagueReason": None,
+        "duplicateGroup": [],
     }

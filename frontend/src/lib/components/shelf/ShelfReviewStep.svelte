@@ -5,11 +5,13 @@
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { cardRows, itemsHeading, tileNotices } from '$lib/shelf/review';
+	import { duplicateCards, lookalikeOf, sameThing, twoOfThem } from '$lib/shelf/duplicates';
 	import { leaveOut, leftOutRows, putBack } from '$lib/shelf/leftOut';
 	import { goToStep } from '$lib/shelf/navigate';
 	import { removeTile } from '$lib/shelf/tiles';
 	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 	import { shelfAnalysis } from '$lib/workflows/shelfAnalysis.svelte';
+	import { shelfDuplicates } from '$lib/workflows/shelfDuplicates.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import ShelfCardRow from './ShelfCardRow.svelte';
 	import TilePhoto from './TilePhoto.svelte';
@@ -28,6 +30,27 @@
 	const path = $derived(
 		shelfSession.location ? (locationStore.pathOf(shelfSession.location) ?? null) : null
 	);
+
+	/** The duplicate check: when cards appear and when a name, serial or barcode changes. */
+	$effect(() => {
+		if (record) shelfDuplicates.watch(duplicateCards(record));
+	});
+
+	/** Same thing: leaves this card out as "same as card n"; Undo is Put back. */
+	function same(cardId: string, earlierId: string): void {
+		let done = false;
+		shelfSession.update((r) => {
+			done = sameThing(r, cardId, earlierId);
+		});
+		if (!done) return;
+		showToast('Left out as the same thing.', 'success', UNDO_TOAST_MS, {
+			action: { label: 'Undo', run: () => put(cardId) },
+		});
+	}
+
+	function two(cardId: string, earlierId: string): void {
+		shelfSession.update((r) => twoOfThem(r, cardId, earlierId));
+	}
 
 	async function retry(tileId: string): Promise<void> {
 		const result = await shelfAnalysis.retry(tileId);
@@ -107,7 +130,14 @@
 	{#if rows.length > 0}
 		<ul class="space-y-sm" aria-label="Cards">
 			{#each rows as row (row.id)}
-				<ShelfCardRow {row} onleaveout={() => leaveCardOut(row.id)} />
+				{@const lookalike = record ? lookalikeOf(record, shelfDuplicates.results, row.id) : null}
+				<ShelfCardRow
+					{row}
+					{lookalike}
+					onleaveout={() => leaveCardOut(row.id)}
+					onsame={() => lookalike && same(row.id, lookalike.cardId)}
+					ontwo={() => lookalike && two(row.id, lookalike.cardId)}
+				/>
 			{/each}
 		</ul>
 	{/if}

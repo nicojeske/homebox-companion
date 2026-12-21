@@ -11,7 +11,7 @@
 	 * Images icon, never sparkles). Shown only with a photo and an empty field it can fill. While
 	 * the AI reads: "Looking at 3 photos…"; with nothing to offer: "Nothing new found"; with no
 	 * model set up it is disabled and says why. The values it finds appear as pills on the
-	 * Details' "+" chips; nothing is saved from here.
+	 * Details' "+" chips; nothing is saved from here. The page puts it under the item card.
 	 */
 	interface Props {
 		item: ItemDetail;
@@ -29,7 +29,7 @@
 </script>
 
 {#if visible}
-	<div class="flex flex-col items-start gap-xs pb-sm pt-md">
+	<div class="flex flex-col items-start gap-xs">
 		{#if itemDetailWorkflow.fillEmpty}
 			<p class="text-label text-ink-faded" role="status">Nothing new found</p>
 		{:else}

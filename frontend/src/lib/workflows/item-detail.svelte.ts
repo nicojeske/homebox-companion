@@ -8,7 +8,12 @@
  * the item. With no ETag/versioning in Homebox, two pages editing the same item can still
  * overwrite each other's field, but only that field.
  */
-import { items as itemsApi, type GoneInput, type StateChangeResult } from '$lib/api/items';
+import {
+	items as itemsApi,
+	type GoneInput,
+	type LendInput,
+	type StateChangeResult,
+} from '$lib/api/items';
 import { ApiError } from '$lib/api/client';
 import { itemFill } from '$lib/api/itemFill';
 import {
@@ -436,26 +441,54 @@ export class ItemDetailWorkflow {
 	}
 
 	/**
-	 * Make one item state change through the server's item state service: reload the item, then
-	 * the toast names the change with Undo (`changeItemState`). Lend, Gone, Not gone after all and
-	 * Move call this with their API call. A refusal (409/422) toasts the server's words.
+	 * Lend (from the Lend sheet; Edit loan too): true when it was made (toast with Undo), else the
+	 * reason for the sheet to show: the server's words for a refusal (4xx), plain words otherwise.
 	 */
-	async changeState(change: (itemId: string) => Promise<StateChangeResult>): Promise<boolean> {
+	async lend(input: LendInput): Promise<true | string> {
+		const outcome = await this.runStateChange((itemId) => itemsApi.lend(itemId, input));
+		if (outcome === 'done') return true;
+		return outcome instanceof ApiError && outcome.status >= 400 && outcome.status < 500
+			? outcome.message
+			: 'Could not lend it. Try again.';
+	}
+
+	/**
+	 * One item state change through the server's item state service, for the actions without a
+	 * sheet to explain a failure: a refusal (409/422) toasts the server's words.
+	 */
+	private async changeState(
+		change: (itemId: string) => Promise<StateChangeResult>
+	): Promise<boolean> {
+		const outcome = await this.runStateChange(change);
+		if (outcome === 'done') return true;
+		if (outcome === 'busy') return false;
+		const refused =
+			outcome instanceof ApiError && (outcome.status === 409 || outcome.status === 422);
+		showToast(refused ? outcome.message : 'Could not save. Try again.', 'error');
+		return false;
+	}
+
+	/**
+	 * Make the change: reload the item, then the toast names the change with Undo
+	 * (`changeItemState`). 'done' when made; 'busy' when nothing ran (no item, or another change
+	 * is running); else what it failed with.
+	 */
+	private async runStateChange(
+		change: (itemId: string) => Promise<StateChangeResult>
+	): Promise<'done' | 'busy' | Error> {
 		const item = this._item;
-		if (!item || this._stateChanging) return false;
+		if (!item || this._stateChanging) return 'busy';
 		this._stateChanging = true;
 		try {
 			await changeItemState(item.id, change, () => this.reloadIf(item.id));
 		} catch (error) {
 			log.error('Item state change failed', error);
-			const refused = error instanceof ApiError && (error.status === 409 || error.status === 422);
-			showToast(refused ? error.message : 'Could not save. Try again.', 'error');
-			return false;
+			return error instanceof Error ? error : new Error(String(error));
 		} finally {
 			this._stateChanging = false;
 		}
 		await this.reloadIf(item.id);
-		return true;
+		return 'done';
 	}
 
 	/** Reload after a write to `itemId`, if the page still shows that item; a failure only logs. */

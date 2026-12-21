@@ -9,6 +9,7 @@
 	import ItemActions from '$lib/components/item-page/ItemActions.svelte';
 	import ItemCard from '$lib/components/item-page/ItemCard.svelte';
 	import ItemDetails from '$lib/components/item-page/ItemDetails.svelte';
+	import FillFromPhotosLink from '$lib/components/item-page/FillFromPhotosLink.svelte';
 	import ItemFoot from '$lib/components/item-page/ItemFoot.svelte';
 	import ItemStatusCard from '$lib/components/item-page/ItemStatusCard.svelte';
 	import DeleteSheet from '$lib/components/state-sheets/DeleteSheet.svelte';
@@ -79,7 +80,12 @@
 	// The card photo (DESIGN.md, Item photos): the primary photo; the stand-in tile while it
 	// loads, when there is none or when it fails.
 	const cardPhotoId = $derived(
-		item ? (item.attachments.find((a) => a.primary)?.id ?? item.thumbnailId) : null
+		item
+			? (item.attachments.find((a) => a.primary)?.id ??
+					item.thumbnailId ??
+					item.attachments.find((a) => a.type === 'photo')?.id ??
+					null)
+			: null
 	);
 	const cardItemId = $derived(item?.id ?? null);
 	let cardPhotoUrl = $state<string | null>(null);
@@ -172,6 +178,7 @@
 		>
 			<div class="flex flex-col gap-md">
 				<ItemCard {item} photoUrl={cardPhotoUrl} stamp={stamp ? cardStamp : undefined} />
+				<FillFromPhotosLink {item} />
 				<ItemStatusCard state={item.state} onedit={() => (lendOpen = true)} />
 				<ItemActions
 					{item}
@@ -199,7 +206,7 @@
 			loan={item.state.loan}
 			gone={item.state.status === 'gone'}
 			busy={itemDetailWorkflow.stateChanging}
-			onlend={(input) => itemDetailWorkflow.changeState((id) => itemsApi.lend(id, input))}
+			onlend={(input) => itemDetailWorkflow.lend(input)}
 		/>
 		<GoneSheet
 			bind:open={goneOpen}

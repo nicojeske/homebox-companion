@@ -1,6 +1,6 @@
 /**
  * Names of the Homebox text custom fields the companion itself writes on an item. Mirrors
- * `server/services/product_barcodes.py` (BARCODE_FIELD, STATE_FIELDS): change both together.
+ * `server/services/companion_fields.py` (BARCODE_FIELD, STATE_FIELDS): change both together.
  */
 
 /** The item's product barcode (GTIN-13, or EAN-8). */

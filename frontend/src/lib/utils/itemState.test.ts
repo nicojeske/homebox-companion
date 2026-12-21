@@ -118,6 +118,9 @@ describe('goneWords', () => {
 			'Sold to Max, 19\u00a0Dec\u00a02026'
 		);
 		expect(goneWords(gone(), 'EUR', 'en-GB')).toBe('Sold, 19\u00a0Dec\u00a02026');
+		expect(goneWords(gone({ price: 0 }), 'EUR', 'en-GB')).toBe(
+			'Sold for €0, 19\u00a0Dec\u00a02026'
+		);
 	});
 
 	it('names the other reasons with the date', () => {

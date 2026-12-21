@@ -10,11 +10,21 @@ export interface LendFormValues {
 	dueBack: string;
 }
 
-/** Names compared the way the Borrower list does: case and surrounding spaces ignored. */
+/** How many past borrowers the sheet lists at once. */
+const SUGGESTIONS_SHOWN = 6;
+
+/**
+ * A name as the server's Borrower list compares it (`borrower_key`: trim, one space between
+ * words, Python's `casefold`). JS has no casefold: upper- then lower-casing folds the same way
+ * for names ("Straße" and "STRASSE" both become "strasse").
+ */
+function borrowerKey(name: string): string {
+	return name.trim().replace(/\s+/g, ' ').toUpperCase().toLowerCase();
+}
+
+/** Names compared the way the Borrower list does: case and spaces ignored. */
 export function sameBorrower(a: string, b: string): boolean {
-	return (
-		a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase()
-	);
+	return borrowerKey(a) === borrowerKey(b);
 }
 
 /**
@@ -42,6 +52,6 @@ export function lendInput(values: LendFormValues): LendInput | null {
 }
 
 /** Suggestions to list: the names the server found, minus the one exactly typed already. */
-export function visibleSuggestions(names: string[], typed: string, limit = 6): string[] {
-	return names.filter((n) => n !== typed.trim()).slice(0, limit);
+export function visibleSuggestions(names: string[], typed: string): string[] {
+	return names.filter((n) => n !== typed.trim()).slice(0, SUGGESTIONS_SHOWN);
 }

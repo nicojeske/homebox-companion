@@ -63,7 +63,11 @@ export function loanWords(
 }
 
 /** A price in the collection's currency when known ("€40", "40,50 €"), else the plain number. */
-function priceWords(price: number, currency: string | null, locale: string | undefined): string {
+export function formatPrice(
+	price: number,
+	currency: string | null,
+	locale: string | undefined
+): string {
 	const digits = Number.isInteger(price) ? 0 : 2;
 	const options: Intl.NumberFormatOptions = {
 		minimumFractionDigits: digits,
@@ -93,7 +97,7 @@ export function goneWords(
 	let words: string = gone.reason;
 	if (gone.reason === 'Sold') {
 		if (gone.buyer) words += ` to ${gone.buyer}`;
-		if (gone.price) words += ` for ${priceWords(gone.price, currency, locale)}`;
+		if (gone.price != null) words += ` for ${formatPrice(gone.price, currency, locale)}`;
 	}
 	return gone.date ? `${words}, ${fullDate(gone.date)}` : words;
 }

@@ -1,6 +1,17 @@
 <script lang="ts">
 	import Button from '$lib/components/Button.svelte';
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { ChevronRight, ImagePlus } from 'lucide-svelte';
+	import { entities } from '$lib/api/entities';
+	import { barcode as barcodeApi } from '$lib/api/barcode';
+	import { resolveNavHref } from '$lib/navigation/config';
+	import { shelfScan } from '$lib/scan/shelfScan.svelte';
+	import { markCard, markedCardId } from '$lib/shelf/cardMark';
+	import { ReviewScan } from '$lib/shelf/reviewScan.svelte';
+	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
+	import type { CardFormSession } from '$lib/workflows/shelfCardForm.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
@@ -37,6 +48,49 @@
 
 	/** The card whose form is open (a full-screen sheet over the list). */
 	let openCard = $state<string | null>(null);
+
+	/** The open card form's session: while it is open, scans go to that card. */
+	let formSession: CardFormSession | null = null;
+	const markedId = $derived(record ? markedCardId(record) : null);
+
+	const review = new ReviewScan({
+		lookups: {
+			get: (id) => entities.get(id),
+			holdersOf: (id) => entities.holdersOf(id),
+			nextTag: async () => {
+				await printerSettings.ensureLoaded();
+				return printerSettings.state?.next_tag_number ?? null;
+			},
+		},
+		record: () => shelfSession.record,
+		update: (change) => shelfSession.update(change),
+		pathOf: (id) => locationStore.pathOf(id),
+		lookup: (gtin) => barcodeApi.lookup(gtin),
+		notify: (message, undo) =>
+			showToast(
+				message,
+				'success',
+				UNDO_TOAST_MS,
+				undo ? { action: { label: 'Undo', run: undo } } : {}
+			),
+		warn: (message) => showToast(message, 'warning'),
+	});
+	const notice = $derived(review.notice);
+
+	onMount(() =>
+		shelfScan.set('review', (code) =>
+			formSession ? formSession.scan.onCode(code) : review.onCode(code)
+		)
+	);
+
+	async function openHolder(id: string, isLocation: boolean): Promise<void> {
+		if (isLocation) {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+			await goto(resolveNavHref(`/locations/${encodeURIComponent(id)}`));
+		} else {
+			await goto(resolve('/items/[id]', { id }));
+		}
+	}
 
 	/** The duplicate check: when cards appear and when a name, serial or barcode changes. */
 	$effect(() => {
@@ -146,12 +200,48 @@
 	</div>
 
 	{#if rows.length > 0}
+		{@const marked = rows.find((r) => r.id === markedId)}
+		{#if marked}
+			<p class="text-caption text-brass-ink">Next scan goes to card {marked.position}</p>
+		{/if}
+	{/if}
+
+	{#if notice}
+		<div class="rounded-card border border-late-red p-gutter text-label text-late-red" role="alert">
+			{#if notice.kind === 'held'}
+				Already on <span class="font-semibold">{notice.holder.name}</span>
+				<span class="mt-xs flex flex-wrap gap-sm">
+					<Button
+						variant="line"
+						size="sm"
+						onclick={() => void openHolder(notice.holder.id, notice.holder.isLocation)}
+					>
+						{notice.holder.isLocation ? 'Open that location' : 'Open that item'}
+					</Button>
+					<Button variant="line" size="sm" onclick={() => review.moveTagHere()}>
+						Move tag here
+					</Button>
+				</span>
+			{:else if notice.kind === 'heldInSession'}
+				Already on card {notice.position}
+				<span class="mt-xs flex flex-wrap gap-sm">
+					<Button variant="line" size="sm" onclick={() => review.moveHere()}>Move here</Button>
+				</span>
+			{:else}
+				{notice.message}
+			{/if}
+		</div>
+	{/if}
+
+	{#if rows.length > 0}
 		<ul class="space-y-sm" aria-label="Cards">
 			{#each rows as row (row.id)}
 				{@const lookalike = record ? lookalikeOf(record, shelfDuplicates.results, row.id) : null}
 				<ShelfCardRow
 					{row}
 					{lookalike}
+					marked={row.id === markedId}
+					onmark={() => shelfSession.update((r) => void markCard(r, row.id))}
 					adding={shelfSubmit.currentId === row.id}
 					retryingPhotos={shelfSubmit.retrying.includes(row.id)}
 					onopen={() => (openCard = row.id)}
@@ -207,5 +297,9 @@
 </div>
 
 {#if openCard}
-	<ShelfCardSheet cardId={openCard} onclose={() => (openCard = null)} />
+	<ShelfCardSheet
+		cardId={openCard}
+		onclose={() => (openCard = null)}
+		onsession={(s) => (formSession = s)}
+	/>
 {/if}

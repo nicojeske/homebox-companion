@@ -17,6 +17,8 @@ export interface CardRow {
 	photoId: string | null;
 	/** The card's tag number, null: "no tag". */
 	number: string | null;
+	/** Who loses the tag on Submit all (Move tag here), by name. */
+	moveFrom: string | null;
 	/** The card's own path when its location differs from the shelf, else null (a pin). */
 	pin: string | null;
 	/** What stops the card (#171): a red border, and for No name a field on the card. */
@@ -45,6 +47,7 @@ export function cardRows(
 			sub: tagText || fields.description.value.trim(),
 			photoId: card.photoIds[0] ?? null,
 			number: fields.assetTag.value.trim() || null,
+			moveFrom: card.form.moveFrom?.name ?? null,
 			pin:
 				location && location.id !== record.location ? (pathOf(location.id) ?? location.path) : null,
 			blockers: cardBlockers(card),

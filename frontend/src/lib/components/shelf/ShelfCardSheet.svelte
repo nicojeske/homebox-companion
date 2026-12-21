@@ -7,7 +7,7 @@
 	import QuickAddFields from '$lib/components/quick-add/QuickAddFields.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { clipboardImages } from '$lib/utils/photoUpload';
-	import { cardFormFor } from '$lib/workflows/shelfCardForm.svelte';
+	import { cardFormFor, type CardFormSession } from '$lib/workflows/shelfCardForm.svelte';
 
 	/**
 	 * A card's form (spec #46, #173): Quick-add's fields in a full-screen sheet for one card.
@@ -16,7 +16,16 @@
 	 * and all wait for a Name: it cannot be left empty. Opening adds a same-page history entry so
 	 * Back closes only the sheet.
 	 */
-	let { cardId, onclose }: { cardId: string; onclose: () => void } = $props();
+	let {
+		cardId,
+		onclose,
+		onsession,
+	}: {
+		cardId: string;
+		onclose: () => void;
+		/** The open form's session, so scans go to this card while it is open (#175). */
+		onsession?: (session: CardFormSession | null) => void;
+	} = $props();
 
 	// The card is read once: the form owns its edits from here on.
 	// svelte-ignore state_referenced_locally
@@ -61,6 +70,7 @@
 		}
 		pushState('', { ...page.state, cardForm: true });
 		entry = true;
+		onsession?.(session);
 		let stop: (() => void) | undefined;
 		let gone = false;
 		void session.open().then(() => {
@@ -80,6 +90,7 @@
 		window.addEventListener('popstate', onpop);
 		return () => {
 			gone = true;
+			onsession?.(null);
 			window.removeEventListener('popstate', onpop);
 			stop?.();
 		};

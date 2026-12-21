@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest';
+import type { BarcodeLookup } from '$lib/api/barcode';
+import {
+	newSessionRecord,
+	type ShelfCardRecord,
+	type ShelfSessionRecord,
+} from '$lib/services/shelfSessionStore';
+import { FIELD_NAMES } from '$lib/workflows/quickAddForm.svelte';
+import type { ScannedCode } from '$lib/utils/scanCode';
+import { advanceMark, markCard, markedCardId } from './cardMark';
+import { ReviewScan } from './reviewScan.svelte';
+
+function card(id: string, values: Record<string, string> = {}): ShelfCardRecord {
+	const fields = Object.fromEntries(
+		FIELD_NAMES.map((n) => [
+			n,
+			{ value: values[n] ?? (n === 'quantity' ? '1' : ''), source: null, pills: [] },
+		])
+	);
+	return {
+		id,
+		tileId: 't',
+		photoIds: [],
+		form: { fields, location: null, tags: [], lookup: null },
+	} as never;
+}
+
+const hit = (code: string): BarcodeLookup => ({
+	code,
+	status: 'hit',
+	product: { title: 'Hinge', brand: 'Acme', model: null, description: null } as never,
+	cached: true,
+	looked_up_at: null,
+});
+
+function setup(
+	cards: ShelfCardRecord[],
+	opts: { holders?: unknown[]; marked?: string | null } = {}
+) {
+	const record: ShelfSessionRecord = newSessionRecord('L1', 'review', 0);
+	record.cards = cards;
+	record.marks.card = opts.marked ?? null;
+	const notes: { message: string; undo?: () => void }[] = [];
+	const warns: string[] = [];
+	const looked: string[] = [];
+	const scan = new ReviewScan({
+		lookups: {
+			get: async () => {
+				throw new Error('none');
+			},
+			holdersOf: async (assetId) => ({ assetId, holders: (opts.holders ?? []) as never[] }),
+			nextTag: async () => 100,
+		},
+		record: () => record,
+		update: (change) => change(record),
+		pathOf: (id) => ({ L1: 'Garage', L2: 'Shed' })[id],
+		lookup: async (gtin) => {
+			looked.push(gtin);
+			return hit(gtin);
+		},
+		notify: (message, undo) => notes.push({ message, undo }),
+		warn: (m) => warns.push(m),
+	});
+	return { scan, record, notes, warns, looked };
+}
+const asset = (assetId: string) => ({ kind: 'asset', assetId }) as ScannedCode;
+const gtin = (g: string) => ({ kind: 'barcode', gtin: g }) as ScannedCode;
+const loc = (id: string) => ({ kind: 'location', locationId: id }) as ScannedCode;
+const tagOf = (c: ShelfCardRecord) => c.form.fields.assetTag.value;
+const held = [{ id: 'i1', name: 'Drill', isLocation: false }];
+
+describe('the marked card', () => {
+	it('starts on the first untagged card and skips tagged ones', () => {
+		const { record } = setup([card('a', { assetTag: '000-001' }), card('b'), card('c')]);
+		expect(markedCardId(record)).toBe('b');
+	});
+
+	it('Send scans here moves it, but only onto an untagged card', () => {
+		const { record } = setup([card('a'), card('b'), card('c', { assetTag: '000-009' })]);
+		expect(markCard(record, 'b')).toBe(true);
+		expect(markedCardId(record)).toBe('b');
+		expect(markCard(record, 'c')).toBe(false);
+	});
+
+	it('advances to the next untagged card, wrapping, and stays with none left', () => {
+		const { record } = setup([card('a'), card('b', { assetTag: 'x' }), card('c')], {
+			marked: 'c',
+		});
+		record.cards[2]!.form.fields.assetTag.value = '000-003';
+		advanceMark(record, 'c');
+		expect(record.marks.card).toBe('a');
+		record.cards[0]!.form.fields.assetTag.value = '000-001';
+		advanceMark(record, 'a');
+		expect(record.marks.card).toBe('a');
+		expect(markedCardId(record)).toBe('a');
+	});
+});
+
+describe('ReviewScan', () => {
+	it('a spare tag sets the marked card number and moves the mark on', async () => {
+		const { scan, record, notes } = setup([card('a'), card('b')]);
+		expect(await scan.onCode(asset('000-044'))).toBe(true);
+		expect(tagOf(record.cards[0]!)).toBe('000-044');
+		expect(record.cards[0]!.form.fields.assetTag.source).toBe('scan');
+		expect(markedCardId(record)).toBe('b');
+		expect(notes).toEqual([]);
+	});
+
+	it('a rescan on the last card replaces with a toast old to new, and Undo puts it back', async () => {
+		const { scan, record, notes } = setup([card('a', { assetTag: '000-001' }), card('b')]);
+		await scan.onCode(asset('000-044'));
+		await scan.onCode(asset('000-045'));
+		expect(tagOf(record.cards[1]!)).toBe('000-045');
+		expect(notes[0]!.message).toBe('Card 2 tag: 000-044 → 000-045');
+		notes[0]!.undo!();
+		expect(tagOf(record.cards[1]!)).toBe('000-044');
+		expect(record.marks.card).toBe('b');
+	});
+
+	it('refuses zone numbers and numbers at or above the Next tag number', async () => {
+		const { scan, record, warns } = setup([card('a')]);
+		expect(await scan.onCode(asset('999-001'))).toBe(false);
+		expect(await scan.onCode(asset('000-100'))).toBe(false);
+		expect(tagOf(record.cards[0]!)).toBe('');
+		expect(warns).toHaveLength(2);
+		expect(scan.notice?.kind).toBe('refused');
+	});
+
+	it('a tag held by an item is blocked; Move tag here records who loses it', async () => {
+		const { scan, record, warns } = setup([card('a')], { holders: held });
+		expect(await scan.onCode(asset('000-010'))).toBe(false);
+		expect(warns).toEqual(['Already on Drill']);
+		expect(tagOf(record.cards[0]!)).toBe('');
+		scan.moveTagHere();
+		expect(tagOf(record.cards[0]!)).toBe('000-010');
+		expect(record.cards[0]!.form.moveFrom).toEqual({ id: 'i1', name: 'Drill', isLocation: false });
+	});
+
+	it('a tag held by another card offers Move here, within the list', async () => {
+		const { scan, record, notes, warns } = setup([card('a', { assetTag: '000-010' }), card('b')]);
+		record.marks.card = 'b';
+		expect(await scan.onCode(asset('000-010'))).toBe(false);
+		expect(warns).toEqual(['Already on card 1']);
+		scan.moveHere();
+		expect(tagOf(record.cards[0]!)).toBe('');
+		expect(tagOf(record.cards[1]!)).toBe('000-010');
+		expect(notes[0]!.message).toBe('000-010 moved from card 1 to card 2');
+		notes[0]!.undo!();
+		expect(tagOf(record.cards[0]!)).toBe('000-010');
+		expect(tagOf(record.cards[1]!)).toBe('');
+	});
+
+	it('a location code sets the marked card location with Undo', async () => {
+		const { scan, record, notes } = setup([card('a'), card('b')], { marked: 'b' });
+		expect(await scan.onCode(loc('L2'))).toBe(true);
+		expect(record.cards[1]!.form.location).toMatchObject({ id: 'L2', path: 'Shed' });
+		expect(record.cards[0]!.form.location).toBeNull();
+		notes[0]!.undo!();
+		expect(record.cards[1]!.form.location).toBeNull();
+	});
+
+	it('a product barcode is stored at once and the lookup fills only empty fields', async () => {
+		const { scan, record, looked } = setup([card('a', { name: 'My own name' })]);
+		expect(await scan.onCode(gtin('4006381333931'))).toBe(true);
+		expect(record.cards[0]!.form.fields.barcode!.value).toBe('4006381333931');
+		await new Promise((r) => setTimeout(r));
+		expect(looked).toEqual(['4006381333931']);
+		const fields = record.cards[0]!.form.fields;
+		expect(fields.name.value).toBe('My own name');
+		expect(fields.manufacturer.value).toBe('Acme');
+	});
+
+	it('a barcode rescan replaces with Undo and drops a lookup still running', async () => {
+		const { scan, record, notes } = setup([card('a')]);
+		await scan.onCode(gtin('4006381333931'));
+		await new Promise((r) => setTimeout(r));
+		await scan.onCode(gtin('5449000000996'));
+		expect(notes[0]!.message).toBe('Card 1 barcode: 4006381333931 → 5449000000996');
+		notes[0]!.undo!();
+		await new Promise((r) => setTimeout(r));
+		expect(record.cards[0]!.form.fields.barcode!.value).toBe('4006381333931');
+	});
+
+	it('warns when the list has no cards', async () => {
+		const { scan, warns } = setup([]);
+		expect(await scan.onCode(asset('000-044'))).toBe(false);
+		expect(warns).toHaveLength(1);
+	});
+});

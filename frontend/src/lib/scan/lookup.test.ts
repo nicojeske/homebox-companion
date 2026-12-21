@@ -4,6 +4,9 @@ vi.mock('$lib/api/entities', () => ({
 	entities: { holdersOf: vi.fn(), get: vi.fn() },
 }));
 
+vi.mock('$lib/api/barcode', () => ({ barcode: { items: vi.fn() } }));
+
+import { barcode } from '$lib/api/barcode';
 import { ApiError } from '$lib/api/client';
 import { entities, type EntityHolder } from '$lib/api/entities';
 import { lookupScan } from './lookup';
@@ -72,18 +75,38 @@ describe('lookupScan', () => {
 		).rejects.toThrow();
 	});
 
-	it('needs no call for barcodes and unknown text', async () => {
+	it('asks for the items carrying a product barcode', async () => {
+		const pen = {
+			id: 'item-pen',
+			name: 'Pen',
+			assetId: null,
+			thumbnailId: null,
+			archived: false,
+			path: [],
+		};
+		vi.mocked(barcode.items).mockResolvedValue({ code: '0088381640187', items: [pen] });
+
 		await expect(
 			lookupScan(
 				{ kind: 'barcode', gtin: '0088381640187', format: 'upca', raw: '088381640187' },
 				'088381640187'
 			)
-		).resolves.toEqual({ kind: 'barcode', raw: '088381640187', gtin: '0088381640187' });
+		).resolves.toEqual({
+			kind: 'barcode',
+			raw: '088381640187',
+			gtin: '0088381640187',
+			matches: [pen],
+		});
+		expect(barcode.items).toHaveBeenCalledWith('0088381640187');
+	});
+
+	it('needs no call for unknown text', async () => {
 		await expect(lookupScan({ kind: 'unknown', raw: 'hello' }, 'hello')).resolves.toEqual({
 			kind: 'unknown',
 			raw: 'hello',
 		});
 		expect(entities.get).not.toHaveBeenCalled();
 		expect(entities.holdersOf).not.toHaveBeenCalled();
+		expect(barcode.items).not.toHaveBeenCalled();
 	});
 });

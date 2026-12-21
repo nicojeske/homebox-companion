@@ -5,6 +5,7 @@
  */
 
 import { ApiError } from '$lib/api/client';
+import { barcode } from '$lib/api/barcode';
 import { entities, type EntityHolder } from '$lib/api/entities';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import type { ScanLookup } from './rule';
@@ -39,7 +40,12 @@ export async function lookupScan(code: ScannedCode, raw: string): Promise<ScanLo
 				entity: await findEntity(code.entityId),
 			};
 		case 'barcode':
-			return { kind: 'barcode', raw, gtin: code.gtin };
+			return {
+				kind: 'barcode',
+				raw,
+				gtin: code.gtin,
+				matches: (await barcode.items(code.gtin)).items,
+			};
 		case 'unknown':
 			return { kind: 'unknown', raw };
 	}

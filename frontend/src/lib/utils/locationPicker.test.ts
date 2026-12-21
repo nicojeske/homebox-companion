@@ -45,4 +45,10 @@ describe('pickerRows', () => {
 	it('marks the location the item is in', () => {
 		expect(pickerRows(LIST, '', 'w').find((r) => r.here)?.id).toBe('w');
 	});
+
+	it('leaves out the excluded location and everything inside it', () => {
+		const rows = pickerRows(LIST, '', undefined, 'w');
+		expect(rows.map((r) => r.id)).toEqual(['g', 'c', 'b']);
+		expect(pickerRows(LIST, 'shelf', undefined, 'w').map((r) => r.id)).toEqual(['b']);
+	});
 });

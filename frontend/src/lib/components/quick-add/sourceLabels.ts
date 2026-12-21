@@ -16,4 +16,5 @@ export const PROBLEM_LABELS = {
 	not_tagged: 'Not tagged',
 	vague_name: 'Vague name',
 	catch_all: 'In a catch-all location',
+	shared_asset_id: 'Shared asset ID',
 } as const;

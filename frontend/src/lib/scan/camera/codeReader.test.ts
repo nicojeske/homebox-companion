@@ -101,7 +101,7 @@ describe('camera code reader', () => {
 		const path = createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm');
 		wasm = await readFile(path);
 		reader = await createCodeReader({
-			wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength),
+			wasmBinary: new Uint8Array(wasm).buffer,
 		});
 	});
 

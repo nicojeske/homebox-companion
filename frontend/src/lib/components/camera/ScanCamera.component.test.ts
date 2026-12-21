@@ -5,7 +5,14 @@ const mocks = vi.hoisted(() => ({
 	submit: vi.fn(() => Promise.resolve()),
 	read: vi.fn<(image: unknown) => Promise<string[]>>(),
 	loadCodeReader: vi.fn(),
-	ble: { isSupported: true, connected: false, connecting: false },
+	ble: {
+		isSupported: true,
+		status: 'off',
+		deviceName: null as string | null,
+		get connecting() {
+			return this.status === 'connecting' || this.status === 'reconnecting';
+		},
+	},
 	capabilities: {} as Record<string, unknown>,
 	stop: vi.fn(),
 	applyConstraints: vi.fn(() => Promise.resolve()),
@@ -44,7 +51,7 @@ describe('ScanCamera', () => {
 		mocks.stop.mockClear();
 		mocks.applyConstraints.mockClear();
 		mocks.getUserMedia.mockReset().mockImplementation(async () => fakeStream());
-		Object.assign(mocks.ble, { isSupported: true, connected: false, connecting: false });
+		Object.assign(mocks.ble, { isSupported: true, status: 'off', deviceName: null });
 		vi.stubGlobal('isSecureContext', true);
 		Object.defineProperty(navigator, 'mediaDevices', {
 			configurable: true,
@@ -125,9 +132,13 @@ describe('ScanCamera', () => {
 	});
 
 	it('shows the BLE scanner state at the top', async () => {
-		mocks.ble.connected = true;
+		Object.assign(mocks.ble, { status: 'connected', deviceName: 'BCST-47' });
+		const { unmount } = open('single');
+		expect(screen.getByTestId('camera-ble')).toHaveTextContent('BCST-47 connected');
+		unmount();
+		mocks.ble.status = 'lost';
 		open('single');
-		expect(screen.getByTestId('camera-ble')).toHaveTextContent('Scanner connected');
+		expect(screen.getByTestId('camera-ble')).toHaveTextContent('Scanner disconnected');
 	});
 
 	it('without HTTPS offers a photo instead', async () => {

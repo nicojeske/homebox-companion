@@ -17,6 +17,7 @@
 	import {
 		Bluetooth,
 		BluetoothConnected,
+		BluetoothOff,
 		BluetoothSearching,
 		Camera,
 		Flashlight,
@@ -80,15 +81,23 @@
 	const gate = new RepeatGate(REPEAT_PAUSE_MS);
 	const opener = typeof document !== 'undefined' ? document.activeElement : null;
 
-	const ble = $derived(
-		!bleScanner.isSupported
-			? null
-			: bleScanner.connected
-				? { icon: BluetoothConnected, text: 'Scanner connected' }
-				: bleScanner.connecting
-					? { icon: BluetoothSearching, text: 'Scanner connecting…' }
-					: { icon: Bluetooth, text: 'Scanner off' }
-	);
+	/** The BLE scanner's state, read only (the header pill and Settings connect it). */
+	const ble = $derived.by(() => {
+		if (!bleScanner.isSupported) return null;
+		const name = bleScanner.deviceName ?? 'Scanner';
+		switch (bleScanner.status) {
+			case 'connected':
+				return { icon: BluetoothConnected, text: `${name} connected`, tone: 'text-ink' };
+			case 'connecting':
+				return { icon: BluetoothSearching, text: 'Scanner connecting…', tone: 'text-ink-faded' };
+			case 'reconnecting':
+				return { icon: BluetoothSearching, text: 'Scanner reconnecting…', tone: 'text-ink-faded' };
+			case 'lost':
+				return { icon: BluetoothOff, text: 'Scanner disconnected', tone: 'text-late-red' };
+			default:
+				return { icon: Bluetooth, text: 'Scanner off', tone: 'text-ink-faded' };
+		}
+	});
 
 	function cameraFailure(err: unknown): string {
 		const name = err instanceof Error ? err.name : '';
@@ -392,9 +401,7 @@
 	<div class="pt-safe absolute inset-x-0 top-0 flex items-center gap-sm bg-oak/75 px-md py-sm">
 		{#if ble}
 			<span
-				class="flex min-h-touch items-center gap-xs text-label {bleScanner.connected
-					? 'text-ink'
-					: 'text-ink-faded'}"
+				class="flex min-h-touch items-center gap-xs text-label {ble.tone}"
 				data-testid="camera-ble"
 			>
 				<ble.icon

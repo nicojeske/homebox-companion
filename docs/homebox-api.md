@@ -49,6 +49,12 @@ Probe: `tests/test_item_state_probe_live.py` (photos for AI).
 - **Deleting the primary photo leaves no primary**: Homebox doesn't promote the next one, and the item's `imageId` goes away. Probe: `tests/test_search_index_probe_live.py`.
 - **Hazard: deleting a photo before Homebox has made its thumbnail can wedge Homebox.** Seen by hand (no probe, since it breaks the container): upload two photos, make the second primary, delete it at once. Homebox's thumbnail job then fails (`FOREIGN KEY constraint failed`) and from then on every login and write answers `database is locked (SQLITE_BUSY)` (401 / 500) for as long as watched (over a minute; the container was then removed, so whether a restart clears it is unchecked). Uploading one photo and deleting it at once did not trigger it. Wait until the attachment has its `thumbnail` before deleting it.
 
+## Sessions and groups
+
+- **Login sets `hb.auth.token` cookies, and Homebox prefers a cookie over the `Authorization` bearer token.** A client that keeps cookies acts as whoever logged in last, for every token it sends. The companion's one shared `HomeboxClient` therefore keeps no cookies (spec #41 live review; regression test `tests/test_homebox_client_writes.py`).
+- **A group the user isn't in** (`X-Tenant`) answers 403 on `GET /groups`; the companion passes that on as 403 `FORBIDDEN`.
+- **`parent` can be an item** (a container item). The search index follows such a parent up to its location.
+
 ## Request rate
 
 Probe: `tests/test_search_index_probe_live.py` (full-build cost).

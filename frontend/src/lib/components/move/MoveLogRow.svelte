@@ -8,7 +8,7 @@
 	/**
 	 * One filed card in the Move task's log (DESIGN.md, Move task > Filed cards): card stock,
 	 * overlapping the one before by 2px, with the photo, typed name, "→ destination · what
-	 * changed" and a line Undo. Queued rows spin; a no-op row is grey without Undo; a failed row
+	 * changed" and a line Undo. Queued rows spin; a no-op row, or one changed again by a newer row of the item, is grey without Undo; a failed row
 	 * gives its reason in Late Red with Retry; an undone card is 45% with its name struck.
 	 */
 	interface Props {
@@ -37,7 +37,7 @@
 		<p
 			class="truncate font-record text-typed-entry {row.undone
 				? 'text-ink-faded line-through'
-				: row.status === 'noop'
+				: row.status === 'noop' || row.changedAgain
 					? 'text-ink-faded'
 					: 'text-ink'}"
 		>
@@ -55,7 +55,7 @@
 						? 'font-bold text-brass-ink'
 						: ''}
 				>
-					{row.undone ? 'undone' : row.label}
+					{row.undone ? 'undone' : row.changedAgain ? 'changed again below' : row.label}
 				</span>
 			</p>
 		{/if}

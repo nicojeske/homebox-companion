@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { RotateCcw } from 'lucide-svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import DestinationDivider from '$lib/components/move/DestinationDivider.svelte';
 	import DestinationPickerSheet from '$lib/components/move/DestinationPickerSheet.svelte';
 	import MoveLogRow from '$lib/components/move/MoveLogRow.svelte';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import { entities } from '$lib/api/entities';
 	import { printer } from '$lib/api/printer';
@@ -90,7 +92,18 @@
 
 		{#if task.visitRows.length > 0}
 			<div>
-				<SectionTab label="{task.doneCount} done this session" flush />
+				<SectionTab label="{task.doneCount} done this session" flush>
+					{#snippet actions()}
+						<button
+							type="button"
+							disabled={!task.canUndoLast}
+							onclick={() => void task.undoLast()}
+							class="relative flex items-center gap-xs rounded-control px-sm py-xs font-interface text-label font-bold text-brass-ink disabled:opacity-45 {FOCUS_RING} {TOUCH_HIT_AREA}"
+						>
+							<RotateCcw size={12} aria-hidden="true" /> Undo last
+						</button>
+					{/snippet}
+				</SectionTab>
 				<ul class="flex flex-col" aria-label="Filed this visit">
 					{#each task.visitRows as row (row.key)}
 						<MoveLogRow

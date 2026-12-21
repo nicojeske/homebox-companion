@@ -75,6 +75,7 @@ describe('list and detail below 1024px', () => {
 
 describe('list and detail from 1280px, list pane that fills', () => {
 	beforeEach(() => {
+		Element.prototype.scrollIntoView = vi.fn();
 		window.matchMedia = ((query: string) => ({
 			matches: query.includes('1280'),
 			addEventListener: () => {},

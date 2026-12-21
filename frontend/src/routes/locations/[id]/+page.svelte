@@ -37,7 +37,12 @@
 	let ready = $state(false);
 	/** Remembered on this device for every location page; Show gone is not. */
 	let includeSub = $state(loadIncludeSub());
-	let showGone = $state(false);
+	/** The location Show gone is on for: it ends when another location opens. */
+	let goneFor = $state<string | null>(null);
+	const showGone = $derived(goneFor !== null && goneFor === locationId);
+	function setShowGone(on: boolean): void {
+		goneFor = on ? (locationId ?? null) : null;
+	}
 
 	function setIncludeSub(on: boolean): void {
 		includeSub = on;
@@ -78,7 +83,7 @@
 	/** The items count: everything inside. The gone count: that too, with the gone ones. */
 	function showGoneToo(): void {
 		setIncludeSub(true);
-		showGone = true;
+		setShowGone(true);
 	}
 
 	const data = $derived(loader.data);
@@ -180,7 +185,7 @@
 					/>
 					{#if showGone}
 						<div class="flex">
-							<Chip icon={X} onclick={() => (showGone = false)}>Showing gone</Chip>
+							<Chip icon={X} onclick={() => setShowGone(false)}>Showing gone</Chip>
 						</div>
 					{/if}
 				{/snippet}

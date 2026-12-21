@@ -146,6 +146,24 @@ describe('Location settings sheet', () => {
 		expect(mocks.toast.mock.calls[0][0]).toBe('Moved to top level');
 	});
 
+	it('writes and toasts nothing when the picked parent is the current one', async () => {
+		open();
+		await fireEvent.click(screen.getByRole('button', { name: /Inside: Garage/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Pick Garage' }));
+		await waitFor(() => expect(screen.queryByTestId('picker')).toBeNull());
+		expect(mocks.update).not.toHaveBeenCalled();
+		expect(mocks.toast).not.toHaveBeenCalled();
+	});
+
+	it('writes and toasts nothing when a Room is put at the top level again', async () => {
+		open({ location: { ...location, path: [{ id: 'shelf', name: 'Shelf B' }] } });
+		await fireEvent.click(screen.getByRole('button', { name: /Inside: Top level/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Pick Top level' }));
+		await waitFor(() => expect(screen.queryByTestId('picker')).toBeNull());
+		expect(mocks.update).not.toHaveBeenCalled();
+		expect(mocks.toast).not.toHaveBeenCalled();
+	});
+
 	it('shows the server refusal and keeps the sheet open on a failed move', async () => {
 		mocks.update.mockRejectedValue(new Error('A location cannot be moved into itself'));
 		open();

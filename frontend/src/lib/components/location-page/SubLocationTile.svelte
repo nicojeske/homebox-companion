@@ -18,7 +18,7 @@
 <!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
 <a
 	href={resolveNavHref(`/locations/${tile.id}`)}
-	class="flex flex-col overflow-hidden rounded-card border border-card-edge bg-card-stock shadow-card-lift transition-colors hover:border-ink-pencil {FOCUS_RING}"
+	class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-card-edge bg-card-stock shadow-card-lift transition-colors hover:border-ink-pencil {FOCUS_RING}"
 >
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	<span class="grid aspect-[2/1] grid-cols-4 gap-hairline bg-card-edge" aria-hidden="true">

@@ -278,6 +278,7 @@
 		bind:open={insideOpen}
 		itemName=""
 		currentId={insideId}
+		{excludeId}
 		herePickable
 		allowCreate={false}
 		title="Inside"

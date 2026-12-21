@@ -5,7 +5,6 @@ import { ApiError } from '$lib/api/client';
 const mocks = vi.hoisted(() => ({
 	page: vi.fn(),
 	create: vi.fn(),
-	id: 'shelf',
 	device: { isWide: false, isTouch: true, isMouse: false, kind: 'touch' },
 }));
 
@@ -15,13 +14,10 @@ vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
 	default: (await import('./ItemViewStub.svelte')).default,
 }));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
-vi.mock('$app/state', () => ({
-	page: {
-		get params() {
-			return { id: mocks.id };
-		},
-	},
-}));
+vi.mock('$app/state', async () => {
+	const { params } = await import('./routeParams.svelte');
+	return { page: { params } };
+});
 vi.mock('$lib/api/locations', () => ({
 	locations: { page: mocks.page, create: mocks.create, update: vi.fn() },
 }));
@@ -36,6 +32,7 @@ vi.mock('$lib/services/tokenRefresh', () => ({ getInitPromise: () => Promise.res
 vi.mock('$lib/utils/routeGuard', () => ({ routeGuards: { locations: () => true } }));
 
 import LocationPage from './+page.svelte';
+import { params } from './routeParams.svelte';
 
 const READY = { building: false, refreshing: false, indexed: 9, total: 9, updated_at: null };
 const home = { status: 'home', loan: null };
@@ -75,7 +72,7 @@ beforeEach(() => {
 	Element.prototype.scrollIntoView = vi.fn();
 	window.scrollTo = vi.fn() as typeof window.scrollTo;
 	localStorage.clear();
-	mocks.id = 'shelf';
+	params.id = 'shelf';
 	mocks.page.mockReset().mockResolvedValue(page());
 });
 
@@ -268,7 +265,10 @@ describe('Location page', () => {
 			);
 			await fireEvent.click(await screen.findByRole('switch', { name: 'Include sub-locations' }));
 			await waitFor(() => expect(lastOptions()).toMatchObject({ includeSub: true }));
-			expect(await screen.findByText(/no tag · Top/)).toBeInTheDocument();
+			// On its own line that wraps, so a long name is never cut to "S...".
+			const sub = await screen.findByText('Top', { selector: 'span.block' });
+			expect(sub.className).toContain('break-words');
+			expect(sub.className).not.toContain('truncate');
 			unmount();
 
 			render(LocationPage);
@@ -320,6 +320,19 @@ describe('Location page', () => {
 			expect(lastOptions()).toMatchObject({ showGone: false });
 			expect(screen.queryByRole('button', { name: /Showing gone/ })).toBeNull();
 		});
+	});
+
+	it('starts Show gone off again on another location', async () => {
+		render(LocationPage);
+		await fireEvent.click(await screen.findByRole('button', { name: '1 gone' }));
+		await screen.findByRole('button', { name: /Showing gone/ });
+
+		params.id = 'top';
+		await waitFor(() =>
+			expect(mocks.page).toHaveBeenLastCalledWith('top', expect.anything(), expect.anything())
+		);
+		await waitFor(() => expect(screen.queryByRole('button', { name: /Showing gone/ })).toBeNull());
+		expect(mocks.page.mock.calls.at(-1)?.[1]).toMatchObject({ showGone: false });
 	});
 
 	describe('Stamps', () => {

@@ -128,6 +128,8 @@
 
 	async function moveTo(newParent: string | null): Promise<boolean> {
 		if (busy) return false;
+		// Already there (including Top level for a Room): nothing to write, nothing to say.
+		if (newParent === parentId) return true;
 		const previous = parentId;
 		busy = true;
 		const ok = await write({ parent_id: newParent });

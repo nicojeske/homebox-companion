@@ -241,6 +241,16 @@ describe('LocationPickerSheet', () => {
 			expect(mocks.create).toHaveBeenCalledWith({ name: 'Rack', parent_id: 'c' });
 		});
 
+		it("keeps the excluded subtree out of the form's Inside picker too", async () => {
+			mount({ excludeId: 'g', currentId: null });
+			await type('Shoe rack');
+			await fireEvent.click(screen.getByRole('button', { name: 'New location "Shoe rack"' }));
+			await fireEvent.click(screen.getByRole('button', { name: /Inside/ }));
+			await screen.findByRole('button', { name: 'Cellar' });
+			expect(screen.queryByRole('button', { name: 'Garage' })).toBeNull();
+			expect(screen.queryByRole('button', { name: 'Workbench' })).toBeNull();
+		});
+
 		it('is not offered when creating is turned off (Search filter)', async () => {
 			mount({ allowCreate: false });
 			await type('Shoe rack');

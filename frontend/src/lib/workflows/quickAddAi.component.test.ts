@@ -51,3 +51,41 @@ describe('QuickAddAi: watching the photos', () => {
 		stop();
 	});
 });
+
+describe('QuickAddAi: a lookup that arrives after the photos', () => {
+	const hit = {
+		code: '4006381333931',
+		status: 'hit' as const,
+		product: { title: 'Stabilo', brand: null, image_url: null, category: null },
+		cached: false,
+		looked_up_at: null,
+	};
+
+	it('runs the AI once more with the lookup as context, cancelling a run in flight', async () => {
+		const form = new QuickAddForm();
+		const photos = new QuickAddPhotos();
+		const ai = new QuickAddAi(form, photos);
+		const stop = ai.watch(() => true);
+		photos.add([photo('a.jpg')]);
+		flushSync();
+		await vi.waitFor(() => expect(mocks.detect).toHaveBeenCalledTimes(1));
+		form.setLookup(hit);
+		flushSync();
+		await vi.waitFor(() => expect(mocks.detect).toHaveBeenCalledTimes(2));
+		expect(mocks.detect.mock.calls[1][1].extraInstructions).toContain('Stabilo');
+		form.setLookup({ ...hit });
+		flushSync();
+		expect(mocks.detect).toHaveBeenCalledTimes(2);
+		stop();
+	});
+
+	it('does not run without photos', async () => {
+		const form = new QuickAddForm();
+		const ai = new QuickAddAi(form, new QuickAddPhotos());
+		const stop = ai.watch(() => true);
+		form.setLookup(hit);
+		flushSync();
+		expect(mocks.detect).not.toHaveBeenCalled();
+		stop();
+	});
+});

@@ -2,6 +2,7 @@
 	import FillPill from '$lib/components/item-page/FillPill.svelte';
 	import {
 		FIELD_LABELS,
+		FIELD_MAX_LENGTH,
 		type FieldName,
 		type QuickAddForm,
 	} from '$lib/workflows/quickAddForm.svelte';
@@ -53,6 +54,7 @@
 				<textarea
 					id="qa-{name}"
 					rows="3"
+					maxlength={FIELD_MAX_LENGTH[name]}
 					class="{inputClass} resize-y"
 					value={field.value}
 					oninput={(e) => form.type(name, e.currentTarget.value)}
@@ -63,6 +65,7 @@
 					type="text"
 					{inputmode}
 					{readonly}
+					maxlength={FIELD_MAX_LENGTH[name]}
 					class={inputClass}
 					value={field.value}
 					oninput={(e) => form.type(name, e.currentTarget.value)}

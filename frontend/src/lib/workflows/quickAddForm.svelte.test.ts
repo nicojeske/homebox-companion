@@ -444,3 +444,45 @@ describe('QuickAddForm: moving an Asset tag (#118)', () => {
 		expect(old.moveFrom).toBeNull();
 	});
 });
+
+describe('QuickAddForm: Quantity at its default', () => {
+	it('counts as empty for a source while nobody set it, so the AI fills it', () => {
+		const form = new QuickAddForm();
+		expect(form.fill('quantity', '4', 'ai')).toBe('filled');
+		expect(form.field('quantity')).toMatchObject({ value: '4', source: 'ai' });
+	});
+
+	it('does not count as empty once typed, even when typed back to 1', () => {
+		const form = new QuickAddForm();
+		form.type('quantity', '1');
+		expect(form.fill('quantity', '4', 'ai')).toBe('pill');
+		expect(form.field('quantity').value).toBe('1');
+	});
+
+	it('remembers the touch through the draft and forgets it on reset', () => {
+		const form = new QuickAddForm();
+		form.type('quantity', '1');
+		const copy = new QuickAddForm();
+		copy.restore(form.snapshot());
+		expect(copy.fill('quantity', '4', 'ai')).toBe('pill');
+		form.reset();
+		expect(form.fill('quantity', '4', 'ai')).toBe('filled');
+	});
+});
+
+describe('QuickAddForm: source values longer than the server accepts', () => {
+	it('clips a lookup or AI Name to 255 and Description to 1000 characters', () => {
+		const form = new QuickAddForm();
+		form.fill('name', 'n'.repeat(300), 'lookup');
+		form.fill('description', 'd'.repeat(1200), 'ai');
+		expect(form.field('name').value).toHaveLength(255);
+		expect(form.field('description').value).toHaveLength(1000);
+	});
+
+	it('clips a pill too, so "use" cannot make Save fail', () => {
+		const form = new QuickAddForm();
+		form.type('description', 'mine');
+		form.fill('description', 'd'.repeat(1200), 'ai');
+		expect(form.field('description').pills[0].value).toHaveLength(1000);
+	});
+});

@@ -59,10 +59,14 @@ export interface SavedItem {
 export class QuickAdd {
 	readonly form = new QuickAddForm();
 	/** Product barcode lookup: the exact match, then UPCitemdb (#114). */
-	readonly barcode = new QuickAddBarcode(this.form, (found) => {
-		this._duplicates = found;
-		this._duplicatesFromBarcode = true;
-	});
+	readonly barcode = new QuickAddBarcode(
+		this.form,
+		(found) => {
+			this._duplicates = found;
+			this._duplicatesFromBarcode = true;
+		},
+		(message, undo) => notify(message, undo)
+	);
 	/** The photos on the form; they upload after the item is created. */
 	readonly photos = new QuickAddPhotos();
 	/** The photo AI: looks at the photos whenever one is added or removed (#115). */

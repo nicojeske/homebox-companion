@@ -84,6 +84,14 @@ export type FillResult = 'filled' | 'pill' | 'ignored';
 
 const DEFAULT_QUANTITY = '1';
 
+/** The longest value the server's one-call save takes (`server/schemas/quick_add.py`). */
+export const FIELD_MAX_LENGTH: Partial<Record<FieldName, number>> = {
+	name: 255,
+	description: 1000,
+};
+
+const clip = (name: FieldName, text: string): string => text.slice(0, FIELD_MAX_LENGTH[name]);
+
 /**
  * Everything the form holds, as plain data: what the draft stores (#111). Later pieces of form
  * state (lookup result, pending tags, ...) join here so the draft carries them without knowing.
@@ -99,6 +107,8 @@ export interface FormSnapshot {
 	tagOffers?: string[];
 	/** Who the Asset tag moves from on save (#118); absent in drafts from before. */
 	moveFrom?: HolderRef | null;
+	/** Quantity was typed or set by a scan (not just its untouched default 1). */
+	quantityTouched?: boolean;
 }
 
 function emptyField(name: FieldName): FieldState {
@@ -117,6 +127,7 @@ export class QuickAddForm {
 	private _aiTagIds = $state<string[]>([]);
 	private _tagOffers = $state<string[]>([]);
 	private _moveFrom = $state<HolderRef | null>(null);
+	private _quantityTouched = $state(false);
 
 	field(name: FieldName): FieldState {
 		return this.fields[name];
@@ -239,14 +250,17 @@ export class QuickAddForm {
 		f.value = value;
 		f.source = null;
 		if (name === 'assetTag') this._moveFrom = null;
+		if (name === 'quantity') this._quantityTouched = true;
 	}
 
 	/** A source's answer: fills an empty field, otherwise a different value becomes its pill. */
 	fill(name: FieldName, value: string, source: FieldSource & PillSource): FillResult {
-		const incoming = value.trim();
+		const incoming = clip(name, value.trim());
 		if (!incoming) return 'ignored';
 		const f = this.fields[name];
-		if (f.value.trim() === '') {
+		// Quantity still at its untouched default 1 counts as empty: the AI may fill it.
+		const untouchedQuantity = name === 'quantity' && !this._quantityTouched && f.source === null;
+		if (f.value.trim() === '' || untouchedQuantity) {
 			f.value = incoming;
 			f.source = source;
 			f.pills = f.pills.filter((p) => p.source !== source);
@@ -263,6 +277,7 @@ export class QuickAddForm {
 		f.value = value;
 		f.source = source;
 		if (name === 'assetTag') this._moveFrom = null;
+		if (name === 'quantity') this._quantityTouched = true;
 	}
 
 	/** "use" on a pill: its value goes in the field with that source's chip. */
@@ -362,6 +377,7 @@ export class QuickAddForm {
 			aiTagIds: this._aiTagIds,
 			tagOffers: this._tagOffers,
 			moveFrom: this._moveFrom,
+			quantityTouched: this._quantityTouched,
 		}) as FormSnapshot;
 	}
 
@@ -382,6 +398,10 @@ export class QuickAddForm {
 		this._aiTagIds = [...(snapshot.aiTagIds ?? [])];
 		this._tagOffers = [...(snapshot.tagOffers ?? [])];
 		this._moveFrom = snapshot.moveFrom ? { ...snapshot.moveFrom } : null;
+		// Drafts from before the flag: a quantity other than the default was surely set.
+		this._quantityTouched =
+			snapshot.quantityTouched ??
+			(snapshot.fields?.quantity?.value ?? DEFAULT_QUANTITY) !== DEFAULT_QUANTITY;
 	}
 
 	/**
@@ -411,6 +431,7 @@ export class QuickAddForm {
 		this._tagOffers = [];
 		this._lookup = null;
 		this._moveFrom = null;
+		this._quantityTouched = false;
 		if (options.keepLocation && this._location) this._location.source = 'lastUsed';
 		else this._location = null;
 	}

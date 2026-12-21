@@ -19,7 +19,9 @@ const hit = (title = 'Stabilo Point 88'): BarcodeLookup => ({
 function setup() {
 	const form = new QuickAddForm();
 	const matches = vi.fn();
-	return { form, matches, flow: new QuickAddBarcode(form, matches) };
+	const notes: { message: string; undo?: () => void }[] = [];
+	const flow = new QuickAddBarcode(form, matches, (message, undo) => notes.push({ message, undo }));
+	return { form, matches, notes, flow };
 }
 
 beforeEach(() => {
@@ -125,5 +127,73 @@ describe('QuickAddBarcode: Look up again', () => {
 		expect(mocks.lookup).toHaveBeenLastCalledWith(EAN, expect.objectContaining({ refresh: true }));
 		expect(form.field('name').pills).toEqual([{ source: 'lookup', value: 'Newer title' }]);
 		expect(mocks.items).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('QuickAddBarcode: typing a different code over a looked up one', () => {
+	const OTHER = '5901234123457';
+
+	it('takes back what the old lookup filled and toasts old to new, like a scan', async () => {
+		const { form, notes, flow } = setup();
+		form.type('barcode', EAN);
+		await flow.commit();
+		mocks.lookup.mockResolvedValue({ ...hit('Edding 3000'), code: OTHER });
+		form.type('barcode', OTHER);
+		await flow.commit();
+		expect(form.field('name')).toMatchObject({ value: 'Edding 3000', source: 'lookup' });
+		expect(notes[0].message).toBe(`Product barcode: ${EAN} → ${OTHER}`);
+	});
+
+	it('keeps a name the person edited and offers the new answer as a pill', async () => {
+		const { form, flow } = setup();
+		form.type('barcode', EAN);
+		await flow.commit();
+		form.type('name', 'My marker');
+		mocks.lookup.mockResolvedValue({ ...hit('Edding 3000'), code: OTHER });
+		form.type('barcode', OTHER);
+		await flow.commit();
+		expect(form.field('name').value).toBe('My marker');
+		expect(form.field('name').pills).toEqual([{ source: 'lookup', value: 'Edding 3000' }]);
+	});
+
+	it('Undo puts the old barcode and its lookup values back', async () => {
+		const { form, notes, flow } = setup();
+		form.type('barcode', EAN);
+		await flow.commit();
+		mocks.lookup.mockResolvedValue({ ...hit('Edding 3000'), code: OTHER });
+		form.type('barcode', OTHER);
+		await flow.commit();
+		notes[0].undo?.();
+		expect(form.field('barcode').value).toBe(EAN);
+		expect(form.field('name')).toMatchObject({ value: 'Stabilo Point 88', source: 'lookup' });
+	});
+});
+
+describe('QuickAddBarcode: an invalid typed code', () => {
+	it('shows an inline error naming the check digit, until the text changes', async () => {
+		const { form, flow } = setup();
+		form.type('barcode', '4006381333932');
+		await flow.commit();
+		expect(flow.error).toBe('Check digit is wrong');
+		form.type('barcode', '4006381333931');
+		expect(flow.error).toBeNull();
+	});
+
+	it('says it is no EAN or UPC for other text, and nothing for an empty field', async () => {
+		const { form, flow } = setup();
+		form.type('barcode', 'abc');
+		await flow.commit();
+		expect(flow.error).toBe('Not an EAN or UPC barcode');
+		form.type('barcode', '');
+		await flow.commit();
+		expect(flow.error).toBeNull();
+	});
+
+	it('validate() tells Save whether the field is fine', async () => {
+		const { form, flow } = setup();
+		expect(flow.validate()).toBe(true);
+		form.type('barcode', 'abc');
+		expect(flow.validate()).toBe(false);
+		expect(flow.error).not.toBeNull();
 	});
 });

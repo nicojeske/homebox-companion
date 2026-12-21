@@ -24,8 +24,10 @@ const PATHS: Record<string, string> = { garage: 'Garage', shelf: 'Garage › She
 
 function setup() {
 	const form = new QuickAddForm();
-	const barcode = new QuickAddBarcode(form, vi.fn());
 	const notes: { message: string; undo?: () => void }[] = [];
+	const barcode = new QuickAddBarcode(form, vi.fn(), (message, undo) =>
+		notes.push({ message, undo })
+	);
 	const lookups = { get: vi.fn(), holdersOf: vi.fn() };
 	const assetTag = new QuickAddAssetTag(form, {
 		holdersOf: (id) => lookups.holdersOf(id),
@@ -185,6 +187,31 @@ describe('QuickAddScan: a product barcode', () => {
 	});
 });
 
+describe('QuickAddScan: an asset ID held by a location', () => {
+	it('sets Location with the Scan chip, like a location code', async () => {
+		const { form, lookups, assetTag, send } = setup();
+		lookups.holdersOf.mockResolvedValue({
+			assetId: '001-044',
+			holders: [{ id: 'garage', name: 'Garage', isLocation: true }],
+		});
+		expect(await send('001-044')).toBe(true);
+		expect(form.location).toEqual({ id: 'garage', path: 'Garage', source: 'scan' });
+		expect(form.field('assetTag').value).toBe('');
+		expect(assetTag.notice).toBeNull();
+	});
+
+	it('an asset ID held by an item still gets the held block', async () => {
+		const { form, lookups, assetTag, send } = setup();
+		lookups.holdersOf.mockResolvedValue({
+			assetId: '001-044',
+			holders: [{ id: 'i1', name: 'Drill', isLocation: false }],
+		});
+		await send('001-044');
+		expect(form.location).toBeNull();
+		expect(assetTag.notice?.kind).toBe('held');
+	});
+});
+
 describe('QuickAddScan: an asset tag', () => {
 	it('a spare tag sets Asset tag with the Scan chip', async () => {
 		const { form, lookups, send } = setup();
@@ -197,7 +224,7 @@ describe('QuickAddScan: an asset tag', () => {
 		const { form, lookups, assetTag, send } = setup();
 		lookups.holdersOf.mockResolvedValue({
 			assetId: '001-044',
-			holders: [{ id: 'l1', name: 'Garage', isLocation: true }],
+			holders: [{ id: 'i1', name: 'Drill', isLocation: false }],
 		});
 		expect(await send('001-044')).toBe(false);
 		expect(form.field('assetTag').value).toBe('');

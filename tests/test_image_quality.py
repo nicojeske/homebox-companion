@@ -83,6 +83,7 @@ class _CapturingHomeboxClient:
 
     def __init__(self) -> None:
         self.last_file_bytes: bytes | None = None
+        self.last_primary: bool | None = None
         self.last_filename: str | None = None
         self.last_mime_type: str | None = None
 
@@ -94,7 +95,9 @@ class _CapturingHomeboxClient:
         filename: str,
         mime_type: str = "image/jpeg",
         attachment_type: str = "photo",
+        primary: bool = False,
     ) -> dict[str, Any]:
+        self.last_primary = primary
         self.last_file_bytes = file_bytes
         self.last_filename = filename
         self.last_mime_type = mime_type
@@ -174,3 +177,17 @@ def test_upload_endpoint_raw_passes_through(
 
     assert response.status_code == 200, response.text
     assert capture.last_file_bytes == original
+
+
+def test_upload_endpoint_passes_the_primary_flag_on(
+    upload_test_client: tuple[TestClient, _CapturingHomeboxClient],
+) -> None:
+    """Quick-add retries its chosen primary photo with ``primary=true`` (docs/homebox-api.md, Photos)."""
+    client, capture = upload_test_client
+    photo = LARGE_ASSET.read_bytes()
+
+    client.post("/items/i/attachments", files={"file": ("a.jpg", photo, "image/jpeg")})
+    assert capture.last_primary is False
+
+    client.post("/items/i/attachments", files={"file": ("a.jpg", photo, "image/jpeg")}, data={"primary": "true"})
+    assert capture.last_primary is True

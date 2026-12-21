@@ -173,3 +173,20 @@ async def test_a_group_the_user_isnt_in_is_refused_as_forbidden_not_as_a_homebox
         await _client(homebox).current_group_id("t")
 
     assert (refused.value.status_code, refused.value.error_code) == (403, "FORBIDDEN")
+
+
+@pytest.mark.asyncio
+async def test_a_photo_upload_can_ask_to_become_primary() -> None:
+    sent: list[bytes] = []
+
+    def homebox(request: httpx.Request) -> httpx.Response:
+        sent.append(request.read())
+        return httpx.Response(200, json=ITEM)
+
+    client = _client(homebox)
+
+    await client.upload_attachment("t", "item-1", b"jpeg", "a.jpg")
+    await client.upload_attachment("t", "item-1", b"jpeg", "a.jpg", primary=True)
+
+    assert b'name="primary"' not in sent[0]
+    assert b'name="primary"' in sent[1] and b"true" in sent[1]

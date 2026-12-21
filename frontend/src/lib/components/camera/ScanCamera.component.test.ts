@@ -1,0 +1,149 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+	submit: vi.fn(() => Promise.resolve()),
+	read: vi.fn<(image: unknown) => Promise<string[]>>(),
+	loadCodeReader: vi.fn(),
+	ble: { isSupported: true, connected: false, connecting: false },
+	capabilities: {} as Record<string, unknown>,
+	stop: vi.fn(),
+	applyConstraints: vi.fn(() => Promise.resolve()),
+	getUserMedia: vi.fn(),
+}));
+
+vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn() }));
+vi.mock('$lib/stores/device.svelte', () => ({ device: { isTouch: true } }));
+vi.mock('$lib/scan/scanRouter.svelte', () => ({ scanRouter: { submit: mocks.submit } }));
+vi.mock('$lib/services/bleScanner.svelte', () => ({ bleScanner: mocks.ble }));
+vi.mock('$lib/scan/camera/codeReader', () => ({ loadCodeReader: mocks.loadCodeReader }));
+
+import ScanCamera from './ScanCamera.svelte';
+import { cameraScan, type CameraMode } from '$lib/scan/camera/cameraScan.svelte';
+
+function fakeStream() {
+	const track = {
+		stop: mocks.stop,
+		getCapabilities: () => mocks.capabilities,
+		applyConstraints: mocks.applyConstraints,
+	};
+	return { getTracks: () => [track], getVideoTracks: () => [track] };
+}
+
+function open(mode: CameraMode) {
+	cameraScan.open(mode);
+	return render(ScanCamera, { mode });
+}
+
+describe('ScanCamera', () => {
+	beforeEach(() => {
+		mocks.submit.mockClear();
+		mocks.read.mockReset().mockResolvedValue([]);
+		mocks.loadCodeReader.mockReset().mockResolvedValue({ read: mocks.read });
+		mocks.capabilities = {};
+		mocks.stop.mockClear();
+		mocks.applyConstraints.mockClear();
+		mocks.getUserMedia.mockReset().mockImplementation(async () => fakeStream());
+		Object.assign(mocks.ble, { isSupported: true, connected: false, connecting: false });
+		vi.stubGlobal('isSecureContext', true);
+		Object.defineProperty(navigator, 'mediaDevices', {
+			configurable: true,
+			value: { getUserMedia: mocks.getUserMedia },
+		});
+		vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+		vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(1080);
+		vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(1920);
+		vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+			drawImage: vi.fn(),
+			getImageData: (_x: number, _y: number, width: number, height: number) => ({ width, height }),
+		} as never);
+		vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) =>
+			setTimeout(() => cb(0), 5)
+		);
+	});
+
+	afterEach(() => {
+		cameraScan.close();
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+	});
+
+	it('asks for the back camera at a high resolution', async () => {
+		open('single');
+		await waitFor(() => expect(mocks.getUserMedia).toHaveBeenCalled());
+		expect(mocks.getUserMedia.mock.calls[0][0]).toMatchObject({
+			video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } },
+		});
+	});
+
+	it('single: reads one code, closes the camera and hands the code to the router', async () => {
+		mocks.read.mockResolvedValueOnce([]).mockResolvedValue(['a1281']);
+		open('single');
+		await waitFor(() => expect(mocks.submit).toHaveBeenCalledWith('a1281'));
+		expect(mocks.submit).toHaveBeenCalledTimes(1);
+		expect(cameraScan.mode).toBeNull();
+		expect(mocks.stop).toHaveBeenCalled();
+	});
+
+	it('decodes more than the old 400 px square of the frame', async () => {
+		open('single');
+		await waitFor(() => expect(mocks.read).toHaveBeenCalled());
+		const image = mocks.read.mock.calls[0][0] as { width: number; height: number };
+		expect(Math.max(image.width, image.height)).toBeGreaterThan(400);
+	});
+
+	it('continuous: keeps reading, sends a code once while it stays in view', async () => {
+		mocks.read.mockResolvedValue(['a1281']);
+		open('continuous');
+		await waitFor(() => expect(mocks.read.mock.calls.length).toBeGreaterThan(3));
+		expect(mocks.submit.mock.calls).toEqual([['a1281']]);
+		expect(cameraScan.mode).toBe('continuous');
+		mocks.read.mockResolvedValue(['4006381333931']);
+		await waitFor(() => expect(mocks.submit).toHaveBeenCalledWith('4006381333931'));
+		expect(cameraScan.mode).toBe('continuous');
+	});
+
+	it('shows the torch only when the camera track has one', async () => {
+		const { unmount } = open('single');
+		await waitFor(() => expect(mocks.read).toHaveBeenCalled());
+		expect(screen.queryByRole('button', { name: /torch/i })).not.toBeInTheDocument();
+		unmount();
+
+		mocks.capabilities = { torch: true };
+		open('single');
+		const torch = await screen.findByRole('button', { name: 'Torch on' });
+		await fireEvent.click(torch);
+		expect(mocks.applyConstraints).toHaveBeenCalledWith({ advanced: [{ torch: true }] });
+		expect(await screen.findByRole('button', { name: 'Torch off' })).toBeInTheDocument();
+	});
+
+	it('close stops the camera', async () => {
+		open('continuous');
+		await waitFor(() => expect(mocks.read).toHaveBeenCalled());
+		await fireEvent.click(screen.getByRole('button', { name: 'Close camera' }));
+		expect(cameraScan.mode).toBeNull();
+	});
+
+	it('shows the BLE scanner state at the top', async () => {
+		mocks.ble.connected = true;
+		open('single');
+		expect(screen.getByTestId('camera-ble')).toHaveTextContent('Scanner connected');
+	});
+
+	it('without HTTPS offers a photo instead', async () => {
+		vi.stubGlobal('isSecureContext', false);
+		open('single');
+		expect(await screen.findByText(/needs HTTPS/)).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /Take a photo/ })).toBeInTheDocument();
+		expect(mocks.getUserMedia).not.toHaveBeenCalled();
+	});
+
+	it('a refused camera says so and offers a photo and a retry', async () => {
+		mocks.getUserMedia.mockRejectedValue(
+			Object.assign(new Error('denied'), { name: 'NotAllowedError' })
+		);
+		open('single');
+		expect(await screen.findByText(/permission denied/)).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /Try the camera again/ })).toBeInTheDocument();
+	});
+});

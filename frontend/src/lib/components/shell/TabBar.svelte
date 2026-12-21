@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * The phone tab bar (DESIGN.md, Bottom tabs): five equal columns on raised oak, the brass scan
-	 * disc raised out of the centre column. Columns come from `phoneNav()` in
+	 * disc raised out of the centre column (on touch it opens the camera scan in place). Columns come from `phoneNav()` in
 	 * `$lib/navigation/config`; this component only draws them.
 	 */
 	import { Ellipsis } from 'lucide-svelte';
@@ -12,6 +12,7 @@
 		type TabSlot,
 	} from '$lib/navigation/config';
 	import { shell } from '$lib/stores/shell.svelte';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 
 	interface Props {
@@ -22,6 +23,9 @@
 	let { nav, path }: Props = $props();
 
 	const active = $derived(activePhoneSlot(path, nav));
+
+	const DISC =
+		'-mt-[36px] grid h-[62px] w-[62px] shrink-0 place-items-center rounded-round bg-brass-fill text-on-brass shadow-disc-lift transition-transform active:scale-95';
 
 	const TAB =
 		'flex min-h-12 w-full flex-col items-center justify-center gap-[3px] rounded-control font-interface text-caption transition-colors';
@@ -50,15 +54,26 @@
 					</a>
 				{:else if slot.kind === 'disc'}
 					<!-- Raised 30px above the bar: the column starts 6px below the bar's top edge. -->
-					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
-					<a
-						href={resolveNavHref(slot.entry.href)}
-						aria-label={slot.entry.label}
-						aria-current={on ? 'page' : undefined}
-						class="-mt-[36px] grid h-[62px] w-[62px] shrink-0 place-items-center rounded-round bg-brass-fill text-on-brass shadow-disc-lift transition-transform active:scale-95 {FOCUS_RING}"
-					>
-						<slot.entry.icon size={28} strokeWidth={2.5} aria-hidden="true" />
-					</a>
+					{#if slot.entry.action === 'camera'}
+						<button
+							type="button"
+							onclick={() => cameraScan.open()}
+							aria-label={slot.entry.label}
+							class="{DISC} {FOCUS_RING}"
+						>
+							<slot.entry.icon size={28} strokeWidth={2.5} aria-hidden="true" />
+						</button>
+					{:else}
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
+						<a
+							href={resolveNavHref(slot.entry.href)}
+							aria-label={slot.entry.label}
+							aria-current={on ? 'page' : undefined}
+							class="{DISC} {FOCUS_RING}"
+						>
+							<slot.entry.icon size={28} strokeWidth={2.5} aria-hidden="true" />
+						</a>
+					{/if}
 				{:else if slot.kind === 'more'}
 					<button
 						type="button"

@@ -13,6 +13,8 @@
 	import CollectionSelector from '$lib/components/CollectionSelector.svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import FrameFlash from '$lib/components/shell/FrameFlash.svelte';
+	import ScanCamera from '$lib/components/camera/ScanCamera.svelte';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { listenToBleScanner } from '$lib/scan/scanRouter.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { collectionStore } from '$lib/stores/collection.svelte';
@@ -359,6 +361,11 @@
 	{#if phoneShell}
 		<TabBar {nav} {path} />
 		<MoreSheet entries={nav.more} {path} />
+	{/if}
+
+	<!-- The full-screen camera scan (Scan button), over the shell; toasts and the flash stay above -->
+	{#if isAuthenticated && cameraScan.mode}
+		<ScanCamera mode={cameraScan.mode} />
 	{/if}
 
 	<!-- Toast notifications -->

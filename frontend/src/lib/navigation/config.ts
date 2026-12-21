@@ -45,6 +45,9 @@ export type NavId =
 	| 'chat'
 	| 'settings';
 
+/** What a destination opens in place instead of navigating. */
+export type NavAction = 'camera';
+
 /** Groups of the desktop sidebar, top to bottom. */
 export type SidebarGroup = 'top' | 'do' | 'check' | 'find' | 'ask' | 'foot';
 
@@ -58,6 +61,11 @@ export interface NavDestination {
 	title?: string;
 	/** Link target, or one computed from the context (the onboarding step). */
 	href: string | ((ctx: NavContext) => string);
+	/**
+	 * Opens something in place instead of following `href`: `camera` is the full-screen camera
+	 * scan (`cameraScan.open()`); the shell draws a button, not a link.
+	 */
+	action?: NavAction;
 	icon: PartIcon;
 	/** Path prefixes that belong to this destination; `'/'` matches only Home itself. */
 	activeRoutes: readonly string[];
@@ -90,6 +98,8 @@ export interface NavEntry {
 	tabLabel: string;
 	title: string;
 	href: string;
+	/** When set, the entry is a button that opens this instead of a link to `href`. */
+	action?: NavAction;
 	icon: PartIcon;
 	activeRoutes: readonly string[];
 	disabled: boolean;
@@ -119,9 +129,11 @@ export const NAV_DESTINATIONS: Readonly<Record<NavId, NavDestination>> = {
 	scan: {
 		id: 'scan',
 		label: 'Scan',
+		// Opens the full-screen camera in place; `/scan?code=` is only a redirect, not a page.
 		href: '/scan',
+		action: 'camera',
 		icon: ScanLine,
-		activeRoutes: ['/scan'],
+		activeRoutes: [],
 		touchOnly: true,
 		sidebarGroup: 'do',
 	},
@@ -228,6 +240,7 @@ export function resolveDestination(id: NavId, ctx: NavContext): NavEntry | null 
 		tabLabel: d.tabLabel ?? d.label,
 		title: d.title ?? d.label,
 		href: typeof d.href === 'function' ? d.href(ctx) : d.href,
+		action: d.action,
 		icon: d.icon,
 		activeRoutes: d.activeRoutes,
 		disabled,

@@ -4,7 +4,13 @@
  * adds its open flag and its case in `handle` here, and its sheet in `BulkActionSheets.svelte`;
  * the screens stay as they are.
  */
-import { moveSpec, type BulkActionSpec, type BulkTarget } from '$lib/services/bulkActions';
+import {
+	moveSpec,
+	notGoneSpec,
+	returnedSpec,
+	type BulkActionSpec,
+	type BulkTarget,
+} from '$lib/services/bulkActions';
 import { bulkRunner } from '$lib/services/bulkRunner.svelte';
 import { bulkPrintTags } from '$lib/workflows/bulkPrintTags.svelte';
 import type { BulkActionHandler } from './actions';

@@ -8,13 +8,7 @@
 	import AddTagSheet from '$lib/components/state-sheets/AddTagSheet.svelte';
 	import RemoveTagSheet from '$lib/components/state-sheets/RemoveTagSheet.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
-	import {
-		addTagSpec,
-		deleteSpec,
-		goneSpec,
-		removeTagSpec,
-		tagsOn,
-	} from '$lib/services/bulkActions';
+	import { addTagSpec, deleteSpec, removeTagSpec, tagsOn } from '$lib/services/bulkActions';
 	import type { BulkActions } from '$lib/selection/bulkActions.svelte';
 	import type { Selection } from '$lib/selection/selection.svelte';
 	import { bulkRunner } from '$lib/services/bulkRunner.svelte';

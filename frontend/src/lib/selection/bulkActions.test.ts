@@ -48,4 +48,14 @@ describe('BulkActions', () => {
 		bulk.handle('move');
 		expect(bulk.movePicking).toBe(true);
 	});
+
+	it('Lend opens its sheet; Returned and Not gone after all go straight to the runner', () => {
+		const { bulk } = setup();
+		bulk.handle('lend');
+		expect(bulk.lendOpen).toBe(true);
+		h.propose.mockClear();
+		bulk.handle('returned');
+		bulk.handle('notGone');
+		expect(h.propose).toHaveBeenCalledTimes(2);
+	});
 });

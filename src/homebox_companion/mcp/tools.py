@@ -29,6 +29,7 @@ from ..homebox.views import ItemView, LocationView, add_tree_urls
 from ..search import SearchIndex, search
 from .item_search import SearchFilterParams, SearchRefused, build_query, current_search_index, item_entry
 from .item_states import GoneDetails, GoneReason, ItemStateRefused, ItemStates, StateChanged, current_item_states
+from .locations import LocationRefused, Locations, current_locations
 from .types import Tool, ToolParams, ToolPermission, ToolResult, current_today
 
 if TYPE_CHECKING:
@@ -965,6 +966,13 @@ class UpdateItemTool:
         return ToolResult(success=True, data=result)
 
 
+def _locations() -> Locations:
+    locations = current_locations()
+    if locations is None:
+        raise LocationRefused("Location changes are not available here")
+    return locations
+
+
 @register_tool
 @dataclass(frozen=True)
 class CreateLocationTool:
@@ -988,12 +996,12 @@ class CreateLocationTool:
         token: str,
         params: Params,
     ) -> ToolResult:
-        result = await client.create_location(
-            token,
-            name=params.name,
-            description=params.description,
-            parent_id=params.parent_id,
-        )
+        try:
+            result = await _locations().create(
+                client, token, name=params.name, description=params.description, parent_id=params.parent_id
+            )
+        except LocationRefused as e:
+            return ToolResult(success=False, error=str(e))
         logger.info(f"create_location created location: {result.get('name', 'unknown')}")
         return ToolResult(success=True, data=result)
 
@@ -1056,20 +1064,19 @@ class UpdateLocationTool:
         token: str,
         params: Params,
     ) -> ToolResult:
-        # A full-replace PUT of the location as it is, with only the given changes (a rename keeps
-        # its Asset ID, notes and custom fields). The move guard and the location service come to
-        # the chat tools in spec #43 (ticket #121).
-        current = await client.get_item(token, params.location_id)
-        payload = entity_update_payload(current)
+        changes: dict[str, Any] = {}
         if params.name is not None:
-            payload["name"] = params.name
+            changes["name"] = params.name
         if params.description is not None:
-            payload["description"] = params.description
+            changes["description"] = params.description
         if params.clear_parent:
-            payload["parentId"] = None
+            changes["parentId"] = None
         elif params.parent_id is not None:
-            payload["parentId"] = params.parent_id
-        result = await client.update_item(token, params.location_id, payload)
+            changes["parentId"] = params.parent_id
+        try:
+            result = await _locations().update(client, token, params.location_id, changes)
+        except LocationRefused as e:
+            return ToolResult(success=False, error=str(e))
         logger.info(f"update_location updated location: {result.get('name', 'unknown')}")
         return ToolResult(success=True, data=result)
 
@@ -1221,7 +1228,10 @@ class DeleteLocationTool:
     """Delete a location from Homebox."""
 
     name: str = "delete_location"
-    description: str = "Delete a location from Homebox. This action cannot be undone."
+    description: str = (
+        "Delete an empty location from Homebox. This action cannot be undone. A location that still "
+        "holds items or sub-locations is refused with the reason; move or delete those first."
+    )
     permission: ToolPermission = ToolPermission.DESTRUCTIVE
 
     class Params(ToolParams):
@@ -1233,6 +1243,9 @@ class DeleteLocationTool:
         token: str,
         params: Params,
     ) -> ToolResult:
-        await client.delete_location(token, params.location_id)
+        try:
+            await _locations().delete(client, token, params.location_id, current_today())
+        except LocationRefused as e:
+            return ToolResult(success=False, error=str(e))
         logger.info(f"delete_location deleted location: {params.location_id}")
         return ToolResult(success=True, data={"deleted_id": params.location_id})

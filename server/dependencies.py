@@ -200,6 +200,7 @@ class ToolExecutorHolder:
         """
         from homebox_companion.mcp.executor import ToolExecutor
         from server.services.item_state_tools import ItemStateTools
+        from server.services.location_tools import LocationTools
 
         current_client_id = id(client)
 
@@ -210,6 +211,7 @@ class ToolExecutorHolder:
             self._executor = ToolExecutor(
                 client,
                 item_states=ItemStateTools(get_borrowers),
+                locations=LocationTools(),
                 search_index=_search_index_for_tools,
             )
             self._client_id = current_client_id

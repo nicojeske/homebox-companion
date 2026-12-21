@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 from server.schemas.item_state import ItemState
-from server.schemas.items import ItemPathSegment
+from server.schemas.items import ItemPathSegment, ItemTagRef
 from server.schemas.location_overview import LocationPhoto
 from server.schemas.search import SearchIndexStatus
 
@@ -47,6 +47,10 @@ class LocationPageItem(BaseModel):
     assetId: str | None = None
     state: ItemState
     subLocation: ItemPathSegment | None = None
+    tags: list[ItemTagRef] = Field(default_factory=list)
+    """For the bulk actions (Add tag, Remove tag): what the item carries."""
+    locationId: str | None = None
+    """The location the item is in itself (a bulk Move's skip estimate)."""
 
 
 class LocationPageResponse(BaseModel):

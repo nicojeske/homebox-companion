@@ -22,6 +22,8 @@ export interface BulkTarget {
 	parentId?: string | null;
 	/** The Tags it carries, when known (a Search hit's), for the tag actions' confirm sheet. */
 	tags?: TagRef[];
+	/** Its asset ID, when known (Print tags, and Delete's "asset tags become spare" line). */
+	assetId?: string | null;
 }
 
 export type BulkActionSpec =

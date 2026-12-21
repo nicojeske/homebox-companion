@@ -86,3 +86,16 @@ export function setTileKind(
 	if (kind === 'several' && record.marks.tile === tileId) markNewestOneThing(record);
 	return true;
 }
+
+/** Give a one-thing tile its tag number; false when the tile is gone, several things or numbered. */
+export function setTileNumber(record: ShelfSessionRecord, tileId: string, number: string): boolean {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile || tile.kind !== 'one' || tile.number) return false;
+	tile.number = number;
+	return true;
+}
+
+/** Print tag shows on a one-thing tile that holds no number yet. */
+export function canPrintTag(tile: ShelfTileRecord): boolean {
+	return tile.kind === 'one' && !tile.number;
+}

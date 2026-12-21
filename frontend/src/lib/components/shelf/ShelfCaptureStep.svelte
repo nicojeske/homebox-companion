@@ -12,6 +12,7 @@
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import TilePhoto from './TilePhoto.svelte';
+	import TilePrintTag from './TilePrintTag.svelte';
 
 	/**
 	 * Capture (spec #46): "Photograph what's here", the shelf's location row and a grid of tiles.
@@ -148,6 +149,7 @@
 					<Ellipsis size={18} aria-hidden="true" />
 				</button>
 				{#if tile.kind === 'one' && !tile.analysed}
+					<TilePrintTag tileId={tile.id} />
 					<button
 						type="button"
 						class="flex w-full items-center justify-center gap-xs border-t border-ruled-line py-sm text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING} {TOUCH_HIT_AREA}"

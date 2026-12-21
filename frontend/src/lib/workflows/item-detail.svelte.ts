@@ -621,10 +621,18 @@ export class ItemDetailWorkflow {
 		}
 	}
 
+	/**
+	 * Delete a photo. Homebox leaves an item without a primary photo when the primary one goes,
+	 * so the next photo (upload order) becomes primary and the card keeps a photo.
+	 */
 	async deleteAttachment(attachmentId: string): Promise<boolean> {
 		if (!this._item) return false;
+		const { id, attachments } = this._item;
+		const wasPrimary = attachments.some((a) => a.id === attachmentId && a.primary);
+		const next = attachments.find((a) => a.id !== attachmentId && a.type === 'photo');
 		try {
-			await itemsApi.deleteAttachment(this._item.id, attachmentId);
+			await itemsApi.deleteAttachment(id, attachmentId);
+			if (wasPrimary && next) await itemsApi.setPrimaryAttachment(id, next.id, true);
 			await this.refresh();
 			return true;
 		} catch (error) {

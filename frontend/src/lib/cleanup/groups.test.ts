@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GroupMember, ProblemGroup } from '$lib/api/cleanup';
+import type { GroupMember, GroupPlace, ProblemGroup } from '$lib/api/cleanup';
 import { groupDismissals, groupReasonText, groupTitle, pairDismissals } from './groups';
 
 const member = (itemId: string, name = 'USB-C Kabel'): GroupMember => ({
@@ -15,6 +15,7 @@ const group = (ids: string[], reasons = ['name'], name?: string): ProblemGroup =
 	id: ids[0],
 	members: ids.map((id) => member(id, name)),
 	reasons,
+	places: [],
 });
 
 describe('Cleanup groups', () => {
@@ -37,6 +38,44 @@ describe('Cleanup groups', () => {
 		);
 		expect(groupReasonText(group(['a', 'b'], ['serial']))).toBe('Same serial number');
 		expect(groupReasonText(group(['a', 'b'], ['name']))).toBe('Similar name');
+	});
+
+	describe('Messy locations', () => {
+		const place = (id: string, name: string): GroupPlace => ({
+			id,
+			name,
+			path: ['Kitchen', name],
+			itemCount: 0,
+			goneCount: 0,
+		});
+		const locations = (ids: string[], reasons: string[]): ProblemGroup => ({
+			kind: 'location',
+			id: ids[0],
+			members: [],
+			reasons,
+			places: ids.map((id) => place(id, id === 'a' ? 'Garage' : `Garage ${id}`)),
+		});
+
+		it('titles a set by its size and first name, an empty one by its name', () => {
+			expect(groupTitle(locations(['a', 'b'], ['name']))).toBe('2 locations: Garage');
+			expect(groupTitle(locations(['a'], ['empty']))).toBe('Garage');
+		});
+
+		it('says why in words', () => {
+			expect(groupReasonText(locations(['a', 'b'], ['name']))).toBe('Similar name');
+			expect(groupReasonText(locations(['a'], ['empty']))).toBe('Empty');
+		});
+
+		it('dismisses a set as every pair and an empty location as itself', () => {
+			expect(groupDismissals(locations(['a', 'b', 'c'], ['name']))).toEqual([
+				{ kind: 'messy_location', subject: ['a', 'b'] },
+				{ kind: 'messy_location', subject: ['a', 'c'] },
+				{ kind: 'messy_location', subject: ['b', 'c'] },
+			]);
+			expect(groupDismissals(locations(['a'], ['empty']))).toEqual([
+				{ kind: 'empty_location', subject: ['a'] },
+			]);
+		});
 	});
 });
 

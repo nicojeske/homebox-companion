@@ -66,12 +66,14 @@ const GROUPS: ProblemGroup[] = [
 		id: 'g1',
 		members: ['g1', 'g2', 'g3'].map((i) => member(i)),
 		reasons: ['name'],
+		places: [],
 	},
 	{
 		kind: 'duplicate',
 		id: 'h1',
 		members: [member('h1', 'Drill'), member('h2', 'Drill')],
 		reasons: ['barcode'],
+		places: [],
 	},
 ];
 

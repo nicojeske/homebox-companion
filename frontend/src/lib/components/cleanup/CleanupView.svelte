@@ -10,6 +10,8 @@
 	import { untrack } from 'svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import { cleanupHref } from '$lib/cleanup/kinds';
+	import { oneAtATimeHref } from '$lib/cleanup/queue';
+	import Chip from '$lib/components/Chip.svelte';
 	import { CleanupSelection } from '$lib/cleanup/cleanupSelection.svelte';
 	import { cleanupScreen } from '$lib/cleanup/layout';
 	import { CLEANUP_KINDS, type CleanupKindId } from '$lib/cleanup/kinds';
@@ -28,6 +30,7 @@
 	import FixPane from './FixPane.svelte';
 	import GroupFix from './GroupFix.svelte';
 	import CompareView from './compare/CompareView.svelte';
+	import LocationGroupFix from './LocationGroupFix.svelte';
 	import KindDrawers from './KindDrawers.svelte';
 	import KindList from './KindList.svelte';
 	import ScopeChip from './ScopeChip.svelte';
@@ -128,6 +131,13 @@
 		<p class="font-interface text-section-tab text-ink">
 			<strong>{headline}</strong> Nothing here blocks anything.
 		</p>
+		{#if page.total > 0}
+			<div>
+				<Chip href={resolveNavHref(oneAtATimeHref({ in: page.scope }))}
+					>Go through them one at a time</Chip
+				>
+			</div>
+		{/if}
 		{#if withKinds}
 			<div class="mt-sm">
 				<KindDrawers countOf={(id) => page.countOf(id)} scope={page.scope} />
@@ -178,7 +188,18 @@
 			<BackLink href={listHref} label={page.kind?.label ?? 'Back'} />
 		{/if}
 		{#if page.kind?.groups}
-			{#if openGroup}
+			{#if openGroup && openGroup.kind === 'location'}
+				<LocationGroupFix
+					group={openGroup}
+					dismissLabel={page.kind.dismissLabel}
+					onclose={device.isWide ? () => go(listHref) : undefined}
+					ondismiss={(group) => void dismiss(group.id)}
+					onchanged={async () => {
+						await page.reload();
+						if (!page.groupRows.some((g) => g.id === subject)) go(listHref);
+					}}
+				/>
+			{:else if openGroup}
 				<GroupFix
 					group={openGroup}
 					dismissLabel={page.kind.dismissLabel}
@@ -186,11 +207,13 @@
 					ondismiss={(group) => void dismiss(group.id)}
 				>
 					{#snippet body(group)}
-						<CompareView
-							ids={group.members.map((m) => m.itemId)}
-							onchange={() => void page.reload()}
-							onnotduplicates={() => void dismiss(group.id)}
-						/>
+						{#if group.kind === 'duplicate'}
+							<CompareView
+								ids={group.members.map((m) => m.itemId)}
+								onchange={() => void page.reload()}
+								onnotduplicates={() => void dismiss(group.id)}
+							/>
+						{/if}
 					{/snippet}
 				</GroupFix>
 			{/if}

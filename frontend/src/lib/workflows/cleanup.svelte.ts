@@ -57,6 +57,9 @@ export interface DismissedEntry {
 	name: string;
 }
 
+/** Dismissal kinds whose subject is a pair (named by both). */
+const PAIR_KINDS = new Set(['duplicate', 'messy_location']);
+
 const PROBLEM_OF_KIND: Record<string, ItemProblem | undefined> = {
 	not_tagged: 'not_tagged',
 	no_photo: 'no_photo',
@@ -211,7 +214,7 @@ export class CleanupPage {
 	 * returns the group to open next, or throws with everything put back.
 	 */
 	async dismissGroup(group: ProblemGroup): Promise<string | null> {
-		const kind = this.kind;
+		const kind = this.kind ?? CLEANUP_KINDS.find((k) => k.groups === group.kind);
 		const ids = this.groupRows.map((g) => g.id);
 		const at = ids.indexOf(group.id);
 		const next = ids[at + 1] ?? ids[at - 1] ?? null;
@@ -280,11 +283,11 @@ export class CleanupPage {
 	/** Read every dismissal and the names of what they are about. */
 	async loadDismissed(): Promise<void> {
 		const list = await this.deps.dismissals.list();
-		// A pair (Likely duplicate) is named by both its items; others by their first subject.
+		// A pair (Likely duplicate, Messy locations) is named by both its subjects; others by their first subject.
 		const names = await Promise.all(
 			list.map(async (d) => {
 				const found = await Promise.all(
-					(d.kind === 'duplicate' ? d.subject : d.subject.slice(0, 1)).map((id) =>
+					(PAIR_KINDS.has(d.kind) ? d.subject : d.subject.slice(0, 1)).map((id) =>
 						this.deps.holderName(id).catch(() => null)
 					)
 				);
@@ -295,7 +298,7 @@ export class CleanupPage {
 			dismissal,
 			kind: PROBLEM_OF_KIND[dismissal.kind]
 				? kindOfProblem(dismissal.kind as ItemProblem)
-				: CLEANUP_KINDS.find((k) => k.groups === dismissal.kind),
+				: CLEANUP_KINDS.find((k) => k.dismissals?.includes(dismissal.kind)),
 			name: names[i],
 		}));
 		this.dismissedLoaded = true;

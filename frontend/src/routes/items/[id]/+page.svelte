@@ -21,7 +21,6 @@
 	import Modal from '$lib/components/Modal.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import AttachmentGallery from '$lib/components/AttachmentGallery.svelte';
-	import BleScannerChip from '$lib/components/BleScannerChip.svelte';
 	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
 	import { items as itemsApi } from '$lib/api/items';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
@@ -234,7 +233,6 @@
 	<div class="flex min-h-screen flex-col gap-lg pb-section pt-sm font-interface text-ink">
 		<div class="flex items-center justify-between gap-md">
 			<BackLink href="/browse" label="Back to Browse" />
-			<BleScannerChip />
 		</div>
 
 		{#if itemDetailWorkflow.isLoading}

@@ -10,10 +10,16 @@
  */
 import { items as itemsApi } from '$lib/api/items';
 import { ApiError } from '$lib/api/client';
-import { customFields as customFieldsApi, type CustomFieldDefinition } from '$lib/api/settings';
+import { itemFill } from '$lib/api/itemFill';
+import {
+	customFields as customFieldsApi,
+	getConfig,
+	type CustomFieldDefinition,
+} from '$lib/api/settings';
 import { showToast } from '$lib/stores/ui.svelte';
 import { createLogger } from '$lib/utils/logger';
 import { itemRow, rowChange } from '$lib/utils/itemRows';
+import { openTagSuggestions, rowSuggestions, type RowSuggestions } from '$lib/utils/photoFill';
 import { assetIdNumber, formatAssetId, isTagged } from '$lib/utils/assetId';
 import {
 	pairUp,
@@ -35,6 +41,12 @@ const PRINTED_TOAST_MS = 10_000;
 
 /** The open-row key of the Tag picker: it counts as the page's one open row. */
 export const TAGS_ROW = 'tags';
+
+/** "Fill empty fields from photos": idle, the AI reading, done (suggestions may be empty), failed. */
+export type FillStatus = 'idle' | 'running' | 'done' | 'failed';
+
+/** Why the Fill link is disabled when the server has no LLM key. */
+export const AI_UNAVAILABLE_REASON = 'AI is not set up. Add a model in Settings.';
 
 export class ItemDetailWorkflow {
 	readonly #tagPrint: Pick<TagPrintService, 'print' | 'reprintLastAction'>;
@@ -63,6 +75,14 @@ export class ItemDetailWorkflow {
 	private _isSaving = $state(false);
 	private _isPrinting = $state(false);
 	private _error = $state<string | null>(null);
+
+	// "Fill empty fields from photos": suggestions only, kept until the page is left.
+	private _fillStatus = $state<FillStatus>('idle');
+	private _fillRows = $state<RowSuggestions>({});
+	private _fillTags = $state<string[]>([]);
+	private _fillPhotos = $state(0);
+	private _aiUnavailable = $state<string | null>(null);
+	private _fillAbort: AbortController | null = null;
 
 	/** Monotonic token to discard stale responses from superseded loads (e.g. rapid back/forward). */
 	private _loadToken = 0;
@@ -99,6 +119,30 @@ export class ItemDetailWorkflow {
 		return this._customFieldDefs.map((def) => def.name);
 	}
 
+	get fillStatus(): FillStatus {
+		return this._fillStatus;
+	}
+
+	/** Photos the last Fill call looked at (for "Looking at 3 photos…"). */
+	get fillPhotos(): number {
+		return this._fillPhotos;
+	}
+
+	/** Offered values by row key; the page shows one only while its row is still empty. */
+	get fillRows(): RowSuggestions {
+		return this._fillRows;
+	}
+
+	/** Suggested Tag names the item does not carry yet. */
+	get fillTags(): string[] {
+		return this._item ? openTagSuggestions(this._fillTags, this._item) : [];
+	}
+
+	/** The reason AI is unavailable (no model configured), or null when it can run. */
+	get aiUnavailable(): string | null {
+		return this._aiUnavailable;
+	}
+
 	get isLoading(): boolean {
 		return this._isLoading;
 	}
@@ -127,6 +171,7 @@ export class ItemDetailWorkflow {
 
 	async load(itemId: string): Promise<void> {
 		const token = ++this._loadToken;
+		if (this._item && this._item.id !== itemId) this.clearFill();
 		this._isLoading = true;
 		this._error = null;
 
@@ -255,6 +300,84 @@ export class ItemDetailWorkflow {
 		} catch (error) {
 			log.warn('Could not reload the item after Move tag here', error);
 		}
+	}
+
+	// =========================================================================
+	// FILL EMPTY FIELDS FROM PHOTOS
+	// =========================================================================
+
+	/** Ask the server whether AI can run; unknown (config unreachable) counts as available. */
+	async checkAi(): Promise<void> {
+		try {
+			const config = await getConfig();
+			this._aiUnavailable = config.llm_configured === false ? AI_UNAVAILABLE_REASON : null;
+		} catch (error) {
+			log.debug('Could not read the AI status', error);
+		}
+	}
+
+	/** Read the item's photos and keep what the server offers for its empty fields. */
+	async runFill(photoCount: number): Promise<void> {
+		const item = this._item;
+		if (!item || this._fillStatus === 'running') return;
+		this._fillAbort?.abort();
+		const abort = (this._fillAbort = new AbortController());
+		this._fillStatus = 'running';
+		this._fillPhotos = photoCount;
+		try {
+			const result = await itemFill.fromPhotos(item.id, abort.signal);
+			if (abort.signal.aborted) return;
+			this._fillRows = rowSuggestions(result.suggestions);
+			this._fillTags = result.suggestions.tags;
+			this._fillStatus = 'done';
+		} catch (error) {
+			if (abort.signal.aborted) return;
+			log.error('Fill from photos failed', error);
+			this._fillStatus = 'failed';
+		}
+	}
+
+	/** True when the last run came back with nothing left to offer. */
+	get fillEmpty(): boolean {
+		return (
+			this._fillStatus === 'done' &&
+			Object.keys(this._fillRows).length === 0 &&
+			this.fillTags.length === 0
+		);
+	}
+
+	/** x on a pill: drop the offered value (the field stays empty). */
+	dismissFill(key: string): void {
+		const { [key]: _gone, ...rest } = this._fillRows;
+		this._fillRows = rest;
+	}
+
+	/** x on a suggested Tag. */
+	dismissFillTag(name: string): void {
+		this._fillTags = this._fillTags.filter((tag) => tag !== name);
+	}
+
+	/** "use" on a pill: save the value like an inline check; a refusal shows as a toast. */
+	async useFill(key: string): Promise<boolean> {
+		const value = this._fillRows[key];
+		if (value === undefined) return false;
+		const saved = await this.saveRow(key, value);
+		if (saved) {
+			this.dismissFill(key);
+		} else {
+			showToast(this._rowError ?? 'Could not save. Try again.', 'error');
+			this._rowError = null;
+		}
+		return saved;
+	}
+
+	private clearFill(): void {
+		this._fillAbort?.abort();
+		this._fillAbort = null;
+		this._fillStatus = 'idle';
+		this._fillRows = {};
+		this._fillTags = [];
+		this._fillPhotos = 0;
 	}
 
 	// =========================================================================
@@ -442,6 +565,7 @@ export class ItemDetailWorkflow {
 	/** Clear all state — call when leaving the detail page. */
 	reset(): void {
 		this._loadToken++; // Invalidate any in-flight load
+		this.clearFill();
 		this._item = null;
 		this._customFieldDefs = [];
 		this._openRow = null;

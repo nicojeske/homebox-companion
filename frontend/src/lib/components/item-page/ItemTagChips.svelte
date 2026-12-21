@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Pencil, Plus, Tag as TagIcon } from 'lucide-svelte';
-	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { Pencil, Plus, Tag as TagIcon, X } from 'lucide-svelte';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { TagPicker } from '$lib/components/tag-picker';
 	import { device } from '$lib/stores/device.svelte';
 	import { itemDetailWorkflow, TAGS_ROW } from '$lib/workflows/item-detail.svelte';
@@ -18,9 +18,11 @@
 	interface Props {
 		tags: ItemTagRef[];
 		suggestions?: string[];
+		/** x on a suggested chip (#93): the caller drops that name from `suggestions`. */
+		ondismiss?: (name: string) => void;
 	}
 
-	let { tags, suggestions = [] }: Props = $props();
+	let { tags, suggestions = [], ondismiss }: Props = $props();
 
 	const open = $derived(itemDetailWorkflow.openRowKey === TAGS_ROW);
 	let offered = $state<string | undefined>(undefined);
@@ -79,7 +81,7 @@
 			{#if suggestions.length > 0}
 				<ul class="flex flex-wrap gap-xs" aria-label="Suggested tags">
 					{#each suggestions as name (name)}
-						<li>
+						<li class="inline-flex items-center gap-xs">
 							<button
 								type="button"
 								class="inline-flex min-h-9 items-center gap-xs rounded-control border border-dashed border-ink-pencil px-md text-label font-semibold text-ink-faded hover:text-ink {FOCUS_RING}"
@@ -88,6 +90,16 @@
 								<Plus size={14} />
 								{name}
 							</button>
+							{#if ondismiss}
+								<button
+									type="button"
+									class="relative rounded-tag p-xs text-ink-pencil hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+									onclick={() => ondismiss(name)}
+									aria-label="Dismiss suggested tag {name}"
+								>
+									<X size={14} />
+								</button>
+							{/if}
 						</li>
 					{/each}
 				</ul>

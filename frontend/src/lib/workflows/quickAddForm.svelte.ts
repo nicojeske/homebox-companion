@@ -144,6 +144,30 @@ export class QuickAddForm {
 		this.fill('description', product.description ?? '', 'lookup');
 	}
 
+	/**
+	 * A different barcode replaces the one looked up: forget its answer and take back what it
+	 * filled. Only a value still equal to what the lookup gave goes (a field you edited has no
+	 * Lookup chip); Lookup pills of the old answer go too, so the new answer starts clean.
+	 */
+	dropLookupValues(): void {
+		const old = this._lookup?.status === 'hit' ? this._lookup.product : null;
+		const given: Partial<Record<FieldName, string | null | undefined>> = {
+			name: old?.title,
+			manufacturer: old?.brand,
+			model: old?.model,
+			description: old?.description,
+		};
+		for (const [name, value] of Object.entries(given) as [FieldName, string | null | undefined][]) {
+			const f = this.fields[name];
+			if (value && f.source === 'lookup' && f.value.trim() === value.trim()) {
+				f.value = '';
+				f.source = null;
+			}
+			f.pills = f.pills.filter((p) => p.source !== 'lookup');
+		}
+		this._lookup = null;
+	}
+
 	/** The user typing: sets the value and drops the chip. */
 	type(name: FieldName, value: string): void {
 		const f = this.fields[name];

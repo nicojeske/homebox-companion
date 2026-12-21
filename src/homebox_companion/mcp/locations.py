@@ -35,6 +35,10 @@ class Locations(Protocol):
 
     async def delete(self, client: HomeboxClient, token: str, location_id: str, today: date) -> None: ...
 
+    async def catch_all_ids(self, client: HomeboxClient, token: str) -> frozenset[str]:
+        """The group's locations flagged as Catch-all locations. Read only: chat has no tool to set it."""
+        ...
+
 
 _locations: ContextVar[Locations | None] = ContextVar("locations", default=None)
 

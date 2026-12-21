@@ -19,6 +19,7 @@ Usage:
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
@@ -44,6 +45,7 @@ class LocationView(BaseModel):
     name: str
     description: str = ""
     item_count: int = Field(default=0, serialization_alias="itemCount")
+    catch_all: bool = Field(default=False, serialization_alias="catchAll")
     children: list[LocationView] = Field(default_factory=list)
 
     @computed_field
@@ -53,16 +55,18 @@ class LocationView(BaseModel):
         return f"{settings.effective_link_base_url}/location/{self.id}"
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> LocationView:
+    def from_dict(cls, data: dict[str, Any], catch_all: Collection[str] = ()) -> LocationView:
         """Create a LocationView from an API response dictionary.
 
         Uses custom parsing instead of model_validate() to:
         - Recursively convert children to LocationView instances
         - Ensure computed URL field is available on serialization
+
+        ``catch_all``: ids of the locations flagged as Catch-all locations (kept by the app).
         """
         # Recursively parse children
         children_data = data.get("children", [])
-        children = [cls.from_dict(child) for child in children_data] if children_data else []
+        children = [cls.from_dict(child, catch_all) for child in children_data] if children_data else []
 
         # Validate required fields - log warnings but don't fail
         location_id = data.get("id") or ""
@@ -77,6 +81,7 @@ class LocationView(BaseModel):
             name=location_name,
             description=data.get("description") or "",
             item_count=data.get("itemCount", 0),
+            catch_all=location_id in catch_all,
             children=children,
         )
 

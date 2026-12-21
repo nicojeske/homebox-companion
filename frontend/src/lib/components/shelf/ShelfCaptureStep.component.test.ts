@@ -142,3 +142,25 @@ describe('ShelfCaptureStep', () => {
 		await waitFor(() => expect(screen.queryByRole('button', { name: 'Print tag' })).toBeNull());
 	});
 });
+
+describe('ShelfCaptureStep Find items', () => {
+	it('counts the tiles not yet read and calls onfind', async () => {
+		const onfind = vi.fn();
+		render(ShelfCaptureStep, { onfind });
+		await shoot('a.jpg');
+		await shoot('b.jpg');
+		await screen.findByLabelText(/Tile 2: /);
+		await fireEvent.click(screen.getByRole('button', { name: /Find items in 2 tiles/ }));
+		expect(onfind).toHaveBeenCalled();
+	});
+
+	it('shows progress and Cancel while it runs', async () => {
+		const oncancel = vi.fn();
+		render(ShelfCaptureStep, { onfind: () => {}, finding: { done: 1, total: 3 }, oncancel });
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: /);
+		expect(screen.getByText(/Reading tile 2 of 3/)).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(oncancel).toHaveBeenCalled();
+	});
+});

@@ -8,6 +8,7 @@
  *
  * Tags (#116) hook in through `onAnswer`, which gets the whole answer (`tag_ids`, `suggested_tags`).
  */
+import type { BarcodeLookup } from '$lib/api/barcode';
 import { vision } from '$lib/api/vision';
 import type { DetectedItem } from '$lib/types';
 import { untrack } from 'svelte';
@@ -37,6 +38,25 @@ function answerFields(item: DetectedItem): [FieldName, string][] {
 		['price', price != null && price > 0 ? String(price) : ''],
 		['notes', item.notes ?? ''],
 	];
+}
+
+/**
+ * What a barcode lookup found, worded for the AI to confirm or correct from the photos; undefined
+ * without a hit. Quick-add and the shelf scan's per-tile analysis (#170) share it.
+ */
+export function lookupContext(lookup: BarcodeLookup | null): string | undefined {
+	if (lookup?.status !== 'hit' || !lookup.product) return undefined;
+	const { title, brand, model, category } = lookup.product;
+	const known = [
+		['Title', title],
+		['Brand', brand],
+		['Model', model],
+		['Category', category],
+	]
+		.filter(([, v]) => v)
+		.map(([k, v]) => `${k}: ${v}`)
+		.join('; ');
+	return `A barcode lookup found this product: ${known}. Use the photos to confirm or correct it.`;
 }
 
 export class QuickAddAi {
@@ -144,19 +164,7 @@ export class QuickAddAi {
 
 	/** What the barcode lookup found, for the AI to confirm or correct from the photos. */
 	private lookupContext(): string | undefined {
-		const lookup = this.form.lookup;
-		if (lookup?.status !== 'hit' || !lookup.product) return undefined;
-		const { title, brand, model, category } = lookup.product;
-		const known = [
-			['Title', title],
-			['Brand', brand],
-			['Model', model],
-			['Category', category],
-		]
-			.filter(([, v]) => v)
-			.map(([k, v]) => `${k}: ${v}`)
-			.join('; ');
-		return `A barcode lookup found this product: ${known}. Use the photos to confirm or correct it.`;
+		return lookupContext(this.form.lookup);
 	}
 
 	/**

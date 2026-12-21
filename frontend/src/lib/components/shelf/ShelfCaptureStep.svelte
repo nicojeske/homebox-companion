@@ -16,6 +16,7 @@
 	import {
 		DEFAULT_LIMITS,
 		markTile,
+		pendingTiles,
 		photoCount,
 		setTileKind,
 		type CaptureLimits,
@@ -32,13 +33,16 @@
 	 * Capture (spec #46): "Photograph what's here", the shelf's location row and a grid of tiles.
 	 * A tile is one thing by default (first photo, count, + photo, each photo removable) or
 	 * several things (a mark, no + photo). The Take photo tile starts a new tile from the camera
-	 * or the gallery. Find items is #170's: the sticky button is here, disabled until then.
+	 * or the gallery. The sticky Find items button reads the tiles not yet read (#170).
 	 */
 	interface Props {
-		/** Find items in the tiles (#170). Unset: the button stays disabled. */
+		/** Find items in the tiles not yet read. Unset: the button stays disabled. */
 		onfind?: () => void;
+		/** Set while Find items runs: tiles read so far and in all. */
+		finding?: { done: number; total: number } | null;
+		oncancel?: () => void;
 	}
-	let { onfind }: Props = $props();
+	let { onfind, finding = null, oncancel }: Props = $props();
 
 	const ACCEPT = 'image/jpeg,image/png,image/jpg,image/webp,image/heic,image/heif';
 
@@ -54,6 +58,7 @@
 	let target: string | null = null;
 
 	const tiles = $derived(shelfSession.record?.tiles ?? []);
+	const unread = $derived(shelfSession.record ? pendingTiles(shelfSession.record).length : 0);
 	const count = $derived(shelfSession.record ? photoCount(shelfSession.record) : 0);
 	const path = $derived(shelfSession.location ? locationStore.pathOf(shelfSession.location) : null);
 	const full = $derived(count >= limits.maxImages);
@@ -313,11 +318,24 @@
 	<div
 		class="bottom-nav-offset sticky z-30 -mx-gutter border-t border-card-edge bg-oak-raised px-gutter py-sm lg:bottom-0 lg:mx-0 lg:rounded-card lg:border"
 	>
-		<Button variant="primary" full disabled={tiles.length === 0 || !onfind} onclick={onfind}>
+		<Button
+			variant="primary"
+			full
+			disabled={unread === 0 || !onfind}
+			loading={finding !== null}
+			onclick={onfind}
+		>
 			<Sparkles size={18} aria-hidden="true" />
-			Find items in {tiles.length}
-			{tiles.length === 1 ? 'tile' : 'tiles'}
+			{#if finding}
+				Reading tile {Math.min(finding.done + 1, finding.total)} of {finding.total}…
+			{:else}
+				Find items in {unread}
+				{unread === 1 ? 'tile' : 'tiles'}
+			{/if}
 		</Button>
+		{#if finding && oncancel}
+			<Button variant="text" size="sm" full onclick={oncancel}>Cancel</Button>
+		{/if}
 	</div>
 </div>
 

@@ -4,7 +4,11 @@
  * first is primary) or several things (one photo, read into a card per item at Find items).
  * Number, barcode and the mark are filled by the scan tickets; the analysed flag by Find items.
  */
-import type { ShelfSessionRecord, ShelfTileRecord } from '$lib/services/shelfSessionStore';
+import type {
+	ShelfCardRecord,
+	ShelfSessionRecord,
+	ShelfTileRecord,
+} from '$lib/services/shelfSessionStore';
 
 export interface CaptureLimits {
 	maxImages: number;
@@ -106,4 +110,56 @@ export function setTileNumber(record: ShelfSessionRecord, tileId: string, number
 /** Print tag shows on a one-thing tile that holds no number yet. */
 export function canPrintTag(tile: ShelfTileRecord): boolean {
 	return tile.kind === 'one' && !tile.number;
+}
+
+/** The tiles Find items still has to read (never read, or the read failed), in tile order. */
+export function pendingTiles(record: ShelfSessionRecord): ShelfTileRecord[] {
+	return record.tiles.filter((t) => !t.analysed);
+}
+
+/** Puts a tile's cards in the list: tile order, and the AI's order inside a tile. Replaces any it had. */
+export function placeCards(
+	record: ShelfSessionRecord,
+	tileId: string,
+	cards: readonly ShelfCardRecord[]
+): void {
+	const order = (id: string) => record.tiles.findIndex((t) => t.id === id);
+	const own = order(tileId);
+	if (own < 0) return;
+	const rest = record.cards.filter((c) => c.tileId !== tileId);
+	let at = rest.findIndex((c) => order(c.tileId) > own);
+	if (at < 0) at = rest.length;
+	rest.splice(at, 0, ...cards);
+	record.cards = rest;
+}
+
+/** Records what reading a tile came to: its cards, or none (nothing found) or a failure. */
+export function setTileResult(
+	record: ShelfSessionRecord,
+	tileId: string,
+	result: { cards: readonly ShelfCardRecord[] } | { failed: true }
+): void {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile) return;
+	if ('failed' in result) {
+		tile.outcome = 'failed';
+		return;
+	}
+	placeCards(record, tileId, result.cards);
+	tile.analysed = true;
+	if (result.cards.length === 0) tile.outcome = 'empty';
+	else delete tile.outcome;
+}
+
+/**
+ * Remove (a failed or empty tile, or one removed from Review): the tile and its cards go.
+ * Returns the photo ids to delete from the store.
+ */
+export function removeTile(record: ShelfSessionRecord, tileId: string): string[] {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile) return [];
+	record.tiles = record.tiles.filter((t) => t.id !== tileId);
+	record.cards = record.cards.filter((c) => c.tileId !== tileId);
+	if (record.marks.tile === tileId) markNewestOneThing(record);
+	return [...tile.photoIds];
 }

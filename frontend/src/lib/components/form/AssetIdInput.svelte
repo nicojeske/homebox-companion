@@ -15,7 +15,7 @@
 	import QrScanner from '$lib/components/QrScanner.svelte';
 	import { resolveScannedCode } from '$lib/services/scanResolver';
 	import { parseScannedCode } from '$lib/utils/scanCode';
-	import { bleScanner } from '$lib/services/bleScanner.svelte';
+	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
@@ -56,14 +56,19 @@
 	}: Props = $props();
 
 	let showScanner = $state(false);
-	let unsubscribeBle: (() => void) | null = null;
+	let unregisterScanTask: (() => void) | null = null;
 
+	// While mounted, this field takes the scans over from the scan router (as a task), so a
+	// BLE scan fills it instead of opening what was scanned. Task modes replace this later.
 	onMount(() => {
-		unsubscribeBle = bleScanner.onScan(handleScan);
+		unregisterScanTask = scanRouter.registerTask({
+			label: 'Adding',
+			onCode: (_code, raw) => handleScan(raw),
+		});
 	});
 
 	onDestroy(() => {
-		unsubscribeBle?.();
+		unregisterScanTask?.();
 	});
 
 	$effect(() => {

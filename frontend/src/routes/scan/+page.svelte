@@ -20,7 +20,7 @@
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import { device } from '$lib/stores/device.svelte';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
-	import { scanToOpen } from '$lib/services/scanToOpen.svelte';
+	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { createLogger } from '$lib/utils/logger';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
@@ -34,10 +34,10 @@
 	let showQrScanner = $state(false);
 
 	// ---------------------------------------------------------------------------
-	// BLE scanner lifecycle - only listens while this page is mounted
+	// BLE scans reach the app-wide scan router on every screen, this one included;
+	// the camera and the ?code= deep link hand their codes to the same router.
 	// ---------------------------------------------------------------------------
 
-	let unsubscribeScan: (() => void) | null = null;
 	let destroyed = false;
 
 	onMount(async () => {
@@ -47,8 +47,6 @@
 
 		if (!routeGuards.scan()) return;
 		if (destroyed) return;
-
-		unsubscribeScan = bleScanner.onScan(handleScan);
 
 		// Deep link support: /scan?code=<raw scanned text>, for external scanners
 		// or a phone shortcut. Read once here (not reactively - re-navigating back
@@ -63,18 +61,12 @@
 
 	onDestroy(() => {
 		destroyed = true;
-		unsubscribeScan?.();
 	});
 
-	// ---------------------------------------------------------------------------
-	// Scan handler (shared between BLE, camera, and the ?code= deep link) -
-	// delegates to the shared scanToOpen service so /browse and /items/[id]
-	// use exactly the same resolve+navigate logic and re-entrancy guard.
-	// ---------------------------------------------------------------------------
-
+	/** A camera scan or the ?code= deep link: the scan router applies the scan rule. */
 	async function handleScan(rawText: string): Promise<void> {
 		showQrScanner = false;
-		await scanToOpen.handle(rawText);
+		await scanRouter.submit(rawText);
 	}
 
 	// ---------------------------------------------------------------------------
@@ -156,7 +148,7 @@
 
 				<!-- Camera fallback -->
 				<div class="mt-md border-t border-ruled-line pt-md">
-					<Button variant="line" full onclick={openCamera} disabled={scanToOpen.processing}>
+					<Button variant="line" full onclick={openCamera} disabled={scanRouter.busy}>
 						<Camera size={16} />
 						Scan with camera
 					</Button>
@@ -191,7 +183,7 @@
 			</Card>
 		</div>
 
-		{#if scanToOpen.processing}
+		{#if scanRouter.busy}
 			<p class="font-interface text-label text-ink-faded">Looking that up…</p>
 		{/if}
 	</div>

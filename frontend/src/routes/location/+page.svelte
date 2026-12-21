@@ -27,6 +27,7 @@
 	import BackLink from '$lib/components/BackLink.svelte';
 	import QrScanner from '$lib/components/QrScanner.svelte';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
+	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
 	import RecoveryBanner from '$lib/components/RecoveryBanner.svelte';
 	import type { SessionSummary } from '$lib/services/sessionPersistence';
@@ -65,6 +66,7 @@
 
 	// BLE Scanner
 	let unsubscribeScan: (() => void) | null = null;
+	let destroyed = false;
 
 	// Session recovery state
 	let hasRecovery = $state(false);
@@ -121,10 +123,17 @@
 		await locationNavigator.loadTree();
 		await fetchTags();
 
-		unsubscribeScan = bleScanner.onScan(handleScan);
+		// Picking a location takes the scans over from the scan router while this page is open (never
+		// after it closed: a task left registered would swallow every later scan).
+		if (destroyed) return;
+		unsubscribeScan = scanRouter.registerTask({
+			label: 'Adding',
+			onCode: (_code, raw) => handleScan(raw),
+		});
 	});
 
 	onDestroy(() => {
+		destroyed = true;
 		unsubscribeScan?.();
 	});
 

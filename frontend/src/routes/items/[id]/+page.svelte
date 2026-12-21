@@ -41,8 +41,6 @@
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { settingsService } from '$lib/workflows/settings.svelte';
 	import { getConfig } from '$lib/api/settings';
-	import { bleScanner } from '$lib/services/bleScanner.svelte';
-	import { scanToOpen } from '$lib/services/scanToOpen.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { createLogger } from '$lib/utils/logger';
@@ -108,16 +106,9 @@
 		photosSection?.focus({ preventScroll: true });
 	}
 
-	// ---------------------------------------------------------------------------
-	// BLE scanner lifecycle - listens live while this page is mounted, so
-	// scanning another item's tag jumps straight to it. Guarded on `isEditing`
-	// rather than unsubscribed/resubscribed on mode change: `AssetIdInput` is
-	// only mounted in the edit-mode branch below, so the two handlers are
-	// never both live for the same scan - in edit mode the scan fills the
-	// asset ID field exactly as before, in view mode it navigates.
-	// ---------------------------------------------------------------------------
-
-	let unsubscribeScan: (() => void) | null = null;
+	// Scans reach this page through the app-wide scan router: in view mode the scan rule
+	// opens what was scanned; in edit mode `AssetIdInput` registers as a task and the scan
+	// fills the asset ID field.
 	let destroyed = false;
 	let ready = $state(false);
 
@@ -137,11 +128,6 @@
 		if (!routeGuards.itemDetail()) return;
 		if (!itemId) return; // Route always supplies this; guard only satisfies the generic Page type
 		if (destroyed) return;
-
-		unsubscribeScan = bleScanner.onScan((text) => {
-			if (isEditing) return;
-			void scanToOpen.handle(text);
-		});
 
 		ready = true;
 		if (printerSettings.printingAvailable) void printerSettings.load();
@@ -165,7 +151,6 @@
 
 	onDestroy(() => {
 		destroyed = true;
-		unsubscribeScan?.();
 		itemDetailWorkflow.reset();
 	});
 

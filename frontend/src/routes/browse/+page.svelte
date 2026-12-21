@@ -17,8 +17,6 @@
 	import { browseWorkflow } from '$lib/workflows/browse.svelte';
 	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
 	import { device } from '$lib/stores/device.svelte';
-	import { bleScanner } from '$lib/services/bleScanner.svelte';
-	import { scanToOpen } from '$lib/services/scanToOpen.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { registerSearchTarget } from '$lib/navigation/shortcuts';
@@ -52,13 +50,6 @@
 		});
 	});
 
-	// ---------------------------------------------------------------------------
-	// BLE scanner lifecycle - listens live while this page is mounted, so a
-	// scan opens the item / filters to the location without visiting /scan
-	// first. Same pattern as /scan itself.
-	// ---------------------------------------------------------------------------
-
-	let unsubscribeScan: (() => void) | null = null;
 	let destroyed = false;
 
 	onMount(async () => {
@@ -66,15 +57,12 @@
 		if (!routeGuards.browse()) return;
 		if (destroyed) return;
 
-		unsubscribeScan = bleScanner.onScan((text) => void scanToOpen.handle(text));
-
 		ready = true;
 		await browseWorkflow.ensureAuxData();
 	});
 
 	onDestroy(() => {
 		destroyed = true;
-		unsubscribeScan?.();
 		if (debounceTimer) clearTimeout(debounceTimer);
 		for (const revoke of Object.values(thumbnailRevokes)) revoke();
 	});

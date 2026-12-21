@@ -174,6 +174,8 @@
 		{#key entry.key}
 			{#if entry.group && entry.group.kind === 'location'}
 				<LocationGroupFix
+					onrename={(id, name) => page.renameLocation(id, name)}
+					ondelete={(id) => page.deleteLocation(id)}
 					group={entry.group}
 					dismissLabel={kindById(entry.kind)?.dismissLabel ?? 'Dismiss'}
 					ondismiss={() => void dismiss(entry)}

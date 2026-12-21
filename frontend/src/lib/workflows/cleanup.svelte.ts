@@ -29,6 +29,7 @@ import {
 	type CleanupKindId,
 } from '$lib/cleanup/kinds';
 import { groupByRoom, type RoomGroup } from '$lib/cleanup/rooms';
+import { refreshAfterLocationWrite } from '$lib/services/locationWrite';
 import { refreshAfterTagWrite } from '$lib/services/tagWrite';
 import { undoableToast } from '$lib/services/undoableToast';
 
@@ -47,6 +48,11 @@ export interface CleanupDeps {
 	tags: {
 		rename(id: string, name: string): Promise<unknown>;
 		remove(id: string, opts: { onlyIfUnused: boolean }): Promise<unknown>;
+	};
+	/** Location writes (the page reads the list again after each). */
+	locations: {
+		rename(id: string, name: string): Promise<unknown>;
+		remove(id: string): Promise<unknown>;
 	};
 	/** The names from the top-level Room down to the scope location, null when unknown. */
 	scopePath(id: string): Promise<string[] | null>;
@@ -312,6 +318,18 @@ export class CleanupPage {
 		await this.reload();
 	}
 
+	/** Rename a location, then read the numbers and the list again; throws the server's refusal. */
+	async renameLocation(id: string, name: string): Promise<void> {
+		await this.deps.locations.rename(id, name);
+		await this.reload();
+	}
+
+	/** Delete an empty location, then read the numbers and the list again; throws the refusal. */
+	async deleteLocation(id: string): Promise<void> {
+		await this.deps.locations.remove(id);
+		await this.reload();
+	}
+
 	/** Bring one dismissal back: it is a problem again, in the counts and the list. */
 	async restore(entry: DismissedEntry): Promise<void> {
 		await this.deps.dismissals.remove(entry.dismissals);
@@ -342,6 +360,16 @@ export const cleanupPage = new CleanupPage({
 		remove: async (id, opts) => {
 			await tagsApi.remove(id, opts);
 			refreshAfterTagWrite();
+		},
+	},
+	locations: {
+		rename: async (id, name) => {
+			await locations.update(id, { name });
+			await refreshAfterLocationWrite();
+		},
+		remove: async (id) => {
+			await locations.remove(id);
+			await refreshAfterLocationWrite();
 		},
 	},
 	scopePath: async (id) => {

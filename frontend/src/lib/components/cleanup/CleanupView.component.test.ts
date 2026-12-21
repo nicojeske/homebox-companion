@@ -123,6 +123,7 @@ function makePage(initial: ProblemRow[] = ROWS, initialGroups: ProblemGroup[] = 
 			}),
 		},
 		tags: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
+		locations: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
 		scopePath: vi.fn(async () => ['Kitchen', 'Shelf A']),
 		counts,
 		undoToast: vi.fn(),

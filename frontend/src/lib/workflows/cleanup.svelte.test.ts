@@ -94,6 +94,7 @@ function setup(initial: ProblemRow[], initialGroups: ProblemGroup[] = []) {
 			}),
 		},
 		tags: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
+		locations: { rename: vi.fn(async () => undefined), remove: vi.fn(async () => undefined) },
 		scopePath: vi.fn(async () => ['Kitchen', 'Shelf A']),
 		counts,
 		undoToast: (message, undo) => {
@@ -354,6 +355,19 @@ describe('CleanupPage', () => {
 			expect(deps.tags.remove).toHaveBeenLastCalledWith('t1', { onlyIfUnused: false });
 			await page.deleteTag('t4', { onlyIfUnused: true });
 			expect(deps.tags.remove).toHaveBeenLastCalledWith('t4', { onlyIfUnused: true });
+		});
+
+		it('renames and deletes a location, then reads the list again; a refusal throws', async () => {
+			const { page, deps } = setup([], tagGroups());
+			await page.open({ scope: null, kind: 'tags' });
+			await page.renameLocation('l1', 'Larder');
+			expect(deps.locations.rename).toHaveBeenCalledWith('l1', 'Larder');
+			expect(deps.groups).toHaveBeenCalledTimes(2);
+			await page.deleteLocation('l1');
+			expect(deps.locations.remove).toHaveBeenCalledWith('l1');
+			expect(deps.groups).toHaveBeenCalledTimes(3);
+			vi.mocked(deps.locations.remove).mockRejectedValueOnce(new Error('has sub-locations'));
+			await expect(page.deleteLocation('l2')).rejects.toThrow('sub-locations');
 		});
 
 		it('names dismissed Tag pairs by their Tags', async () => {

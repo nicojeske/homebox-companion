@@ -255,6 +255,8 @@
 		{#if page.kind?.groups}
 			{#if openGroup && openGroup.kind === 'location'}
 				<LocationGroupFix
+					onrename={(id, name) => page.renameLocation(id, name)}
+					ondelete={(id) => page.deleteLocation(id)}
 					group={openGroup}
 					dismissLabel={page.kind.dismissLabel}
 					onclose={device.isWide ? () => go(listHref) : undefined}

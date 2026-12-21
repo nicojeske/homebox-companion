@@ -10,12 +10,8 @@ const mocks = vi.hoisted(() => ({
 	refresh: vi.fn(),
 }));
 
-vi.mock('$lib/api/locations', () => ({
-	locations: { update: mocks.update, remove: mocks.remove },
-}));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
 vi.mock('$lib/services/undoableToast', () => ({ undoableToast: mocks.undoable }));
-vi.mock('$lib/services/locationWrite', () => ({ refreshAfterLocationWrite: mocks.refresh }));
 
 import LocationGroupFix from './LocationGroupFix.svelte';
 
@@ -47,6 +43,8 @@ function open(group: ProblemGroup) {
 		group,
 		dismissLabel: 'Leave it',
 		ondismiss: vi.fn(),
+		onrename: mocks.update,
+		ondelete: mocks.remove,
 		onchanged: vi.fn(),
 		onmerge: vi.fn(),
 	};
@@ -77,17 +75,16 @@ describe('LocationGroupFix', () => {
 		expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull();
 	});
 
-	it('renames inline through the location service, then refreshes and offers Undo', async () => {
+	it('renames inline through the workflow, then refreshes and offers Undo', async () => {
 		const { onchanged } = open(set);
 		const box = screen.getAllByLabelText('Name')[1] as HTMLInputElement;
 		await fireEvent.input(box, { target: { value: 'Larder' } });
 		await fireEvent.keyDown(box, { key: 'Enter' });
-		await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('b', { name: 'Larder' }));
+		await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('b', 'Larder'));
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
-		expect(mocks.refresh).toHaveBeenCalled();
 		expect(mocks.undoable).toHaveBeenCalledOnce();
 		await mocks.undoable.mock.calls[0][1].run();
-		expect(mocks.update).toHaveBeenLastCalledWith('b', { name: 'Pantri' });
+		expect(mocks.update).toHaveBeenLastCalledWith('b', 'Pantri');
 	});
 
 	it('writes nothing when the name did not change', async () => {
@@ -129,6 +126,8 @@ describe('LocationGroupFix merge buttons', () => {
 			group: set,
 			dismissLabel: 'Leave it',
 			ondismiss: vi.fn(),
+			onrename: vi.fn(),
+			ondelete: vi.fn(),
 			onchanged: vi.fn(),
 			onmerge,
 		});
@@ -143,6 +142,8 @@ describe('LocationGroupFix merge buttons', () => {
 			group: empty,
 			dismissLabel: 'Leave it',
 			ondismiss: vi.fn(),
+			onrename: vi.fn(),
+			ondelete: vi.fn(),
 			onchanged: vi.fn(),
 			onmerge,
 		});

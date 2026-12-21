@@ -28,18 +28,31 @@ from dataclasses import dataclass, field, replace
 
 from homebox_companion.core import config
 from homebox_companion.search import SearchIndex
+from homebox_companion.search.places import place_facts
 
 from .catch_all import CatchAllLocations, flagged_in
 from .dismissals import Dismissal, Dismissals, existing_in
 from .duplicate_groups import duplicate_groups
 from .item_problems import ITEM_PROBLEMS, Finding, ItemProblem, item_findings, name_counts, name_key
+from .messy_locations import messy_locations
 
-__all__ = ["GROUP_KINDS", "NO_ROOM", "Cleanup", "Group", "ItemState", "Member", "Overview", "ProblemRow", "RoomCount"]
+__all__ = [
+    "GROUP_KINDS",
+    "NO_ROOM",
+    "Cleanup",
+    "Group",
+    "ItemState",
+    "Member",
+    "Overview",
+    "PlaceMember",
+    "ProblemRow",
+    "RoomCount",
+]
 
 NO_ROOM = "none"
 """The ``room`` of items whose location chain reaches no Room (no location at all)."""
 NO_ROOM_NAME = "No room"
-GROUP_KINDS = ("duplicate",)
+GROUP_KINDS = ("duplicate", "location")
 """The kinds of ``Cleanup.groups`` (a desk kind's groups), by the server's name for them."""
 
 
@@ -78,19 +91,34 @@ class Member:
 
 
 @dataclass(frozen=True, slots=True)
+class PlaceMember:
+    """One location of a Messy locations group. ``path``: names, Rooms first, itself last.
+    ``item_count``: items in it and below it (gone ones not), ``gone_count`` the gone ones."""
+
+    id: str
+    name: str
+    path: tuple[str, ...]
+    item_count: int
+    gone_count: int
+    inside: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
 class Group:
     """One open group of a desk kind: ``id`` (the route subject, stable while the group stays the
-    same), ``members`` in list order, ``reasons`` why they are linked (kind specific, short codes)."""
+    same), ``members`` (items) or ``places`` (locations) in list order, ``reasons`` why they are
+    linked (kind specific, short codes)."""
 
     kind: str
     id: str
     members: tuple[Member, ...]
     reasons: tuple[str, ...] = ()
+    places: tuple[PlaceMember, ...] = ()
 
     @property
     def inside(self) -> frozenset[str]:
         """Ids of the locations any member is in or below, for ``scope``."""
-        return frozenset().union(*(member.inside for member in self.members))
+        return frozenset().union(*(member.inside for member in self.members), *(p.inside for p in self.places))
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,7 +270,7 @@ def _build(index: SearchIndex, flagged: frozenset[str], stored: list[Dismissal])
                 rows[finding.kind].append(_row(index, item, finding))
         if state.open or state.dismissed:
             items[item.id] = state
-    groups = {"duplicate": _duplicate_groups(index, held)}
+    groups = {"duplicate": _duplicate_groups(index, held), "location": _location_groups(index, flagged, held)}
     for group in groups["duplicate"]:
         ids = tuple(member.item_id for member in group.members)
         for member in ids:
@@ -255,6 +283,28 @@ def _duplicate_groups(index: SearchIndex, held: set[tuple[str, tuple[str, ...]]]
     found = duplicate_groups(index, pairs, config.settings.duplicate_name_threshold)
     return [
         Group("duplicate", g.id, tuple(_member(index, index.items[i]) for i in g.members), g.reasons) for g in found
+    ]
+
+
+def _location_groups(
+    index: SearchIndex, flagged: frozenset[str], held: set[tuple[str, tuple[str, ...]]]
+) -> list[Group]:
+    facts = place_facts(index, flagged)
+
+    def place(location_id: str) -> PlaceMember:
+        fact = facts[location_id]
+        return PlaceMember(
+            id=location_id,
+            name=fact.location.name,
+            path=tuple(p.name for p in fact.path),
+            item_count=fact.nested_count,
+            gone_count=fact.gone_count,
+            inside=frozenset(p.id for p in fact.path),
+        )
+
+    return [
+        Group("location", g.id, (), (g.reason,), tuple(place(i) for i in g.members))
+        for g in messy_locations(index, flagged, held)
     ]
 
 

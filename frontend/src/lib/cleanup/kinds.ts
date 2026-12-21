@@ -30,6 +30,8 @@ export interface CleanupKind {
 	problem?: ItemProblem;
 	/** The server's name of a desk kind that is a list of groups (`GET /cleanup/groups?kind=`). */
 	groups?: GroupKind;
+	/** The server's dismissal kinds of a desk kind of groups (what "Show dismissed" files under it). */
+	dismissals?: readonly string[];
 	/** Whether the kind's list is built; a kind not built shows a check until its ticket lands. */
 	built: boolean;
 }
@@ -69,6 +71,7 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		blurb: 'Items that look like the same thing',
 		dismissLabel: 'Not duplicates',
 		groups: 'duplicate',
+		dismissals: ['duplicate'],
 		built: true,
 	},
 	{
@@ -102,7 +105,9 @@ export const CLEANUP_KINDS: readonly CleanupKind[] = [
 		label: 'Messy locations',
 		blurb: 'Locations that overlap or are empty',
 		dismissLabel: 'Leave it',
-		built: false,
+		groups: 'location',
+		dismissals: ['messy_location', 'empty_location'],
+		built: true,
 	},
 ];
 

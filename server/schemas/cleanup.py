@@ -9,7 +9,7 @@ from pydantic import BaseModel, model_validator
 from server.services.dismissals import Dismissal, dismissal
 from server.services.item_problems import ItemProblem
 
-GroupKind = Literal["duplicate"]
+GroupKind = Literal["duplicate", "location"]
 """The desk kinds that are lists of groups (``services.cleanup.GROUP_KINDS``); a new one is added here."""
 
 
@@ -69,14 +69,27 @@ class MemberModel(BaseModel):
     room: RoomRef | None
 
 
+class PlaceModel(BaseModel):
+    """One location of a Messy locations group: ``path`` names, Rooms first, itself last;
+    ``itemCount`` the items in it and below it (gone ones not), ``goneCount`` the gone ones."""
+
+    id: str
+    name: str
+    path: list[str]
+    itemCount: int
+    goneCount: int
+
+
 class GroupModel(BaseModel):
-    """One open group of a desk kind. ``id`` is the route subject; ``members`` are in list order;
-    ``reasons`` say why they are linked (Likely duplicate: ``barcode``, ``serial``, ``name``)."""
+    """One open group of a desk kind. ``id`` is the route subject; ``members`` (items) or ``places``
+    (locations) are in list order; ``reasons`` say why they are linked (Likely duplicate:
+    ``barcode``, ``serial``, ``name``; Messy locations: ``name`` for a set, ``empty``)."""
 
     kind: str
     id: str
     members: list[MemberModel]
     reasons: list[str]
+    places: list[PlaceModel] = []
 
 
 class GroupList(BaseModel):

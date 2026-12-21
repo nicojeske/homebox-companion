@@ -56,10 +56,17 @@ def test_upc_e_expands_by_its_last_digit(raw: str, expected: str) -> None:
     assert normalize_product_barcode(raw) == expected
 
 
-def test_eight_digits_valid_both_ways_read_as_upc_e_when_they_start_with_0() -> None:
-    # "01234572" checks as EAN-8 and as UPC-E (-> 012345000072). An EAN-8 starting with 0
-    # is a GS1 restricted-circulation (in-store) number, so a leading 0 reads as UPC-E.
-    assert normalize_product_barcode("01234572") == "0012345000072"
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("01234572", "0012345000072"),  # UPC-A 012345000072; "0123457" + 2 also checks as EAN-8
+        ("11234579", "0112345000079"),  # UPC-A 112345000079; "1123457" + 9 also checks as EAN-8
+    ],
+)
+def test_eight_digits_valid_both_ways_read_as_upc_e(raw: str, expected: str) -> None:
+    # Same rule as the frontend's parser (frontend/src/lib/utils/scanCode.ts): a valid
+    # UPC-E wins over EAN-8, since EAN-8s starting with 0 or 1 are practically unused.
+    assert normalize_product_barcode(raw) == expected
 
 
 def test_eight_digits_starting_with_0_valid_only_as_ean8_stay_ean8() -> None:

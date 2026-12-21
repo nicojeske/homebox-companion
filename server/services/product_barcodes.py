@@ -10,9 +10,9 @@ and matches on it exactly, so every code is normalised the same way on the way i
 - EAN-8 stays 8 digits.
 
 Every form must carry a valid GS1 check digit (UPC-E's is checked on its UPC-A
-expansion). Eight digits can be valid both as EAN-8 and as UPC-E; an EAN-8 starting
-with 0 is a restricted-circulation (in-store) number, so a leading 0 reads as UPC-E
-when it checks as one, anything else as EAN-8.
+expansion). Eight digits can be valid both as EAN-8 and as UPC-E: a valid UPC-E wins,
+as in the frontend's parser (``frontend/src/lib/utils/scanCode.ts``), since EAN-8s
+starting with 0 or 1 are practically unused.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ def normalize_product_barcode(raw: str) -> str | None:
         return "0" + code if _check_digit_ok(code) else None
     if len(code) == 8:
         upc_a = _upc_e_to_upc_a(code)
-        if upc_a is not None and (code[0] == "0" or not _check_digit_ok(code)):
+        if upc_a is not None:
             return "0" + upc_a
         return code if _check_digit_ok(code) else None
     return None

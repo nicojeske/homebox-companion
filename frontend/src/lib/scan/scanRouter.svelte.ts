@@ -10,6 +10,7 @@ import { bleScanner } from '$lib/services/bleScanner.svelte';
 import { resolveScannedCode } from '$lib/services/scanResolver';
 import { showToast } from '$lib/stores/ui.svelte';
 import { browseWorkflow } from '$lib/workflows/browse.svelte';
+import { resolveNavHref } from '$lib/navigation/config';
 import { searchQuery } from '$lib/navigation/shortcuts';
 import { scanFeedback } from './feedback.svelte';
 import { lookupScan } from './lookup';
@@ -25,6 +26,10 @@ export async function openDecision(decision: ScanDecision): Promise<void> {
 		case 'location':
 			await browseWorkflow.showLocation({ id: decision.locationId, name: decision.name });
 			await goto(resolve('/browse'));
+			return;
+		case 'tag':
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+			await goto(resolveNavHref(`/tag/${encodeURIComponent(decision.assetId)}`));
 			return;
 		case 'barcode':
 			await goto(resolve('/barcode/[code]', { code: decision.code }));

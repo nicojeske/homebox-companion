@@ -31,10 +31,10 @@ export function pathLine(path: readonly ItemPathSegment[]): string {
 	return path.map((s) => s.name).join(' › ');
 }
 
-/** Fields the name and path lines already show: no match line for them. */
-const SHOWN_FIELDS = new Set(['name', 'location']);
+/** Fields the row shows already (name, path, call number): no match line for them. */
+const SHOWN_FIELDS = new Set(['name', 'location', 'asset_id']);
 
-/** "Serial: XK-22" with the matched pieces; null when the best match is the name or path. */
+/** "Serial: XK-22" with the matched pieces; null when the best match is the name, path or call number. */
 export function matchLineFor(
 	item: Pick<RowItem, 'matchField' | 'matchLabel' | 'snippet'>
 ): { label: string; parts: SnippetPart[] } | null {

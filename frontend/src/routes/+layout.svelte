@@ -151,8 +151,13 @@
 		window.scrollTo({ top: 0, behavior: 'instant' });
 	});
 
-	function sameScreen(navigation: { from: { url: URL } | null; to: { url: URL } | null }): boolean {
-		return !!navigation.from && navigation.from.url.pathname === navigation.to?.url.pathname;
+	function sameScreen(navigation: {
+		from: { url: URL | null } | null;
+		to: { url: URL | null } | null;
+	}): boolean {
+		// The first navigation (`enter`) has a `from` without a URL.
+		const from = navigation.from?.url?.pathname;
+		return from !== undefined && from === navigation.to?.url?.pathname;
 	}
 
 	// Global page transitions (progressive enhancement)

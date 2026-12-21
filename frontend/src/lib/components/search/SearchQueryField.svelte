@@ -6,7 +6,6 @@
 	 * beside it. The typed-code row hangs first under it: "Open 001-281 · what it is"; Enter on a
 	 * query that is exactly a code applies the scan rule.
 	 */
-	import { onMount } from 'svelte';
 	import { ScanLine, Search, X } from 'lucide-svelte';
 	import OpenCodeRow from '$lib/components/OpenCodeRow.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
@@ -21,9 +20,9 @@
 
 	$effect(() => (input ? registerSearchTarget(input) : undefined));
 
-	onMount(() => {
-		if (!searchState.text) input?.focus();
-	});
+	// Search opening with an empty query focuses the field: SvelteKit's focus reset after the
+	// navigation honours `autofocus`.
+	const autofocus = !searchState.text;
 
 	function handleKeydown(e: KeyboardEvent) {
 		if (e.key === 'Enter') {
@@ -49,8 +48,10 @@
 				class="pointer-events-none absolute left-md top-1/2 -translate-y-1/2 text-ink-faded"
 				aria-hidden="true"
 			/>
+			<!-- svelte-ignore a11y_autofocus (the spec: Search opens with the field focused) -->
 			<input
 				bind:this={input}
+				{autofocus}
 				value={searchState.text}
 				oninput={(e) => searchState.type(e.currentTarget.value)}
 				onkeydown={handleKeydown}

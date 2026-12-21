@@ -44,9 +44,10 @@ describe('match line', () => {
 		});
 	});
 
-	it('is left out when the name or path matched, or for an empty query', () => {
+	it('is left out when the name, path or call number matched, or for an empty query', () => {
 		expect(matchLineFor({ matchField: 'name', matchLabel: 'Name', snippet })).toBeNull();
 		expect(matchLineFor({ matchField: 'location', matchLabel: 'Location', snippet })).toBeNull();
+		expect(matchLineFor({ matchField: 'asset_id', matchLabel: 'Asset ID', snippet })).toBeNull();
 		expect(matchLineFor({ matchField: null, matchLabel: null, snippet: [] })).toBeNull();
 		expect(matchLineFor({})).toBeNull();
 	});

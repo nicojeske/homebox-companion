@@ -1,0 +1,41 @@
+<script lang="ts">
+	/** A sub-location tile: a strip of up to four photos, the name, and the nested count or "empty". */
+	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
+	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { resolveNavHref } from '$lib/navigation/config';
+	import type { LocationPage } from '$lib/api/locations';
+
+	interface Props {
+		tile: LocationPage['subLocations'][number];
+	}
+
+	let { tile }: Props = $props();
+
+	const cells = $derived(Array.from({ length: 4 }, (_, i) => tile.photos[i] ?? null));
+</script>
+
+<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
+<a
+	href={resolveNavHref(`/locations/${tile.id}`)}
+	class="flex flex-col overflow-hidden rounded-card border border-card-edge bg-card-stock shadow-card-lift transition-colors hover:border-ink-pencil {FOCUS_RING}"
+>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	<span class="grid aspect-[2/1] grid-cols-4 gap-hairline bg-card-edge" aria-hidden="true">
+		{#each cells as photo, i (i)}
+			{@const src = photo ? thumbnailUrl(photo.itemId, photo.imageId) : null}
+			{#if src}
+				<img {src} alt="" class="h-full w-full object-cover" draggable="false" />
+			{:else}
+				<span class="bg-tab-ledge"></span>
+			{/if}
+		{/each}
+	</span>
+	<span class="flex min-h-touch items-center justify-between gap-sm px-md py-xs">
+		<span class="min-w-0 truncate font-record text-typed-entry text-ink">{tile.name}</span>
+		{#if tile.nestedCount > 0}
+			<span class="shrink-0 font-record text-label text-ink-faded">{tile.nestedCount}</span>
+		{:else}
+			<span class="shrink-0 text-caption text-ink-pencil">empty</span>
+		{/if}
+	</span>
+</a>

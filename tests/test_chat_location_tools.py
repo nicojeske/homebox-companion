@@ -133,6 +133,20 @@ def test_list_locations_and_get_location_report_the_catch_all_flag(tmp_path: Pat
     assert got.data["children"][0]["catchAll"] is True
 
 
+def test_a_chat_read_drops_the_flag_of_a_location_that_no_longer_exists(tmp_path: Path) -> None:
+    client, tools = _flagged_house(tmp_path)
+    from server.services.catch_all import CatchAllLocations
+
+    store = tools._catch_all()  # ty: ignore[call-non-callable]
+    assert isinstance(store, CatchAllLocations)
+    asyncio.run(store.set_flag("group-1", "vanished", True))
+    executor = ToolExecutor(client, locations=tools)
+
+    asyncio.run(executor.execute("list_locations", {"filter_children": True}, "t", today=TODAY))
+
+    assert asyncio.run(store.flagged("group-1")) == {"garage"}
+
+
 def test_there_is_no_chat_tool_that_sets_the_flag() -> None:
     from homebox_companion.mcp.tools import get_tools
 

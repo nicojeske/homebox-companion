@@ -48,7 +48,7 @@
 	{#if location.description}
 		<p class="text-body text-ink-faded">{location.description}</p>
 	{/if}
-	<p class="font-record text-typed-entry text-ink">
+	<p class="text-body text-ink">
 		{#each parts as part, i (part.kind)}
 			{#if i > 0}<span aria-hidden="true"> · </span>{/if}
 			{#if part.kind === 'lent'}

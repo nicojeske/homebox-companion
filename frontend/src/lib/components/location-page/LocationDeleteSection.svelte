@@ -4,8 +4,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
-	import { searchState } from '$lib/search/searchState.svelte';
-	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
+	import { refreshAfterLocationWrite } from '$lib/services/locationWrite';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { errorMessage } from '$lib/utils/errorMessage';
 
@@ -59,9 +58,7 @@
 		} finally {
 			busy = false;
 		}
-		await locationNavigator.loadTree();
-		// eslint-disable-next-line no-restricted-syntax -- a location write, not an item write: Search's places change
-		searchState.revalidate();
+		await refreshAfterLocationWrite();
 		showToast(`Deleted ${location.name}`, 'success');
 		ondeleted(parent?.id ?? null);
 		return true;

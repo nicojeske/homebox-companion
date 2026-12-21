@@ -8,10 +8,10 @@
 		location: LocationPage['location'];
 		/** A write succeeded: the page reloads. The sheet refreshes the tree and Search itself. */
 		onchanged: () => Promise<void> | void;
-		/** Slot for the Catch-all switch (#131), between Inside and the danger zone. */
-		catchall?: Snippet;
-		/** Slot for the Delete section (#130), last in the sheet. */
-		danger?: Snippet;
+		/** The Catch-all switch, between Inside and the danger zone. */
+		catchall: Snippet;
+		/** The Delete section, last in the sheet. */
+		danger: Snippet;
 	}
 </script>
 
@@ -21,8 +21,7 @@
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
-	import { searchState } from '$lib/search/searchState.svelte';
-	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
+	import { refreshAfterLocationWrite } from '$lib/services/locationWrite';
 	import { undoableToast } from '$lib/services/undoableToast';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
@@ -34,8 +33,8 @@
 	 * save on Enter or on leaving the field; Inside shows the parent path and opens the picker
 	 * (this location and everything under it left out, Top level offered). Rename and move show a
 	 * toast with Undo. Every write goes through `PATCH /api/locations/{id}` (the server refuses a
-	 * bad move with 409, shown as a toast). The `catchall` and `danger` snippets are slots for
-	 * later sections; nothing shows while they are not given.
+	 * bad move with 409, shown as a toast). The page passes the Catch-all switch (`catchall`) and
+	 * the Delete section (`danger`), which the sheet shows after Inside.
 	 */
 	let {
 		open = $bindable(),
@@ -85,9 +84,7 @@
 	}
 
 	async function refresh(): Promise<void> {
-		await Promise.allSettled([locationNavigator.loadTree(), onchanged()]);
-		// eslint-disable-next-line no-restricted-syntax -- a location write, not an item write: Search's paths change
-		searchState.revalidate();
+		await Promise.allSettled([refreshAfterLocationWrite(), onchanged()]);
 	}
 
 	async function undoWith(changes: LocationUpdateRequest): Promise<void> {
@@ -131,6 +128,8 @@
 
 	async function moveTo(newParent: string | null): Promise<boolean> {
 		if (busy) return false;
+		// Already there (including Top level for a Room): nothing to write, nothing to say.
+		if (newParent === parentId) return true;
 		const previous = parentId;
 		busy = true;
 		const ok = await write({ parent_id: newParent });
@@ -193,8 +192,8 @@
 			</button>
 		</div>
 
-		{@render catchall?.()}
-		{@render danger?.()}
+		{@render catchall()}
+		{@render danger()}
 	</div>
 </Sheet>
 

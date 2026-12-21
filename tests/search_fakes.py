@@ -30,6 +30,9 @@ import numpy as np
 from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.homebox.client import HomeboxWrite
 
+MALFORMED_ID = "malformed-"
+"""An id with this prefix is not a UUID: Homebox answers 400 to it, not 404."""
+
 _SUMMARY_KEYS = ("id", "assetId", "name", "description", "quantity", "archived", "createdAt", "updatedAt", "imageId")
 
 
@@ -199,6 +202,8 @@ class FakeHomebox:
             if parent := self._parent(location["parent"]):
                 full["parent"] = parent
             return full
+        if item_id.startswith(MALFORMED_ID):
+            raise HomeboxAPIError(message="Get item failed with 400", context={"status_code": 400})
         if item_id not in self.items:
             raise HomeboxAPIError(message="Get item failed with 404", context={"status_code": 404})
         return self.full(item_id)
@@ -262,10 +267,16 @@ class FakeHomebox:
     async def get_location(self, token: str, location_id: str) -> dict[str, Any]:
         """A location as ``GET /entities/{id}`` reads it; 404 for an unknown id (or an item's)."""
         self.calls["get_location"] += 1
+        if location_id.startswith(MALFORMED_ID):
+            raise HomeboxAPIError("Fetch location failed", context={"status_code": 400})
         location = self.locations.get(location_id)
         if location is None:
             raise HomeboxAPIError("Fetch location failed", context={"status_code": 404})
         return {"id": location_id, "name": location["name"], "description": location.get("description", "")}
+
+    async def list_locations(self, token: str, **_: Any) -> list[dict[str, Any]]:
+        """``GET /locations``: every location, flat."""
+        return [{"id": i, "name": loc["name"], "itemCount": 0} for i, loc in self.locations.items()]
 
     async def get_location_tree(self, token: str) -> list[dict[str, Any]]:
         self.calls["get_location_tree"] += 1

@@ -24,6 +24,14 @@ describe('Catch-all switch', () => {
 		).toBeChecked();
 	});
 
+	it('looks like the other switches on the page, not like a checkbox', () => {
+		render(CatchAllSwitch, { locationId: 'shelf', catchAll: false, onchanged });
+		const sw = screen.getByRole('switch');
+		expect(sw.tagName).toBe('BUTTON');
+		expect(sw).toHaveAttribute('aria-checked', 'false');
+		expect(sw.querySelector('input[type="checkbox"]')).toBeNull();
+	});
+
 	it('flags the location, then lets the page reload', async () => {
 		render(CatchAllSwitch, { locationId: 'shelf', catchAll: false, onchanged });
 		await fireEvent.click(screen.getByRole('switch'));

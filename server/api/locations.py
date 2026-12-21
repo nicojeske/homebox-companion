@@ -25,16 +25,11 @@ from ..schemas.location_page import (
 from ..schemas.locations import LocationCreate, LocationPatch
 from ..schemas.search import SearchIndexStatus
 from ..services import locations
-from ..services.catch_all import CatchAllLocations
+from ..services.catch_all import CatchAllLocations, flagged_in
+from ..services.entity_writes import is_missing
 from ..services.item_state import read_item_state
 
 router = APIRouter()
-
-
-async def _flagged(store: CatchAllLocations, index: SearchIndex) -> frozenset[str]:
-    """The group's flagged ids; a flagged id whose location is gone is dropped here (not while the
-    index is still building: it may not know every location yet)."""
-    return await store.flagged(index.group_id, None if index.status.building else set(index.locations))
 
 
 @router.get("/locations")
@@ -75,7 +70,7 @@ async def get_locations_overview(
     refreshes in the background when stale and answers from what it holds). Declared before
     ``/locations/{location_id}``, which would take "overview" for an id."""
     index.ensure_fresh(client, token)
-    flagged = await _flagged(store, index)
+    flagged = await flagged_in(store, index)
     entries = [
         LocationOverviewEntry(
             id=facts.location.id,
@@ -114,10 +109,10 @@ async def get_location_page(
     try:
         raw = await client.get_location(token, location_id)
     except HomeboxAPIError as error:
-        if error.context.get("status_code") == 404:
+        if is_missing(error):
             raise HTTPException(status_code=404, detail="Location not found") from error
         raise
-    facts = place_facts(index, await _flagged(store, index))
+    facts = place_facts(index, await flagged_in(store, index))
     here = facts.get(location_id)
     if here is None and not index.status.building:
         raise HTTPException(status_code=404, detail="Location not found")  # an item, or gone from the index
@@ -186,10 +181,15 @@ async def get_location(
     client: Annotated[HomeboxClient, Depends(get_client)],
 ) -> dict[str, Any]:
     """Fetch a specific location by ID, with its direct sub-locations as ``children``."""
-    location, all_locations = await asyncio.gather(
-        client.get_location(token, location_id),
-        client.list_locations(token),
-    )
+    try:
+        location, all_locations = await asyncio.gather(
+            client.get_location(token, location_id),
+            client.list_locations(token),
+        )
+    except HomeboxAPIError as error:
+        if is_missing(error):
+            raise HTTPException(status_code=404, detail="Location not found") from error
+        raise
     itemcount_lookup = {loc["id"]: loc.get("itemCount", 0) for loc in all_locations}
     location["itemCount"] = itemcount_lookup.get(location_id, location.get("itemCount", 0))
     return location

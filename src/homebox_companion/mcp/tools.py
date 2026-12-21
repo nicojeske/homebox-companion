@@ -173,6 +173,11 @@ async def _catch_all_ids(client: HomeboxClient, token: str) -> frozenset[str]:
     return await locations.catch_all_ids(client, token) if locations else frozenset()
 
 
+def _location_json(location: dict[str, Any], flagged: frozenset[str]) -> dict[str, Any]:
+    """A location as the read tools return it: with its URL and the Catch-all flag."""
+    return LocationView.from_dict(location, flagged).model_dump(by_alias=True)
+
+
 @register_tool
 @dataclass(frozen=True)
 class ListLocationsTool:
@@ -203,9 +208,8 @@ class ListLocationsTool:
             token,
             filter_children=params.filter_children or None,
         )
-        # Convert to LocationView for URL generation, with the Catch-all flag
         flagged = await _catch_all_ids(client, token)
-        locations = [LocationView.from_dict(loc, flagged).model_dump(by_alias=True) for loc in locations]
+        locations = [_location_json(loc, flagged) for loc in locations]
         logger.debug(f"list_locations returned {len(locations)} locations")
         return ToolResult(success=True, data=locations)
 
@@ -233,8 +237,7 @@ class GetLocationTool:
         params: Params,
     ) -> ToolResult:
         location = await client.get_location(token, params.location_id)
-        # Convert to LocationView for URL generation
-        location_view = LocationView.from_dict(location, await _catch_all_ids(client, token)).model_dump(by_alias=True)
+        location_view = _location_json(location, await _catch_all_ids(client, token))
         logger.debug(f"get_location returned location: {location.get('name', 'unknown')}")
         return ToolResult(success=True, data=location_view)
 

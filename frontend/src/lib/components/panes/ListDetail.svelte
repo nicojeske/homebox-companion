@@ -46,6 +46,12 @@
 		onclear?: () => void;
 		/** The control that returns from the detail to the list (1024–1280px). */
 		backLabel?: string;
+		/**
+		 * `narrow` (Search): the list pane is 380–460px and the detail pane is always reserved from
+		 * 1280px. `fill` (the location page): the list takes the whole pane until an item is open,
+		 * then the detail pane (fixed width) sits beside it and the list takes the rest.
+		 */
+		listPane?: 'narrow' | 'fill';
 		list: Snippet<[ListArgs]>;
 		detail: Snippet<[string]>;
 	}
@@ -58,6 +64,7 @@
 		hrefFor,
 		onclear,
 		backLabel = 'Back to results',
+		listPane = 'narrow',
 		list,
 		detail,
 	}: Props = $props();
@@ -75,6 +82,8 @@
 
 	const mode = $derived(paneMode({ wide: device.isWide, split: splitWidth }));
 	const detailShown = $derived(mode !== 'single' && openId !== null);
+	/** Side by side, with the detail pane taking its column (`fill` has none while nothing is open). */
+	const sideBySide = $derived(mode === 'split' && (listPane === 'narrow' || openId !== null));
 
 	// Side by side the panes take the whole content area of the desk shell.
 	$effect(() => (mode === 'split' ? useFullWidth() : undefined));
@@ -184,18 +193,22 @@
 
 <div
 	bind:this={panes}
-	class={mode === 'split' ? 'grid grid-cols-list-detail' : ''}
+	class={sideBySide
+		? listPane === 'fill'
+			? 'grid grid-cols-list-fill-detail'
+			: 'grid grid-cols-list-detail'
+		: ''}
 	data-pane-mode={mode}
 >
 	<div
 		bind:this={listEl}
-		class={mode === 'split' ? 'min-w-0 border-r border-card-edge pr-section' : ''}
+		class={sideBySide ? 'min-w-0 border-r border-card-edge pr-section' : ''}
 		hidden={mode === 'stack' && openId !== null}
 	>
 		{@render list({ onopen: mode === 'single' ? undefined : (id) => void open(id), openId })}
 	</div>
 
-	{#if mode === 'split'}
+	{#if sideBySide}
 		<section
 			aria-label="Open item"
 			class="sticky min-w-0 self-start overflow-y-auto overscroll-contain pb-section pl-section"
@@ -224,7 +237,7 @@
 				</p>
 			{/if}
 		</section>
-	{:else if detailShown && openId !== null}
+	{:else if detailShown && openId !== null && mode === 'stack'}
 		<section
 			aria-label="Open item"
 			class="mx-auto flex max-w-detail-pane flex-col gap-md pb-section"

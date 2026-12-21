@@ -41,7 +41,14 @@ const text = (s: string) => createRawSnippet(() => ({ render: () => `<p>${s}</p>
 let onchanged: Mock<() => Promise<void>>;
 
 function open(extra: Record<string, unknown> = {}) {
-	return render(LocationSettingsSheet, { open: true, location, onchanged, ...extra });
+	return render(LocationSettingsSheet, {
+		open: true,
+		location,
+		onchanged,
+		catchall: text(''),
+		danger: text(''),
+		...extra,
+	});
 }
 
 async function undo(): Promise<void> {
@@ -75,6 +82,7 @@ describe('Location settings sheet', () => {
 		await fireEvent.input(name, { target: { value: 'Shelf C' } });
 		await fireEvent.keyDown(name, { key: 'Enter' });
 		await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('shelf', { name: 'Shelf C' }));
+		await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
 		expect(mocks.toast.mock.calls[0][0]).toBe('Renamed to Shelf C');
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(mocks.loadTree).toHaveBeenCalled();
@@ -112,6 +120,7 @@ describe('Location settings sheet', () => {
 		await fireEvent.input(d, { target: { value: '' } });
 		await fireEvent.blur(d);
 		await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('shelf', { description: '' }));
+		await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
 		expect(mocks.toast.mock.calls[0][0]).toBe('Description saved');
 		expect(mocks.toast.mock.calls[0][3]).toBeUndefined();
 	});
@@ -122,6 +131,7 @@ describe('Location settings sheet', () => {
 		expect(screen.getByTestId('picker')).toHaveAttribute('data-exclude', 'shelf');
 		await fireEvent.click(screen.getByRole('button', { name: 'Pick Attic' }));
 		await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('shelf', { parent_id: 'attic' }));
+		await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
 		expect(mocks.toast.mock.calls[0][0]).toBe('Moved into House / Attic');
 		await undo();
 		expect(mocks.update).toHaveBeenLastCalledWith('shelf', { parent_id: 'garage' });
@@ -132,7 +142,26 @@ describe('Location settings sheet', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /Inside: Garage/ }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Pick Top level' }));
 		await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('shelf', { parent_id: null }));
+		await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
 		expect(mocks.toast.mock.calls[0][0]).toBe('Moved to top level');
+	});
+
+	it('writes and toasts nothing when the picked parent is the current one', async () => {
+		open();
+		await fireEvent.click(screen.getByRole('button', { name: /Inside: Garage/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Pick Garage' }));
+		await waitFor(() => expect(screen.queryByTestId('picker')).toBeNull());
+		expect(mocks.update).not.toHaveBeenCalled();
+		expect(mocks.toast).not.toHaveBeenCalled();
+	});
+
+	it('writes and toasts nothing when a Room is put at the top level again', async () => {
+		open({ location: { ...location, path: [{ id: 'shelf', name: 'Shelf B' }] } });
+		await fireEvent.click(screen.getByRole('button', { name: /Inside: Top level/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Pick Top level' }));
+		await waitFor(() => expect(screen.queryByTestId('picker')).toBeNull());
+		expect(mocks.update).not.toHaveBeenCalled();
+		expect(mocks.toast).not.toHaveBeenCalled();
 	});
 
 	it('shows the server refusal and keeps the sheet open on a failed move', async () => {
@@ -146,10 +175,7 @@ describe('Location settings sheet', () => {
 		expect(onchanged).not.toHaveBeenCalled();
 	});
 
-	it('renders the catchall and danger slots only when given', () => {
-		const { unmount } = open();
-		expect(screen.queryByText('slot-a')).toBeNull();
-		unmount();
+	it('renders the catch-all and danger sections after Inside', () => {
 		open({ catchall: text('slot-a'), danger: text('slot-b') });
 		expect(screen.getByText('slot-a')).toBeInTheDocument();
 		expect(screen.getByText('slot-b')).toBeInTheDocument();

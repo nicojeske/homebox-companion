@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Test stand-in for the location picker sheet: records excludeId and offers Attic and Top level. */
+	/** Test stand-in for the location picker sheet: records excludeId and offers Attic, Garage and Top level. */
 	let {
 		open = $bindable(),
 		onpick,
@@ -17,6 +17,9 @@
 	<div data-testid="picker" data-exclude={excludeId}>
 		<button type="button" onclick={async () => (await onpick('attic')) && (open = false)}
 			>Pick Attic</button
+		>
+		<button type="button" onclick={async () => (await onpick('garage')) && (open = false)}
+			>Pick Garage</button
 		>
 		{#if ontoplevel}
 			<button type="button" onclick={async () => (await ontoplevel()) && (open = false)}

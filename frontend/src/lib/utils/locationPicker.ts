@@ -43,9 +43,14 @@ export function pickerRows(
 ): PickerRow[] {
 	const excluded = excludeId ? flat.find((entry) => entry.location.id === excludeId) : undefined;
 	if (excluded) {
-		flat = flat.filter(
-			(entry) => entry !== excluded && !entry.path.startsWith(excluded.path + SEPARATOR)
-		);
+		// By the tree's ids, not the path text: same-named siblings and names holding " › " are safe.
+		const gone = new Set<string>();
+		const collect = (loc: FlatLocation['location']): void => {
+			gone.add(loc.id);
+			loc.children?.forEach(collect);
+		};
+		collect(excluded.location);
+		flat = flat.filter((entry) => !gone.has(entry.location.id));
 	}
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 	if (words.length === 0) return flat.map((entry) => toRow(entry, currentId));

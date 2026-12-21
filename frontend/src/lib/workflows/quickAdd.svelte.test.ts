@@ -3,12 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	quickAdd: vi.fn(),
 	problems: vi.fn(),
+	likelyDuplicates: vi.fn(),
 	pathOf: vi.fn(),
 	saveLast: vi.fn(),
 	loadLast: vi.fn(),
 }));
 vi.mock('$lib/api/items', () => ({
-	items: { quickAdd: mocks.quickAdd, problems: mocks.problems },
+	items: {
+		quickAdd: mocks.quickAdd,
+		problems: mocks.problems,
+		likelyDuplicates: mocks.likelyDuplicates,
+	},
 }));
 vi.mock('$lib/stores/locations.svelte', () => ({ locationStore: { pathOf: mocks.pathOf } }));
 vi.mock('$lib/utils/quickAddLocation', async (importOriginal) => ({
@@ -25,6 +30,7 @@ beforeEach(() => {
 	Object.values(mocks).forEach((m) => m.mockReset());
 	mocks.pathOf.mockImplementation((id: string) => paths[id]);
 	mocks.loadLast.mockReturnValue(null);
+	mocks.likelyDuplicates.mockResolvedValue({ candidates: [] });
 });
 
 describe('QuickAdd: opening', () => {
@@ -143,7 +149,7 @@ describe('QuickAdd: save', () => {
 		const add = ready();
 		const first = add.save();
 		await add.save();
-		expect(mocks.quickAdd).toHaveBeenCalledTimes(1);
+		await vi.waitFor(() => expect(mocks.quickAdd).toHaveBeenCalledTimes(1));
 		release({ item: { id: 'i', name: 'Kabel', assetId: null }, movedFrom: null });
 		await first;
 	});
@@ -163,5 +169,87 @@ describe('QuickAdd: Add another', () => {
 		expect(add.saved).toBeNull();
 		expect(add.form.field('name').value).toBe('');
 		expect(add.form.location).toEqual({ id: 'a', path: 'Garage › Shelf A', source: 'lastUsed' });
+	});
+});
+
+const candidate = {
+	id: 'old',
+	name: 'Bosch Drill',
+	assetId: '000-001',
+	thumbnailId: null,
+	path: [{ id: 'g', name: 'Garage' }],
+	state: { status: 'home', loan: null },
+	reasons: ['name'],
+};
+const created = { item: { id: 'i1', name: 'Kabel', assetId: null }, movedFrom: null };
+
+describe('QuickAdd: duplicate check', () => {
+	it('asks with name, serial and barcode before writing anything', async () => {
+		mocks.likelyDuplicates.mockResolvedValue({ candidates: [candidate] });
+		const add = ready();
+		add.form.type('serial', 'SN-1');
+		add.form.type('barcode', '4006381333931');
+		await add.save();
+		expect(mocks.likelyDuplicates).toHaveBeenCalledWith(
+			{ name: 'Kabel', serial: 'SN-1', barcode: '4006381333931' },
+			undefined
+		);
+		expect(mocks.quickAdd).not.toHaveBeenCalled();
+		expect(add.duplicates).toEqual([candidate]);
+		expect(add.phase).toBe('form');
+		expect(add.saving).toBe(false);
+	});
+
+	it('saves straight away when nothing is found', async () => {
+		mocks.quickAdd.mockResolvedValue(created);
+		mocks.problems.mockResolvedValue({ problems: [] });
+		const add = ready();
+		await add.save();
+		expect(add.duplicates).toEqual([]);
+		expect(add.phase).toBe('saved');
+	});
+
+	it("It's another one continues the save without asking again", async () => {
+		mocks.likelyDuplicates.mockResolvedValue({ candidates: [candidate] });
+		mocks.quickAdd.mockResolvedValue(created);
+		mocks.problems.mockResolvedValue({ problems: [] });
+		const add = ready();
+		await add.save();
+		await add.saveAnother();
+		expect(mocks.likelyDuplicates).toHaveBeenCalledTimes(1);
+		expect(mocks.quickAdd).toHaveBeenCalledTimes(1);
+		expect(add.duplicates).toEqual([]);
+		expect(add.phase).toBe('saved');
+	});
+
+	it('lets the save go through when the check fails', async () => {
+		mocks.likelyDuplicates.mockRejectedValue(new Error('index down'));
+		mocks.quickAdd.mockResolvedValue(created);
+		mocks.problems.mockResolvedValue({ problems: [] });
+		const add = ready();
+		await add.save();
+		expect(add.phase).toBe('saved');
+		expect(add.error).toBeNull();
+	});
+
+	it('closing the sheet keeps the form and asks again on the next Save', async () => {
+		mocks.likelyDuplicates.mockResolvedValue({ candidates: [candidate] });
+		const add = ready();
+		await add.save();
+		add.dismissDuplicates();
+		expect(add.duplicates).toEqual([]);
+		expect(add.form.field('name').value).toBe('Kabel');
+		await add.save();
+		expect(mocks.likelyDuplicates).toHaveBeenCalledTimes(2);
+	});
+
+	it('discarding the draft empties the form and closes the sheet', async () => {
+		mocks.likelyDuplicates.mockResolvedValue({ candidates: [candidate] });
+		const add = ready();
+		await add.save();
+		add.discardDraft();
+		expect(add.duplicates).toEqual([]);
+		expect(add.form.field('name').value).toBe('');
+		expect(add.form.location).toBeNull();
 	});
 });

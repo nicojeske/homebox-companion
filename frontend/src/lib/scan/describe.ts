@@ -4,7 +4,7 @@
  * navigation never disagree. A decision this file does not know yet falls to the default.
  */
 
-import type { ScanDecision, ScanLookup } from './rule';
+import { classifyEmptyAssetId, type ScanDecision, type ScanLookup } from './rule';
 
 /** The code as the row shows it: the asset ID, or the barcode's digits. */
 export function codeLabel(lookup: ScanLookup): string {
@@ -42,14 +42,28 @@ export function describeDecision(lookup: ScanLookup, decision: ScanDecision): st
 			return `${decision.name} (location)`;
 		case 'barcode':
 			return 'product barcode';
+		case 'tag':
+			return lookup.kind === 'asset' && lookup.holders.length > 1
+				? `${lookup.holders.length} things`
+				: 'spare tag';
 		case 'search':
-			return lookup.kind === 'asset' && lookup.holders.length === 0 ? 'nothing has it' : 'search';
+			return describeSearch(lookup);
 		default:
-			// A decision added after this label: say what the lookup knows.
-			if (lookup.kind === 'asset') {
-				return lookup.holders.length > 1 ? `${lookup.holders.length} things` : 'spare tag';
-			}
+			// A decision added after this label.
 			return 'open';
+	}
+}
+
+/** An asset ID the rule sends to search: nothing holds it, and why that is. */
+function describeSearch(lookup: ScanLookup): string {
+	if (lookup.kind !== 'asset' || lookup.holders.length > 0) return 'search';
+	switch (classifyEmptyAssetId(lookup.assetId, lookup.nextTag)) {
+		case 'automatic':
+			return 'automatic ID, nothing has it';
+		case 'unprinted':
+			return 'not printed';
+		default:
+			return 'nothing has it';
 	}
 }
 

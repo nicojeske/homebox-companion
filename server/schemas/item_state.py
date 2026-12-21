@@ -118,6 +118,15 @@ class TagRequest(BaseModel):
     tag_id: str = Field(alias="tagId")
 
 
+class MergeTagsRequest(BaseModel):
+    """``POST /items/{id}/state/merge-tags``: the Tag that stays and the Tags that go."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    survivor_id: str = Field(alias="survivorId")
+    merged_ids: list[str] = Field(alias="mergedIds", min_length=1)
+
+
 class DraftValues(BaseModel):
     """The text values of a Quick-add draft that may fill an existing item's empty fields."""
 

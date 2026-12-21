@@ -346,6 +346,13 @@ export const items = {
 			body: JSON.stringify({ tagId }),
 		}),
 
+	/** Tag merge: the merged Tags off, the survivor on once, the rest stay (409 when it carries none). */
+	mergeTags: (itemId: string, survivorId: string, mergedIds: readonly string[]) =>
+		request<StateChangeResult>(`/items/${itemId}/state/merge-tags`, {
+			method: 'POST',
+			body: JSON.stringify({ survivorId, mergedIds }),
+		}),
+
 	/** Remove one Tag, the others stay (409 when the item does not carry it). Bulk Remove tag. */
 	removeTag: (itemId: string, tagId: string) =>
 		request<StateChangeResult>(`/items/${itemId}/state/remove-tag`, {

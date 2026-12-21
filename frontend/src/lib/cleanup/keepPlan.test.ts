@@ -104,8 +104,11 @@ describe('keepPlan', () => {
 		expect(plan.takes).toEqual([
 			expect.objectContaining({ key: 'notes', fromId: 'c', value: 'sea' }),
 		]);
-		// the kept item's own "mine" is replaced, B's is never used
-		expect(plan.dropped.map((d) => [d.key, d.fromId, d.value])).toEqual([['notes', 'b', 'bees']]);
+		// the kept item's own "mine" is replaced (lost, so listed), B's is never used
+		expect(plan.dropped.map((d) => [d.key, d.fromId, d.value])).toEqual([
+			['notes', 'a', 'mine'],
+			['notes', 'b', 'bees'],
+		]);
 		expect(plan.fills).toEqual([]);
 	});
 

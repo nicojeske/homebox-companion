@@ -46,6 +46,18 @@ describe('keepSummary', () => {
 		]);
 	});
 
+	it('lists the value of the kept item that a take replaces under Dropped', () => {
+		const plan: KeepPlan = {
+			...empty,
+			takes: [{ key: 'notes', label: 'Notes', fromId: 'c', value: 'note 2' }],
+			dropped: [{ key: 'notes', label: 'Notes', fromId: 'a', value: 'kept note' }],
+		};
+		expect(keepSummary(plan, names).lines).toEqual([
+			'Take Notes from C.',
+			'Dropped: A’s Notes “kept note”.',
+		]);
+	});
+
 	it('uses the singular, and says which number stays and which become spare', () => {
 		const plan: KeepPlan = {
 			...empty,

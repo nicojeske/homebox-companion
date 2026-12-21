@@ -202,6 +202,10 @@ export function keepPlan(items: ItemDetail[], keptId: string, choices: KeepChoic
 		let final = keptFields[key]?.value;
 		if (source && wanted && (!final || !same(final, source.value))) {
 			takes.push(move(source, wanted));
+			// The kept item's own value is replaced: lost, so it is listed too.
+			if (final) {
+				dropped.push({ key, label: source.label, fromId: keptId, value: final.text });
+			}
 			usedFrom = wanted;
 			final = source.value;
 		} else if (!final) {

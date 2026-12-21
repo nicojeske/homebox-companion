@@ -65,7 +65,17 @@ export class Compare {
 				})
 			: null
 	);
-	names = $derived(Object.fromEntries(this.columns.map((c) => [c.id, c.name])));
+	/** The summary's names for the columns: a name two columns share gets its column number. */
+	names = $derived(
+		Object.fromEntries(
+			this.columns.map((c, i) => [
+				c.id,
+				this.columns.filter((o) => o.name === c.name).length > 1
+					? `${c.name} (column ${i + 1})`
+					: c.name,
+			])
+		)
+	);
 
 	/** True while the keep call runs. */
 	busy = $state(false);

@@ -44,7 +44,7 @@ export interface PrintTarget {
 }
 
 /** One printed tag: an item's, or the spare partner (no item). */
-export interface TagEntry {
+export interface AssetTagEntry {
 	itemId: string | null;
 	name: string;
 	photoId: string | null;
@@ -61,7 +61,7 @@ export interface BulkPrintRun {
 	/** Reserving numbers, printing, stopped at a failed row, finished, or stopped by the user. */
 	phase: 'printing' | 'failed' | 'done' | 'stopped';
 	/** Null while the numbers are being reserved. */
-	entries: TagEntry[] | null;
+	entries: AssetTagEntry[] | null;
 	pairs: TagPair[] | null;
 	/** Rows sent so far, which is also the next row's index. */
 	printed: number;
@@ -106,7 +106,7 @@ export class BulkPrintTagsService {
 	}
 
 	/** The printed tags in print order: the Sticking list. */
-	get stickingList(): TagEntry[] {
+	get stickingList(): AssetTagEntry[] {
 		const run = this.run;
 		if (!run?.entries) return [];
 		return run.entries.filter((entry) => entry.row < run.printed);
@@ -260,9 +260,9 @@ export class BulkPrintTagsService {
 }
 
 /** Items in list order with their numbers, then the spare if the count is odd. */
-function entriesFor(targets: readonly PrintTarget[], reserved: readonly number[]): TagEntry[] {
+function entriesFor(targets: readonly PrintTarget[], reserved: readonly number[]): AssetTagEntry[] {
 	const fresh = [...reserved];
-	const entries: TagEntry[] = targets.map((target) => {
+	const entries: AssetTagEntry[] = targets.map((target) => {
 		const assign = !isTagged(target.assetId);
 		return {
 			itemId: target.id,

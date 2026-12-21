@@ -1,7 +1,7 @@
 /**
  * The bulk actions the selection bars offer (spec #44, Selection) and where each sits. The bars
  * only draw them and report a press as `onaction(id)`: what an action does is the bulk runner's
- * (later tickets), plugged in by the screen that owns the selection.
+ * (`services/bulkRunner.svelte.ts`), plugged in by the screen's `BulkActions` controller.
  */
 
 export type BulkActionId =

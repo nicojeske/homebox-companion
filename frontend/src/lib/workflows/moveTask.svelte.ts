@@ -7,13 +7,18 @@
  * never touches it. The outcome is a done row (held in the undo store, so Undo and the next
  * visit's "earlier" log work), a grey no-op row ("already here", nothing written) or a failed row
  * (reason, Retry). Every settled row is held in the undo store (so the log survives a reload); only
- * an item's newest live row can be undone (`#changedAgain`). Later tickets plug in at `#fileItem`
- * (Waiting for a destination, #136) and at the Destination kinds (#137).
+ * an item's newest live row can be undone (`#changedAgain`). Items scanned before a Destination
+ * wait in memory (`#waiting`) and are filed once one is set.
  */
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { safeReturnTo } from '$lib/navigation/returnTo';
 import type { MoveCode } from '$lib/scan/moveCode';
-import { destinationShort, destinationText, type MoveDestination } from '$lib/move/destinationText';
+import {
+	destinationShort,
+	destinationText,
+	isMoveDestination,
+	type MoveDestination,
+} from '$lib/move/destinationText';
 import type { Destination, WriteOutcome } from '$lib/services/destinationWriter';
 import type { UndoEntry, UndoEntryInput, UndoStore } from '$lib/services/undoStore.svelte';
 
@@ -104,7 +109,7 @@ export class MoveTask {
 	/** The Destination (a location, Lend to or Gone), or null before one is set. */
 	get destination(): MoveDestination | null {
 		const d = this.#deps.store.destination;
-		return d?.kind === 'location' || d?.kind === 'lend' || d?.kind === 'gone' ? d : null;
+		return isMoveDestination(d) ? d : null;
 	}
 
 	/** The Destination's location, for the picker's "here"; null for Lend to and Gone. */
@@ -229,7 +234,7 @@ export class MoveTask {
 			const entry = this.#deps.store.moveLog.find((e) => e.id === key);
 			if (entry?.status !== 'failed' || !entry.under) return;
 			const under = entry.under;
-			if (under.kind !== 'location' && under.kind !== 'lend' && under.kind !== 'gone') return;
+			if (!isMoveDestination(under)) return;
 			row = {
 				key: `row-${++this.#seq}`,
 				itemId: entry.itemId,

@@ -47,7 +47,7 @@ export class BulkRunner {
 	run = $state<BulkRunRecord | null>(null);
 	running = $state(false);
 	/** Progress of the pass in progress or the last pass. */
-	pass = $state({ finished: 0, total: 0 });
+	progress = $state({ finished: 0, total: 0 });
 	/** The screen's callback, with the ids that stay selected. */
 	onsettled: ((unresolvedIds: string[]) => void) | undefined;
 
@@ -68,10 +68,6 @@ export class BulkRunner {
 	/** The result sheet is up. */
 	get open(): boolean {
 		return this.run !== null && !this.run.closed;
-	}
-
-	get progress(): { finished: number; total: number } {
-		return this.pass;
 	}
 
 	get counts():
@@ -185,7 +181,7 @@ export class BulkRunner {
 		run.undoing = true;
 		run.undoFailed = [];
 		return this.#track(async () => {
-			this.pass = { finished: 0, total: entries.length };
+			this.progress = { finished: 0, total: entries.length };
 			let lastRefresh = Date.now();
 			const results = await runPool(
 				entries,
@@ -194,7 +190,7 @@ export class BulkRunner {
 					concurrency: this.#concurrency,
 					shouldStop: () => this.#stopRequested,
 					onResult: () => {
-						this.pass.finished++;
+						this.progress.finished++;
 						lastRefresh = this.#throttledRefresh(lastRefresh);
 					},
 				}
@@ -274,7 +270,7 @@ export class BulkRunner {
 		const run = this.run!;
 		const perform = this.#perform(run.spec);
 		return this.#track(async () => {
-			this.pass = { finished: 0, total: indices.length };
+			this.progress = { finished: 0, total: indices.length };
 			let lastRefresh = Date.now();
 			await runPool(
 				indices,
@@ -311,7 +307,7 @@ export class BulkRunner {
 					concurrency: this.#concurrency,
 					shouldStop: () => this.#stopRequested,
 					onResult: () => {
-						this.pass.finished++;
+						this.progress.finished++;
 						lastRefresh = this.#throttledRefresh(lastRefresh);
 					},
 				}

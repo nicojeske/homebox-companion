@@ -6,7 +6,6 @@
  */
 import { SvelteMap } from 'svelte/reactivity';
 import {
-	moveSpec,
 	readTarget,
 	notGoneSpec,
 	returnedSpec,
@@ -87,10 +86,6 @@ export class BulkActions<T extends { id: string }> {
 			this.options.onsettled?.();
 		});
 	};
-
-	async proposeMove(location: { id: string; name: string }): Promise<void> {
-		await this.propose(moveSpec(location));
-	}
 
 	/** The bars' `onaction`. */
 	handle: BulkActionHandler = async (id) => {

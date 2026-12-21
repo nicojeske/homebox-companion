@@ -3,6 +3,7 @@
 	import Chip from '$lib/components/Chip.svelte';
 	import BorrowerField from '$lib/components/state-sheets/BorrowerField.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
+	import { lendInput } from '$lib/services/destinationWriter';
 	import type { MoveDestination } from '$lib/move/destinationText';
 	import { GONE_REASONS } from '$lib/utils/goneForm';
 
@@ -51,10 +52,7 @@
 	async function setLend(): Promise<void> {
 		const name = borrower.trim();
 		if (!name) return;
-		const made = dueBack
-			? ({ kind: 'lend', borrower: name, dueBack } as const)
-			: ({ kind: 'lend', borrower: name } as const);
-		if (await onset(made)) open = false;
+		if (await onset({ kind: 'lend', ...lendInput({ borrower: name, dueBack }) })) open = false;
 	}
 
 	async function setGone(reason: (typeof GONE_REASONS)[number]): Promise<void> {

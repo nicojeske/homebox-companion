@@ -13,7 +13,7 @@
 	 *
 	 * Selection (spec #44, #139): the screen owns one `Selection`, cleared when it is left. The
 	 * phone's bar replaces the tabs (through `selectionBar`), the desk's sits above the results;
-	 * both report presses to `onBulkAction`, which hands the action to the bulk runner (#140; the
+	 * both report presses to `bulk.handle`, which hands the action to the bulk runner (the
 	 * confirm and result sheets are mounted in the layout).
 	 */
 	import { onMount, untrack } from 'svelte';
@@ -74,7 +74,6 @@
 				(h) => h.id
 			),
 	});
-	const onBulkAction = bulk.handle;
 
 	function hitOf(id: string): SearchHit | undefined {
 		return (
@@ -82,7 +81,7 @@
 		);
 	}
 
-	useSelectionScreen(selection, onBulkAction);
+	useSelectionScreen(selection, bulk.handle);
 
 	onMount(() => {
 		let gone = false;
@@ -138,7 +137,7 @@
 				{#if device.isWide && selection.count > 0}
 					<DeskSelectionBar
 						count={selection.count}
-						onaction={onBulkAction}
+						onaction={bulk.handle}
 						onclear={() => selection.clear()}
 					/>
 				{/if}

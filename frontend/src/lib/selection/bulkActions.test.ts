@@ -11,7 +11,7 @@ vi.mock('$lib/services/bulkRunner.svelte', () => ({
 	},
 }));
 
-import type { BulkTarget } from '$lib/services/bulkActions';
+import { moveSpec, type BulkTarget } from '$lib/services/bulkActions';
 import { BulkActions } from './bulkActions.svelte';
 import { Selection } from './selection.svelte';
 
@@ -46,7 +46,7 @@ beforeEach(() => {
 describe('BulkActions', () => {
 	it('a run that ends reloads the screen and leaves only the unresolved items selected', async () => {
 		const { selection, onsettled, bulk } = setup();
-		await bulk.proposeMove({ id: 'garage', name: 'Garage' });
+		await bulk.propose(moveSpec({ id: 'garage', name: 'Garage' }));
 		const [spec, targets, settled] = h.propose.mock.calls[0];
 		expect(spec.kind).toBe('destination');
 		expect(targets.map((t: { id: string }) => t.id)).toEqual(['a', 'b', 'c']);
@@ -83,7 +83,7 @@ describe('BulkActions', () => {
 			order: () => order.ids,
 			read: async () => null,
 		});
-		await bulk.proposeMove({ id: 'g', name: 'Garage' });
+		await bulk.propose(moveSpec({ id: 'g', name: 'Garage' }));
 		// x was ticked under an earlier query: after the rows in view, in tick order
 		expect(h.propose.mock.calls[0][1].map((t: { id: string }) => t.id)).toEqual([
 			'a',
@@ -111,7 +111,7 @@ describe('BulkActions', () => {
 
 	it('a target that cannot be re-read keeps what the screen knew', async () => {
 		const { bulk } = setup();
-		await bulk.proposeMove({ id: 'g', name: 'Garage' });
+		await bulk.propose(moveSpec({ id: 'g', name: 'Garage' }));
 		expect(h.propose.mock.calls[0][1]).toHaveLength(3);
 	});
 

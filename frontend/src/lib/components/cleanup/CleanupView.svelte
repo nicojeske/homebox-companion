@@ -10,6 +10,8 @@
 	import { untrack } from 'svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import { cleanupHref } from '$lib/cleanup/kinds';
+	import { oneAtATimeHref } from '$lib/cleanup/queue';
+	import Chip from '$lib/components/Chip.svelte';
 	import { CleanupSelection } from '$lib/cleanup/cleanupSelection.svelte';
 	import { cleanupScreen } from '$lib/cleanup/layout';
 	import { CLEANUP_KINDS, type CleanupKindId } from '$lib/cleanup/kinds';
@@ -128,6 +130,13 @@
 		<p class="font-interface text-section-tab text-ink">
 			<strong>{headline}</strong> Nothing here blocks anything.
 		</p>
+		{#if page.total > 0}
+			<div>
+				<Chip href={resolveNavHref(oneAtATimeHref({ in: page.scope }))}
+					>Go through them one at a time</Chip
+				>
+			</div>
+		{/if}
 		{#if withKinds}
 			<div class="mt-sm">
 				<KindDrawers countOf={(id) => page.countOf(id)} scope={page.scope} />

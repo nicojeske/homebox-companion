@@ -14,7 +14,8 @@
 	/**
 	 * Quick-add (spec #42): one screen to add one new thing, on touch and mouse devices alike.
 	 * Query parameters are read once and dropped from the URL, so a reload does not apply them
-	 * again; `?location=<id>` presets the Location (chip From location page).
+	 * again; `?location=<id>` presets the Location (chip From location page), `?barcode=<gtin>` the
+	 * Product barcode and its lookup (chip Lookup).
 	 */
 	$effect(() => useFullWidth());
 
@@ -23,6 +24,7 @@
 	onMount(() => {
 		let gone = false;
 		const preset = page.url.searchParams.get('location');
+		const barcode = page.url.searchParams.get('barcode');
 		let stopWatching = () => {};
 		void (async () => {
 			await getInitPromise();
@@ -41,7 +43,7 @@
 			// the empty form over a draft that is still to be read.
 			await quickAdd.restoreDraft();
 			if (gone) return;
-			quickAdd.open({ location: preset });
+			quickAdd.open({ location: preset, barcode });
 			stopWatching = quickAdd.watchDraft();
 			ready = true;
 		})();

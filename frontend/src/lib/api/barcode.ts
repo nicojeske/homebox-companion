@@ -39,6 +39,10 @@ export interface LookedUpProduct {
 	image_url: string | null;
 	/** UPCitemdb's category path, e.g. "Office Supplies > … > Pens". */
 	category: string | null;
+	/** The manufacturer's model number; absent on hits cached before the server returned it. */
+	model?: string | null;
+	/** UPCitemdb's description; often empty, absent on older cached hits. */
+	description?: string | null;
 }
 
 export interface BarcodeLookup {

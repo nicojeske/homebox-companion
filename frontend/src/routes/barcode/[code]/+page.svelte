@@ -118,6 +118,11 @@
 		destroyed = true;
 	});
 
+	function addAsNew() {
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+		void goto(resolveNavHref(`/add?barcode=${encodeURIComponent(code)}`));
+	}
+
 	function putOnItem() {
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
 		void goto(resolveNavHref(`/barcode/${code}/put-on`));
@@ -174,8 +179,8 @@
 					<p class="font-interface text-label text-late-red" role="alert">{error}</p>
 				{/if}
 
-				<!-- "Add as new item" stays hidden until Quick-add. -->
 				<div class="flex flex-col gap-sm" data-testid="no-match-actions">
+					<Button variant="primary" onclick={addAsNew}>Add as new item</Button>
 					<Button variant="line" onclick={putOnItem}>Put on an existing item</Button>
 				</div>
 

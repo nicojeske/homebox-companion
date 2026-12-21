@@ -60,6 +60,10 @@ class Product(BaseModel):
     image_url: str | None = None
     category: str | None = None
     """UPCitemdb's category path, e.g. ``"Office Supplies > ... > Pens"``."""
+    model: str | None = None
+    """The manufacturer's model number. Hits cached before this field existed lack it."""
+    description: str | None = None
+    """UPCitemdb's description; often empty. Hits cached before this field existed lack it."""
 
 
 class LookupResult(BaseModel):
@@ -198,4 +202,6 @@ def _product(items: list[dict[str, Any]]) -> Product | None:
         brand=(item.get("brand") or "").strip() or None,
         image_url=images[0].strip() if images else None,
         category=(item.get("category") or "").strip() or None,
+        model=(item.get("model") or "").strip() or None,
+        description=(item.get("description") or "").strip() or None,
     )

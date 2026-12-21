@@ -8,6 +8,7 @@
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import type { DuplicateCandidate } from '$lib/api/items';
+	import LookupCard from './LookupCard.svelte';
 	import ConfirmationCard from './ConfirmationCard.svelte';
 	import DuplicateSheet from './DuplicateSheet.svelte';
 	import LocationField from './LocationField.svelte';
@@ -153,6 +154,13 @@
 		<PhotosField photos={add.photos} />
 
 		<div class="flex min-w-0 flex-col gap-md">
+			{#if form.lookup}
+				<LookupCard
+					lookup={form.lookup}
+					loading={add.barcode.loading}
+					onagain={() => void add.barcode.again()}
+				/>
+			{/if}
 			<div
 				class="grid grid-cols-1 rounded-card border border-card-edge bg-card-stock px-lg pb-sm lg:grid-cols-2 lg:gap-x-section"
 			>
@@ -174,6 +182,7 @@
 								inputmode={NUMERIC[name]}
 								multiline={name === 'notes'}
 								wide={name === 'notes'}
+								oncommit={name === 'barcode' ? () => void add.barcode.commit() : undefined}
 							/>
 						{/each}
 					</div>
@@ -187,7 +196,7 @@
 <DuplicateSheet
 	open={add.duplicates.length > 0 && !add.thisIsIt.open}
 	candidates={add.duplicates}
-	onanother={() => void add.saveAnother()}
+	onanother={() => void add.anotherOne()}
 	onjustopen={(candidate) => (opening = candidate)}
 	onclose={() => add.dismissDuplicates()}
 >

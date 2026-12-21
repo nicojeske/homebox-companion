@@ -1,3 +1,4 @@
+import type { BarcodeLookup } from '$lib/api/barcode';
 import { describe, expect, it } from 'vitest';
 import { QuickAddForm } from './quickAddForm.svelte';
 
@@ -250,5 +251,93 @@ describe('QuickAddForm: draft snapshot', () => {
 		f.reset();
 		f.setTags([{ id: 't', name: 'T' }]);
 		expect(f.isEmpty).toBe(false);
+	});
+});
+
+const HIT = (over: Partial<BarcodeLookup['product'] & object> = {}): BarcodeLookup => ({
+	code: '4006381333931',
+	status: 'hit',
+	product: {
+		title: 'Stabilo Point 88',
+		brand: 'STABILO',
+		image_url: 'http://x/y.jpg',
+		category: 'Pens',
+		model: '88/57',
+		description: 'Fineliner',
+		...over,
+	},
+	cached: false,
+	looked_up_at: '2026-12-21T10:00:00Z',
+});
+
+describe('QuickAddForm: a barcode lookup', () => {
+	it('a hit fills empty Name, Manufacturer, Model and Description with the Lookup chip, never Tags', () => {
+		const form = new QuickAddForm();
+		form.applyLookup(HIT());
+		expect(form.field('name')).toEqual({ value: 'Stabilo Point 88', source: 'lookup', pills: [] });
+		expect(form.field('manufacturer').value).toBe('STABILO');
+		expect(form.field('model')).toMatchObject({ value: '88/57', source: 'lookup' });
+		expect(form.field('description')).toMatchObject({ value: 'Fineliner', source: 'lookup' });
+		expect(form.tags).toEqual([]);
+	});
+
+	it('keeps a typed Name and offers the lookup title as a Lookup pill', () => {
+		const form = new QuickAddForm();
+		form.type('name', 'Marker');
+		form.applyLookup(HIT());
+		expect(form.field('name')).toEqual({
+			value: 'Marker',
+			source: null,
+			pills: [{ source: 'lookup', value: 'Stabilo Point 88' }],
+		});
+		form.usePill('name', 'lookup');
+		expect(form.field('name')).toMatchObject({ value: 'Stabilo Point 88', source: 'lookup' });
+	});
+
+	it('a second lookup replaces the first Lookup pill; a cleared field is filled again', () => {
+		const form = new QuickAddForm();
+		form.type('name', 'Marker');
+		form.applyLookup(HIT());
+		form.applyLookup(HIT({ title: 'Other pen' }));
+		expect(form.field('name').pills).toEqual([{ source: 'lookup', value: 'Other pen' }]);
+		form.type('manufacturer', '');
+		form.applyLookup(HIT({ brand: 'Pelikan' }));
+		expect(form.field('manufacturer')).toMatchObject({ value: 'Pelikan', source: 'lookup' });
+	});
+
+	it('skips what the product lacks (older cached hits have no model or description)', () => {
+		const form = new QuickAddForm();
+		form.applyLookup(HIT({ model: undefined, description: null, brand: null }));
+		expect(form.field('model').value).toBe('');
+		expect(form.field('description').value).toBe('');
+		expect(form.field('manufacturer').value).toBe('');
+	});
+
+	it('a miss, the limit or an error fills nothing but is kept for the card', () => {
+		const form = new QuickAddForm();
+		const miss: BarcodeLookup = { ...HIT(), status: 'miss', product: null };
+		form.applyLookup(miss);
+		expect(form.field('name').value).toBe('');
+		expect(form.lookup).toEqual(miss);
+	});
+
+	it('travels in the draft snapshot and is cleared by reset', () => {
+		const a = new QuickAddForm();
+		a.applyLookup(HIT());
+		const b = new QuickAddForm();
+		b.restore(JSON.parse(JSON.stringify(a.snapshot())));
+		expect(b.lookup).toEqual(a.lookup);
+		expect(b.field('name').source).toBe('lookup');
+		const old = new QuickAddForm();
+		old.restore({});
+		expect(old.lookup).toBeNull();
+		b.reset();
+		expect(b.lookup).toBeNull();
+	});
+
+	it('a lookup alone makes the form a draft', () => {
+		const form = new QuickAddForm();
+		form.setLookup({ ...HIT(), status: 'miss', product: null });
+		expect(form.isEmpty).toBe(false);
 	});
 });

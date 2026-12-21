@@ -8,6 +8,11 @@ const mocks = vi.hoisted(() => ({
 	pathOf: vi.fn(),
 	saveLast: vi.fn(),
 	loadLast: vi.fn(),
+	matchItems: vi.fn(),
+	lookup: vi.fn(),
+}));
+vi.mock('$lib/api/barcode', () => ({
+	barcode: { items: mocks.matchItems, lookup: mocks.lookup },
 }));
 vi.mock('$lib/api/items', () => ({
 	items: {
@@ -26,6 +31,16 @@ vi.mock('$lib/utils/quickAddLocation', async (importOriginal) => ({
 
 import { QuickAdd } from './quickAdd.svelte';
 
+const EAN = '4006381333931';
+const LOOKUP_HIT = {
+	code: EAN,
+	status: 'hit',
+	product: { title: 'Stabilo Point 88', brand: 'STABILO', image_url: null, category: null },
+	cached: false,
+	looked_up_at: '2026-12-21T10:00:00Z',
+};
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
 const paths: Record<string, string> = { a: 'Garage › Shelf A', b: 'Attic' };
 
 beforeEach(() => {
@@ -33,6 +48,8 @@ beforeEach(() => {
 	mocks.pathOf.mockImplementation((id: string) => paths[id]);
 	mocks.loadLast.mockReturnValue(null);
 	mocks.likelyDuplicates.mockResolvedValue({ candidates: [] });
+	mocks.matchItems.mockResolvedValue({ code: EAN, items: [] });
+	mocks.lookup.mockResolvedValue(LOOKUP_HIT);
 });
 
 describe('QuickAdd: opening', () => {
@@ -320,5 +337,98 @@ describe('QuickAdd: photos', () => {
 		add.addAnother();
 		expect(add.photos.items).toEqual([]);
 		expect(add.photoSummary).toEqual({ total: 0, failed: 0 });
+	});
+});
+
+describe('QuickAdd: ?barcode= (Add as new item)', () => {
+	it('presets Product barcode with the Lookup chip and fills Name and Manufacturer', async () => {
+		const add = new QuickAdd();
+		add.open({ barcode: EAN });
+		await flush();
+		expect(add.form.field('barcode')).toMatchObject({ value: EAN, source: 'lookup' });
+		expect(add.form.field('name')).toMatchObject({ value: 'Stabilo Point 88', source: 'lookup' });
+		expect(add.form.field('manufacturer')).toMatchObject({ value: 'STABILO', source: 'lookup' });
+		expect(add.form.lookup?.status).toBe('hit');
+	});
+
+	it('ignores a barcode that is not a valid product barcode', async () => {
+		const add = new QuickAdd();
+		add.open({ barcode: '4006381333932' });
+		await flush();
+		expect(add.form.field('barcode').value).toBe('');
+		expect(mocks.lookup).not.toHaveBeenCalled();
+	});
+
+	it('waits for Add to current draft while a draft exists, then looks up', async () => {
+		const add = new QuickAdd();
+		add.form.type('name', 'Marker');
+		add.open({ barcode: EAN });
+		expect(add.pendingPreset).toEqual({ param: 'barcode', value: EAN });
+		expect(mocks.lookup).not.toHaveBeenCalled();
+		add.addToDraft();
+		await flush();
+		expect(add.form.field('name').pills).toEqual([{ source: 'lookup', value: 'Stabilo Point 88' }]);
+	});
+
+	it('a barcode that matches an item opens the duplicate sheet at once; It is another one then looks up', async () => {
+		mocks.matchItems.mockResolvedValue({
+			code: EAN,
+			items: [
+				{ id: 'i9', name: 'Pens', assetId: null, thumbnailId: null, archived: false, path: [] },
+			],
+		});
+		const add = new QuickAdd();
+		add.open({ barcode: EAN });
+		await flush();
+		expect(add.duplicates.map((d) => d.id)).toEqual(['i9']);
+		expect(mocks.lookup).not.toHaveBeenCalled();
+		await add.anotherOne();
+		expect(add.duplicates).toEqual([]);
+		expect(mocks.quickAdd).not.toHaveBeenCalled();
+		expect(add.form.field('name').value).toBe('Stabilo Point 88');
+	});
+
+	it('a duplicate found on Save still saves on It is another one', async () => {
+		mocks.likelyDuplicates.mockResolvedValue({
+			candidates: [
+				{
+					id: 'i1',
+					name: 'Kabel',
+					assetId: null,
+					thumbnailId: null,
+					path: [],
+					state: { status: 'home', loan: null },
+					reasons: ['name'],
+				},
+			],
+		});
+		mocks.quickAdd.mockResolvedValue({
+			item: { id: 'n', name: 'Kabel', assetId: null },
+			movedFrom: null,
+		});
+		mocks.problems.mockResolvedValue({ problems: [] });
+		const add = ready();
+		await add.save();
+		await add.anotherOne();
+		expect(mocks.quickAdd).toHaveBeenCalled();
+	});
+
+	it('the barcode is saved with the item even when the lookup found nothing', async () => {
+		mocks.lookup.mockResolvedValue({ ...LOOKUP_HIT, status: 'miss', product: null });
+		mocks.quickAdd.mockResolvedValue({
+			item: { id: 'n', name: 'Kabel', assetId: null },
+			movedFrom: null,
+		});
+		mocks.problems.mockResolvedValue({ problems: [] });
+		const add = new QuickAdd();
+		add.open({ barcode: EAN });
+		await flush();
+		add.form.type('name', 'Kabel');
+		add.form.setLocation({ id: 'a', path: 'Garage › Shelf A' }, null);
+		await add.save();
+		expect(mocks.quickAdd).toHaveBeenCalledWith(
+			expect.objectContaining({ barcode: EAN }),
+			undefined
+		);
 	});
 });

@@ -121,6 +121,8 @@
 	$effect(() => {
 		const id = itemId;
 		if (!ready || !id) return;
+		// A sheet opened for the last item (Move, then a scan's Open) must not stay open for this one.
+		moveOpen = lendOpen = goneOpen = deleteOpen = false;
 		void itemDetailWorkflow.load(id);
 	});
 

@@ -1,0 +1,64 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+	undoState: vi.fn(),
+	showToast: vi.fn(),
+}));
+vi.mock('$lib/api/items', () => ({ items: { undoState: mocks.undoState } }));
+vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.showToast }));
+
+import { changeItemState } from './itemStateChange';
+
+const RESULT = {
+	message: 'Returned',
+	undo: {
+		before: { fields: { 'Lent to': 'Jonas' }, entity: {} },
+		after: { fields: { 'Lent to': null }, entity: {} },
+	},
+	state: { status: 'home' as const, loan: null },
+};
+
+beforeEach(() => {
+	Object.values(mocks).forEach((m) => m.mockReset());
+});
+
+describe('changeItemState', () => {
+	it('makes the change, then toasts its words with an Undo that writes the snapshot back', async () => {
+		const change = vi.fn().mockResolvedValue(RESULT);
+		const changed = vi.fn();
+		mocks.undoState.mockResolvedValue({ ...RESULT, message: 'Undone' });
+
+		expect(await changeItemState('item-1', change, changed)).toBe(RESULT);
+
+		expect(change).toHaveBeenCalledWith('item-1');
+		const [message, type, , options] = mocks.showToast.mock.calls[0];
+		expect([message, type, options.action.label]).toEqual(['Returned', 'success', 'Undo']);
+		expect(changed).not.toHaveBeenCalled();
+
+		await options.action.run();
+		expect(mocks.undoState).toHaveBeenCalledWith('item-1', RESULT.undo);
+		expect(changed).toHaveBeenCalledOnce();
+		expect(mocks.showToast).toHaveBeenLastCalledWith('Undone: Returned', 'info');
+	});
+
+	it('says why an Undo did not work, and changes nothing', async () => {
+		const changed = vi.fn();
+		mocks.undoState.mockRejectedValue(new Error('The item has changed since; nothing was undone'));
+		await changeItemState('item-1', () => Promise.resolve(RESULT), changed);
+
+		await mocks.showToast.mock.calls[0][3].action.run();
+
+		expect(changed).not.toHaveBeenCalled();
+		expect(mocks.showToast).toHaveBeenLastCalledWith(
+			'Could not undo: The item has changed since; nothing was undone',
+			'error'
+		);
+	});
+
+	it('lets a failed change throw and toasts nothing', async () => {
+		await expect(
+			changeItemState('item-1', () => Promise.reject(new Error('not lent out')), vi.fn())
+		).rejects.toThrow('not lent out');
+		expect(mocks.showToast).not.toHaveBeenCalled();
+	});
+});

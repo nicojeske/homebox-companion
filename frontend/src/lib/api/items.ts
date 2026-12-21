@@ -10,6 +10,7 @@ import type {
 	BatchCreateResponse,
 	ItemDetail,
 	ItemListResponse,
+	ItemState,
 	ItemSummary,
 	RecentItem,
 	RecentItemsResponse,
@@ -71,6 +72,35 @@ export interface AssetIdWrite {
 /** The answer to moving an Asset ID off its holder: who held it, and what the item carried. */
 export interface AssetIdMove extends AssetIdWrite {
 	holder: HolderRef;
+}
+
+/**
+ * What one item state change wrote, or what was there before it (`server/schemas/item_state.py`):
+ * custom fields by name (`null` = not there) and Homebox entity keys.
+ */
+export interface StateWrite {
+	fields: Record<string, string | null>;
+	entity: Record<string, unknown>;
+}
+
+/** A state change's snapshot: send it back unchanged to `undoState`. */
+export interface StateUndo {
+	before: StateWrite;
+	after: StateWrite;
+}
+
+/** Every item state endpoint's answer: the toast's words, the snapshot for its Undo, the new state. */
+export interface StateChangeResult {
+	message: string;
+	undo: StateUndo;
+	state: ItemState;
+}
+
+/** Lend: `lentSince` omitted is kept for the same borrower, else today; `dueBack` optional. */
+export interface LendInput {
+	borrower: string;
+	lentSince?: string | null;
+	dueBack?: string | null;
 }
 
 export interface ItemUpdateData {
@@ -203,6 +233,24 @@ export const items = {
 				holderId: move.holder.id,
 			}),
 			signal,
+		}),
+
+	/** Lend the item, or replace its loan (item state service, spec #40). */
+	lend: (itemId: string, input: LendInput) =>
+		request<StateChangeResult>(`/items/${itemId}/state/lend`, {
+			method: 'POST',
+			body: JSON.stringify(input),
+		}),
+
+	/** The loan is over: clears the three lent fields (409 when the item is not lent out). */
+	returned: (itemId: string) =>
+		request<StateChangeResult>(`/items/${itemId}/state/returned`, { method: 'POST' }),
+
+	/** Undo a state change with its snapshot (409 when the item has changed since). */
+	undoState: (itemId: string, undo: StateUndo) =>
+		request<StateChangeResult>(`/items/${itemId}/state/undo`, {
+			method: 'POST',
+			body: JSON.stringify(undo),
 		}),
 
 	uploadAttachment: (itemId: string, file: File, options: UploadOptions = {}) => {

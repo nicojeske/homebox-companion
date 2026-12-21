@@ -30,6 +30,7 @@ const ITEM: ItemDetail = {
 	path: [],
 	createdAt: null,
 	updatedAt: null,
+	state: { status: 'home', loan: null },
 };
 
 function row(key: string, item: ItemDetail = ITEM): ItemRow {

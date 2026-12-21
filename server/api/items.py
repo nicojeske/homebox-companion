@@ -1,6 +1,7 @@
 """Items API routes."""
 
 import asyncio
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
@@ -15,9 +16,17 @@ from server.services.asset_id_reader import AssetIdReader
 from server.services.asset_id_refusal import check_asset_id
 from server.services.asset_ids import normalize_asset_id
 from server.services.entity_writes import get_entity_or_404, item_update_payload, parent_ref
+from server.services.item_state import read_item_state
 from server.services.product_barcodes import BARCODE_FIELD, normalized_or_422
 
-from ..dependencies import get_asset_id_reader, get_client, get_token, get_valid_tag_ids, validate_file_size
+from ..dependencies import (
+    get_asset_id_reader,
+    get_client,
+    get_local_date,
+    get_token,
+    get_valid_tag_ids,
+    validate_file_size,
+)
 from ..schemas.items import (
     AttachmentUpdateRequest,
     BatchCreateRequest,
@@ -66,7 +75,7 @@ def _build_search_result(item: dict[str, Any]) -> ItemSearchResult:
     )
 
 
-def _build_item_detail(full_item: dict[str, Any], raw_path: list[dict[str, Any]]) -> ItemDetailResponse:
+def _build_item_detail(full_item: dict[str, Any], raw_path: list[dict[str, Any]], today: date) -> ItemDetailResponse:
     """Project a raw Homebox item (+ its path) into the full detail response.
 
     `raw_path` is expected to include the item itself as its last entry
@@ -130,6 +139,7 @@ def _build_item_detail(full_item: dict[str, Any], raw_path: list[dict[str, Any]]
         path=path,
         createdAt=full_item.get("createdAt"),
         updatedAt=full_item.get("updatedAt"),
+        state=read_item_state(full_item, today),
     )
 
 
@@ -595,6 +605,7 @@ async def get_item_detail(
     item_id: str,
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
+    today: Annotated[date, Depends(get_local_date)],
 ) -> ItemDetailResponse:
     """Fetch full item details for the item detail/edit page.
 
@@ -619,7 +630,7 @@ async def get_item_detail(
     else:
         raw_path = path_result
 
-    return _build_item_detail(full_item, raw_path)
+    return _build_item_detail(full_item, raw_path, today)
 
 
 @router.put("/items/{item_id}")

@@ -8,10 +8,11 @@
  * the item. With no ETag/versioning in Homebox, two pages editing the same item can still
  * overwrite each other's field, but only that field.
  */
-import { items as itemsApi } from '$lib/api/items';
+import { items as itemsApi, type StateChangeResult } from '$lib/api/items';
 import { ApiError } from '$lib/api/client';
 import { customFields as customFieldsApi, type CustomFieldDefinition } from '$lib/api/settings';
 import { showToast } from '$lib/stores/ui.svelte';
+import { changeItemState } from '$lib/services/itemStateChange';
 import { createLogger } from '$lib/utils/logger';
 import { itemRow, rowChange } from '$lib/utils/itemRows';
 import { imageFiles, uploadErrorMessage } from '$lib/utils/photoUpload';
@@ -62,6 +63,7 @@ export class ItemDetailWorkflow {
 
 	private _isLoading = $state(false);
 	private _isSaving = $state(false);
+	private _stateChanging = $state(false);
 	private _isPrinting = $state(false);
 	private _error = $state<string | null>(null);
 
@@ -106,6 +108,11 @@ export class ItemDetailWorkflow {
 
 	get isSaving(): boolean {
 		return this._isSaving;
+	}
+
+	/** An item state change (Returned, Lend, Gone…) is being written. */
+	get stateChanging(): boolean {
+		return this._stateChanging;
 	}
 
 	/** A tag is being printed for this item. */
@@ -297,6 +304,44 @@ export class ItemDetailWorkflow {
 	}
 
 	// =========================================================================
+	// ITEM STATE (spec #40, State changes)
+	// =========================================================================
+
+	/** Returned: the loan is over. The toast's Undo puts it back. */
+	returned(): Promise<boolean> {
+		return this.changeState((itemId) => itemsApi.returned(itemId));
+	}
+
+	/**
+	 * Make one item state change through the server's item state service: reload the item, then
+	 * the toast names the change with Undo (`changeItemState`). Lend, Gone, Not gone after all and
+	 * Move call this with their API call. A refusal (409/422) toasts the server's words.
+	 */
+	async changeState(change: (itemId: string) => Promise<StateChangeResult>): Promise<boolean> {
+		const item = this._item;
+		if (!item || this._stateChanging) return false;
+		this._stateChanging = true;
+		try {
+			await changeItemState(item.id, change, () => this.reloadIf(item.id));
+		} catch (error) {
+			log.error('Item state change failed', error);
+			const refused = error instanceof ApiError && (error.status === 409 || error.status === 422);
+			showToast(refused ? error.message : 'Could not save. Try again.', 'error');
+			return false;
+		} finally {
+			this._stateChanging = false;
+		}
+		await this.reloadIf(item.id);
+		return true;
+	}
+
+	/** Reload after a write to `itemId`, if the page still shows that item; a failure only logs. */
+	private async reloadIf(itemId: string): Promise<void> {
+		if (this._item?.id !== itemId) return;
+		await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+	}
+
+	// =========================================================================
 	// TAG PRINTING
 	// =========================================================================
 
@@ -481,6 +526,7 @@ export class ItemDetailWorkflow {
 		this._photoError = null;
 		this._isLoading = false;
 		this._isSaving = false;
+		this._stateChanging = false;
 		this._error = null;
 	}
 }

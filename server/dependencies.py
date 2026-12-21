@@ -7,6 +7,7 @@ import json
 import threading
 import time
 from dataclasses import dataclass
+from datetime import date
 from functools import lru_cache
 from typing import TYPE_CHECKING, Annotated
 
@@ -408,6 +409,19 @@ def require_auth(token: Annotated[str, Depends(get_token)]) -> None:
     """
     # get_token extracts the bearer token; Homebox validates on actual API calls
     _ = token
+
+
+def get_local_date(x_local_date: Annotated[str | None, Header()] = None) -> date:
+    """Today on the user's device: the ``X-Local-Date: YYYY-MM-DD`` header every frontend request
+    carries (``frontend/src/lib/api/client.ts``). Missing or malformed: the server's date.
+
+    Item state (spec #40) uses it: a loan is overdue when Due back is before this day, and a Lend
+    without a date starts on it.
+    """
+    try:
+        return date.fromisoformat(x_local_date.strip()) if x_local_date else date.today()
+    except ValueError:
+        return date.today()
 
 
 def require_llm_configured() -> str:

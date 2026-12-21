@@ -2,6 +2,7 @@
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from server.schemas.item_state import ItemState
 from server.services.asset_ids import normalize_asset_id
 
 # Item fields that cannot be cleared via explicit null — Homebox requires them to always
@@ -259,3 +260,5 @@ class ItemDetailResponse(BaseModel):
     path: list[ItemPathSegment] = []
     createdAt: str | None = None
     updatedAt: str | None = None
+    state: ItemState = ItemState()
+    """Lent out (and later Gone), read from the state fields for the device's date (spec #40)."""

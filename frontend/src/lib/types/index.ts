@@ -432,6 +432,25 @@ export interface ItemDetail {
 	path: ItemPathSegment[];
 	createdAt: string | null;
 	updatedAt: string | null;
+	/** Lent out (and later Gone), read for the device's date (spec #40). */
+	state: ItemState;
+}
+
+/** A loan (`server/schemas/item_state.py` LoanState); dates are `YYYY-MM-DD`. */
+export interface LoanState {
+	lentTo: string;
+	lentSince: string | null;
+	dueBack: string | null;
+	/** Due back is before today; the due day itself is not overdue. */
+	overdue: boolean;
+	dueToday: boolean;
+	daysOverdue: number;
+}
+
+/** Where an item stands. Gone (#90) adds `'gone'` and a `gone` block. */
+export interface ItemState {
+	status: 'home' | 'lent';
+	loan: LoanState | null;
 }
 
 /** Response from merge operation */

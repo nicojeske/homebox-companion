@@ -1,0 +1,202 @@
+/**
+ * The undo store (spec #44): one store for the Move task's log and the last bulk batch, plus the
+ * Move task's Destination.
+ *
+ * An entry is one item's change: what the log shows (name, photo, label) and the snapshot the item
+ * state service returned. Undo writes that snapshot back through the service with `force`, so it
+ * touches only the snapshot's fields and does not check whether anything else changed the item
+ * since. Everything is persisted in IndexedDB (`hbc-move`) after every change. Items waiting for a
+ * destination live elsewhere and are never stored here.
+ *
+ * Retention: the move log keeps entries 7 days (dropped when the store loads); the last bulk batch
+ * stays until the next bulk action replaces it; the Destination is restored only if it was set
+ * within the last hour.
+ */
+import { deleteDB, openDB, type IDBPDatabase } from 'idb';
+import { items, type StateUndo } from '$lib/api/items';
+import { createLogger } from '$lib/utils/logger';
+import type { Destination } from './destinationWriter';
+
+const log = createLogger({ prefix: 'UndoStore' });
+
+const DB_NAME = 'hbc-move';
+const STORE_NAME = 'state';
+const STATE_KEY = 'current';
+/** Databases this one replaces, deleted on first open (their location-only entries are not carried over). */
+const REPLACED_DBS = ['hbc-relocate', 'hbc-relocate-location'];
+
+const MOVE_LOG_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const DESTINATION_TTL_MS = 60 * 60 * 1000;
+
+/** What a caller knows about one change; the store adds `id`, `at` and `undone`. */
+export interface UndoEntryInput {
+	itemId: string;
+	name: string;
+	photoId: string | null;
+	/** What the log shows: "moved", "returned from Jonas and moved", "gone · sold"... */
+	label: string;
+	snapshot: StateUndo;
+}
+
+export interface UndoEntry extends UndoEntryInput {
+	id: string;
+	/** Epoch ms when the change was filed. */
+	at: number;
+	undone: boolean;
+}
+
+export interface BulkBatch {
+	/** The bulk action's name for the batch Undo ("Move to Garage"). */
+	action: string;
+	at: number;
+	entries: UndoEntry[];
+}
+
+export type UndoResult = { ok: true } | { ok: false; reason: string };
+
+interface Persisted {
+	moveLog: UndoEntry[];
+	bulkBatch: BulkBatch | null;
+	destination: { value: Destination; setAt: number } | null;
+}
+
+export interface UndoStoreOptions {
+	now?: () => number;
+}
+
+export class UndoStore {
+	/** The Move task's log, newest first. */
+	moveLog = $state<UndoEntry[]>([]);
+	/** The last bulk batch (entries in the order they were filed), or none yet. */
+	bulkBatch = $state<BulkBatch | null>(null);
+	/** The Move task's Destination, restored only if set within the last hour. */
+	destination = $state<Destination | null>(null);
+
+	#destinationSetAt = 0;
+	#now: () => number;
+	#ready: Promise<void> | null = null;
+	#dbPromise: Promise<IDBPDatabase> | null = null;
+	#saving: Promise<void> = Promise.resolve();
+
+	constructor(options: UndoStoreOptions = {}) {
+		this.#now = options.now ?? Date.now;
+	}
+
+	/** Open the database and restore the state. Safe to call again; later calls share the first. */
+	load(): Promise<void> {
+		return (this.#ready ??= this.#load());
+	}
+
+	/** File an entry in the move log (newest first) or in the current bulk batch (in order). */
+	async add(target: 'move' | 'bulk', input: UndoEntryInput): Promise<UndoEntry> {
+		await this.load();
+		const entry: UndoEntry = {
+			...input,
+			id: crypto.randomUUID(),
+			at: this.#now(),
+			undone: false,
+		};
+		if (target === 'move') {
+			this.moveLog = [entry, ...this.moveLog];
+		} else {
+			const batch = this.bulkBatch ?? { action: '', at: entry.at, entries: [] };
+			this.bulkBatch = { ...batch, entries: [...batch.entries, entry] };
+		}
+		await this.#save();
+		return entry;
+	}
+
+	/** A bulk action begins: its batch replaces the last one. */
+	async startBulkBatch(action: string): Promise<void> {
+		await this.load();
+		this.bulkBatch = { action, at: this.#now(), entries: [] };
+		await this.#save();
+	}
+
+	/** Write the entry's snapshot back. A failure leaves the entry as it was. */
+	async undo(entryId: string): Promise<UndoResult> {
+		await this.load();
+		const entry = this.#find(entryId);
+		if (!entry) return { ok: false, reason: 'That entry is gone' };
+		if (entry.undone) return { ok: true };
+		try {
+			await items.undoState(entry.itemId, $state.snapshot(entry.snapshot), { force: true });
+		} catch (error) {
+			return { ok: false, reason: error instanceof Error ? error.message : 'Undo failed' };
+		}
+		entry.undone = true;
+		await this.#save();
+		return { ok: true };
+	}
+
+	/** Set (or with `null` clear) the Move task's Destination. */
+	async setDestination(destination: Destination | null): Promise<void> {
+		await this.load();
+		this.destination = destination;
+		this.#destinationSetAt = this.#now();
+		await this.#save();
+	}
+
+	#find(id: string): UndoEntry | undefined {
+		return (
+			this.moveLog.find((e) => e.id === id) ?? this.bulkBatch?.entries.find((e) => e.id === id)
+		);
+	}
+
+	async #load(): Promise<void> {
+		try {
+			const db = await this.#db();
+			const saved = (await db.get(STORE_NAME, STATE_KEY)) as Persisted | undefined;
+			if (!saved) return;
+			const now = this.#now();
+			this.moveLog = (saved.moveLog ?? []).filter((e) => now - e.at <= MOVE_LOG_TTL_MS);
+			this.bulkBatch = saved.bulkBatch ?? null;
+			if (saved.destination && now - saved.destination.setAt <= DESTINATION_TTL_MS) {
+				this.destination = saved.destination.value;
+				this.#destinationSetAt = saved.destination.setAt;
+			}
+		} catch (error) {
+			log.error('Could not restore the undo store', error);
+		}
+	}
+
+	#db(): Promise<IDBPDatabase> {
+		return (this.#dbPromise ??= (async () => {
+			const db = await openDB(DB_NAME, 1, {
+				upgrade: (database) => void database.createObjectStore(STORE_NAME),
+			});
+			for (const name of REPLACED_DBS) {
+				try {
+					await deleteDB(name);
+				} catch (error) {
+					log.warn(`Could not delete ${name}`, error);
+				}
+			}
+			return db;
+		})());
+	}
+
+	/** Persist the whole state; saves run one after another and never throw. */
+	#save(): Promise<void> {
+		// JSON round-trip unwraps the $state proxies.
+		const state: Persisted = JSON.parse(
+			JSON.stringify({
+				moveLog: this.moveLog,
+				bulkBatch: this.bulkBatch,
+				destination: this.destination
+					? { value: this.destination, setAt: this.#destinationSetAt }
+					: null,
+			})
+		);
+		this.#saving = this.#saving.then(async () => {
+			try {
+				await (await this.#db()).put(STORE_NAME, state, STATE_KEY);
+			} catch (error) {
+				log.error('Could not save the undo store', error);
+			}
+		});
+		return this.#saving;
+	}
+}
+
+export const undoStore = new UndoStore();

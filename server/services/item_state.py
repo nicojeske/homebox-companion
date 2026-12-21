@@ -99,9 +99,14 @@ class Returned:
 
 @dataclass(frozen=True)
 class Undo:
-    """Write a change's snapshot back, while the item still carries what that change wrote."""
+    """Write a change's snapshot back, while the item still carries what that change wrote.
+
+    ``force`` skips that check (the Move task's and bulk actions' Undo: it touches only the
+    snapshot's fields and does not ask whether anything else changed them since).
+    """
 
     snapshot: StateUndo
+    force: bool = False
 
 
 @dataclass(frozen=True)
@@ -398,11 +403,12 @@ def _from_draft(item: dict[str, Any], change: FromDraft) -> tuple[StateWrite, st
     return StateWrite(fields=fields, entity=entity), "Updated from your draft"
 
 
-def _undo(item: dict[str, Any], snapshot: StateUndo) -> tuple[StateWrite, str]:
+def _undo(item: dict[str, Any], snapshot: StateUndo, *, force: bool = False) -> tuple[StateWrite, str]:
     for write in (snapshot.before, snapshot.after):
         if not (write.fields.keys() <= UNDOABLE_FIELDS and write.entity.keys() <= UNDOABLE_ENTITY_KEYS):
             raise HTTPException(status_code=422, detail="This change cannot be undone")
-    require_unchanged(_values_of(item, snapshot.after) == _values_of_write(snapshot.after), _CHANGED_SINCE)
+    if not force:
+        require_unchanged(_values_of(item, snapshot.after) == _values_of_write(snapshot.after), _CHANGED_SINCE)
     return snapshot.before, "Undone"
 
 
@@ -426,7 +432,7 @@ def _plan(item: dict[str, Any], change: StateChange, today: date) -> tuple[State
         case FromDraft():
             write, message = _from_draft(item, change)
         case Undo():
-            return _undo(item, change.snapshot)
+            return _undo(item, change.snapshot, force=change.force)
     return _drop_stale_gone(item, write), message
 
 

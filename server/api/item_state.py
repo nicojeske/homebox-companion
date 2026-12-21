@@ -130,6 +130,9 @@ async def update_from_draft(
 
 
 @router.post("/items/{item_id}/state/undo")
-async def undo_item_state(item_id: str, snapshot: StateUndo, ctx: Context) -> StateChangeResponse:
-    """Undo a state change: writes its snapshot back (409 when the item has changed since)."""
-    return await ctx.change(item_id, Undo(snapshot))
+async def undo_item_state(item_id: str, snapshot: StateUndo, ctx: Context, force: bool = False) -> StateChangeResponse:
+    """Undo a state change: writes its snapshot back (409 when the item has changed since).
+
+    ``force=true`` skips that check: the Move task's and bulk actions' Undo.
+    """
+    return await ctx.change(item_id, Undo(snapshot, force=force))

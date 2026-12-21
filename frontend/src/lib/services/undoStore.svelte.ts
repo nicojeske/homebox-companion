@@ -16,6 +16,7 @@ import { deleteDB, openDB, type IDBPDatabase } from 'idb';
 import { items, type StateUndo } from '$lib/api/items';
 import { createLogger } from '$lib/utils/logger';
 import type { Destination } from './destinationWriter';
+import type { BulkActionSpec } from './bulkActions';
 
 const log = createLogger({ prefix: 'UndoStore' });
 
@@ -45,11 +46,37 @@ export interface UndoEntry extends UndoEntryInput {
 	undone: boolean;
 }
 
+/** One selected item's place in a bulk run. */
+export interface BulkRow {
+	id: string;
+	name: string;
+	photoId: string | null;
+	status: 'pending' | 'done' | 'skipped' | 'failed' | 'notDone';
+	/** Why it failed, was skipped or was not done. */
+	reason?: string;
+}
+
+/**
+ * What the bulk runner keeps of the run so its result sheet can come back after a reload: the
+ * action (as data), one row per selected item, and where the sheet is.
+ */
+export interface BulkRunRecord {
+	spec: BulkActionSpec;
+	rows: BulkRow[];
+	/** The batch Undo is running or ran (the sheet then shows undo counts). */
+	undoing: boolean;
+	/** Entries the batch Undo could not write back, with the reason. */
+	undoFailed: { entryId: string; name: string; reason: string }[];
+	/** The result sheet was closed (Done): it does not come back after a reload. */
+	closed: boolean;
+}
+
 export interface BulkBatch {
 	/** The bulk action's name for the batch Undo ("Move to Garage"). */
 	action: string;
 	at: number;
 	entries: UndoEntry[];
+	run?: BulkRunRecord;
 }
 
 export type UndoResult = { ok: true } | { ok: false; reason: string };
@@ -127,6 +154,14 @@ export class UndoStore {
 		entry.undone = true;
 		await this.#save();
 		return { ok: true };
+	}
+
+	/** Keep the current bulk run's record next to its batch (the bulk runner calls this as it goes). */
+	async setBulkRun(run: BulkRunRecord): Promise<void> {
+		await this.load();
+		if (!this.bulkBatch) return;
+		this.bulkBatch = { ...this.bulkBatch, run: JSON.parse(JSON.stringify(run)) };
+		await this.#save();
 	}
 
 	/** Set (or with `null` clear) the Move task's Destination. */

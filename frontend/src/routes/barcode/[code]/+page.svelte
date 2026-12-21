@@ -2,6 +2,9 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { goto } from '$app/navigation';
+	import { resolveNavHref } from '$lib/navigation/config';
+	import Button from '$lib/components/Button.svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
@@ -125,6 +128,11 @@
 		for (const revoke of revokes) revoke();
 	});
 
+	function putOnItem() {
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+		void goto(resolveNavHref(`/barcode/${code}/put-on`));
+	}
+
 	function matchSub(match: BarcodeMatch): string {
 		const path = match.path.map((segment) => segment.name).join(' / ');
 		return match.archived ? (path ? `${path} · Archived` : 'Archived') : path;
@@ -184,8 +192,10 @@
 					<p class="font-interface text-label text-late-red" role="alert">{error}</p>
 				{/if}
 
-				<!-- No-match actions go here (#81: "Put on an existing item"; Add as new item stays hidden until Quick-add). -->
-				<div class="flex flex-col gap-sm" data-testid="no-match-actions"></div>
+				<!-- "Add as new item" stays hidden until Quick-add. -->
+				<div class="flex flex-col gap-sm" data-testid="no-match-actions">
+					<Button variant="line" onclick={putOnItem}>Put on an existing item</Button>
+				</div>
 
 				{#if similar.length > 0}
 					<div>

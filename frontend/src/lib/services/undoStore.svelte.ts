@@ -35,6 +35,8 @@ export interface UndoEntryInput {
 	photoId: string | null;
 	/** What the log shows: "moved", "returned from Jonas and moved", "gone · sold"... */
 	label: string;
+	/** Where the item was filed (the log's "→ Garage"), when it was filed under a Destination. */
+	destination?: string;
 	snapshot: StateUndo;
 }
 

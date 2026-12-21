@@ -279,6 +279,21 @@ export const routeGuards = {
 	},
 
 	/**
+	 * Guard for the Room walk (`/cleanup/walk/<room>`)
+	 * - Touch devices only (a mouse device goes Home); a scan task needs a scanner
+	 */
+	cleanupWalk: (): boolean => {
+		const result = checkRouteAccess({ auth: true, touchOnly: true });
+
+		if (!result.allowed && result.redirectTo) {
+			goto(resolveNavHref(result.redirectTo));
+			return false;
+		}
+
+		return true;
+	},
+
+	/**
 	 * Guard for Search
 	 * - Requires authentication only - it's independent of the scan workflow status
 	 */
@@ -311,6 +326,9 @@ export const routeGuards = {
 
 	/** Guard for the Locations screen - requires authentication only (mouse devices too). */
 	locations: (): boolean => applyRouteGuard({ auth: true }),
+
+	/** Guard for Cleanup (home, lists and fix, mouse devices too) - requires authentication only. */
+	cleanup: (): boolean => applyRouteGuard({ auth: true }),
 
 	/** Guard for Home - requires authentication only */
 	home: (): boolean => applyRouteGuard({ auth: true }),

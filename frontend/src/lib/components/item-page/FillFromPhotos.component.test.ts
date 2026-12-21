@@ -7,8 +7,11 @@ const mocks = vi.hoisted(() => ({
 	list: vi.fn(),
 	config: vi.fn(),
 	fill: vi.fn(),
+	thumb: vi.fn(),
 }));
-vi.mock('$lib/api/items', () => ({ items: { get: mocks.get, update: mocks.update } }));
+vi.mock('$lib/api/items', () => ({
+	items: { get: mocks.get, update: mocks.update, getThumbnail: mocks.thumb },
+}));
 vi.mock('$lib/api/tags', () => ({
 	tags: { list: vi.fn().mockResolvedValue([]), create: vi.fn() },
 }));
@@ -20,6 +23,7 @@ vi.mock('$lib/api/itemFill', () => ({ itemFill: { fromPhotos: mocks.fill } }));
 
 import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 import FillFromPhotosLink from './FillFromPhotosLink.svelte';
+import ItemCard from './ItemCard.svelte';
 import ItemDetails from './ItemDetails.svelte';
 
 const ITEM = {
@@ -73,6 +77,7 @@ const NONE = {
 	notes: null,
 	tags: [],
 };
+const NO_REPLACEMENTS = { name: null, manufacturer: null, modelNumber: null, description: null };
 
 /** The link (under the card on the page) and the Details its pills land on. */
 async function renderDetails() {
@@ -81,9 +86,9 @@ async function renderDetails() {
 	return render(ItemDetails, { item: itemDetailWorkflow.item! });
 }
 
-const LINK = 'Fill empty fields from photos';
+const LINK = 'Suggest from photos';
 
-describe('Fill empty fields from photos', () => {
+describe('Suggest from photos', () => {
 	beforeEach(() => {
 		itemDetailWorkflow.reset();
 		mocks.get.mockReset().mockResolvedValue(ITEM);
@@ -91,6 +96,7 @@ describe('Fill empty fields from photos', () => {
 		mocks.list.mockReset().mockResolvedValue([]);
 		mocks.config.mockReset().mockResolvedValue({ llm_configured: true });
 		mocks.fill.mockReset();
+		mocks.thumb.mockReset().mockResolvedValue({ url: 'blob:x', revoke: vi.fn() });
 	});
 
 	it('is hidden without photos', async () => {
@@ -99,7 +105,7 @@ describe('Fill empty fields from photos', () => {
 		expect(screen.queryByText(LINK)).not.toBeInTheDocument();
 	});
 
-	it('is hidden when every fillable field is filled', async () => {
+	it('stays available when every fillable field is filled (replacements need no empty field)', async () => {
 		mocks.get.mockResolvedValue({
 			...ITEM,
 			description: 'd',
@@ -111,7 +117,7 @@ describe('Fill empty fields from photos', () => {
 			tags: [{ id: 't', name: 'Tools' }],
 		});
 		await renderDetails();
-		expect(screen.queryByText(LINK)).not.toBeInTheDocument();
+		expect(screen.getByRole('button', { name: LINK })).toBeInTheDocument();
 	});
 
 	it('is disabled with the reason when AI is not set up', async () => {
@@ -133,6 +139,7 @@ describe('Fill empty fields from photos', () => {
 
 		resolve({
 			photoCount: 2,
+			replacements: NO_REPLACEMENTS,
 			suggestions: { ...NONE, modelNumber: 'DTD153Z', purchasePrice: 59.9 },
 		});
 		const use = await screen.findByRole('button', { name: 'Use AI value for Model: DTD153Z' });
@@ -157,6 +164,7 @@ describe('Fill empty fields from photos', () => {
 	it('dismisses a pill with x without writing', async () => {
 		mocks.fill.mockResolvedValue({
 			photoCount: 2,
+			replacements: NO_REPLACEMENTS,
 			suggestions: { ...NONE, notes: 'Two batteries' },
 		});
 		await renderDetails();
@@ -172,7 +180,11 @@ describe('Fill empty fields from photos', () => {
 	});
 
 	it('says "Nothing new found" when the AI offers nothing', async () => {
-		mocks.fill.mockResolvedValue({ photoCount: 2, suggestions: NONE });
+		mocks.fill.mockResolvedValue({
+			photoCount: 2,
+			replacements: NO_REPLACEMENTS,
+			suggestions: NONE,
+		});
 		await renderDetails();
 		await fireEvent.click(screen.getByRole('button', { name: LINK }));
 
@@ -182,6 +194,7 @@ describe('Fill empty fields from photos', () => {
 	it('offers suggested Tags as "+ Tag" chips that can be dismissed', async () => {
 		mocks.fill.mockResolvedValue({
 			photoCount: 2,
+			replacements: NO_REPLACEMENTS,
 			suggestions: { ...NONE, tags: ['Power Tools', 'Garage'] },
 		});
 		await renderDetails();
@@ -199,5 +212,61 @@ describe('Fill empty fields from photos', () => {
 
 		expect(await screen.findByRole('alert')).toHaveTextContent('Could not read the photos');
 		expect(screen.getByRole('button', { name: LINK })).toBeEnabled();
+	});
+
+	it('shows a replacement under the filled row: old struck through, new beside it; Use saves that one field', async () => {
+		mocks.fill.mockResolvedValue({
+			photoCount: 2,
+			replacements: { ...NO_REPLACEMENTS, manufacturer: 'Makita Corp', description: 'A drill' },
+			suggestions: { ...NONE, modelNumber: 'DTD153Z' },
+		});
+		await renderDetails();
+		await fireEvent.click(screen.getByRole('button', { name: LINK }));
+
+		const use = await screen.findByRole('button', {
+			name: 'Use replacement for Manufacturer: Makita Corp',
+		});
+		expect(screen.getByText('Makita', { selector: 's' }).tagName).toBe('S'); // the old value, struck through
+		expect(screen.getByText('Makita Corp')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Add Model' })).toBeInTheDocument(); // empty-field pill kept
+		expect(mocks.update).not.toHaveBeenCalled();
+
+		await fireEvent.click(use);
+		await waitFor(() =>
+			expect(mocks.update).toHaveBeenCalledWith('i1', { manufacturer: 'Makita Corp' })
+		);
+		expect(mocks.update).toHaveBeenCalledTimes(1);
+	});
+
+	it('shows a Name replacement under the card name and saves it with Use', async () => {
+		mocks.fill.mockResolvedValue({
+			photoCount: 2,
+			replacements: { ...NO_REPLACEMENTS, name: 'Makita drill' },
+			suggestions: NONE,
+		});
+		await itemDetailWorkflow.load('i1');
+		render(FillFromPhotosLink, { item: itemDetailWorkflow.item! });
+		render(ItemCard, { item: itemDetailWorkflow.item!, photoUrl: null });
+		await fireEvent.click(screen.getByRole('button', { name: LINK }));
+
+		await fireEvent.click(
+			await screen.findByRole('button', { name: 'Use replacement for Name: Makita drill' })
+		);
+		await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('i1', { name: 'Makita drill' }));
+	});
+
+	it('dismisses a replacement without writing', async () => {
+		mocks.fill.mockResolvedValue({
+			photoCount: 2,
+			replacements: { ...NO_REPLACEMENTS, manufacturer: 'Makita Corp' },
+			suggestions: NONE,
+		});
+		await renderDetails();
+		await fireEvent.click(screen.getByRole('button', { name: LINK }));
+		await fireEvent.click(
+			await screen.findByRole('button', { name: 'Dismiss replacement for Manufacturer' })
+		);
+		expect(screen.queryByText('Makita Corp')).not.toBeInTheDocument();
+		expect(mocks.update).not.toHaveBeenCalled();
 	});
 });

@@ -31,8 +31,8 @@ const slots = (tabs: TabSlot[]) =>
 	);
 
 describe('phoneNav tab bar', () => {
-	it('on a touch phone: Home, Search, Scan disc, empty slot, More', () => {
-		expect(slots(phoneNav(touch).tabs)).toEqual(['home', 'search', 'disc:scan', 'empty', 'more']);
+	it('on a touch phone: Home, Search, Scan disc, Cleanup, More', () => {
+		expect(slots(phoneNav(touch).tabs)).toEqual(['home', 'search', 'disc:scan', 'cleanup', 'more']);
 	});
 
 	it('Search opens Browse and the disc opens the camera in place', () => {
@@ -44,7 +44,7 @@ describe('phoneNav tab bar', () => {
 
 	it('on a mouse device the centre slot is Add and nothing scans', () => {
 		const nav = phoneNav(mouse);
-		expect(slots(nav.tabs)).toEqual(['home', 'search', 'disc:add', 'empty', 'more']);
+		expect(slots(nav.tabs)).toEqual(['home', 'search', 'disc:add', 'cleanup', 'more']);
 		expect(ids(nav.more)).not.toContain('scan');
 	});
 
@@ -210,7 +210,7 @@ describe('sidebarNav', () => {
 	it('lists only Home, Lent out, Gone, Search, Chat and Settings for a mouse, hiding empty groups', () => {
 		expect(shape(mouse)).toEqual([
 			'top:add,home',
-			'check:lent,gone',
+			'check:lent,gone,cleanup',
 			'find:search,locations',
 			'ask:chat',
 			'foot:settings',
@@ -221,7 +221,7 @@ describe('sidebarNav', () => {
 		expect(shape(touch)).toEqual([
 			'top:add,home',
 			'do:move,scanShelf,scan',
-			'check:lent,gone',
+			'check:lent,gone,cleanup',
 			'find:search,locations',
 			'ask:chat',
 			'foot:settings',
@@ -244,6 +244,15 @@ describe('sidebarNav', () => {
 			.flatMap((s) => s.entries)
 			.find((e) => e.id === 'chat');
 		expect(chat?.disabled).toBe(true);
+	});
+});
+
+describe('Cleanup', () => {
+	it('is a tab on every device, titled Cleanup, active on its sub-routes', () => {
+		const slot = phoneNav(mouse).tabs[3];
+		expect(slot.kind === 'tab' && slot.entry.href).toBe('/cleanup');
+		expect(headerTitle('/cleanup/notTagged/abc')).toBe('Cleanup');
+		expect(activePhoneSlot('/cleanup/vague', phoneNav(touch))).toBe(3);
 	});
 });
 

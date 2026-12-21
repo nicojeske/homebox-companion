@@ -20,7 +20,14 @@ import { showToast } from '$lib/stores/ui.svelte';
 import { BULK_CONCURRENCY, runPool } from './bulkPool';
 import { performerFor, type BulkActionSpec, type BulkTarget, type Performer } from './bulkActions';
 import { refreshAfterItemWrite } from './itemStateChange';
-import { undoStore, type BulkRow, type BulkRunRecord, type UndoStore } from './undoStore.svelte';
+import { cleanup, type Dismissal } from '$lib/api/cleanup';
+import {
+	entryWeight,
+	undoStore,
+	type BulkRow,
+	type BulkRunRecord,
+	type UndoStore,
+} from './undoStore.svelte';
 import { UNDO_TOAST_MS } from './undoableToast';
 
 const log = createLogger({ prefix: 'BulkRunner' });
@@ -30,6 +37,8 @@ export interface BulkRunnerOptions {
 	store?: Pick<UndoStore, 'load' | 'startBulkBatch' | 'add' | 'undo' | 'setBulkRun' | 'bulkBatch'>;
 	perform?: (spec: BulkActionSpec) => Performer;
 	refresh?: () => void;
+	/** One call that dismisses a list (Dismiss runs); the server's by default. */
+	dismiss?: (list: Dismissal[]) => Promise<unknown>;
 	concurrency?: number;
 }
 
@@ -54,6 +63,7 @@ export class BulkRunner {
 	#store: NonNullable<BulkRunnerOptions['store']>;
 	#perform: NonNullable<BulkRunnerOptions['perform']>;
 	#refresh: () => void;
+	#dismiss: (list: Dismissal[]) => Promise<unknown>;
 	#concurrency: number;
 	#stopRequested = false;
 	#active: Promise<void> = Promise.resolve();
@@ -62,6 +72,7 @@ export class BulkRunner {
 		this.#store = options.store ?? undoStore;
 		this.#perform = options.perform ?? performerFor;
 		this.#refresh = options.refresh ?? refreshAfterItemWrite;
+		this.#dismiss = options.dismiss ?? ((list) => cleanup.dismissals.add(list));
 		this.#concurrency = options.concurrency ?? BULK_CONCURRENCY;
 	}
 
@@ -77,7 +88,9 @@ export class BulkRunner {
 		if (!run) return { done: 0, skipped: 0, failed: 0, notDone: 0 };
 		if (run.undoing) {
 			return {
-				undone: (this.#store.bulkBatch?.entries ?? []).filter((e) => e.undone).length,
+				undone: (this.#store.bulkBatch?.entries ?? [])
+					.filter((e) => e.undone)
+					.reduce((n, e) => n + entryWeight(e), 0),
 				failed: run.undoFailed.length,
 			};
 		}
@@ -212,7 +225,9 @@ export class BulkRunner {
 		if (!run || this.running) return;
 		run.closed = true;
 		await this.#store.setBulkRun(run);
-		const left = (this.#store.bulkBatch?.entries ?? []).filter((e) => !e.undone).length;
+		const left = (this.#store.bulkBatch?.entries ?? [])
+			.filter((e) => !e.undone)
+			.reduce((n, e) => n + entryWeight(e), 0);
 		if (left > 0 && !run.undoing) {
 			showToast(`${left} ${run.spec.past}`, 'success', UNDO_TOAST_MS, {
 				action: { label: 'Undo', run: () => void this.#reopenAndUndo() },
@@ -266,12 +281,41 @@ export class BulkRunner {
 		return active;
 	}
 
+	/**
+	 * Dismiss: one call for every listed row, filed as one batch entry (spec #45). The call is
+	 * all or nothing, so the rows end together: done, or failed with the call's reason.
+	 */
+	async #dismissRows(run: BulkRunRecord, indices: number[]): Promise<void> {
+		const spec = run.spec;
+		if (spec.kind !== 'dismiss') return;
+		const dismissals = indices.map((i) => ({ kind: spec.problem, subject: [run.rows[i].id] }));
+		try {
+			await this.#dismiss(dismissals);
+			await this.#store.add('bulk', {
+				itemId: run.rows[indices[0]].id,
+				name: `${indices.length} ${indices.length === 1 ? 'item' : 'items'}`,
+				photoId: null,
+				label: spec.past,
+				dismissals,
+			});
+			for (const i of indices) run.rows[i] = { ...run.rows[i], status: 'done' };
+		} catch (error) {
+			const reason = errorMessage(error, 'Something went wrong');
+			for (const i of indices) run.rows[i] = { ...run.rows[i], status: 'failed', reason };
+		}
+		this.progress.finished = indices.length;
+	}
+
 	#start(indices: number[]): Promise<void> {
 		const run = this.run!;
 		const perform = this.#perform(run.spec);
 		return this.#track(async () => {
 			this.progress = { finished: 0, total: indices.length };
 			let lastRefresh = Date.now();
+			if (run.spec.kind === 'dismiss') {
+				if (indices.length > 0) await this.#dismissRows(run, indices);
+				indices = [];
+			}
 			await runPool(
 				indices,
 				async (i) => {

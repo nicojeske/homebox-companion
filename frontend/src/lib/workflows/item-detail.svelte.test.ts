@@ -16,6 +16,7 @@ import { printer, type PrinterState } from '$lib/api/printer';
 import { Bitmap } from '$lib/printer/bitmap';
 import { fakePrinterTransport, type FakePrinterOptions } from '$lib/printer/fakeLink';
 import { PickerDismissedError } from '$lib/printer/link';
+import { itemWriteSignal } from '$lib/services/itemWriteSignal.svelte';
 import { uiStore } from '$lib/stores/ui.svelte';
 import { ItemDetailWorkflow } from './item-detail.svelte';
 import { PrinterDeviceService } from './printerDevice.svelte';
@@ -111,6 +112,16 @@ describe('Print tag on an untagged item', () => {
 		const toast = uiStore.toasts.at(-1);
 		expect(toast?.message).toBe('Printed 001-281 for this item ·\u00a0spare\u00a0001-282');
 		expect(toast?.action?.label).toBe('Reprint last');
+	});
+
+	it('tells the screens the item was written (Cleanup counts, the list)', async () => {
+		const workflow = await setup();
+		const bump = vi.spyOn(itemWriteSignal, 'bump');
+
+		await workflow.printTag();
+
+		expect(bump).toHaveBeenCalled();
+		bump.mockRestore();
 	});
 
 	it('writes nothing when the print fails and the failure names the numbers', async () => {
@@ -260,6 +271,20 @@ describe('inline rows', () => {
 		expect(itemsApi.update).not.toHaveBeenCalled();
 		expect(workflow.openRowKey).toBe('field:Barcode');
 		expect(workflow.rowError).toMatch(/not a product barcode/i);
+	});
+
+	it('tells the screens about a saved row (Cleanup counts and its list, the Needs a look block)', async () => {
+		const workflow = await loaded();
+		workflow.openRow('name');
+		const before = itemWriteSignal.version;
+
+		await workflow.saveRow('name', 'USB-C cable');
+		expect(itemWriteSignal.version).toBe(before + 1);
+
+		// An unchanged name writes nothing and tells nobody.
+		workflow.openRow('name');
+		await workflow.saveRow('name', 'Drill');
+		expect(itemWriteSignal.version).toBe(before + 1);
 	});
 
 	it('shows the server refusal on the row and keeps it open', async () => {

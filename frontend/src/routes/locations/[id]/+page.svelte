@@ -37,6 +37,7 @@
 	import type { BulkTarget } from '$lib/services/bulkActions';
 	import { device } from '$lib/stores/device.svelte';
 	import { recordRecentPlace } from '$lib/locations/recentPlaces';
+	import { itemWriteSignal } from '$lib/services/itemWriteSignal.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { routeGuards } from '$lib/utils/routeGuard';
 
@@ -57,6 +58,15 @@
 		saveIncludeSub(on);
 	}
 	let settingsOpen = $state(false);
+
+	// A fix or edit of an item (detail pane, a bulk run) moves the badges and the to fix count.
+	let seenWrites = itemWriteSignal.version;
+	$effect(() => {
+		const version = itemWriteSignal.version;
+		if (version === seenWrites) return;
+		seenWrites = version;
+		if (ready) untrack(() => void loader.reload());
+	});
 
 	onMount(() => {
 		void getInitPromise().then(() => {

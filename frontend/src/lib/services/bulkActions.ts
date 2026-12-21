@@ -6,7 +6,7 @@
  * To plug in a new action: add a variant to `BulkActionSpec`, one case in `performerFor` (what one
  * item's write is, returning a `WriteOutcome`) and one in `confirmFor` (the confirm sheet's words).
  */
-import { items, type GoneInput } from '$lib/api/items';
+import { items, type GoneInput, type ItemProblem } from '$lib/api/items';
 import type { ItemState } from '$lib/types';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { sameBorrower } from '$lib/utils/lendForm';
@@ -60,6 +60,18 @@ export type BulkActionSpec =
 			verb: string;
 	  }
 	| {
+			/**
+			 * Dismiss · reason (Cleanup lists, spec #45): one dismissals call for the whole selection,
+			 * one batch entry whose Undo is one call (the runner does it, not a per-item performer).
+			 */
+			kind: 'dismiss';
+			problem: ItemProblem;
+			name: string;
+			past: string;
+			title: string;
+			verb: string;
+	  }
+	| {
 			/** Deletes each item for good (no Undo: the batch has no snapshots). */
 			kind: 'delete';
 			name: string;
@@ -93,6 +105,9 @@ export function performerFor(spec: BulkActionSpec): Performer {
 			return (id) => fileUnder(id, spec.destination);
 		case 'tag':
 			return (id) => changeTagOnItem(id, spec.op, spec.tag);
+		case 'dismiss':
+			// The runner dismisses a batch in one call; an item alone never goes through here.
+			return async () => ({ kind: 'failed', reason: 'Dismiss runs as one batch' });
 		case 'delete':
 			return async (id) => {
 				try {
@@ -199,6 +214,18 @@ export function notGoneSpec(): BulkActionSpec {
 	};
 }
 
+/** Dismiss · reason for a Cleanup list's kind ("Won't tag this"). */
+export function dismissSpec(problem: ItemProblem, reason: string): BulkActionSpec {
+	return {
+		kind: 'dismiss',
+		problem,
+		name: `Dismiss · ${reason}`,
+		past: 'dismissed',
+		title: 'Dismissing',
+		verb: 'Dismiss',
+	};
+}
+
 export function deleteSpec(): BulkActionSpec {
 	return {
 		kind: 'delete',
@@ -234,6 +261,13 @@ export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[])
 	switch (spec.kind) {
 		case 'delete':
 			return { title: spec.name, headline: count, lines: [], button: `${spec.verb} ${n}` };
+		case 'dismiss':
+			return {
+				title: spec.name,
+				headline: count,
+				lines: ['They leave the list. Show dismissed on Cleanup brings them back.'],
+				button: `${spec.verb} ${n}`,
+			};
 		case 'destination': {
 			const d = spec.destination;
 			const lent = targets.filter((t) => t.state?.status === 'lent').length;

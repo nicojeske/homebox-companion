@@ -150,3 +150,29 @@ async def test_catch_all_place_names_the_nearest_flagged_location() -> None:
     assert place is not None
     assert (place.id, place.name) == ("shelf", "Top shelf")
     assert catch_all_place(index, index.items["deep"], set()) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "shared_with", "reason", "kind"),
+    [
+        ("Item 3", 0, "placeholder", "placeholder"),
+        ("Neu", 5, "placeholder", "placeholder"),  # a placeholder beats sharing
+        ("Kabel", 0, "generic word", "generic_word"),
+        ("Box Karton 2", 0, "generic word", "generic_word"),
+        ("Bosch drill 18V", 3, "shared with 3 items", "shared"),
+        ("Bosch drill 18V", 1, "shared with 1 item", "shared"),
+        ("Bosch", 0, "one word", "one_word"),
+        ("Bosch", 2, "shared with 2 items", "shared"),  # sharing beats one word
+        ("3", 0, "one word", "one_word"),
+        ("Bosch drill 18V", 0, None, None),
+    ],
+)
+def test_a_vague_name_gets_one_reason_by_precedence(name: str, shared_with: int, reason: str | None, kind: str) -> None:
+    from server.services.item_problems import vague_reason
+
+    found = vague_reason(name, shared_with)
+    if reason is None:
+        assert found is None
+    else:
+        assert found is not None
+        assert (found.text, found.kind) == (reason, kind)

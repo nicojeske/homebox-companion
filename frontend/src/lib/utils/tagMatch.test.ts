@@ -7,9 +7,20 @@ import {
 	pickerRows,
 	resolveTagName,
 } from './tagMatch';
+// Shared with the server's tests/test_near_duplicates.py so both rules agree.
+import cases from './nearDuplicateCases.json';
 import { RECENT_TAGS_KEY, loadRecentTags, recordRecentTags, withPicked } from './recentTags';
 
 const tag = (id: string, name: string) => ({ id, name });
+
+describe('the shared near-duplicate cases', () => {
+	it.each(cases.matchKey)('matchKey of "$name" is "$key"', ({ name, key }) => {
+		expect(matchKey(name)).toBe(key);
+	});
+	it.each(cases.nearDuplicate)('"$a" and "$b" near: $near', ({ a, b, near }) => {
+		expect(isNearDuplicate(a, b)).toBe(near);
+	});
+});
 const TAGS = [
 	tag('1', 'Power-Tools'),
 	tag('2', 'Kitchen'),

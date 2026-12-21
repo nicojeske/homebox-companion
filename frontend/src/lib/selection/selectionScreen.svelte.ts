@@ -19,12 +19,19 @@ import type { Selection } from './selection.svelte';
 
 export function useSelectionScreen<T extends { id: string }>(
 	selection: Selection<T>,
-	onaction: BulkActionHandler
+	onaction: BulkActionHandler,
+	/** Cleanup lists: the Dismiss · reason label (read when the bar draws). */
+	dismissLabel?: () => string | undefined
 ): void {
 	$effect(() =>
 		selectionBar.use(() =>
 			!device.isWide && selection.active
-				? { count: selection.count, onaction, onleave: () => selection.leave() }
+				? {
+						count: selection.count,
+						onaction,
+						onleave: () => selection.leave(),
+						dismissLabel: dismissLabel?.(),
+					}
 				: null
 		)
 	);

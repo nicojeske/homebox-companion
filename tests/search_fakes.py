@@ -164,7 +164,12 @@ class FakeHomebox:
         self.calls["list_items"] += 1
         if is_location:
             entries = [
-                {"id": loc["id"], "name": loc["name"], "parent": self._parent(loc["parent"])}
+                {
+                    "id": loc["id"],
+                    "name": loc["name"],
+                    "assetId": loc.get("assetId", ""),
+                    "parent": self._parent(loc["parent"]),
+                }
                 for loc in self.locations.values()
                 if location_id is None or loc["parent"] == location_id
             ]
@@ -177,6 +182,20 @@ class FakeHomebox:
             ]
         total = len(entries)
         return {"items": entries[:page_size], "page": -1, "pageSize": -1, "total": total}
+
+    async def find_by_asset_id(self, token: str, asset_id: str) -> list[dict[str, Any]]:
+        """``GET /assets/{id}``: every item and location holding it, archived ones too."""
+        found = [
+            {"id": i, "name": item["name"], "assetId": item["assetId"], "entityType": {"isLocation": False}}
+            for i, item in self.items.items()
+            if item["assetId"] == asset_id
+        ]
+        found += [
+            {"id": i, "name": loc["name"], "assetId": loc.get("assetId", ""), "entityType": {"isLocation": True}}
+            for i, loc in self.locations.items()
+            if loc.get("assetId", "") == asset_id
+        ]
+        return found
 
     async def get_item(self, token: str, item_id: str) -> dict[str, Any]:
         self.calls["get_item"] += 1
@@ -263,6 +282,28 @@ class FakeHomebox:
     async def list_tags(self, token: str) -> list[dict[str, Any]]:
         self.calls["list_tags"] += 1
         return [{"id": tag_id, "name": name} for tag_id, name in self.tags.items()]
+
+    async def get_tag(self, token: str, tag_id: str) -> dict[str, Any]:
+        self.calls["get_tag"] += 1
+        if tag_id not in self.tags:
+            raise HomeboxAPIError("Fetch tag failed", context={"status_code": 404})
+        return {"id": tag_id, "name": self.tags[tag_id], "description": "", "color": "", "parentId": None}
+
+    async def update_tag(
+        self, token: str, tag_id: str, name: str, description: str = "", color: str = "", parent_id: str | None = None
+    ) -> dict[str, Any]:
+        self.written.append(f"update_tag {tag_id}")
+        self.tags[tag_id] = name
+        await self._heard(token, HomeboxWrite("tag", tag_id))
+        return {"id": tag_id, "name": name}
+
+    async def delete_tag(self, token: str, tag_id: str) -> None:
+        """Like Homebox: never refuses, takes the Tag off every item, items' ``updatedAt`` stays."""
+        self.written.append(f"delete_tag {tag_id}")
+        self.tags.pop(tag_id, None)
+        for item in self.items.values():
+            item["tag_ids"] = [t for t in item["tag_ids"] if t != tag_id]
+        await self._heard(token, HomeboxWrite("tag", tag_id))
 
     async def get_location(self, token: str, location_id: str) -> dict[str, Any]:
         """A location as ``GET /entities/{id}`` reads it; 404 for an unknown id (or an item's)."""

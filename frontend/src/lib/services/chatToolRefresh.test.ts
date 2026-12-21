@@ -13,6 +13,14 @@ function fakeCaches(): ChatToolCaches & { calls: string[] } {
 }
 
 describe('refreshAfterChatTool', () => {
+	it('re-reads the Cleanup total after any write to an item, tag or location', async () => {
+		for (const tool of ['update_item', 'delete_tag', 'create_location', 'mark_gone']) {
+			const cleanup = vi.fn(async () => undefined);
+			await refreshAfterChatTool(tool, { ...fakeCaches(), cleanup });
+			expect(cleanup).toHaveBeenCalledOnce();
+		}
+	});
+
 	it.each(['lend_item', 'return_item', 'mark_gone', 'undo_gone', 'delete_item'])(
 		're-reads the counts and the open search after %s',
 		async (tool) => {

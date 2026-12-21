@@ -7,11 +7,12 @@
 	import type { ItemDetail } from '$lib/types';
 
 	/**
-	 * "Fill empty fields from photos" (spec #40; DESIGN.md, AI chip: dashed Pencil border, the
-	 * Images icon, never sparkles). Shown only with a photo and an empty field it can fill. While
+	 * "Suggest from photos" (spec #40; DESIGN.md, AI chip: dashed Pencil border, the
+	 * Images icon, never sparkles). Shown with a photo to read. While
 	 * the AI reads: "Looking at 3 photos…"; with nothing to offer: "Nothing new found"; with no
-	 * model set up it is disabled and says why. The values it finds appear as pills on the
-	 * Details' "+" chips; nothing is saved from here. The page puts it under the item card.
+	 * model set up it is disabled and says why. Values for empty fields appear as pills on the
+	 * Details' "+" chips, replacements as struck-through pills under the filled rows; nothing is
+	 * saved from here. The page puts it under the item card.
 	 */
 	interface Props {
 		item: ItemDetail;
@@ -23,7 +24,11 @@
 	const running = $derived(status === 'running');
 	const unavailable = $derived(itemDetailWorkflow.aiUnavailable);
 	const photos = $derived(fillPhotoCount(item));
-	const visible = $derived(canFillFromPhotos(item) || running || itemDetailWorkflow.fillEmpty);
+	// A run started from the Needs a look block shows its result there.
+	const visible = $derived(
+		!itemDetailWorkflow.fillInBlock &&
+			(canFillFromPhotos(item) || running || itemDetailWorkflow.fillEmpty)
+	);
 
 	onMount(() => void itemDetailWorkflow.checkAi());
 </script>
@@ -45,7 +50,7 @@
 					Looking at {itemDetailWorkflow.fillPhotos}
 					{itemDetailWorkflow.fillPhotos === 1 ? 'photo' : 'photos'}…
 				{:else}
-					Fill empty fields from photos
+					Suggest from photos
 				{/if}
 			</button>
 		{/if}

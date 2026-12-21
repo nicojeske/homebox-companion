@@ -1,0 +1,148 @@
+{
+	"matchKey": [
+		{
+			"name": "Power tools",
+			"key": "powertools"
+		},
+		{
+			"name": "Power-Tools",
+			"key": "powertools"
+		},
+		{
+			"name": "  Garage / Keller & Co. ",
+			"key": "garagekellerco"
+		},
+		{
+			"name": "a_b,c",
+			"key": "abc"
+		},
+		{
+			"name": "",
+			"key": ""
+		}
+	],
+	"nearDuplicate": [
+		{
+			"a": "Kitchn",
+			"b": "Kitchen",
+			"near": true
+		},
+		{
+			"a": "Kitcn",
+			"b": "Kitchen",
+			"near": true
+		},
+		{
+			"a": "Kitchenware",
+			"b": "Kitchen",
+			"near": false
+		},
+		{
+			"a": "cat",
+			"b": "cut",
+			"near": false
+		},
+		{
+			"a": "cabl",
+			"b": "cable",
+			"near": false
+		},
+		{
+			"a": "Cables",
+			"b": "Cable",
+			"near": true
+		},
+		{
+			"a": "Box",
+			"b": "Boxes",
+			"near": true
+		},
+		{
+			"a": "Cat",
+			"b": "Cats",
+			"near": true
+		},
+		{
+			"a": "Cats",
+			"b": "Cat",
+			"near": true
+		},
+		{
+			"a": "a",
+			"b": "as",
+			"near": false
+		},
+		{
+			"a": "Power tools",
+			"b": "power-tools",
+			"near": false
+		},
+		{
+			"a": "Power tools",
+			"b": "Power tool",
+			"near": true
+		},
+		{
+			"a": "",
+			"b": "Cable",
+			"near": false
+		},
+		{
+			"a": "Cable",
+			"b": "Cable",
+			"near": false
+		},
+		{
+			"a": "Cabels",
+			"b": "Cables",
+			"near": true
+		},
+		{
+			"a": "Cat",
+			"b": "Car",
+			"near": false
+		},
+		{
+			"a": "Garage",
+			"b": "Kitchen",
+			"near": false
+		},
+		{
+			"a": "S",
+			"b": "Ss",
+			"near": false
+		}
+	],
+	"linked": [
+		{
+			"a": "Power tools",
+			"b": "power-tools",
+			"linked": true
+		},
+		{
+			"a": "Garage",
+			"b": "Garagee",
+			"linked": true
+		},
+		{
+			"a": "Garage",
+			"b": "Kitchen",
+			"linked": false
+		},
+		{
+			"a": "",
+			"b": "",
+			"linked": false
+		},
+		{
+			"a": "Cabels",
+			"b": "Cables",
+			"linked": true
+		},
+		{
+			"a": "Cables",
+			"b": "Cables ",
+			"linked": true
+		}
+	]
+}

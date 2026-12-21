@@ -9,6 +9,8 @@
 - ``POST /items/{id}/state/from-draft``: Quick-add's This is it: a draft's values, Asset ID and
   location on an existing item, nothing overwritten (spec #42).
 - ``POST /items/{id}/state/add-tag`` / ``remove-tag``: one Tag on or off, the others stay (bulk, spec #44).
+- ``POST /items/{id}/state/relocate``: a new location, the loan or gone state kept (Cleanup's location merge).
+- ``POST /items/{id}/state/merge-tags``: merged Tags off, the survivor on (Cleanup's Tag merge, spec #45).
 - ``POST /items/{id}/state/undo``: write back the ``undo`` snapshot any of these answered with.
 
 Each answers ``StateChangeResponse``: the toast's words, the snapshot for its Undo and the new
@@ -27,6 +29,7 @@ from server.schemas.item_state import (
     FromDraftRequest,
     GoneRequest,
     LendRequest,
+    MergeTagsRequest,
     MoveRequest,
     StateChangeResponse,
     StateUndo,
@@ -40,8 +43,10 @@ from server.services.item_state import (
     FromDraft,
     Gone,
     Lend,
+    MergeTags,
     Move,
     NotGone,
+    Relocate,
     RemoveTag,
     Returned,
     StateChange,
@@ -111,10 +116,22 @@ async def move_item(item_id: str, request: MoveRequest, ctx: Context) -> StateCh
     return await ctx.change(item_id, Move(request.location_id))
 
 
+@router.post("/items/{item_id}/state/relocate")
+async def relocate_item(item_id: str, request: MoveRequest, ctx: Context) -> StateChangeResponse:
+    """Merge locations: sets the location and keeps the loan or gone state (409 when already there)."""
+    return await ctx.change(item_id, Relocate(request.location_id))
+
+
 @router.post("/items/{item_id}/state/add-tag")
 async def add_tag(item_id: str, request: TagRequest, ctx: Context) -> StateChangeResponse:
     """Add one Tag, keeping the others (409 when the item carries it already)."""
     return await ctx.change(item_id, AddTag(request.tag_id))
+
+
+@router.post("/items/{item_id}/state/merge-tags")
+async def merge_tags(item_id: str, request: MergeTagsRequest, ctx: Context) -> StateChangeResponse:
+    """Tag merge: the merged Tags off, the survivor on once, the rest stay (409 when it carries none)."""
+    return await ctx.change(item_id, MergeTags(request.survivor_id, tuple(request.merged_ids)))
 
 
 @router.post("/items/{item_id}/state/remove-tag")

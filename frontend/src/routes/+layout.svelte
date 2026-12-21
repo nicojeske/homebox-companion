@@ -6,6 +6,10 @@
 	import Toast from '$lib/components/Toast.svelte';
 	import BulkPrintSheet from '$lib/components/selection/BulkPrintSheet.svelte';
 	import BulkRunSheets from '$lib/components/selection/BulkRunSheets.svelte';
+	import MergeFlowSheet from '$lib/components/cleanup/MergeFlowSheet.svelte';
+	import MergeRunSheet from '$lib/components/cleanup/MergeRunSheet.svelte';
+	import { locationMergeFlow } from '$lib/workflows/locationMerge.svelte';
+	import { tagMergeFlow } from '$lib/workflows/tagMerge.svelte';
 	import SessionExpiredModal from '$lib/components/SessionExpiredModal.svelte';
 	import PhoneHeader from '$lib/components/shell/PhoneHeader.svelte';
 	import PhoneSelectionBar from '$lib/components/selection/PhoneSelectionBar.svelte';
@@ -33,6 +37,7 @@
 	import { getScanHref, headerTitle, navPath, phoneNav, sidebarNav } from '$lib/navigation/config';
 	import { handleShortcutKeydown } from '$lib/navigation/shortcuts';
 	import { watchFreshness } from '$lib/search/freshness';
+	import { cleanupCounts } from '$lib/cleanup/counts.svelte';
 	import { countsKey, searchCounts } from '$lib/search/counts.svelte';
 	import { searchState } from '$lib/search/searchState.svelte';
 	// Imported for its effect: keeps <html data-theme> and theme-color in step with the system
@@ -95,10 +100,15 @@
 	$effect(() => {
 		if (!isAuthenticated) {
 			searchCounts.reset();
+			cleanupCounts.reset();
 			return;
 		}
 		void countsTrigger;
-		untrack(() => void searchCounts.refresh());
+		// Also the Cleanup total (tab, sidebar): it follows the same index refreshes.
+		untrack(() => {
+			void searchCounts.refresh();
+			void cleanupCounts.refresh();
+		});
 	});
 
 	// Task modes (spec #39): the strip and frame while a task holds the scans. Scanning is
@@ -423,6 +433,9 @@
 	<!-- The bulk runner's confirm and result sheets (spec #44) -->
 	{#if isAuthenticated}
 		<BulkRunSheets />
+		<MergeFlowSheet flow={tagMergeFlow} />
+		<MergeFlowSheet flow={locationMergeFlow} />
+		<MergeRunSheet />
 		<BulkPrintSheet />
 	{/if}
 

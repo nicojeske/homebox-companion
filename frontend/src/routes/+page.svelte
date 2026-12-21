@@ -8,6 +8,8 @@
 	import { locations as locationsApi } from '$lib/api/locations';
 	import { search as searchApi } from '$lib/api/search';
 	import { getIsDemoModeExplicit } from '$lib/api/settings';
+	import { cleanupCounts } from '$lib/cleanup/counts.svelte';
+	import { cleanupCard } from '$lib/cleanup/homeCard';
 	import { getScanHref, resolveNavHref } from '$lib/navigation/config';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { device } from '$lib/stores/device.svelte';
@@ -32,6 +34,7 @@
 		loadDraftSummary,
 		resumeDraftCard,
 	} from '$lib/components/home/home';
+	import CleanupCard from '$lib/components/home/CleanupCard.svelte';
 	import ResumeDraftCard from '$lib/components/home/ResumeDraftCard.svelte';
 	import RecentPlaceCard from '$lib/components/home/RecentPlaceCard.svelte';
 	import {
@@ -61,6 +64,8 @@
 	);
 	/** Needs attention: the Lent out card (none while nothing is lent). */
 	const lent = $derived(lentCard(searchCounts.counts));
+	/** Needs attention: the Cleanup card (none while nothing is open or before the first answer). */
+	const cleanup = $derived(cleanupCard(cleanupCounts.overview, { touch: device.isTouch }));
 	/** Needs attention: the Quick-add draft, when one is stored on this device. */
 	let draftSummary = $state<DraftSummary | null>(null);
 	const resume = $derived(resumeDraftCard(draftSummary));
@@ -115,6 +120,7 @@
 			if (!routeGuards.home()) return;
 			if (printerSettings.printingAvailable) void printerSettings.ensureLoaded();
 			void searchCounts.refresh();
+			void cleanupCounts.refresh();
 			void loadPlaces();
 			void loadDraftSummary().then((s) => (draftSummary = s));
 			await loadRecent();
@@ -136,22 +142,27 @@
 	<div>
 		<SearchField bind:value={query} hint={device.isMouse} />
 
-		{#if lent || resume}
+		{#if lent || cleanup || resume}
 			<SectionTab label="Needs attention" />
-			{#if lent}
+			{#if lent || cleanup}
 				<div class="grid grid-cols-2 gap-pair">
-					<AttentionCard
-						title="Lent out"
-						count={lent.count}
-						of={lent.of}
-						late={lent.late}
-						breakdown={lent.breakdown}
-						href={resolveNavHref('/search?state=lent')}
-					/>
+					{#if lent}
+						<AttentionCard
+							title="Lent out"
+							count={lent.count}
+							of={lent.of}
+							late={lent.late}
+							breakdown={lent.breakdown}
+							href={resolveNavHref('/search?state=lent')}
+						/>
+					{/if}
+					{#if cleanup}
+						<CleanupCard card={cleanup} />
+					{/if}
 				</div>
 			{/if}
 			{#if resume}
-				<div class={lent ? 'mt-pair' : ''}>
+				<div class={lent || cleanup ? 'mt-pair' : ''}>
 					<ResumeDraftCard card={resume} href={resolveNavHref('/add')} />
 				</div>
 			{/if}

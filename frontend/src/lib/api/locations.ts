@@ -52,13 +52,15 @@ export interface LocationPage {
 		/** Flagged as a Catch-all location. */
 		catchAll: boolean;
 	};
-	/** Over everything inside: items (gone ones not), the lent ones of those, the gone ones. */
-	counts: { items: number; lent: number; gone: number };
+	/** Over everything inside: items (gone ones not), the lent ones of those, the gone ones, and the open item problems (`toFix`). */
+	counts: { items: number; lent: number; gone: number; toFix: number };
 	/** Direct sub-locations A-Z; `nestedCount` counts items in it and below it. */
 	subLocations: {
 		id: string;
 		name: string;
 		nestedCount: number;
+		/** Open item problems in it and below it (Cleanup's count, scoped). */
+		toFix: number;
 		catchAll: boolean;
 		photos: LocationPhoto[];
 	}[];
@@ -77,6 +79,10 @@ export interface LocationPageItem {
 	/** For the bulk actions: what the item carries and the location it is in itself. */
 	tags: { id: string; name: string }[];
 	locationId: string | null;
+	/** What it sits in directly: the location or a container item (a merge moves only the first). */
+	parentId: string | null;
+	/** The item's open Cleanup problems (the cell's badge). */
+	problems: number;
 }
 
 export interface LocationPageOptions {

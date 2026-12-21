@@ -94,7 +94,7 @@
 					<TriangleAlert size={14} class="text-ink-faded" aria-hidden="true" />none left
 					<span class="sr-only">(needs a look: no tag numbers are left before 999-000)</span>
 				</span>
-			{:else if entry.id === 'lent' || entry.id === 'gone'}
+			{:else if entry.id === 'lent' || entry.id === 'gone' || entry.id === 'cleanup'}
 				<NavCount id={entry.id} />
 			{:else if details[entry.id]}
 				<span class="shrink-0 font-record text-guide-word font-normal text-ink-faded"

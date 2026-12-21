@@ -4,7 +4,7 @@
 	import { DASHED_CHIP_LOOK, FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 
 	/**
-	 * One value the AI offers for an empty field (spec #40, Fill empty fields from photos): a
+	 * One value the AI offers for an empty field (spec #40, Suggest from photos): a
 	 * dashed "AI: value · use" pill with an x to dismiss. The "AI" is the source chip (DESIGN.md:
 	 * text, never a sparkles icon). Sits next to the field's "+" chip; "use" saves the value like
 	 * an inline check.

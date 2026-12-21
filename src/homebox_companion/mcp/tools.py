@@ -30,6 +30,7 @@ from ..search import SearchIndex, search
 from .item_search import SearchFilterParams, SearchRefused, build_query, current_search_index, item_entry
 from .item_states import GoneDetails, GoneReason, ItemStateRefused, ItemStates, StateChanged, current_item_states
 from .locations import LocationRefused, Locations, current_locations
+from .tags import TagRefused, Tags, current_tags
 from .types import Tool, ToolParams, ToolPermission, ToolResult, current_today
 
 if TYPE_CHECKING:
@@ -977,6 +978,13 @@ class UpdateItemTool:
         return ToolResult(success=True, data=result)
 
 
+def _tags() -> Tags:
+    tags = current_tags()
+    if tags is None:
+        raise TagRefused("Tag changes are not available here")
+    return tags
+
+
 def _locations() -> Locations:
     locations = current_locations()
     if locations is None:
@@ -1113,16 +1121,15 @@ class UpdateTagTool:
         token: str,
         params: Params,
     ) -> ToolResult:
-        # Get the current tag to preserve fields not being updated
-        current = await client.get_tag(token, params.tag_id)
-
-        result = await client.update_tag(
-            token,
-            tag_id=params.tag_id,
-            name=params.name if params.name is not None else current.get("name", ""),
-            description=(params.description if params.description is not None else current.get("description", "")),
-            color=params.color if params.color is not None else current.get("color", ""),
-        )
+        changes = {
+            k: v
+            for k, v in (("name", params.name), ("description", params.description), ("color", params.color))
+            if v is not None
+        }
+        try:
+            result = await _tags().update(client, token, params.tag_id, changes)
+        except TagRefused as e:
+            return ToolResult(success=False, error=str(e))
         logger.info(f"update_tag updated tag: {result.get('name', 'unknown')}")
         return ToolResult(success=True, data=result)
 
@@ -1228,7 +1235,10 @@ class DeleteTagTool:
         token: str,
         params: Params,
     ) -> ToolResult:
-        await client.delete_tag(token, params.tag_id)
+        try:
+            await _tags().delete(client, token, params.tag_id)
+        except TagRefused as e:
+            return ToolResult(success=False, error=str(e))
         logger.info(f"delete_tag deleted tag: {params.tag_id}")
         return ToolResult(success=True, data={"deleted_id": params.tag_id})
 

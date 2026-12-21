@@ -26,7 +26,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -499,6 +499,12 @@ class SearchIndex:
 
     def _set_tags(self, tags: Iterable[dict[str, Any]]) -> None:
         self.tags = {tag["id"]: tag.get("name") or "" for tag in tags if tag.get("id")}
+        for item_id, item in self.items.items():
+            # Homebox takes a deleted Tag off every item without moving `updatedAt`, so no refresh
+            # would ever re-read them: drop the ids the Tag list no longer has.
+            if any(tag_id not in self.tags for tag_id in item.tag_ids):
+                kept = tuple(tag_id for tag_id in item.tag_ids if tag_id in self.tags)
+                self.items[item_id] = replace(item, tag_ids=kept)
         self._touch()
 
     def _set_locations(self, tree: list[dict[str, Any]]) -> None:

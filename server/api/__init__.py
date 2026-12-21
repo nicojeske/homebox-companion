@@ -7,6 +7,7 @@ from .auth import router as auth_router
 from .barcodes import router as barcodes_router
 from .borrowers import router as borrowers_router
 from .chat import router as chat_router
+from .cleanup import router as cleanup_router
 from .config import router as config_router
 from .custom_fields import router as custom_fields_router
 from .duplicates import router as duplicates_router
@@ -39,6 +40,7 @@ api_router.include_router(auth_router, tags=["auth"])
 api_router.include_router(barcodes_router, tags=["barcode"])
 api_router.include_router(borrowers_router, tags=["borrowers"])
 api_router.include_router(chat_router, tags=["chat"])
+api_router.include_router(cleanup_router, tags=["cleanup"])
 api_router.include_router(config_router, tags=["config"])
 api_router.include_router(custom_fields_router, tags=["settings"])
 api_router.include_router(duplicates_router, tags=["items"])

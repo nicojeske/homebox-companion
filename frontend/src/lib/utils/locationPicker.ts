@@ -34,13 +34,17 @@ function toRow(entry: FlatLocation, currentId: string | null | undefined): Picke
  * holds every typed word (case-insensitive), names that start with the first word before the
  * rest, in tree order within each group. `excludeId` leaves out that location and everything
  * inside it.
+ * `alsoExclude` leaves out more ids (no subtree walk: the caller lists them all).
  */
 export function pickerRows(
 	flat: readonly FlatLocation[],
 	query: string,
 	currentId?: string | null,
-	excludeId?: string | null
+	excludeId?: string | null,
+	/** More ids to leave out, each already counted with everything inside it. */
+	alsoExclude?: ReadonlySet<string>
 ): PickerRow[] {
+	if (alsoExclude?.size) flat = flat.filter((entry) => !alsoExclude.has(entry.location.id));
 	const excluded = excludeId ? flat.find((entry) => entry.location.id === excludeId) : undefined;
 	if (excluded) {
 		// By the tree's ids, not the path text: same-named siblings and names holding " › " are safe.

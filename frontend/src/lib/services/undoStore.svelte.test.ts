@@ -3,8 +3,11 @@ import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ undoState: vi.fn() }));
+const mocks = vi.hoisted(() => ({ undoState: vi.fn(), restoreDismissals: vi.fn() }));
 vi.mock('$lib/api/items', () => ({ items: { undoState: mocks.undoState } }));
+vi.mock('$lib/api/cleanup', () => ({
+	cleanup: { dismissals: { remove: mocks.restoreDismissals } },
+}));
 
 import { ApiError } from '$lib/api/client';
 import type { StateUndo } from '$lib/api/items';
@@ -36,6 +39,7 @@ beforeEach(() => {
 	globalThis.indexedDB = new IDBFactory();
 	clock = T0;
 	mocks.undoState.mockReset();
+	mocks.restoreDismissals.mockReset();
 });
 
 describe('move log', () => {
@@ -208,5 +212,61 @@ describe('persistence', () => {
 		const names = (await indexedDB.databases()).map((d) => d.name);
 		expect(names).not.toContain('hbc-relocate');
 		expect(names).toContain('hbc-move');
+	});
+});
+
+describe('a dismissal entry', () => {
+	const dismissals = [
+		{ kind: 'not_tagged', subject: ['a'] },
+		{ kind: 'not_tagged', subject: ['b'] },
+	];
+
+	it('undo restores every dismissal in one call and not through the item state service', async () => {
+		mocks.restoreDismissals.mockResolvedValue({ count: 0 });
+		const store = await open();
+		await store.startBulkBatch("Dismiss · Won't tag this");
+		const entry = await store.add('bulk', {
+			itemId: 'a',
+			name: '2 items',
+			photoId: null,
+			label: 'dismissed',
+			dismissals,
+		});
+
+		expect(await store.undo(entry.id)).toEqual({ ok: true });
+		expect(mocks.restoreDismissals).toHaveBeenCalledTimes(1);
+		expect(mocks.restoreDismissals).toHaveBeenCalledWith(dismissals);
+		expect(mocks.undoState).not.toHaveBeenCalled();
+		expect(store.bulkBatch?.entries[0].undone).toBe(true);
+	});
+
+	it('a refused restore leaves the entry as it was', async () => {
+		mocks.restoreDismissals.mockRejectedValue(new Error('offline'));
+		const store = await open();
+		const entry = await store.add('bulk', {
+			itemId: 'a',
+			name: '2 items',
+			photoId: null,
+			label: 'dismissed',
+			dismissals,
+		});
+		expect((await store.undo(entry.id)).ok).toBe(false);
+		expect(store.bulkBatch?.entries[0].undone).toBe(false);
+	});
+
+	it('is still undoable after a reload', async () => {
+		mocks.restoreDismissals.mockResolvedValue({ count: 0 });
+		const first = await open();
+		await first.add('bulk', {
+			itemId: 'a',
+			name: '2 items',
+			photoId: null,
+			label: 'dismissed',
+			dismissals,
+		});
+		const second = await open();
+		const entry = second.bulkBatch!.entries[0];
+		expect(await second.undo(entry.id)).toEqual({ ok: true });
+		expect(mocks.restoreDismissals).toHaveBeenCalledWith(dismissals);
 	});
 });

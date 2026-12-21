@@ -1,6 +1,7 @@
 """Location API routes."""
 
 import asyncio
+from collections import Counter
 from dataclasses import asdict
 from datetime import date
 from typing import Annotated, Any
@@ -12,7 +13,7 @@ from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.search import SearchIndex
 from homebox_companion.search.places import place_facts
 
-from ..dependencies import get_catch_all, get_client, get_local_date, get_search_index, get_token
+from ..dependencies import get_catch_all, get_cleanup, get_client, get_local_date, get_search_index, get_token
 from ..schemas.items import ItemPathSegment, ItemTagRef
 from ..schemas.location_overview import LocationOverviewEntry, LocationOverviewResponse, LocationPhoto
 from ..schemas.location_page import (
@@ -26,6 +27,7 @@ from ..schemas.locations import LocationCreate, LocationPatch
 from ..schemas.search import SearchIndexStatus
 from ..services import locations
 from ..services.catch_all import CatchAllLocations, flagged_in
+from ..services.cleanup import Cleanup
 from ..services.entity_writes import is_missing
 from ..services.item_state import read_item_state
 
@@ -99,6 +101,7 @@ async def get_location_page(
     index: Annotated[SearchIndex, Depends(get_search_index)],
     today: Annotated[date, Depends(get_local_date)],
     store: Annotated[CatchAllLocations, Depends(get_catch_all)],
+    cleanup: Annotated[Cleanup, Depends(get_cleanup)],
     include_sub: bool = Query(False, description="Also list the items in sub-locations"),
     show_gone: bool = Query(False, description="Also list the gone items"),
 ) -> LocationPageResponse:
@@ -116,6 +119,9 @@ async def get_location_page(
     here = facts.get(location_id)
     if here is None and not index.status.building:
         raise HTTPException(status_code=404, detail="Location not found")  # an item, or gone from the index
+    problem_rows = await cleanup.item_rows(index, location_id)
+    problems_of = Counter(row.item_id for row in problem_rows)
+    to_fix_inside = Counter(place for row in problem_rows for place in row.inside)
     path = [ItemPathSegment(id=seg.id, name=seg.name) for seg in here.path] if here else []
     tiles = sorted(
         (f for f in facts.values() if f.location.parent_id == location_id), key=lambda f: f.location.name.casefold()
@@ -144,6 +150,8 @@ async def get_location_page(
                     subLocation=sub,
                     tags=[ItemTagRef(id=tag_id, name=name) for tag_id, name in index.tag_refs(item)],
                     locationId=in_location,
+                    parentId=item.parent_id,
+                    problems=problems_of[item.id],
                 ),
             )
         )
@@ -160,12 +168,14 @@ async def get_location_page(
             items=here.nested_count if here else 0,
             lent=here.lent_count if here else 0,
             gone=here.gone_count if here else 0,
+            toFix=len(problem_rows),
         ),
         subLocations=[
             LocationPageTile(
                 id=f.location.id,
                 name=f.location.name,
                 nestedCount=f.nested_count,
+                toFix=to_fix_inside[f.location.id],
                 catchAll=f.catch_all,
                 photos=[LocationPhoto(itemId=p.item_id, imageId=p.image_id) for p in f.photos],
             )

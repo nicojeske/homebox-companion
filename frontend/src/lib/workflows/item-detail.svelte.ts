@@ -22,10 +22,16 @@ import {
 	type CustomFieldDefinition,
 } from '$lib/api/settings';
 import { dismissToast, showToast } from '$lib/stores/ui.svelte';
-import { changeItemState } from '$lib/services/itemStateChange';
+import { changeItemState, refreshAfterItemWrite } from '$lib/services/itemStateChange';
 import { createLogger } from '$lib/utils/logger';
 import { itemRow, rowChange } from '$lib/utils/itemRows';
-import { openTagSuggestions, rowSuggestions, type RowSuggestions } from '$lib/utils/photoFill';
+import {
+	fillPhotoCount,
+	openTagSuggestions,
+	replacementRows,
+	rowSuggestions,
+	type RowSuggestions,
+} from '$lib/utils/photoFill';
 import { imageFiles, uploadErrorMessage } from '$lib/utils/photoUpload';
 import { assetIdNumber, formatAssetId, isTagged } from '$lib/utils/assetId';
 import {
@@ -49,7 +55,7 @@ const PRINTED_TOAST_MS = 10_000;
 /** The open-row key of the Tag picker: it counts as the page's one open row. */
 export const TAGS_ROW = 'tags';
 
-/** "Fill empty fields from photos": idle, the AI reading, done (suggestions may be empty), failed. */
+/** "Suggest from photos": idle, the AI reading, done (suggestions may be empty), failed. */
 export type FillStatus = 'idle' | 'running' | 'done' | 'failed';
 
 /** Why the Fill link is disabled when the server has no LLM key. */
@@ -84,11 +90,13 @@ export class ItemDetailWorkflow {
 	private _isPrinting = $state(false);
 	private _error = $state<string | null>(null);
 
-	// "Fill empty fields from photos": suggestions only, kept until the page is left.
+	// "Suggest from photos": suggestions only, kept until the page is left.
 	private _fillStatus = $state<FillStatus>('idle');
 	private _fillRows = $state<RowSuggestions>({});
+	private _fillReplacements = $state<RowSuggestions>({});
 	private _fillTags = $state<string[]>([]);
 	private _fillPhotos = $state(0);
+	private _fillInBlock = $state(false);
 	private _aiUnavailable = $state<string | null>(null);
 	private _fillAbort: AbortController | null = null;
 	private _loadedId: string | null = null;
@@ -130,6 +138,16 @@ export class ItemDetailWorkflow {
 
 	get fillStatus(): FillStatus {
 		return this._fillStatus;
+	}
+
+	/** Photo fix: row key (`name` included) -> the AI's replacement for that filled field. */
+	get fillReplacements(): RowSuggestions {
+		return this._fillReplacements;
+	}
+
+	/** The last Photo fix was started from the Needs a look block, which then shows its result. */
+	get fillInBlock(): boolean {
+		return this._fillInBlock;
 	}
 
 	/** Photos the last Fill call looked at (for "Looking at 3 photos…"). */
@@ -278,6 +296,8 @@ export class ItemDetailWorkflow {
 				this._rowSaving = false;
 			}
 			await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+			// A renamed item may have left Vague names: Cleanup's counts and list read again.
+			refreshAfterItemWrite();
 		}
 		if (this._openRow === key) this._openRow = null;
 		this._rowError = null;
@@ -326,7 +346,7 @@ export class ItemDetailWorkflow {
 	}
 
 	// =========================================================================
-	// FILL EMPTY FIELDS FROM PHOTOS
+	// SUGGEST FROM PHOTOS
 	// =========================================================================
 
 	/** Ask the server whether AI can run; unknown (config unreachable) counts as available. */
@@ -339,18 +359,24 @@ export class ItemDetailWorkflow {
 		}
 	}
 
-	/** Read the item's photos and keep what the server offers for its empty fields. */
-	async runFill(photoCount: number): Promise<void> {
+	/**
+	 * Read the item's photos and keep what the server offers (values for empty fields,
+	 * replacements for filled ones). `inBlock`: started from the Needs a look block, which shows
+	 * the result itself.
+	 */
+	async runFill(photoCount: number, inBlock = false): Promise<void> {
 		const item = this._item;
 		if (!item || this._fillStatus === 'running') return;
 		this._fillAbort?.abort();
 		const abort = (this._fillAbort = new AbortController());
 		this._fillStatus = 'running';
 		this._fillPhotos = photoCount;
+		this._fillInBlock = inBlock;
 		try {
 			const result = await itemFill.fromPhotos(item.id, abort.signal);
 			if (abort.signal.aborted) return;
 			this._fillRows = rowSuggestions(result.suggestions);
+			this._fillReplacements = replacementRows(result.replacements);
 			this._fillTags = result.suggestions.tags;
 			this._fillStatus = 'done';
 		} catch (error) {
@@ -365,6 +391,7 @@ export class ItemDetailWorkflow {
 		return (
 			this._fillStatus === 'done' &&
 			Object.keys(this._fillRows).length === 0 &&
+			Object.keys(this._fillReplacements).length === 0 &&
 			this.fillTags.length === 0
 		);
 	}
@@ -372,6 +399,27 @@ export class ItemDetailWorkflow {
 	/** x on a pill: drop the offered value (the field stays empty). */
 	dismissFill(key: string): void {
 		this._fillRows = Object.fromEntries(Object.entries(this._fillRows).filter(([k]) => k !== key));
+	}
+
+	/** x on a replacement pill. */
+	dismissReplacement(key: string): void {
+		this._fillReplacements = Object.fromEntries(
+			Object.entries(this._fillReplacements).filter(([k]) => k !== key)
+		);
+	}
+
+	/** "Use" on a replacement: save that one field like an inline check; a refusal is a toast. */
+	async useReplacement(key: string): Promise<boolean> {
+		const value = this._fillReplacements[key];
+		if (value === undefined) return false;
+		const saved = await this.saveRow(key, value);
+		if (saved) {
+			this.dismissReplacement(key);
+		} else {
+			showToast(this._rowError ?? 'Could not save. Try again.', 'error');
+			this._rowError = null;
+		}
+		return saved;
 	}
 
 	/** x on a suggested Tag. */
@@ -398,8 +446,10 @@ export class ItemDetailWorkflow {
 		this._fillAbort = null;
 		this._fillStatus = 'idle';
 		this._fillRows = {};
+		this._fillReplacements = {};
 		this._fillTags = [];
 		this._fillPhotos = 0;
+		this._fillInBlock = false;
 	}
 
 	// =========================================================================
@@ -523,7 +573,7 @@ export class ItemDetailWorkflow {
 	// =========================================================================
 
 	/**
-	 * The item page's one-tap tag button: Print tag when the item is untagged, Reprint tag when
+	 * One-tap tag button: Print tag (the Not tagged fix's Print 001-xxx) when untagged, Reprint tag when
 	 * it is tagged. Call it straight from the click (the printer picker needs the user's gesture).
 	 */
 	async printTag(): Promise<boolean> {
@@ -559,6 +609,8 @@ export class ItemDetailWorkflow {
 				if (this._item?.id === item.id) {
 					await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
 				}
+				// Tagged now: it leaves Not tagged in Cleanup's counts and lists.
+				refreshAfterItemWrite();
 				this.toastPrinted(`Printed ${assetId} for this item ${SPARE}${formatAssetId(spare)}`);
 				return true;
 			}
@@ -636,21 +688,29 @@ export class ItemDetailWorkflow {
 	 * Add photos to the item, one after another, through the server's upload (which compresses
 	 * large photos to the configured image quality). The item reloads after each, so the strip
 	 * shows it at once. Files that are not images are left out; the first failure stops and its
-	 * reason goes to `photoError`. True when every image was added.
+	 * reason goes to `photoError`. True when every image was added. `photoFix`: also run the Photo fix
+	 * on the first photo of an item without photos (only the No photo fix asks for it).
 	 */
-	async addPhotos(files: Iterable<File>): Promise<boolean> {
+	async addPhotos(files: Iterable<File>, opts: { photoFix?: boolean } = {}): Promise<boolean> {
 		if (!this._item || this._photosUploading) return false;
 		const { images } = imageFiles(files);
 		if (images.length === 0) {
 			this._photoError = 'Only photos can be added.';
 			return false;
 		}
+		const wasBare = fillPhotoCount(this._item) === 0;
 		this._photosUploading = true;
 		this._photoError = null;
 		try {
 			for (const image of images) {
 				await itemsApi.uploadAttachment(this._item.id, image);
 				await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+			}
+			refreshAfterItemWrite();
+			// Only a fix asks for the Photo fix (the No photo fix's Take/Add photo): nothing is
+			// enriched on its own, so a photo added from the strip, dropped or pasted is just a photo.
+			if (opts.photoFix && wasBare && this._item && this._aiUnavailable === null) {
+				void this.runFill(fillPhotoCount(this._item), true);
 			}
 			return true;
 		} catch (error) {

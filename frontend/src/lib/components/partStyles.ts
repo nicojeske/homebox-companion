@@ -17,7 +17,7 @@ export const TOUCH_HIT_AREA =
 
 /**
  * The dashed chip's look (DESIGN.md, AI chip; spec #40): an empty field's "+ Field", a suggested
- * "+ Tag", Fill empty fields from photos, and the AI value pill around its own buttons. 36px drawn.
+ * "+ Tag", Suggest from photos, and the AI value pill around its own buttons. 36px drawn.
  */
 export const DASHED_CHIP_LOOK =
 	'inline-flex min-h-9 items-center gap-xs rounded-control border border-dashed border-ink-pencil text-label text-ink-faded';

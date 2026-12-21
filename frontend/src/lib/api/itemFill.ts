@@ -1,4 +1,4 @@
-/** "Fill empty fields from photos" (spec #40): suggestions only, nothing is written. */
+/** "Suggest from photos" (specs #40, #45): suggestions and replacements only, nothing is written. */
 
 import { request } from './client';
 import { buildVisionHeaders } from './vision';
@@ -15,8 +15,17 @@ export interface PhotoFillSuggestions {
 	tags: string[];
 }
 
+/** Photo fix (spec #45): the AI's value for a filled field, only where it differs from the item's. */
+export interface PhotoFillReplacements {
+	name: string | null;
+	manufacturer: string | null;
+	modelNumber: string | null;
+	description: string | null;
+}
+
 export interface PhotoFillResponse {
 	photoCount: number;
+	replacements: PhotoFillReplacements;
 	suggestions: PhotoFillSuggestions;
 }
 
@@ -25,10 +34,13 @@ const FILL_TIMEOUT_MS = 180_000;
 
 export const itemFill = {
 	fromPhotos: async (itemId: string, signal?: AbortSignal) =>
-		request<PhotoFillResponse>(`/items/${encodeURIComponent(itemId)}/fill-from-photos`, {
-			method: 'POST',
-			headers: await buildVisionHeaders(), // demo mode sends its field preferences here
-			signal,
-			timeout: FILL_TIMEOUT_MS,
-		}),
+		request<PhotoFillResponse>(
+			`/items/${encodeURIComponent(itemId)}/fill-from-photos?mode=replace`,
+			{
+				method: 'POST',
+				headers: await buildVisionHeaders(), // demo mode sends its field preferences here
+				signal,
+				timeout: FILL_TIMEOUT_MS,
+			}
+		),
 };

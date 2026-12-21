@@ -1,8 +1,8 @@
 /**
- * Fill empty fields from photos (spec #40): which suggestions the item page offers, and the
+ * Suggest from photos (spec #40): which suggestions the item page offers, and the
  * text each one saves. Pure: the workflow holds the state, the components draw it.
  */
-import type { PhotoFillSuggestions } from '$lib/api/itemFill';
+import type { PhotoFillReplacements, PhotoFillSuggestions } from '$lib/api/itemFill';
 import type { ItemDetail } from '$lib/types';
 import { matchKey } from './tagMatch';
 
@@ -38,9 +38,9 @@ export function emptyFillFields(item: ItemDetail): string[] {
 	return empty;
 }
 
-/** The link shows when there is a photo to read and an empty field to fill. */
+/** The link shows when there is a photo to read (replacements need no empty field). */
 export function canFillFromPhotos(item: ItemDetail): boolean {
-	return fillPhotoCount(item) > 0 && emptyFillFields(item).length > 0;
+	return fillPhotoCount(item) > 0;
 }
 
 /** The row-bound suggestions as row key -> input text (price as typed, e.g. `59.90`). */
@@ -51,6 +51,16 @@ export function rowSuggestions(suggestions: PhotoFillSuggestions): RowSuggestion
 		if (value === null || value === undefined) continue;
 		const text = key === 'purchasePrice' ? Number(value).toFixed(2) : String(value).trim();
 		if (text !== '' && !(key === 'purchasePrice' && Number(value) <= 0)) rows[key] = text;
+	}
+	return rows;
+}
+
+/** The replacements as row key (`name` is the card's) -> the new text; empty ones dropped. */
+export function replacementRows(replacements: PhotoFillReplacements): RowSuggestions {
+	const rows: RowSuggestions = {};
+	for (const key of ['name', 'manufacturer', 'modelNumber', 'description'] as const) {
+		const text = (replacements[key] ?? '').trim();
+		if (text !== '') rows[key] = text;
 	}
 	return rows;
 }

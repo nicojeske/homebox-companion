@@ -171,12 +171,33 @@ export interface FromDraftBody {
 }
 
 /** One of an item's open hints (`server/services/item_problems.py`), in the server's order. */
-export type ItemProblem = 'no_photo' | 'not_tagged' | 'vague_name' | 'catch_all';
+export type ItemProblem =
+	| 'no_photo'
+	| 'not_tagged'
+	| 'vague_name'
+	| 'catch_all'
+	| 'shared_asset_id';
 
-/** `GET /items/{id}/problems`: the hints, and the Catch-all location behind `catch_all`. */
+/** Why a name is Vague (`server/services/item_problems.py`): "generic word", "shared with 3 items". */
+export interface VagueReason {
+	kind: string;
+	text: string;
+	sharedWith: number;
+}
+
+/**
+ * `GET /items/{id}/problems`: the open hints, the Catch-all location behind `catch_all`, the
+ * hints the group dismissed, and the reason behind `vague_name`.
+ */
 export interface ItemProblems {
 	problems: ItemProblem[];
 	catchAll?: { id: string; name: string } | null;
+	dismissed?: ItemProblem[];
+	vagueReason?: VagueReason | null;
+	/** The item ids of the Likely duplicate group it is in (itself included); empty when in none. */
+	duplicateGroup?: string[];
+	/** Behind `shared_asset_id`: the tag number it shares and how many things hold it (itself included). */
+	sharedAssetId?: { assetId: string; count: number } | null;
 }
 
 /** `POST /items/quick-add`'s answer: the created item and, with Move tag here, the old holder. */
@@ -325,11 +346,25 @@ export const items = {
 			body: JSON.stringify({ locationId }),
 		}),
 
+	/** Merge locations: a new location, the loan or gone state kept (409 when already there). */
+	relocate: (itemId: string, locationId: string) =>
+		request<StateChangeResult>(`/items/${itemId}/state/relocate`, {
+			method: 'POST',
+			body: JSON.stringify({ locationId }),
+		}),
+
 	/** Add one Tag, the others stay (409 when the item carries it). Bulk Add tag. */
 	addTag: (itemId: string, tagId: string) =>
 		request<StateChangeResult>(`/items/${itemId}/state/add-tag`, {
 			method: 'POST',
 			body: JSON.stringify({ tagId }),
+		}),
+
+	/** Tag merge: the merged Tags off, the survivor on once, the rest stay (409 when it carries none). */
+	mergeTags: (itemId: string, survivorId: string, mergedIds: readonly string[]) =>
+		request<StateChangeResult>(`/items/${itemId}/state/merge-tags`, {
+			method: 'POST',
+			body: JSON.stringify({ survivorId, mergedIds }),
 		}),
 
 	/** Remove one Tag, the others stay (409 when the item does not carry it). Bulk Remove tag. */

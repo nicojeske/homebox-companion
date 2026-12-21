@@ -17,7 +17,7 @@
 	 * Backspace in an empty box removes the last chip, Esc cancels. The check, Enter in an empty box
 	 * or a press outside creates the new Tags and calls `onsave` with the exact list of Tag ids.
 	 *
-	 * Offering a suggested Tag name (quick-add, "Fill empty fields from photos" later): pass
+	 * Offering a suggested Tag name (quick-add, "Suggest from photos" later): pass
 	 * `suggestions` (shown as dashed "+ name" chips), or call the exported `addByName(name)`. A name
 	 * that normalises to an existing Tag adds it; otherwise it is typed into the box, so the Create
 	 * row shows with its near-duplicate flag and one press (Enter) creates it.

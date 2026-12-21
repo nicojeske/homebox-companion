@@ -37,6 +37,9 @@ from server.services.asset_id_reader import AssetIdReader
 from server.services.barcode_lookup import BARCODE_LOOKUP_CACHE_FILE, BarcodeLookup
 from server.services.borrowers import BORROWERS_FILE, Borrowers
 from server.services.catch_all import CATCH_ALL_FILE, CatchAllLocations
+from server.services.cleanup import Cleanup
+from server.services.dismissals import DISMISSALS_FILE, Dismissals
+from server.services.location_asset_ids import read_location_asset_ids
 from server.services.printer_settings import CeilingCheck, PrinterSettingsService, get_ceiling_check
 
 
@@ -202,6 +205,7 @@ class ToolExecutorHolder:
         from homebox_companion.mcp.executor import ToolExecutor
         from server.services.item_state_tools import ItemStateTools
         from server.services.location_tools import LocationTools
+        from server.services.tag_tools import TagTools
 
         current_client_id = id(client)
 
@@ -213,6 +217,7 @@ class ToolExecutorHolder:
                 client,
                 item_states=ItemStateTools(get_borrowers),
                 locations=LocationTools(get_catch_all),
+                tags=TagTools(),
                 search_index=_search_index_for_tools,
             )
             self._client_id = current_client_id
@@ -397,6 +402,26 @@ def get_catch_all() -> CatchAllLocations:
     Can be overridden in tests using app.dependency_overrides[get_catch_all].
     """
     return CatchAllLocations(DATA_DIR / CATCH_ALL_FILE)
+
+
+@lru_cache(maxsize=1)
+def get_dismissals() -> Dismissals:
+    """The process-wide Dismissals, kept in the data directory.
+
+    Can be overridden in tests using app.dependency_overrides[get_dismissals].
+    """
+    return Dismissals(DATA_DIR / DISMISSALS_FILE)
+
+
+def get_cleanup(
+    dismissals: Annotated[Dismissals, Depends(get_dismissals)],
+    catch_all: Annotated[CatchAllLocations, Depends(get_catch_all)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    token: Annotated[str, Depends(get_token)],
+) -> Cleanup:
+    """The problems service over the process-wide stores (its result cache lives with the dismissal
+    store); the request's Homebox access reads the locations' asset IDs for Shared asset ID."""
+    return Cleanup(dismissals, catch_all, lambda: read_location_asset_ids(client, token))
 
 
 async def get_token(

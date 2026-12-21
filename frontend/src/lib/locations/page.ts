@@ -3,7 +3,7 @@ import { isTagged } from '$lib/utils/assetId';
 import type { LocationPage } from '$lib/api/locations';
 
 export interface CountPart {
-	kind: 'items' | 'lent' | 'gone';
+	kind: 'items' | 'lent' | 'gone' | 'toFix';
 	text: string;
 }
 
@@ -14,6 +14,7 @@ export function countParts(counts: LocationPage['counts']): CountPart[] {
 		parts.push({ kind: 'items', text: `${counts.items} ${counts.items === 1 ? 'item' : 'items'}` });
 	if (counts.lent > 0) parts.push({ kind: 'lent', text: `${counts.lent} lent out` });
 	if (counts.gone > 0) parts.push({ kind: 'gone', text: `${counts.gone} gone` });
+	if (counts.toFix > 0) parts.push({ kind: 'toFix', text: `${counts.toFix} to fix` });
 	return parts;
 }
 

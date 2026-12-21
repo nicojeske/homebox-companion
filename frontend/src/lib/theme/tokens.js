@@ -173,6 +173,10 @@ export const widths = {
 	'list-pane-max': '460px',
 	/** List and detail: the detail pane's widest. */
 	'detail-pane': '620px',
+	/** Cleanup's panes: the kinds pane, and its list pane's narrowest and widest. */
+	'cleanup-kinds': '240px',
+	'cleanup-list-min': '340px',
+	'cleanup-list-max': '400px',
 	/** The top bar's search field, at its widest. */
 	'top-bar-field': '560px',
 };

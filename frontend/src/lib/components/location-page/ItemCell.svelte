@@ -12,6 +12,7 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import type { LocationPageItem } from '$lib/api/locations';
 	import { tagLabel } from '$lib/locations/page';
+	import ProblemBadge from '$lib/components/cleanup/ProblemBadge.svelte';
 	import PlacePhoto from './PlacePhoto.svelte';
 
 	interface Props {
@@ -58,6 +59,11 @@
 		{#if stamp}
 			<span class="absolute right-xs top-xs"
 				><Stamp mini status={stamp.status} label={stamp.label} /></span
+			>
+		{/if}
+		{#if item.problems > 0}
+			<span class="absolute bottom-xs left-xs"
+				><ProblemBadge count={item.problems} label="to fix" /></span
 			>
 		{/if}
 		{#if selecting}

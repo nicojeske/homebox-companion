@@ -366,3 +366,62 @@ async def test_tag_filter_counts_child_tags_and_deleting_a_parent_lifts_its_chil
     lifted = (await probe.read_tag(child["id"])).json()
     assert lifted["parentId"] == ZERO_UUID
     assert [t["id"] for t in (await probe.get(item["id"]))["tags"]] == [child["id"]]
+
+
+# ---------------------------------------------------------------------------
+# 3. The duplicate keep (ticket #158), end to end
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_the_full_keep_copies_attachments_frees_the_asset_id_writes_and_deletes_last(probe: _Probe) -> None:
+    from datetime import date
+
+    from server.schemas.cleanup import KeepAttachment, KeepMove, KeepRequest
+    from server.services.duplicate_keep import keep_duplicates
+
+    tag_a = await probe.tag("Keep probe A")
+    tag_b = await probe.tag("Keep probe B")
+    kept = await probe.item("Probe keep kept", tag_ids=[tag_a["id"]])
+    kept = await probe.upload(kept["id"], _jpeg("blue"), "own.jpg", type_="photo")
+    other = await _source(probe)
+    third = await probe.item("Probe keep third", tag_ids=[tag_b["id"]])
+    third = await probe.upload(third["id"], _jpeg("green"), "third.jpg", type_="photo")
+    # Both Tagged: the kept item's number goes spare, the other's moves over.
+    for item, number in ((kept, 1990), (other, 1991)):
+        payload = entity_update_payload(await probe.get(item["id"]))
+        payload["assetId"] = f"{number // 1000:03d}-{number % 1000:03d}"
+        await probe.client.update_item(probe.token, item["id"], payload)
+    payload = entity_update_payload(await probe.get(third["id"]))
+    payload["notes"] = "Bought at the market"
+    await probe.client.update_item(probe.token, third["id"], payload)
+
+    request = KeepRequest(
+        keptId=kept["id"],
+        deleteIds=[other["id"], third["id"]],
+        takes=[KeepMove(key="notes", value="Bought at the market")],
+        addTagIds=[tag_a["id"], tag_b["id"]],
+        attachments=[
+            *(KeepAttachment(fromId=other["id"], attachmentId=a["id"]) for a in other["attachments"]),
+            KeepAttachment(fromId=third["id"], attachmentId=third["attachments"][0]["id"]),
+        ],
+        assetId="001-991",
+    )
+
+    response = await keep_duplicates(probe.client, probe.token, request, today=date(2026, 12, 21))
+
+    assert response.ok, response
+    result = await probe.get(kept["id"])
+    assert [(a["title"], a["type"]) for a in result["attachments"]] == [
+        ("own.jpg", "photo"),
+        *[(name, type_) for name, _, type_ in SOURCE_FILES],
+        ("third.jpg", "photo"),
+    ]
+    assert [a["title"] for a in result["attachments"] if a["primary"]] == ["own.jpg"]
+    assert {t["id"] for t in result["tags"]} == {tag_a["id"], tag_b["id"]}
+    assert result["notes"] == "Bought at the market"
+    assert result["assetId"] == "001-991"
+    for gone in (other, third):
+        assert (
+            await probe.client.client.get(f"{probe.client.base_url}/entities/{gone['id']}", headers=probe.headers)
+        ).status_code == 404

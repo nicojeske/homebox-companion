@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 
+const nav = vi.hoisted(() => ({ after: [] as Array<() => void> }));
+vi.mock('$app/navigation', () => ({ afterNavigate: (fn: () => void) => nav.after.push(fn) }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: vi.fn() }));
 
 import { BulkPrintTagsService } from '$lib/workflows/bulkPrintTags.svelte';
@@ -50,6 +52,15 @@ describe('BulkPrintSheet', () => {
 			expect(screen.getByText(text)).toBeTruthy();
 		}
 		await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+		expect(s.open).toBe(false);
+	});
+
+	it('closes the Sticking list when the app navigates elsewhere', async () => {
+		const s = service();
+		render(BulkPrintSheet, { service: s });
+		await s.start(items);
+		expect(await screen.findByText('Sticking list')).toBeTruthy();
+		nav.after.forEach((fn) => fn());
 		expect(s.open).toBe(false);
 	});
 

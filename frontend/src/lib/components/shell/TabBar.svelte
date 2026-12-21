@@ -11,6 +11,8 @@
 		type NavEntry,
 		type TabSlot,
 	} from '$lib/navigation/config';
+	import { cleanupCounts } from '$lib/cleanup/counts.svelte';
+	import { capCount } from '$lib/cleanup/kinds';
 	import { searchCounts } from '$lib/search/counts.svelte';
 	import { shell } from '$lib/stores/shell.svelte';
 	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
@@ -50,7 +52,19 @@
 							? 'text-brass-ink'
 							: 'text-ink-pencil hover:text-ink-faded'} {FOCUS_RING}"
 					>
-						<slot.entry.icon size={22} aria-hidden="true" />
+						<span class="relative">
+							<slot.entry.icon size={22} aria-hidden="true" />
+							{#if slot.entry.id === 'cleanup' && cleanupCounts.total}
+								<!-- The count badge (DESIGN.md, Bottom tabs): cream, 3px corners, capped. -->
+								<span
+									class="absolute -right-md -top-xs min-w-4 rounded-tag bg-ink px-xs text-center font-interface text-caption font-bold leading-snug text-oak"
+									data-testid="tab-count"
+									>{capCount(cleanupCounts.total)}<span class="sr-only">
+										things to look at</span
+									></span
+								>
+							{/if}
+						</span>
 						<span>{slot.entry.tabLabel}</span>
 					</a>
 				{:else if slot.kind === 'disc'}

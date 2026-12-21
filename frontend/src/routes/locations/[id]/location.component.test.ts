@@ -2,8 +2,18 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '$lib/api/client';
 
-const mocks = vi.hoisted(() => ({ page: vi.fn(), id: 'shelf' }));
+const mocks = vi.hoisted(() => ({
+	page: vi.fn(),
+	create: vi.fn(),
+	id: 'shelf',
+	device: { isWide: false, isTouch: true, isMouse: false, kind: 'touch' },
+}));
 
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/stores/device.svelte', () => ({ device: mocks.device }));
+vi.mock('$lib/components/item-page/ItemView.svelte', async () => ({
+	default: (await import('./ItemViewStub.svelte')).default,
+}));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
 vi.mock('$app/state', () => ({
 	page: {
@@ -12,7 +22,13 @@ vi.mock('$app/state', () => ({
 		},
 	},
 }));
-vi.mock('$lib/api/locations', () => ({ locations: { page: mocks.page, update: vi.fn() } }));
+vi.mock('$lib/api/locations', () => ({
+	locations: { page: mocks.page, create: mocks.create, update: vi.fn() },
+}));
+vi.mock('$lib/services/locationNavigator.svelte', () => ({
+	locationNavigator: { loadTree: vi.fn().mockResolvedValue(undefined) },
+}));
+vi.mock('$lib/search/searchState.svelte', () => ({ searchState: { revalidate: vi.fn() } }));
 vi.mock('$lib/api/items', () => ({
 	items: { getThumbnail: vi.fn(() => new Promise(() => {})) },
 }));
@@ -55,11 +71,30 @@ const page = (extra = {}) => ({
 });
 
 beforeEach(() => {
+	mocks.device.isWide = false;
+	Element.prototype.scrollIntoView = vi.fn();
+	window.scrollTo = vi.fn() as typeof window.scrollTo;
+	localStorage.clear();
 	mocks.id = 'shelf';
 	mocks.page.mockReset().mockResolvedValue(page());
 });
 
 describe('Location page', () => {
+	it('records the visit for Recent places once the page is ready', async () => {
+		localStorage.removeItem('hbc.recentPlaces');
+		render(LocationPage);
+		await screen.findByRole('heading', { name: 'Shelf B' });
+		expect(JSON.parse(localStorage.getItem('hbc.recentPlaces') ?? '[]')).toEqual(['shelf']);
+	});
+
+	it('does not record a location that is missing', async () => {
+		localStorage.removeItem('hbc.recentPlaces');
+		mocks.page.mockRejectedValue(new ApiError(404, 'Location not found'));
+		render(LocationPage);
+		await screen.findByText(/doesn't exist any more/);
+		expect(localStorage.getItem('hbc.recentPlaces')).toBeNull();
+	});
+
 	it('shows breadcrumb, name, description, counts line and Add here', async () => {
 		render(LocationPage);
 		expect(await screen.findByRole('heading', { name: 'Shelf B' })).toBeInTheDocument();
@@ -71,7 +106,9 @@ describe('Location page', () => {
 		);
 		expect(crumbs.queryByRole('link', { name: 'Shelf B' })).toBeNull();
 		expect(screen.getByText('Paint and glue')).toBeInTheDocument();
-		expect(screen.getByText('38 items · 2 lent out · 1 gone')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: '38 items' })).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: '2 lent out' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: '1 gone' })).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Add here' })).toHaveAttribute(
 			'href',
 			'/add?location=shelf'
@@ -87,7 +124,8 @@ describe('Location page', () => {
 			})
 		);
 		render(LocationPage);
-		expect(await screen.findByText('1 item')).toBeInTheDocument();
+		expect(await screen.findByRole('button', { name: '1 item' })).toBeInTheDocument();
+		expect(screen.queryByText(/lent out|gone/)).toBeNull();
 	});
 
 	it('shows sub-location tiles that open their page, with count or empty', async () => {
@@ -195,7 +233,201 @@ describe('Location page', () => {
 	it('shows a quiet note when nothing is directly here', async () => {
 		mocks.page.mockResolvedValue(page({ items: [], subLocations: [] }));
 		render(LocationPage);
-		await waitFor(() => expect(screen.getByText('Nothing directly here.')).toBeInTheDocument());
+		await waitFor(() =>
+			expect(
+				screen.getByText('Nothing directly here. Tick Include sub-locations')
+			).toBeInTheDocument()
+		);
+	});
+
+	describe('Include sub-locations', () => {
+		const lastOptions = () => mocks.page.mock.calls.at(-1)?.[1];
+
+		it('is off at first and loads only the items directly here', async () => {
+			render(LocationPage);
+			const sw = await screen.findByRole('switch', { name: 'Include sub-locations' });
+			expect(sw).toHaveAttribute('aria-checked', 'false');
+			expect(lastOptions()).toMatchObject({ includeSub: false, showGone: false });
+		});
+
+		it('ticking it loads everything inside, names each cell sub-location, and is remembered', async () => {
+			const { unmount } = render(LocationPage);
+			mocks.page.mockResolvedValue(
+				page({
+					items: [
+						{
+							id: 'i3',
+							name: 'Nails',
+							imageId: null,
+							assetId: null,
+							state: home,
+							subLocation: { id: 'top', name: 'Top' },
+						},
+					],
+				})
+			);
+			await fireEvent.click(await screen.findByRole('switch', { name: 'Include sub-locations' }));
+			await waitFor(() => expect(lastOptions()).toMatchObject({ includeSub: true }));
+			expect(await screen.findByText(/no tag · Top/)).toBeInTheDocument();
+			unmount();
+
+			render(LocationPage);
+			expect(await screen.findByRole('switch', { name: 'Include sub-locations' })).toHaveAttribute(
+				'aria-checked',
+				'true'
+			);
+			await waitFor(() => expect(lastOptions()).toMatchObject({ includeSub: true }));
+		});
+	});
+
+	describe('Count links', () => {
+		const lastOptions = () => mocks.page.mock.calls.at(-1)?.[1];
+
+		it('lent out opens Search with this location and the Lent out filter', async () => {
+			render(LocationPage);
+			expect(await screen.findByRole('link', { name: '2 lent out' })).toHaveAttribute(
+				'href',
+				'/search?loc=shelf&state=lent'
+			);
+		});
+
+		it('items turns Include sub-locations on', async () => {
+			render(LocationPage);
+			await fireEvent.click(await screen.findByRole('button', { name: '38 items' }));
+			await waitFor(() => expect(lastOptions()).toMatchObject({ includeSub: true }));
+			expect(screen.getByRole('switch', { name: 'Include sub-locations' })).toHaveAttribute(
+				'aria-checked',
+				'true'
+			);
+		});
+
+		it('gone shows gone items with a removable chip, and is not remembered', async () => {
+			const { unmount } = render(LocationPage);
+			await fireEvent.click(await screen.findByRole('button', { name: '1 gone' }));
+			await waitFor(() =>
+				expect(lastOptions()).toMatchObject({ includeSub: true, showGone: true })
+			);
+			const chip = await screen.findByRole('button', { name: /Showing gone/ });
+			await fireEvent.click(chip);
+			await waitFor(() => expect(lastOptions()).toMatchObject({ showGone: false }));
+			expect(screen.queryByRole('button', { name: /Showing gone/ })).toBeNull();
+
+			await fireEvent.click(screen.getByRole('button', { name: '1 gone' }));
+			await screen.findByRole('button', { name: /Showing gone/ });
+			unmount();
+			render(LocationPage);
+			await screen.findByRole('switch', { name: 'Include sub-locations' });
+			expect(lastOptions()).toMatchObject({ showGone: false });
+			expect(screen.queryByRole('button', { name: /Showing gone/ })).toBeNull();
+		});
+	});
+
+	describe('Stamps', () => {
+		it('stamps an overdue item Overdue and a gone item Gone', async () => {
+			const loan = {
+				lentTo: 'Jonas',
+				lentSince: null,
+				dueBack: null,
+				overdue: true,
+				dueToday: false,
+				daysOverdue: 3,
+			};
+			mocks.page.mockResolvedValue(
+				page({
+					items: [
+						{
+							id: 'i1',
+							name: 'Drill',
+							imageId: null,
+							assetId: null,
+							state: { status: 'lent', loan },
+							subLocation: null,
+						},
+						{
+							id: 'i2',
+							name: 'Saw',
+							imageId: null,
+							assetId: null,
+							state: { status: 'gone', loan: null },
+							subLocation: null,
+						},
+					],
+				})
+			);
+			render(LocationPage);
+			expect(
+				within(await screen.findByRole('link', { name: /Drill/ })).getByText('Overdue')
+			).toBeInTheDocument();
+			expect(
+				within(screen.getByRole('link', { name: /Saw/ })).getByText('Gone')
+			).toBeInTheDocument();
+		});
+	});
+
+	describe('Empty states', () => {
+		it('points at Include sub-locations when only sub-locations hold items', async () => {
+			mocks.page.mockResolvedValue(page({ items: [] }));
+			render(LocationPage);
+			expect(
+				await screen.findByText('Nothing directly here. Tick Include sub-locations')
+			).toBeInTheDocument();
+		});
+
+		it('says Empty with the gear hint when nothing is inside', async () => {
+			mocks.page.mockResolvedValue(
+				page({ items: [], subLocations: [], counts: { items: 0, lent: 0, gone: 0 } })
+			);
+			render(LocationPage);
+			expect(
+				await screen.findByText('Empty. Delete it from the settings (gear)')
+			).toBeInTheDocument();
+		});
+	});
+
+	describe('Detail pane', () => {
+		const detail = () => screen.queryByTestId('detail');
+
+		it('on the phone an item cell is a plain link to the item page', async () => {
+			render(LocationPage);
+			const cell = await screen.findByRole('link', { name: /Drill/ });
+			await fireEvent.click(cell);
+			expect(detail()).toBeNull();
+			expect(cell).toHaveAttribute('href', '/items/i1');
+		});
+
+		it('from 1024px an opened item replaces the grid with a Back control; Esc closes it', async () => {
+			mocks.device.isWide = true;
+			mocks.device.isTouch = false;
+			render(LocationPage);
+			await fireEvent.click(await screen.findByRole('link', { name: /Drill/ }));
+			expect(detail()).toHaveTextContent('Detail of i1');
+			expect(screen.queryByRole('heading', { name: 'Shelf B' })).toBeNull();
+
+			await fireEvent.click(screen.getByRole('button', { name: 'Back to items' }));
+			expect(detail()).toBeNull();
+			expect(screen.getByRole('heading', { name: 'Shelf B' })).toBeVisible();
+
+			await fireEvent.click(screen.getByRole('link', { name: /Saw/ }));
+			expect(detail()).toHaveTextContent('Detail of i2');
+			await fireEvent.keyDown(document.body, { key: 'Escape' });
+			expect(detail()).toBeNull();
+		});
+
+		it('from 1280px the item shows beside the grid', async () => {
+			mocks.device.isWide = true;
+			window.matchMedia = ((query: string) => ({
+				matches: true,
+				media: query,
+				addEventListener: () => {},
+				removeEventListener: () => {},
+			})) as unknown as typeof window.matchMedia;
+			render(LocationPage);
+			await fireEvent.click(await screen.findByRole('link', { name: /Drill/ }));
+			expect(detail()).toHaveTextContent('Detail of i1');
+			expect(screen.getByRole('heading', { name: 'Shelf B' })).toBeVisible();
+			// @ts-expect-error restore jsdom's lack of matchMedia
+			delete window.matchMedia;
+		});
 	});
 
 	it('opens the settings sheet from the gear', async () => {
@@ -204,5 +436,36 @@ describe('Location page', () => {
 		expect(screen.queryByLabelText('Name')).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: 'Location settings' }));
 		expect(screen.getByLabelText('Name')).toHaveValue('Shelf B');
+	});
+
+	it('+ New tile creates inside this location and the tile appears', async () => {
+		mocks.create.mockResolvedValue({ id: 'mid' });
+		render(LocationPage);
+		await screen.findByRole('heading', { name: 'Shelf B' });
+		mocks.page.mockResolvedValue(
+			page({
+				subLocations: [
+					{ id: 'bin', name: 'Bin', nestedCount: 0, photos: [] },
+					{ id: 'mid', name: 'Middle', nestedCount: 0, photos: [] },
+					{ id: 'top', name: 'Top', nestedCount: 6, photos: [] },
+				],
+			})
+		);
+		await fireEvent.click(screen.getByRole('button', { name: '+ New' }));
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Name' }), {
+			target: { value: 'Middle' },
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+		expect(mocks.create).toHaveBeenCalledWith({ name: 'Middle', parent_id: 'shelf' });
+		expect(await screen.findByRole('link', { name: /Middle/ })).toHaveAttribute(
+			'href',
+			'/locations/mid'
+		);
+	});
+
+	it('shows the + New tile even with no sub-locations', async () => {
+		mocks.page.mockResolvedValue(page({ subLocations: [] }));
+		render(LocationPage);
+		expect(await screen.findByRole('button', { name: '+ New' })).toBeInTheDocument();
 	});
 });

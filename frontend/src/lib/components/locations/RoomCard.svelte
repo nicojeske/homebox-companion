@@ -10,14 +10,17 @@
 	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
 	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
 	import CatchAllMark from './CatchAllMark.svelte';
+	import NewPlace from './NewPlace.svelte';
 	import PlaceLink from './PlaceLink.svelte';
 	import { countLine, type RoomView } from '$lib/locations/overview';
 
 	interface Props {
 		view: RoomView;
+		/** A sub-location was created inside this Room: the screen re-reads. */
+		oncreated?: () => void | Promise<void>;
 	}
 
-	let { view }: Props = $props();
+	let { view, oncreated }: Props = $props();
 
 	const room = $derived(view.room);
 	const hitClass = (hit: boolean) => (hit ? 'rounded-tag bg-brass-wash px-hairline' : '');
@@ -89,5 +92,9 @@
 		</ul>
 	{:else if !view.filtering}
 		<p class="py-sm text-label text-ink-faded">No sub-locations.</p>
+	{/if}
+
+	{#if !view.filtering}
+		<NewPlace label="+ New inside {room.name}" parentId={room.id} {oncreated} class="mt-sm" />
 	{/if}
 </IndexCard>

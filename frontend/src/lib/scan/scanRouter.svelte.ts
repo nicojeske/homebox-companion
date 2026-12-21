@@ -30,7 +30,7 @@ const ACTION_TOAST_MS = 8000;
  */
 export const SCAN_SETTLE_MS = 250;
 
-/** Carry a scan decision out. The stand-ins (spec #39) are Search filtered to the location or holding the raw text. */
+/** Carry a scan decision out. A location opens its page; an unknown code opens Search with the raw text. */
 export async function openDecision(decision: ScanDecision): Promise<void> {
 	switch (decision.open) {
 		case 'item':
@@ -38,7 +38,7 @@ export async function openDecision(decision: ScanDecision): Promise<void> {
 			return;
 		case 'location':
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
-			await goto(resolveNavHref(searchHref({ loc: decision.locationId })));
+			await goto(resolveNavHref(`/locations/${encodeURIComponent(decision.locationId)}`));
 			return;
 		case 'tag':
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()

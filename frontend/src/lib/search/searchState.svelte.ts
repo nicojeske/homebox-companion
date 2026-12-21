@@ -218,13 +218,6 @@ export class SearchState {
 		this._go({ ...this._params, q: this._text, ...filters });
 	}
 
-	/** A Place was tapped: its Location becomes the filter and the query is cleared. */
-	openPlace(locationId: string): void {
-		this._text = '';
-		this._clearDebounce();
-		this._go({ ...this._params, q: '', loc: locationId });
-	}
-
 	/** Append the next 50 rows. */
 	async loadMore(): Promise<void> {
 		if (this._loadingMore || this._loading || !this.hasMore || !this.settled) return;

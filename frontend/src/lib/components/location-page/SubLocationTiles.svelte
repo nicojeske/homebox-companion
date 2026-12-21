@@ -14,7 +14,10 @@
 </script>
 
 {#if tiles.length > 0 || extra}
-	<ul aria-label="Sub-locations" class="grid grid-cols-2 gap-md lg:grid-cols-3">
+	<ul
+		aria-label="Sub-locations"
+		class="grid grid-cols-2 gap-md lg:grid-cols-3 [[data-pane-mode=split]_&]:lg:grid-cols-2"
+	>
 		{#each tiles as tile (tile.id)}
 			<li class="flex"><SubLocationTile {tile} /></li>
 		{/each}

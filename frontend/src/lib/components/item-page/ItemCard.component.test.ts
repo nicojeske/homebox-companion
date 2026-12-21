@@ -14,6 +14,7 @@ vi.mock('$lib/api/settings', () => ({ customFields: { list: vi.fn().mockResolved
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 import { ApiError } from '$lib/api/client';
+import { locationStore } from '$lib/stores/locations.svelte';
 import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 import ItemCard from './ItemCard.svelte';
 
@@ -151,5 +152,54 @@ describe('the photo strip on the item card', () => {
 
 		await fireEvent.click(within(viewer).getByRole('button', { name: 'Delete photo' }));
 		await waitFor(() => expect(mocks.deleteAttachment).toHaveBeenCalledWith('i1', 'p2'));
+	});
+});
+
+describe('the location path on the item card', () => {
+	beforeEach(() => {
+		itemDetailWorkflow.reset();
+		locationStore.clear();
+	});
+
+	const cardFor = (over: Record<string, unknown>) =>
+		render(ItemCard, { item: { ...item([]), ...over } as never, photoUrl: null });
+
+	it('links each location segment to its page', () => {
+		cardFor({
+			path: [
+				{ id: 'garage', name: 'Garage' },
+				{ id: 'shelf-b', name: 'Shelf B' },
+			],
+			parent: { id: 'shelf-b', name: 'Shelf B', isLocation: true },
+		});
+		const nav = screen.getByRole('navigation', { name: 'Location' });
+		expect(within(nav).getByRole('link', { name: 'Garage' })).toHaveAttribute(
+			'href',
+			'/locations/garage'
+		);
+		expect(within(nav).getByRole('link', { name: 'Shelf B' })).toHaveAttribute(
+			'href',
+			'/locations/shelf-b'
+		);
+	});
+
+	it('leaves a container item in the path as plain text, there is no page for it', () => {
+		locationStore.setFlatList([
+			{ id: 'garage', name: 'Garage', description: '', children: [] },
+		] as never);
+		cardFor({
+			path: [
+				{ id: 'garage', name: 'Garage' },
+				{ id: 'box', name: 'Toolbox' },
+			],
+			parent: { id: 'box', name: 'Toolbox', isLocation: false },
+		});
+		const nav = screen.getByRole('navigation', { name: 'Location' });
+		expect(within(nav).getByRole('link', { name: 'Garage' })).toHaveAttribute(
+			'href',
+			'/locations/garage'
+		);
+		expect(within(nav).queryByRole('link', { name: 'Toolbox' })).toBeNull();
+		expect(within(nav).getByText('Toolbox')).toBeInTheDocument();
 	});
 });

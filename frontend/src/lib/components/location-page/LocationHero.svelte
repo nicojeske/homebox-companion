@@ -6,9 +6,10 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import IndexCard from '$lib/components/IndexCard.svelte';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import type { LocationPage } from '$lib/api/locations';
-	import { countsLine } from '$lib/locations/page';
+	import { countParts } from '$lib/locations/page';
 	import CatchAllMark from '$lib/components/locations/CatchAllMark.svelte';
 	import LocationBreadcrumb from './LocationBreadcrumb.svelte';
 
@@ -19,10 +20,16 @@
 		gear?: Snippet;
 		/** After Add here in the action row. */
 		actions?: Snippet;
+		/** The items count was tapped: show everything inside. */
+		onshowitems?: () => void;
+		/** The gone count was tapped: show the gone items too. */
+		onshowgone?: () => void;
 	}
 
-	let { location, counts, gear, actions }: Props = $props();
+	let { location, counts, gear, actions, onshowitems, onshowgone }: Props = $props();
 
+	const COUNT_LINK = `rounded-tag hover:text-brass-ink ${FOCUS_RING}`;
+	const parts = $derived(countParts(counts));
 	const ancestors = $derived(location.path.slice(0, -1));
 </script>
 
@@ -41,7 +48,27 @@
 	{#if location.description}
 		<p class="text-body text-ink-faded">{location.description}</p>
 	{/if}
-	<p class="font-record text-typed-entry text-ink">{countsLine(counts)}</p>
+	<p class="font-record text-typed-entry text-ink">
+		{#each parts as part, i (part.kind)}
+			{#if i > 0}<span aria-hidden="true"> · </span>{/if}
+			{#if part.kind === 'lent'}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
+				<a
+					href={resolveNavHref(`/search?loc=${location.id}&state=lent`)}
+					class="underline decoration-dotted underline-offset-4 {COUNT_LINK}">{part.text}</a
+				>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{:else}
+				<button
+					type="button"
+					class="underline decoration-dotted underline-offset-4 {COUNT_LINK}"
+					onclick={part.kind === 'items' ? onshowitems : onshowgone}>{part.text}</button
+				>
+			{/if}
+		{:else}
+			empty
+		{/each}
+	</p>
 	<div class="mt-sm flex flex-wrap items-center gap-sm">
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
 		<a

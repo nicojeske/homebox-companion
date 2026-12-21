@@ -10,7 +10,7 @@
 
 **Shell:** `/login` → Home at `/` (search, shortcuts, Recently added). Phone layout below 1024px (tab bar, More sheet), desktop sidebar and top bar from 1024px.
 
-**Scan flow (touch devices only):** Location → Capture → AI Analysis → Review → Summary → Submit to Homebox. Mouse devices are redirected to Home from `/relocate` and the scan-flow routes.
+**Scan flow (touch devices only):** Location → Capture → AI Analysis → Review → Summary → Submit to Homebox. Mouse devices are redirected to Home from `/move`, `/relocate` (which redirects to `/move`) and the scan-flow routes.
 
 **Camera scan (touch devices only):** the Scan button opens a full-screen camera in place (`lib/components/camera/ScanCamera.svelte`, state in `lib/scan/camera/`); codes go to the scan router (`lib/scan/`). `/scan?code=` is only a redirect that applies the scan rule.
 
@@ -38,6 +38,7 @@
 - `server/services/locations.py`: the location service, the only writer of locations (create, merge update, move guard, delete guard, delete that moves gone items), behind `POST`/`PATCH`/`DELETE /api/locations`. Homebox's update is a full replace and its delete orphans contents, so never call the client's location writes from a route or tool. The chat tools reach it through `Locations` (`mcp/locations.py`), which the server injects into `ToolExecutor` as `services/location_tools.py`. The Catch-all flag lives in `services/catch_all.py` (keyed by Homebox group); every server read of it goes through `flagged_in(store, index)`, which drops flags of deleted locations. After a location write the frontend re-reads the tree and Search through one helper, `lib/services/locationWrite.ts` (`refreshAfterLocationWrite`); a new location write path calls it.
 - `frontend/src/routes/`: SvelteKit SPA routes; `routes/dev/` is dev-only (404 in builds).
 - `frontend/src/lib/components/item-page/` (the item page's card, rows, photos, status card), `state-sheets/` (Lend, Gone, Delete, location picker sheets, reused by bulk actions), `tag-picker/`.
+- `frontend/src/routes/move/` + `lib/workflows/moveTask.svelte.ts` + `lib/components/move/`: the Move task (`/move`; `/relocate` redirects to it). `MoveTask` owns the Destination and the log, files items through `lib/services/destinationWriter.ts` and keeps done rows in `lib/services/undoStore.svelte.ts` (IndexedDB `hbc-move`); `lib/scan/moveCode.ts` classifies its codes.
 - `frontend/src/lib/workflows/`: scan-flow state (see below).
 - `frontend/src/lib/navigation/`: nav entries as data (`config.ts`, which later specs extend), the `/` shortcut (`shortcuts.ts`), safe login return-to (`returnTo.ts`). Route guards: `lib/utils/routeGuard.ts`.
 - `frontend/src/lib/components/shell/`: phone header, tab bar, More sheet; desktop sidebar and top bar.

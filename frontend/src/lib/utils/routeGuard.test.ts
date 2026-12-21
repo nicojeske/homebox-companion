@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
-vi.mock('$app/state', () => ({ page: { url: { pathname: '/relocate', search: '' } } }));
+vi.mock('$app/state', () => ({ page: { url: { pathname: '/move', search: '' } } }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: vi.fn() }));
 vi.mock('$lib/stores/auth.svelte', () => ({
 	authStore: {
@@ -45,7 +45,7 @@ import { goto } from '$app/navigation';
 import { checkRouteAccess, routeGuards } from './routeGuard';
 
 const gated: Array<[string, () => boolean, string]> = [
-	['/relocate', routeGuards.relocate, 'idle'],
+	['/move', routeGuards.move, 'idle'],
 	['/location', routeGuards.location, 'idle'],
 	['/capture', routeGuards.capture, 'capturing'],
 	['/review', routeGuards.review, 'reviewing'],

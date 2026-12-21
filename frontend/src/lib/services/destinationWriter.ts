@@ -15,7 +15,8 @@ import { sameBorrower } from '$lib/utils/lendForm';
 
 /** Where an item is filed. `returned` and `notGone` are the bulk Returned / Not gone after all actions. */
 export type Destination =
-	| { kind: 'location'; id: string; name: string }
+	/** `path`: the names above `name`, top level first, for the Move task's divider. */
+	| { kind: 'location'; id: string; name: string; path?: string[] }
 	| { kind: 'lend'; borrower: string; dueBack?: string | null }
 	| { kind: 'gone'; reason: GoneReason }
 	| { kind: 'returned' }

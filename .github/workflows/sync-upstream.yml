@@ -48,6 +48,6 @@ jobs:
             fi
           else
             git merge --abort
-            echo "::error::Merge conflict with upstream/main — resolve manually (see RELOCATE/AGENTS workflow)."
+            echo "::error::Merge conflict with upstream/main — resolve manually (see the AGENTS workflow)."
             exit 1
           fi

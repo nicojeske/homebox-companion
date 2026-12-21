@@ -6,6 +6,9 @@
 	import Toast from '$lib/components/Toast.svelte';
 	import BulkPrintSheet from '$lib/components/selection/BulkPrintSheet.svelte';
 	import BulkRunSheets from '$lib/components/selection/BulkRunSheets.svelte';
+	import MergeFlowSheet from '$lib/components/cleanup/MergeFlowSheet.svelte';
+	import MergeRunSheet from '$lib/components/cleanup/MergeRunSheet.svelte';
+	import { tagMergeFlow } from '$lib/workflows/tagMerge.svelte';
 	import SessionExpiredModal from '$lib/components/SessionExpiredModal.svelte';
 	import PhoneHeader from '$lib/components/shell/PhoneHeader.svelte';
 	import PhoneSelectionBar from '$lib/components/selection/PhoneSelectionBar.svelte';
@@ -429,6 +432,8 @@
 	<!-- The bulk runner's confirm and result sheets (spec #44) -->
 	{#if isAuthenticated}
 		<BulkRunSheets />
+		<MergeFlowSheet flow={tagMergeFlow} />
+		<MergeRunSheet />
 		<BulkPrintSheet />
 	{/if}
 

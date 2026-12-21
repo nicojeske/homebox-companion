@@ -117,3 +117,15 @@ async def test_only_if_unused_deletes_an_unused_tag(tmp_path: Path) -> None:
 
     assert r.status_code == 200 and r.json() == {"removedFrom": 0}
     assert "t4" not in h.tags
+
+
+@pytest.mark.asyncio
+async def test_items_of_a_tag_lists_its_carriers_gone_ones_included(tmp_path: Path) -> None:
+    http, _, _ = await _http(tmp_path)
+
+    r = http.get("/tags/t1/items")
+
+    assert r.status_code == 200
+    assert [(i["id"], i["name"]) for i in r.json()["items"]] == [("a", "A"), ("b", "B")]
+    assert [i["id"] for i in http.get("/tags/t2/items").json()["items"]] == ["c"]
+    assert http.get("/tags/nope/items").status_code == 404

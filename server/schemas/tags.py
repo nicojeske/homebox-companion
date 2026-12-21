@@ -21,3 +21,13 @@ class RenamedTag(BaseModel):
 class DeletedTag(BaseModel):
     removedFrom: int
     """How many items carried the Tag (Gone ones included) before it was deleted."""
+
+
+class TagCarrier(BaseModel):
+    id: str
+    name: str
+
+
+class TagCarriers(BaseModel):
+    items: list[TagCarrier]
+    """Every item that carries the Tag itself (Gone ones too), by name."""

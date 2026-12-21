@@ -6,6 +6,11 @@ import { request } from './client';
 import type { Tag } from '../types';
 
 export const tags = {
+	/** The items that carry the Tag itself, Gone ones too (what a merge retags). */
+	items: (id: string) =>
+		request<{ items: Array<{ id: string; name: string }> }>(
+			`/tags/${encodeURIComponent(id)}/items`
+		),
 	list: () => request<Tag[]>('/tags'),
 	create: (data: { name: string; description?: string; color?: string }) =>
 		request<Tag>('/tags', { method: 'POST', body: JSON.stringify(data) }),

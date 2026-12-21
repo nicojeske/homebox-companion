@@ -32,6 +32,7 @@
 	import CompareView from './compare/CompareView.svelte';
 	import LocationGroupFix from './LocationGroupFix.svelte';
 	import TagGroupFix from './TagGroupFix.svelte';
+	import { tagMergeFlow } from '$lib/workflows/tagMerge.svelte';
 	import KindDrawers from './KindDrawers.svelte';
 	import KindList from './KindList.svelte';
 	import ScopeChip from './ScopeChip.svelte';
@@ -194,6 +195,7 @@
 		openId={subject ?? null}
 		ondismiss={(id) => void dismiss(id)}
 		ondeleteunused={(tagId) => void deleteUnused(tagId)}
+		onmergeany={() => void tagMergeFlow.start()}
 		{selecting}
 	/>
 {/snippet}
@@ -222,6 +224,7 @@
 					onclose={device.isWide ? () => go(listHref) : undefined}
 					ondismiss={(group) => void dismiss(group.id)}
 					onrename={(tagId, name) => page.renameTag(tagId, name)}
+					onmerge={(ids) => void tagMergeFlow.start(ids)}
 					ondelete={async (tagId) => {
 						await page.deleteTag(tagId);
 						// Deleting the last Tag of a set leaves nothing to open.

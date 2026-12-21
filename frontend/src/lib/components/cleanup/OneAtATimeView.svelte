@@ -40,6 +40,7 @@
 	import LocationGroupFix from './LocationGroupFix.svelte';
 	import ScopeChip from './ScopeChip.svelte';
 	import TagGroupFix from './TagGroupFix.svelte';
+	import { tagMergeFlow } from '$lib/workflows/tagMerge.svelte';
 
 	interface Props {
 		page: CleanupPage;
@@ -177,6 +178,7 @@
 					dismissLabel={kindById(entry.kind)?.dismissLabel ?? 'Dismiss'}
 					ondismiss={() => void dismiss(entry)}
 					onrename={(tagId, name) => page.renameTag(tagId, name)}
+					onmerge={(ids) => void tagMergeFlow.start(ids)}
 					ondelete={async (tagId) => {
 						await page.deleteTag(tagId);
 						await queue.afterChange();

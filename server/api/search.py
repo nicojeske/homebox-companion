@@ -19,7 +19,7 @@ from server.services.item_state import read_item_state
 
 from ..dependencies import get_client, get_local_date, get_search_index, get_token
 from ..schemas.items import ItemPathSegment, ItemTagRef
-from ..schemas.search import SearchHit, SearchIndexStatus, SearchResponse
+from ..schemas.search import SearchHit, SearchIndexStatus, SearchResponse, SnippetPart
 
 router = APIRouter()
 
@@ -49,6 +49,8 @@ def _hit(index: SearchIndex, hit: IndexHit, today: date) -> SearchHit:
         createdAt=item.created_at,
         updatedAt=item.updated_at,
         matchField=hit.match_field,
+        matchLabel=hit.match_label,
+        snippet=[SnippetPart(text=part.text, match=part.match) for part in hit.snippet],
     )
 
 
@@ -62,7 +64,8 @@ async def search_items(
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> SearchResponse:
-    """Search the index. An empty query lists Recently added, newest first."""
+    """Search the index: a typed query answers ranked, typo-tolerant hits (with a match line and
+    Did you mean); an empty one lists Recently added, newest first."""
     index.ensure_fresh(client, token)
     result = search(index, SearchQuery(q=q, offset=offset, limit=limit))
     return SearchResponse(
@@ -71,6 +74,7 @@ async def search_items(
         offset=offset,
         limit=limit,
         status=_status(index.status),
+        did_you_mean=result.did_you_mean,
     )
 
 

@@ -74,7 +74,6 @@ vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => (
 	default: (await import('./LocationPickerStub.svelte')).default,
 }));
 
-import { scanRouter } from '$lib/scan/scanRouter.svelte';
 import type { DraftStore } from '$lib/services/quickAddDraftStore';
 import { QuickAdd } from '$lib/workflows/quickAdd.svelte';
 import QuickAddView from './QuickAddView.svelte';

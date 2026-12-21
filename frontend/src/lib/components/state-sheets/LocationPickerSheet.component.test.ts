@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 	touch: true,
 	create: vi.fn(),
 	loadTree: vi.fn(),
+	overview: vi.fn(),
 }));
 
 // The real router, so registering a task inside the sheet's effect is exercised for real
@@ -46,7 +47,9 @@ vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
 vi.mock('$lib/services/locationNavigator.svelte', () => ({
 	locationNavigator: { loadTree: mocks.loadTree },
 }));
-vi.mock('$lib/api/locations', () => ({ locations: { create: mocks.create } }));
+vi.mock('$lib/api/locations', () => ({
+	locations: { create: mocks.create, overview: mocks.overview },
+}));
 vi.mock('$lib/stores/device.svelte', () => ({
 	device: {
 		get isTouch() {
@@ -90,6 +93,7 @@ describe('LocationPickerSheet', () => {
 		mocks.toast.mockReset();
 		mocks.openCamera.mockReset();
 		mocks.create.mockReset();
+		mocks.overview.mockReset().mockResolvedValue({ locations: [] });
 		mocks.loadTree.mockReset().mockResolvedValue(undefined);
 		onpick.mockReset().mockResolvedValue(true);
 		locationStore.setFlatList([
@@ -280,5 +284,36 @@ describe('LocationPickerSheet', () => {
 
 		expect(ontoplevel).toHaveBeenCalledOnce();
 		expect(onpick).not.toHaveBeenCalled();
+	});
+
+	describe('without catch-alls', () => {
+		// Garage is flagged: it and everything in it (Workbench, Shelf) are out; Cellar stays.
+		beforeEach(() => {
+			const at = (id: string, ...path: string[]) => ({
+				id,
+				catchAll: id === 'g',
+				path: path.map((p) => ({ id: p, name: p })),
+			});
+			mocks.overview.mockResolvedValue({
+				locations: [at('g', 'g'), at('w', 'g', 'w'), at('s', 'g', 's'), at('c', 'c')],
+			});
+		});
+
+		it('leaves out the flagged locations and what is inside them', async () => {
+			mount({ excludeCatchAll: true, currentId: null });
+			await screen.findByRole('button', { name: 'Cellar' });
+			expect(screen.queryByRole('button', { name: 'Garage' })).toBeNull();
+			expect(screen.queryByRole('button', { name: 'Shelf' })).toBeNull();
+		});
+
+		it('turns down a scanned code of one of them, with the reason', async () => {
+			mount({ excludeCatchAll: true, currentId: null });
+			await screen.findByRole('button', { name: 'Cellar' });
+			mocks.overview.mockClear();
+			expect(await lastTask().onCode({ kind: 'location', locationId: 's' }, 'x')).toBe(false);
+			expect(onpick).not.toHaveBeenCalled();
+			expect(mocks.toast).toHaveBeenCalledWith(expect.stringMatching(/catch-all/), 'warning');
+			expect(await lastTask().onCode({ kind: 'location', locationId: 'c' }, 'x')).toBe(true);
+		});
 	});
 });

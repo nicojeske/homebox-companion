@@ -11,7 +11,6 @@ import TabBar from './TabBar.svelte';
 const nav = phoneNav({
 	deviceKind: 'touch',
 	demo: false,
-	scanShelfHref: '/capture',
 	printing: false,
 });
 

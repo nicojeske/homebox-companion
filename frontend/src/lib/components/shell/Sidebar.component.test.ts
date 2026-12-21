@@ -21,8 +21,7 @@ import { sidebarNav } from '$lib/navigation/config';
 import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 import Sidebar from './Sidebar.svelte';
 
-const sections = () =>
-	sidebarNav({ deviceKind: 'mouse', demo: false, scanShelfHref: '/capture', printing: true });
+const sections = () => sidebarNav({ deviceKind: 'mouse', demo: false, printing: true });
 
 describe('Sidebar', () => {
 	it('opens with the brass Add item link above Home', () => {

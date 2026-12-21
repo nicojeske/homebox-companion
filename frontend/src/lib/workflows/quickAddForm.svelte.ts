@@ -13,7 +13,7 @@
  */
 import type { BarcodeLookup } from '$lib/api/barcode';
 import type { QuickAddRequest } from '$lib/api/items';
-import type { TagLike } from '$lib/utils/tagMatch';
+import { matchKey, resolveTagName, type TagLike } from '$lib/utils/tagMatch';
 
 export type FieldSource = 'lookup' | 'ai' | 'scan' | 'printed' | 'lastUsed' | 'locationPage';
 
@@ -93,6 +93,9 @@ export interface FormSnapshot {
 	tags: TagLike[];
 	/** The last product barcode lookup (#114): the Lookup card and the AI's context read it. */
 	lookup: BarcodeLookup | null;
+	/** Ids in `tags` the AI filled (they carry the AI chip) and the "+ Tag" names it offered (#116). */
+	aiTagIds?: string[];
+	tagOffers?: string[];
 }
 
 function emptyField(name: FieldName): FieldState {
@@ -108,6 +111,8 @@ export class QuickAddForm {
 	private _location = $state<FormLocation | null>(null);
 	private _tags = $state<TagLike[]>([]);
 	private _lookup = $state<BarcodeLookup | null>(null);
+	private _aiTagIds = $state<string[]>([]);
+	private _tagOffers = $state<string[]>([]);
 
 	field(name: FieldName): FieldState {
 		return this.fields[name];
@@ -119,6 +124,48 @@ export class QuickAddForm {
 
 	get tags(): TagLike[] {
 		return this._tags;
+	}
+
+	/** AI Tag names that did not become chips: the dashed "+ Tag" chips (#116). */
+	get tagOffers(): string[] {
+		return this._tagOffers;
+	}
+
+	/** The Tag came from the AI (it carries the AI chip). */
+	isAiTag(id: string): boolean {
+		return this._aiTagIds.includes(id);
+	}
+
+	/**
+	 * The AI's Tag names (#116). While Tags is empty, a name that matches an existing Tag (the
+	 * picker's normalised match) fills as a chip with the AI mark; everything else, and every
+	 * name once Tags holds anything, becomes a "+ Tag" offer. Nothing is created here: accepting
+	 * an offer goes through the picker's Create.
+	 */
+	offerAiTags(names: readonly string[], known: readonly TagLike[]): void {
+		const empty = this._tags.length === 0;
+		for (const name of names) {
+			const key = matchKey(name);
+			if (!key) continue;
+			const resolved = resolveTagName(name, known);
+			if (empty && resolved.kind === 'existing') {
+				const tag = resolved.tag;
+				if (!this._tags.some((t) => t.id === tag.id)) {
+					this._tags = [...this._tags, { id: tag.id, name: tag.name }];
+					this._aiTagIds = [...this._aiTagIds, tag.id];
+				}
+				continue;
+			}
+			const taken =
+				this._tags.some((t) => matchKey(t.name) === key) ||
+				this._tagOffers.some((o) => matchKey(o) === key);
+			if (!taken) this._tagOffers = [...this._tagOffers, name.trim()];
+		}
+	}
+
+	/** x on a "+ Tag" chip. */
+	dismissTagOffer(name: string): void {
+		this._tagOffers = this._tagOffers.filter((o) => o !== name);
 	}
 
 	/** The product barcode lookup the Lookup card shows; null until one ran. */
@@ -220,6 +267,9 @@ export class QuickAddForm {
 
 	setTags(tags: readonly TagLike[]): void {
 		this._tags = tags.map(({ id, name }) => ({ id, name }));
+		const keys = this._tags.map((t) => matchKey(t.name));
+		this._aiTagIds = this._aiTagIds.filter((id) => this._tags.some((t) => t.id === id));
+		this._tagOffers = this._tagOffers.filter((o) => !keys.includes(matchKey(o)));
 	}
 
 	/** What the Save button waits for, in the order the form asks. */
@@ -288,6 +338,8 @@ export class QuickAddForm {
 			location: this._location,
 			tags: this._tags,
 			lookup: this._lookup,
+			aiTagIds: this._aiTagIds,
+			tagOffers: this._tagOffers,
 		}) as FormSnapshot;
 	}
 
@@ -305,6 +357,8 @@ export class QuickAddForm {
 		this._location = snapshot.location ? { ...snapshot.location } : null;
 		this._tags = (snapshot.tags ?? []).map(({ id, name }) => ({ id, name }));
 		this._lookup = snapshot.lookup ? { ...snapshot.lookup } : null;
+		this._aiTagIds = [...(snapshot.aiTagIds ?? [])];
+		this._tagOffers = [...(snapshot.tagOffers ?? [])];
 	}
 
 	/**
@@ -317,13 +371,21 @@ export class QuickAddForm {
 			return f.value === emptyField(n).value && f.pills.length === 0;
 		});
 		const location = this._location === null || this._location.source === 'lastUsed';
-		return untouched && location && this._tags.length === 0 && this._lookup === null;
+		return (
+			untouched &&
+			location &&
+			this._tags.length === 0 &&
+			this._tagOffers.length === 0 &&
+			this._lookup === null
+		);
 	}
 
 	/** Back to a blank form; Add another keeps the location as "Last used". */
 	reset(options: { keepLocation?: boolean } = {}): void {
 		for (const name of FIELD_NAMES) this.fields[name] = emptyField(name);
 		this._tags = [];
+		this._aiTagIds = [];
+		this._tagOffers = [];
 		this._lookup = null;
 		if (options.keepLocation && this._location) this._location.source = 'lastUsed';
 		else this._location = null;

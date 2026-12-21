@@ -1,3 +1,8 @@
+<script module lang="ts">
+	/** Cards on show: the workflow is shared, so only the last one to go resets it. */
+	let shown = 0;
+</script>
+
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { Package } from 'lucide-svelte';
@@ -171,7 +176,16 @@
 		}
 	});
 
-	onDestroy(() => itemDetailWorkflow.reset());
+	// A card swapped by key (One at a time, the Room walk) is destroyed while the next one has
+	// started: resetting then would null the item under children still being torn down, or wipe
+	// the next card's load. Reset once the swap is over, and only if no card is left.
+	shown += 1;
+	onDestroy(() => {
+		shown -= 1;
+		queueMicrotask(() => {
+			if (shown === 0) itemDetailWorkflow.reset();
+		});
+	});
 </script>
 
 {#snippet cardStamp()}

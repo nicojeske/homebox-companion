@@ -18,7 +18,8 @@ class LocationPhoto(BaseModel):
 class LocationOverviewEntry(BaseModel):
     """One location. ``path``: Rooms first, the location itself last. ``itemCount``: items in it and
     below it, ``lentCount`` the lent ones of those (gone items in neither), ``directCount`` the items
-    directly in it. ``photos``: up to four, newest first, for a Room (a top-level location) only."""
+    directly in it. ``catchAll``: flagged as a Catch-all location. ``photos``: up to four, newest first,
+    for a Room (a top-level location) only."""
 
     id: str
     name: str
@@ -27,6 +28,7 @@ class LocationOverviewEntry(BaseModel):
     itemCount: int
     lentCount: int
     directCount: int
+    catchAll: bool = False
     photos: list[LocationPhoto] = Field(default_factory=list)
 
 

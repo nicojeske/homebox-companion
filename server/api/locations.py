@@ -12,7 +12,7 @@ from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.search import SearchIndex
 from homebox_companion.search.places import place_facts
 
-from ..dependencies import get_client, get_local_date, get_search_index, get_token
+from ..dependencies import get_catch_all, get_client, get_local_date, get_search_index, get_token
 from ..schemas.items import ItemPathSegment
 from ..schemas.location_overview import LocationOverviewEntry, LocationOverviewResponse, LocationPhoto
 from ..schemas.location_page import (
@@ -25,9 +25,16 @@ from ..schemas.location_page import (
 from ..schemas.locations import LocationCreate, LocationPatch
 from ..schemas.search import SearchIndexStatus
 from ..services import locations
+from ..services.catch_all import CatchAllLocations
 from ..services.item_state import read_item_state
 
 router = APIRouter()
+
+
+async def _flagged(store: CatchAllLocations, index: SearchIndex) -> frozenset[str]:
+    """The group's flagged ids; a flagged id whose location is gone is dropped here (not while the
+    index is still building: it may not know every location yet)."""
+    return await store.flagged(index.group_id, None if index.status.building else set(index.locations))
 
 
 @router.get("/locations")
@@ -62,11 +69,13 @@ async def get_locations_overview(
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
     index: Annotated[SearchIndex, Depends(get_search_index)],
+    store: Annotated[CatchAllLocations, Depends(get_catch_all)],
 ) -> LocationOverviewResponse:
     """Every location with the facts the Locations screen shows, from the Search index (the index
     refreshes in the background when stale and answers from what it holds). Declared before
     ``/locations/{location_id}``, which would take "overview" for an id."""
     index.ensure_fresh(client, token)
+    flagged = await _flagged(store, index)
     entries = [
         LocationOverviewEntry(
             id=facts.location.id,
@@ -76,11 +85,12 @@ async def get_locations_overview(
             itemCount=facts.nested_count,
             lentCount=facts.lent_count,
             directCount=facts.direct_count,
+            catchAll=facts.catch_all,
             photos=[LocationPhoto(itemId=p.item_id, imageId=p.image_id) for p in facts.photos]
             if facts.location.parent_id is None
             else [],
         )
-        for facts in place_facts(index).values()
+        for facts in place_facts(index, flagged).values()
     ]
     entries.sort(key=lambda entry: entry.name.casefold())
     return LocationOverviewResponse(locations=entries, status=SearchIndexStatus.model_validate(asdict(index.status)))
@@ -93,6 +103,7 @@ async def get_location_page(
     client: Annotated[HomeboxClient, Depends(get_client)],
     index: Annotated[SearchIndex, Depends(get_search_index)],
     today: Annotated[date, Depends(get_local_date)],
+    store: Annotated[CatchAllLocations, Depends(get_catch_all)],
     include_sub: bool = Query(False, description="Also list the items in sub-locations"),
     show_gone: bool = Query(False, description="Also list the gone items"),
 ) -> LocationPageResponse:
@@ -106,7 +117,7 @@ async def get_location_page(
         if error.context.get("status_code") == 404:
             raise HTTPException(status_code=404, detail="Location not found") from error
         raise
-    facts = place_facts(index)
+    facts = place_facts(index, await _flagged(store, index))
     here = facts.get(location_id)
     if here is None and not index.status.building:
         raise HTTPException(status_code=404, detail="Location not found")  # an item, or gone from the index
@@ -146,6 +157,7 @@ async def get_location_page(
             name=here.location.name if here else raw.get("name") or "",
             description=raw.get("description") or "",
             path=path or [ItemPathSegment(id=location_id, name=raw.get("name") or "")],
+            catchAll=here.catch_all if here else False,
         ),
         counts=LocationPageCounts(
             items=here.nested_count if here else 0,
@@ -157,6 +169,7 @@ async def get_location_page(
                 id=f.location.id,
                 name=f.location.name,
                 nestedCount=f.nested_count,
+                catchAll=f.catch_all,
                 photos=[LocationPhoto(itemId=p.item_id, imageId=p.image_id) for p in f.photos],
             )
             for f in tiles
@@ -200,19 +213,26 @@ async def update_location(
     data: LocationPatch,
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
+    store: Annotated[CatchAllLocations, Depends(get_catch_all)],
 ) -> dict[str, Any]:
     """Change a location's name, description or parent; whatever is not given stays as it is.
 
     ``parent_id: null`` moves it to the top level. 409 when the new parent is the location itself
-    or anything under it.
+    or anything under it. ``catch_all`` flags or unflags the Catch-all location.
     """
     given = data.model_dump(exclude_unset=True)
+    flag = given.pop("catch_all", None)
     changes = {("parentId" if key == "parent_id" else key): value for key, value in given.items()}
     if changes.get("name") is None:
         changes.pop("name", None)
     if changes.get("description") is None:
         changes.pop("description", None)
-    return await locations.update_location(client, token, location_id, changes)
+    if changes or flag is None:
+        saved = await locations.update_location(client, token, location_id, changes)
+        if flag is not None:
+            await locations.set_catch_all(client, token, store, location_id, flag)
+        return saved
+    return await locations.set_catch_all(client, token, store, location_id, flag)
 
 
 @router.delete("/locations/{location_id}", status_code=204)
@@ -221,8 +241,9 @@ async def delete_location(
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
     today: Annotated[date, Depends(get_local_date)],
+    store: Annotated[CatchAllLocations, Depends(get_catch_all)],
     move_gone_to: Annotated[str | None, Query(description="Move the gone items in it here first")] = None,
 ) -> None:
     """Delete a location. 409 naming the counts unless it is empty, or holds only gone items and
     ``move_gone_to`` names a location to move them to."""
-    await locations.delete_location(client, token, location_id, move_gone_to=move_gone_to, today=today)
+    await locations.delete_location(client, token, location_id, move_gone_to=move_gone_to, today=today, catch_all=store)

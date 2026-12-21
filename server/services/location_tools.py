@@ -14,13 +14,23 @@ from homebox_companion.mcp.locations import LocationRefused
 from server.services import locations
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from datetime import date
 
     from homebox_companion import HomeboxClient
+    from server.services.catch_all import CatchAllLocations
 
 
 class LocationTools:
-    """``Locations`` on top of the location service."""
+    """``Locations`` on top of the location service. ``catch_all``: gives the Catch-all flag store."""
+
+    def __init__(self, catch_all: Callable[[], CatchAllLocations] | None = None) -> None:
+        self._catch_all = catch_all
+
+    async def catch_all_ids(self, client: HomeboxClient, token: str) -> frozenset[str]:
+        if self._catch_all is None:
+            return frozenset()
+        return await self._catch_all().flagged(await client.current_group_id(token))
 
     async def create(
         self, client: HomeboxClient, token: str, *, name: str, description: str, parent_id: str | None
@@ -42,6 +52,8 @@ class LocationTools:
 
     async def delete(self, client: HomeboxClient, token: str, location_id: str, today: date) -> None:
         try:
-            await locations.delete_location(client, token, location_id, today=today)
+            await locations.delete_location(
+                client, token, location_id, today=today, catch_all=self._catch_all() if self._catch_all else None
+            )
         except HTTPException as e:
             raise LocationRefused(str(e.detail)) from e

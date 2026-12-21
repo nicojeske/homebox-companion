@@ -8,6 +8,7 @@ every location above it. Gone items are in no count (``gone_count`` apart) and n
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from .index import SearchIndex
@@ -30,7 +31,8 @@ class PlaceFacts:
     """One location: its path (Rooms first, itself last), the items in it and below it
     (``nested_count``), of those the lent ones, the items directly in it (``direct_count``, items
     in container items included), the gone items in it or below it (``gone_count``) and up to four
-    photos from inside, newest first."""
+    photos from inside, newest first. ``catch_all``: the location is flagged as a Catch-all location
+    (the flag itself, not inherited)."""
 
     location: IndexedLocation
     path: tuple[IndexedLocation, ...]
@@ -39,10 +41,11 @@ class PlaceFacts:
     direct_count: int
     gone_count: int
     photos: tuple[PhotoRef, ...]
+    catch_all: bool = False
 
 
-def place_facts(index: SearchIndex) -> dict[str, PlaceFacts]:
-    """The facts of every location, by id."""
+def place_facts(index: SearchIndex, catch_all: Collection[str] = ()) -> dict[str, PlaceFacts]:
+    """The facts of every location, by id. ``catch_all``: the group's flagged location ids."""
     nested = dict.fromkeys(index.locations, 0)
     lent = dict.fromkeys(index.locations, 0)
     direct = dict.fromkeys(index.locations, 0)
@@ -76,6 +79,7 @@ def place_facts(index: SearchIndex) -> dict[str, PlaceFacts]:
             direct_count=direct[location.id],
             gone_count=gone[location.id],
             photos=tuple(photos.get(location.id, ())),
+            catch_all=location.id in catch_all,
         )
         for location in index.locations.values()
     }

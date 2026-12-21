@@ -212,7 +212,7 @@ class ToolExecutorHolder:
             self._executor = ToolExecutor(
                 client,
                 item_states=ItemStateTools(get_borrowers),
-                locations=LocationTools(),
+                locations=LocationTools(get_catch_all),
                 search_index=_search_index_for_tools,
             )
             self._client_id = current_client_id

@@ -17,6 +17,7 @@ class LocationPageHead(BaseModel):
     name: str
     description: str = ""
     path: list[ItemPathSegment]
+    catchAll: bool = False
 
 
 class LocationPageCounts(BaseModel):
@@ -33,6 +34,7 @@ class LocationPageTile(BaseModel):
     id: str
     name: str
     nestedCount: int
+    catchAll: bool = False
     photos: list[LocationPhoto] = Field(default_factory=list)
 
 

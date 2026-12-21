@@ -16,7 +16,8 @@ from homebox_companion.search.indexes import SearchIndexes
 @pytest.fixture
 def http(tmp_path: Path) -> TestClient:
     from server.api import locations as locations_module
-    from server.dependencies import get_client, get_local_date, get_search_indexes, get_token
+    from server.dependencies import get_catch_all, get_client, get_local_date, get_search_indexes, get_token
+    from server.services.catch_all import CatchAllLocations
 
     h = FakeHomebox()
     h.add_location("garage", "Garage", description="Cars and cold tools")
@@ -35,6 +36,7 @@ def http(tmp_path: Path) -> TestClient:
     app.dependency_overrides[get_client] = lambda: h
     app.dependency_overrides[get_token] = lambda: "fake-token"
     app.dependency_overrides[get_search_indexes] = lambda: SearchIndexes(tmp_path)
+    app.dependency_overrides[get_catch_all] = lambda: CatchAllLocations(tmp_path / "catch-all.json")
     app.dependency_overrides[get_local_date] = lambda: date(2026, 12, 21)
     return TestClient(app)
 
@@ -58,6 +60,7 @@ def test_the_page_has_the_location_its_path_and_counts_over_everything_inside(ht
         "name": "Shelf",
         "description": "",
         "path": [{"id": "garage", "name": "Garage"}, {"id": "shelf", "name": "Shelf"}],
+        "catchAll": False,
     }
     assert body["counts"] == {"items": 1, "lent": 1, "gone": 1}
     assert garage["location"]["description"] == "Cars and cold tools"
@@ -68,8 +71,14 @@ def test_sub_location_tiles_are_a_z_with_nested_counts_and_photos(http: TestClie
     with http:
         body = _page(http, "garage")
     assert body["subLocations"] == [
-        {"id": "hooks", "name": "Hooks", "nestedCount": 0, "photos": []},
-        {"id": "shelf", "name": "Shelf", "nestedCount": 1, "photos": [{"itemId": "drill", "imageId": "p-drill"}]},
+        {"id": "hooks", "name": "Hooks", "nestedCount": 0, "catchAll": False, "photos": []},
+        {
+            "id": "shelf",
+            "name": "Shelf",
+            "nestedCount": 1,
+            "catchAll": False,
+            "photos": [{"itemId": "drill", "imageId": "p-drill"}],
+        },
     ]
 
 

@@ -14,6 +14,7 @@ Uses the refactored service architecture:
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -29,7 +30,7 @@ from homebox_companion.chat.session import ChatSession
 from homebox_companion.chat.stream import StreamEmitter
 from homebox_companion.mcp.executor import ToolExecutor
 
-from ..dependencies import get_executor, get_session, get_token, session_store_holder
+from ..dependencies import get_executor, get_local_date, get_session, get_token, session_store_holder
 from .auth import RateLimiter
 
 router = APIRouter()
@@ -110,6 +111,7 @@ async def send_message(
     token: Annotated[str, Depends(get_token)],
     session: Annotated[ChatSession, Depends(get_session)],
     executor: Annotated[ToolExecutor, Depends(get_executor)],
+    today: Annotated[date, Depends(get_local_date)],
 ) -> EventSourceResponse:
     """Send a message and receive SSE stream of events.
 
@@ -127,6 +129,7 @@ async def send_message(
         token: Auth token from header
         session: Chat session for this user
         executor: Shared ToolExecutor instance
+        today: The user's local date (X-Local-Date header)
 
     Returns:
         EventSourceResponse with streaming events
@@ -149,7 +152,7 @@ async def send_message(
         logger.trace(f"[API] Approval context: {len(approval_context)} outcomes")
 
     # Create orchestrator with injected dependencies
-    orchestrator = ChatOrchestrator(session=session, executor=executor)
+    orchestrator = ChatOrchestrator(session=session, executor=executor, today=today)
 
     return EventSourceResponse(
         _event_generator(orchestrator, request.message, token, approval_context),
@@ -184,6 +187,7 @@ async def approve_action(
     token: Annotated[str, Depends(get_token)],
     session: Annotated[ChatSession, Depends(get_session)],
     executor: Annotated[ToolExecutor, Depends(get_executor)],
+    today: Annotated[date, Depends(get_local_date)],
     body: ApproveRequest | None = None,
 ) -> JSONResponse:
     """Approve a pending action and execute it.
@@ -222,6 +226,7 @@ async def approve_action(
             approval_id=approval_id,
             token=token,
             modified_params=modified_params,
+            today=today,
         )
 
         # Generate confirmation message

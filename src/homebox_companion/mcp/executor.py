@@ -13,14 +13,22 @@ The ToolExecutor is the single source of truth for:
 from __future__ import annotations
 
 import time
+from datetime import date
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 from pydantic import ValidationError
 
-from .tools import get_tools
-from .types import DisplayInfo, Tool, ToolPermission, ToolResult, get_action_type_from_tool_name
+from .tools import STATE_TOOL_NAMES, get_tools, state_tool_summary
+from .types import (
+    DisplayInfo,
+    Tool,
+    ToolPermission,
+    ToolResult,
+    _local_today,
+    get_action_type_from_tool_name,
+)
 
 if TYPE_CHECKING:
     from ..homebox.client import HomeboxClient
@@ -176,6 +184,7 @@ class ToolExecutor:
         tool_name: str,
         tool_args: dict[str, Any],
         token: str,
+        today: date | None = None,
     ) -> DisplayInfo:
         """Fetch human-readable info for approval UI.
 
@@ -186,6 +195,7 @@ class ToolExecutor:
             tool_name: Name of the tool.
             tool_args: Tool arguments.
             token: Homebox auth token.
+            today: The user's local date (for the words of a due date).
 
         Returns:
             DisplayInfo with human-readable details.
@@ -197,10 +207,17 @@ class ToolExecutor:
         item_name: str | None = None  # Kept for backward compatibility
         asset_id: str | None = None
         location: str | None = None
+        summary: str | None = None
 
         try:
+            if tool_name in STATE_TOOL_NAMES and "item_id" in tool_args:
+                item = await self._client.get_item(token, tool_args["item_id"])
+                item_name = target_name = item.get("name")
+                if item.get("assetId"):
+                    asset_id = item.get("assetId")
+                summary = state_tool_summary(tool_name, tool_args, item, today or date.today())
             # Item operations
-            if tool_name in ("delete_item", "update_item") and "item_id" in tool_args:
+            elif tool_name in ("delete_item", "update_item") and "item_id" in tool_args:
                 item = await self._client.get_item(token, tool_args["item_id"])
                 item_name = item.get("name")
                 target_name = item_name
@@ -249,6 +266,7 @@ class ToolExecutor:
             item_name=item_name,
             asset_id=asset_id,
             location=location,
+            summary=summary,
         )
 
     def requires_approval(self, tool_name: str) -> bool:
@@ -276,6 +294,7 @@ class ToolExecutor:
         tool_name: str,
         params: dict[str, Any],
         token: str,
+        today: date | None = None,
     ) -> ToolResult:
         """Execute a tool with validated parameters.
 
@@ -289,6 +308,7 @@ class ToolExecutor:
             tool_name: Name of the tool to execute.
             params: Raw parameters dict (will be validated).
             token: Homebox authentication token.
+            today: The user's local date (item state tools: overdue, "today"); default the server's.
 
         Returns:
             ToolResult with success/error status and data.
@@ -307,9 +327,12 @@ class ToolExecutor:
 
         # Execute the tool
         logger.info(f"Executing tool: {tool_name}")
+        ctx = _local_today.set(today)
         try:
             result = await tool.execute(self._client, token, validated_params)
             return result
         except Exception as e:
             logger.exception(f"Tool {tool_name} execution failed")
             return ToolResult(success=False, error=str(e))
+        finally:
+            _local_today.reset(ctx)

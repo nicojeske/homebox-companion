@@ -17,6 +17,7 @@ import json
 import time
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from loguru import logger
@@ -233,6 +234,7 @@ class ChatOrchestrator:
         executor: ToolExecutor,
         llm: LLMClient | None = None,
         emitter: StreamEmitter | None = None,
+        today: date | None = None,
     ):
         """Initialize the orchestrator with required components.
 
@@ -241,7 +243,10 @@ class ChatOrchestrator:
             executor: ToolExecutor for tool discovery and execution.
             llm: LLMClient for LLM calls. Created if not provided.
             emitter: StreamEmitter for event generation. Created if not provided.
+            today: The user's local date (the ``X-Local-Date`` header): what "Friday" means to the
+                model and what the item state tools call today. Default: the server's date.
         """
+        self._today = today
         self._session = session
         self._executor = executor
         self._llm = llm or LLMClient()
@@ -378,7 +383,7 @@ class ChatOrchestrator:
             logger.debug(f"[CHAT] Injecting approval context: {context_message}")
 
         # Build messages for LLM
-        system_prompt = self._llm.get_system_prompt()
+        system_prompt = self._llm.get_system_prompt(self._today)
         messages = [{"role": "system", "content": system_prompt}]
 
         # Get conversation history
@@ -602,7 +607,7 @@ class ChatOrchestrator:
                 )
             )
             # Let LLM generate a response WITHOUT tools so it can explain
-            system_prompt = self._llm.get_system_prompt()
+            system_prompt = self._llm.get_system_prompt(self._today)
             messages = [{"role": "system", "content": system_prompt}]
             messages.extend(self._session.get_history())
             try:
@@ -689,7 +694,7 @@ class ChatOrchestrator:
             """Execute a single tool and capture result."""
             start_time = time.perf_counter()
             try:
-                result = await self._executor.execute(tc.name, tc.arguments, token)
+                result = await self._executor.execute(tc.name, tc.arguments, token, today=self._today)
             except Exception as e:
                 logger.exception(f"[CHAT] Tool '{tc.name}' raised unexpected exception")
                 from ..mcp.tools import ToolResult
@@ -766,7 +771,7 @@ class ChatOrchestrator:
             Approval required event.
         """
         # Fetch display-friendly info via executor (encapsulates client access)
-        display_info = await self._executor.get_display_info(tool_name, tool_args, token)
+        display_info = await self._executor.get_display_info(tool_name, tool_args, token, self._today)
 
         # Normalize parameters using tool schema (handles aliases e.g. serialNumber -> serial_number)
         # This ensures the frontend always receives snake_case keys regardless of what the LLM sent
@@ -825,7 +830,7 @@ class ChatOrchestrator:
         Yields:
             Additional chat events.
         """
-        system_prompt = self._llm.get_system_prompt()
+        system_prompt = self._llm.get_system_prompt(self._today)
         messages = [{"role": "system", "content": system_prompt}]
         messages.extend(self._session.get_history())
 

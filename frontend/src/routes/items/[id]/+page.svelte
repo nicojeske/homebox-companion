@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Package } from 'lucide-svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
@@ -10,6 +11,8 @@
 	import ItemDetails from '$lib/components/item-page/ItemDetails.svelte';
 	import ItemFoot from '$lib/components/item-page/ItemFoot.svelte';
 	import ItemStatusCard from '$lib/components/item-page/ItemStatusCard.svelte';
+	import DeleteSheet from '$lib/components/state-sheets/DeleteSheet.svelte';
+	import GoneSheet from '$lib/components/state-sheets/GoneSheet.svelte';
 	import LendSheet from '$lib/components/state-sheets/LendSheet.svelte';
 	import ItemTagRow from '$lib/components/item-page/ItemTagRow.svelte';
 	import { items as itemsApi } from '$lib/api/items';
@@ -25,6 +28,8 @@
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { createLogger } from '$lib/utils/logger';
 	import { stampFor } from '$lib/utils/itemState';
+	import { resolveNavHref } from '$lib/navigation/config';
+	import { afterDelete } from '$lib/navigation/returnTo';
 
 	/**
 	 * The item page, "Fix-it" (spec #40): the item card, then everything else. No edit mode:
@@ -38,10 +43,35 @@
 
 	let homeboxUrl = $state<string | null>(null);
 	let lendOpen = $state(false);
+	let goneOpen = $state(false);
+	let deleteOpen = $state(false);
+	let deleting = $state(false);
+
+	// Where the item page was opened from: a delete goes back there (Home when opened directly).
+	let cameFrom: string | null = null;
+	afterNavigate(({ from, to }) => {
+		if (from?.url && from.url.pathname !== to?.url.pathname) {
+			cameFrom = from.url.pathname + from.url.search;
+		}
+	});
+
+	async function deleteItem(): Promise<boolean> {
+		const id = item?.id;
+		if (!id || deleting) return false;
+		deleting = true;
+		try {
+			if (!(await itemDetailWorkflow.deleteItemPermanently())) return false;
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+			await goto(resolveNavHref(afterDelete(cameFrom, id)));
+			return true;
+		} finally {
+			deleting = false;
+		}
+	}
 
 	$effect(() => useFullWidth());
 
-	/** The card's status stamp (Lent, Due today, Overdue · n days); none at home. */
+	/** The card's status stamp (Gone, Lent, Due today, Overdue · n days); none at home. */
 	const stamp = $derived(item ? stampFor(item.state) : null);
 
 	// The card photo (DESIGN.md, Item photos): the primary photo; the stand-in tile while it
@@ -141,20 +171,35 @@
 			<div class="flex flex-col gap-md">
 				<ItemCard {item} photoUrl={cardPhotoUrl} stamp={stamp ? cardStamp : undefined} />
 				<ItemStatusCard state={item.state} onedit={() => (lendOpen = true)} />
-				<ItemActions {item} onlend={() => (lendOpen = true)} />
+				<ItemActions {item} onlend={() => (lendOpen = true)} ongone={() => (goneOpen = true)} />
 			</div>
 			<div class="flex min-w-0 flex-col gap-section">
 				<ItemDetails {item} />
 				<ItemTagRow {item} />
-				<ItemFoot {item} {homeboxUrl} />
+				<ItemFoot {item} {homeboxUrl} ondelete={() => (deleteOpen = true)} />
 			</div>
 		</div>
 		<LendSheet
 			bind:open={lendOpen}
 			itemName={item.name}
 			loan={item.state.loan}
+			gone={item.state.status === 'gone'}
 			busy={itemDetailWorkflow.stateChanging}
 			onlend={(input) => itemDetailWorkflow.changeState((id) => itemsApi.lend(id, input))}
+		/>
+		<GoneSheet
+			bind:open={goneOpen}
+			itemName={item.name}
+			lentTo={item.state.loan?.lentTo ?? null}
+			busy={itemDetailWorkflow.stateChanging}
+			ongone={(input) => itemDetailWorkflow.markGone(input)}
+		/>
+		<DeleteSheet
+			bind:open={deleteOpen}
+			itemName={item.name}
+			busy={deleting}
+			onmarkgone={item.state.status === 'gone' ? undefined : () => (goneOpen = true)}
+			ondelete={deleteItem}
 		/>
 	{/if}
 </div>

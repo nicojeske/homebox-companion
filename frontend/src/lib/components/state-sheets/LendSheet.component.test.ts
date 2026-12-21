@@ -66,4 +66,10 @@ describe('LendSheet', () => {
 		expect(await screen.findByRole('alert')).toBeTruthy();
 		expect(screen.getByRole('dialog')).toBeTruthy();
 	});
+
+	it('says that lending a gone item brings it back', () => {
+		mount({ gone: true });
+
+		expect(screen.getByText('This brings it back from gone.')).toBeTruthy();
+	});
 });

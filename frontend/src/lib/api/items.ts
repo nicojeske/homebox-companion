@@ -8,6 +8,7 @@ import { apiLogger as log } from '../utils/logger';
 import type {
 	BatchCreateRequest,
 	BatchCreateResponse,
+	GoneReason,
 	ItemDetail,
 	ItemListResponse,
 	ItemState,
@@ -101,6 +102,16 @@ export interface LendInput {
 	borrower: string;
 	lentSince?: string | null;
 	dueBack?: string | null;
+}
+
+/** Gone: `date` omitted is today; Sold takes buyer and price, Given away a recipient. */
+export interface GoneInput {
+	reason: GoneReason;
+	date?: string;
+	buyer?: string;
+	price?: number;
+	recipient?: string;
+	note?: string;
 }
 
 export interface ItemUpdateData {
@@ -245,6 +256,17 @@ export const items = {
 	/** The loan is over: clears the three lent fields (409 when the item is not lent out). */
 	returned: (itemId: string) =>
 		request<StateChangeResult>(`/items/${itemId}/state/returned`, { method: 'POST' }),
+
+	/** Gone: ends any loan, archives the item, records why (409 when it is already gone). */
+	gone: (itemId: string, input: GoneInput) =>
+		request<StateChangeResult>(`/items/${itemId}/state/gone`, {
+			method: 'POST',
+			body: JSON.stringify(input),
+		}),
+
+	/** Not gone after all: un-archives, clears the gone and sold fields (409 when not gone). */
+	notGone: (itemId: string) =>
+		request<StateChangeResult>(`/items/${itemId}/state/not-gone`, { method: 'POST' }),
 
 	/** Undo a state change with its snapshot (409 when the item has changed since). */
 	undoState: (itemId: string, undo: StateUndo) =>

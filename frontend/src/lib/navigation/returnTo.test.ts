@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loginQuery, returnToFromSearch, safeReturnTo } from './returnTo';
+import { afterDelete, loginQuery, returnToFromSearch, safeReturnTo } from './returnTo';
 
 describe('safeReturnTo', () => {
 	it('accepts in-app paths with query and hash', () => {
@@ -56,5 +56,23 @@ describe('returnToFromSearch', () => {
 	it('defaults to Home', () => {
 		expect(returnToFromSearch('')).toBe('/');
 		expect(returnToFromSearch('?returnTo=https://evil.example')).toBe('/');
+	});
+});
+
+describe('afterDelete', () => {
+	it('goes back to the page the item was opened from', () => {
+		expect(afterDelete('/browse?q=drill', 'item-1')).toBe('/browse?q=drill');
+		expect(afterDelete('/items/item-2', 'item-1')).toBe('/items/item-2');
+	});
+
+	it('goes Home when there was no page before', () => {
+		expect(afterDelete(null, 'item-1')).toBe('/');
+	});
+
+	it('goes Home rather than back to the deleted item or the scan that opened it', () => {
+		expect(afterDelete('/items/item-1', 'item-1')).toBe('/');
+		expect(afterDelete('/tag/000-042', 'item-1')).toBe('/');
+		expect(afterDelete('/scan?code=000-042', 'item-1')).toBe('/');
+		expect(afterDelete('//evil.example', 'item-1')).toBe('/');
 	});
 });

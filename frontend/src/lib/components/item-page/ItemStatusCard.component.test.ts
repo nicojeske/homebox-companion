@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ returned: vi.fn() }));
+const mocks = vi.hoisted(() => ({ returned: vi.fn(), notGone: vi.fn() }));
 vi.mock('$lib/workflows/item-detail.svelte', () => ({
-	itemDetailWorkflow: { stateChanging: false, returned: mocks.returned },
+	itemDetailWorkflow: { stateChanging: false, returned: mocks.returned, notGone: mocks.notGone },
 }));
 
 import ItemStatusCard from './ItemStatusCard.svelte';
@@ -24,7 +24,10 @@ const loan = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('ItemStatusCard', () => {
-	beforeEach(() => mocks.returned.mockReset().mockResolvedValue(true));
+	beforeEach(() => {
+		mocks.returned.mockReset().mockResolvedValue(true);
+		mocks.notGone.mockReset().mockResolvedValue(true);
+	});
 
 	it('says who has it since when and when it is due back, with a big Returned', async () => {
 		const { container } = render(ItemStatusCard, { state: loan() });
@@ -50,5 +53,28 @@ describe('ItemStatusCard', () => {
 	it('shows nothing at home', () => {
 		const { container } = render(ItemStatusCard, { state: { status: 'home', loan: null } });
 		expect(container.textContent?.trim()).toBe('');
+	});
+
+	it('says how it went, on a grey slip, with a big Not gone after all', async () => {
+		const { container } = render(ItemStatusCard, {
+			state: {
+				status: 'gone',
+				loan: null,
+				gone: { reason: 'Given away', date: '2026-12-19', buyer: null, price: null },
+			},
+		});
+
+		expect(container.textContent?.replaceAll('\u00a0', ' ')).toContain('Given away, 19 Dec 2026');
+		expect(container.querySelector('.border-card-edge')).not.toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Not gone after all' }));
+		expect(mocks.notGone).toHaveBeenCalledOnce();
+	});
+
+	it('reads reason not recorded for an item archived in Homebox', () => {
+		const { container } = render(ItemStatusCard, {
+			state: { status: 'gone', loan: null, gone: { reason: null, date: null } },
+		});
+
+		expect(container.textContent).toContain('Gone · reason not recorded');
 	});
 });

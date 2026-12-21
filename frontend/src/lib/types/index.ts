@@ -447,10 +447,26 @@ export interface LoanState {
 	daysOverdue: number;
 }
 
-/** Where an item stands. Gone (#90) adds `'gone'` and a `gone` block. */
+/** Why an item is Gone (the `Gone reason` custom field). */
+export type GoneReason = 'Sold' | 'Given away' | 'Thrown away' | 'Lost';
+
+/**
+ * Gone (`server/schemas/item_state.py` GoneState): the item is archived in Homebox. `reason`
+ * null = reason not recorded (archived in Homebox's UI). For Sold, `buyer` / `price` are
+ * Homebox's sold fields.
+ */
+export interface GoneState {
+	reason: GoneReason | null;
+	date: string | null;
+	buyer?: string | null;
+	price?: number | null;
+}
+
+/** Where an item stands: at home, lent out (`loan`) or gone (`gone`; archived wins over a loan). */
 export interface ItemState {
-	status: 'home' | 'lent';
+	status: 'home' | 'lent' | 'gone';
 	loan: LoanState | null;
+	gone?: GoneState | null;
 }
 
 /** Response from merge operation */

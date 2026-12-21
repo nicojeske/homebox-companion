@@ -8,7 +8,7 @@
  * the item. With no ETag/versioning in Homebox, two pages editing the same item can still
  * overwrite each other's field, but only that field.
  */
-import { items as itemsApi, type StateChangeResult } from '$lib/api/items';
+import { items as itemsApi, type GoneInput, type StateChangeResult } from '$lib/api/items';
 import { ApiError } from '$lib/api/client';
 import { itemFill } from '$lib/api/itemFill';
 import {
@@ -435,6 +435,16 @@ export class ItemDetailWorkflow {
 	/** Returned: the loan is over. The toast's Undo puts it back. */
 	returned(): Promise<boolean> {
 		return this.changeState((itemId) => itemsApi.returned(itemId));
+	}
+
+	/** Gone (from the Gone sheet): ends any loan and archives the item. The toast's Undo takes it back. */
+	markGone(input: GoneInput): Promise<boolean> {
+		return this.changeState((itemId) => itemsApi.gone(itemId, input));
+	}
+
+	/** Not gone after all: back from gone. The toast's Undo makes it gone again. */
+	notGone(): Promise<boolean> {
+		return this.changeState((itemId) => itemsApi.notGone(itemId));
 	}
 
 	/**

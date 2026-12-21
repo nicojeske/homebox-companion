@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { X } from 'lucide-svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { DASHED_CHIP_LOOK, FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 
 	/**
 	 * One value the AI offers for an empty field (spec #40, Fill empty fields from photos): a
@@ -20,9 +20,7 @@
 	let { label, value, busy = false, onuse, ondismiss }: Props = $props();
 </script>
 
-<span
-	class="inline-flex min-h-9 max-w-full items-center gap-xs rounded-control border border-dashed border-ink-pencil pl-sm text-label text-ink-faded"
->
+<span class="{DASHED_CHIP_LOOK} max-w-full pl-sm">
 	<span
 		class="shrink-0 rounded-tag border border-card-edge bg-oak-raised px-xs py-hairline text-caption font-semibold text-ink"
 		>AI</span

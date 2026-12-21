@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Images } from 'lucide-svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { DASHED_CHIP } from '$lib/components/partStyles';
 	import { canFillFromPhotos, fillPhotoCount } from '$lib/utils/photoFill';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import type { ItemDetail } from '$lib/types';
@@ -35,7 +35,7 @@
 		{:else}
 			<button
 				type="button"
-				class="relative inline-flex min-h-9 items-center gap-xs rounded-control border border-dashed border-ink-pencil px-md text-label font-medium text-ink-faded transition-colors enabled:hover:text-ink disabled:opacity-60 {FOCUS_RING} {TOUCH_HIT_AREA}"
+				class={DASHED_CHIP}
 				disabled={running || unavailable !== null}
 				onclick={() => void itemDetailWorkflow.runFill(photos)}
 				aria-describedby={unavailable ? 'fill-unavailable' : undefined}

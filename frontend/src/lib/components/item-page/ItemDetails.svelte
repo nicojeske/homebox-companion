@@ -1,12 +1,13 @@
 <script lang="ts">
-	import { Pencil, Plus } from 'lucide-svelte';
+	import { Plus } from 'lucide-svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { DASHED_CHIP, FOCUS_RING } from '$lib/components/partStyles';
 	import { device } from '$lib/stores/device.svelte';
 	import { detailRows, type ItemRow } from '$lib/utils/itemRows';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import type { ItemDetail } from '$lib/types';
 	import FillFromPhotosLink from './FillFromPhotosLink.svelte';
+	import EditPencil from './EditPencil.svelte';
 	import FillPill from './FillPill.svelte';
 	import ItemTagChips from './ItemTagChips.svelte';
 	import RowEditor from './RowEditor.svelte';
@@ -88,12 +89,7 @@
 								? 'whitespace-pre-wrap'
 								: ''}">{row.value}</span
 						>
-						<Pencil
-							size={14}
-							class="shrink-0 text-ink-pencil transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 {device.isMouse
-								? 'opacity-0'
-								: 'opacity-60'}"
-						/>
+						<EditPencil />
 					</button>
 				{/if}
 			</div>
@@ -105,7 +101,7 @@
 					<li class="flex max-w-full flex-wrap items-center gap-xs">
 						<button
 							type="button"
-							class="relative inline-flex min-h-9 items-center gap-xs rounded-control border border-dashed border-ink-pencil px-md text-label font-semibold text-ink-faded transition-colors hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+							class={DASHED_CHIP}
 							onclick={() => itemDetailWorkflow.openRow(row.key)}
 							aria-label="Add {row.label}"
 						>

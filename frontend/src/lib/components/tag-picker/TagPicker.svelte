@@ -2,7 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { Check, Plus, Tag as TagIcon, X } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
-	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { DASHED_CHIP, FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { tags as tagsApi } from '$lib/api/tags';
 	import { tagStore } from '$lib/stores/tags.svelte';
 	import { loadRecentTags, recordRecentTags } from '$lib/utils/recentTags';
@@ -171,13 +171,13 @@
 	}
 
 	const chipClass =
-		'inline-flex items-center gap-xs rounded-tag border border-card-edge bg-oak-raised py-hairline pl-sm pr-xs text-label text-ink';
+		'my-xs inline-flex items-center gap-xs rounded-tag border border-card-edge bg-oak-raised py-hairline pl-sm pr-xs text-label text-ink';
 </script>
 
 <div bind:this={root} class="flex flex-col gap-xs py-sm">
 	<div class="flex items-start gap-sm">
 		<div
-			class="input flex min-h-touch min-w-0 flex-1 flex-wrap items-center gap-xs {error ||
+			class="input flex min-h-touch min-w-0 flex-1 flex-wrap items-center gap-x-xs !py-0 {error ||
 			createError
 				? 'input-error'
 				: ''}"
@@ -188,7 +188,7 @@
 					{tag.name}
 					<button
 						type="button"
-						class="inline-flex size-6 items-center justify-center rounded-tag text-ink-faded hover:text-ink {FOCUS_RING}"
+						class="relative inline-flex size-6 items-center justify-center rounded-tag text-ink-faded hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
 						onclick={() => remove(tag)}
 						aria-label="Remove {tag.name}"
 						disabled={saving}
@@ -212,7 +212,7 @@
 				autocapitalize="off"
 				spellcheck="false"
 				placeholder={chosen.length === 0 ? 'Type a tag' : ''}
-				class="min-w-[8ch] flex-1 bg-transparent font-record text-typed-entry text-ink outline-none"
+				class="min-h-touch min-w-[8ch] flex-1 bg-transparent font-record text-typed-entry text-ink outline-none"
 				disabled={saving}
 			/>
 		</div>
@@ -269,7 +269,7 @@
 				<li>
 					<button
 						type="button"
-						class="inline-flex min-h-9 items-center gap-xs rounded-control border border-dashed border-ink-pencil px-md text-label font-semibold text-ink-faded hover:text-ink {FOCUS_RING}"
+						class={DASHED_CHIP}
 						onclick={() => void addByName(name)}
 						disabled={saving}
 					>

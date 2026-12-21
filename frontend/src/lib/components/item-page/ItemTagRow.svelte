@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Check, Pencil, Printer, QrCode } from 'lucide-svelte';
+	import { Check, Printer, QrCode } from 'lucide-svelte';
+	import EditPencil from './EditPencil.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { AssetIdInput } from '$lib/components/form';
 	import { FOCUS_RING } from '$lib/components/partStyles';
@@ -95,7 +96,7 @@
 				{:else}
 					<span class="text-label text-ink-pencil">Not tagged</span>
 				{/if}
-				<Pencil size={14} class="text-ink-pencil opacity-60 group-hover:opacity-100" />
+				<EditPencil />
 			</button>
 			{#if printerSettings.printingAvailable}
 				<Button

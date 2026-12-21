@@ -2,15 +2,16 @@
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { ChevronRight, Pencil } from 'lucide-svelte';
+	import { ChevronRight } from 'lucide-svelte';
 	import IndexCard from '$lib/components/IndexCard.svelte';
 	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
 	import { isAutoCallNumber } from '$lib/components/callNumber';
-	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { browseWorkflow } from '$lib/workflows/browse.svelte';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import { itemRow } from '$lib/utils/itemRows';
 	import type { ItemDetail } from '$lib/types';
+	import EditPencil from './EditPencil.svelte';
 	import ItemPhotos from './ItemPhotos.svelte';
 	import RowEditor from './RowEditor.svelte';
 
@@ -128,15 +129,12 @@
 					<h1 class="font-record text-card-name text-ink">
 						<button
 							type="button"
-							class="group rounded-tag text-left {FOCUS_RING}"
+							class="group relative rounded-tag text-left {FOCUS_RING} {TOUCH_HIT_AREA}"
 							onclick={() => itemDetailWorkflow.openRow('name')}
 							aria-label="Edit name: {item.name}"
 						>
 							{item.name}
-							<Pencil
-								size={14}
-								class="ml-xs inline align-baseline text-ink-pencil opacity-60 group-hover:opacity-100"
-							/>
+							<EditPencil class="ml-xs inline align-baseline" />
 						</button>
 					</h1>
 				{/if}
@@ -152,7 +150,7 @@
 							/>{/if}
 						<a
 							href={resolve('/browse')}
-							class="relative rounded-tag py-xs underline-offset-2 hover:text-ink hover:underline {FOCUS_RING}"
+							class="relative rounded-tag py-xs underline-offset-2 hover:text-ink hover:underline {FOCUS_RING} {TOUCH_HIT_AREA}"
 							onclick={(event) => openPlace(event, place)}>{place.name}</a
 						>
 					{:else}

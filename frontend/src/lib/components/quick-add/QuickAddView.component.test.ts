@@ -4,12 +4,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	quickAdd: vi.fn(),
 	problems: vi.fn(),
+	upload: vi.fn(),
 	goto: vi.fn(),
 	pathOf: vi.fn(),
 	touch: false,
+	wide: false,
 }));
 vi.mock('$lib/api/items', () => ({
-	items: { quickAdd: mocks.quickAdd, problems: mocks.problems },
+	items: {
+		quickAdd: mocks.quickAdd,
+		problems: mocks.problems,
+		uploadAttachment: mocks.upload,
+	},
 }));
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
@@ -21,7 +27,9 @@ vi.mock('$lib/stores/device.svelte', () => ({
 		get isMouse() {
 			return !mocks.touch;
 		},
-		isWide: false,
+		get isWide() {
+			return mocks.wide;
+		},
 	},
 }));
 vi.mock('$lib/stores/locations.svelte', () => ({
@@ -47,6 +55,9 @@ const saveButton = () => screen.getByRole('button', { name: 'Save' });
 beforeEach(() => {
 	Object.values(mocks).forEach((m) => typeof m === 'function' && 'mockReset' in m && m.mockReset());
 	mocks.touch = false;
+	mocks.wide = false;
+	URL.createObjectURL = vi.fn(() => 'blob:x');
+	URL.revokeObjectURL = vi.fn();
 	mocks.pathOf.mockImplementation((id: string) => ({ a: 'Garage › Shelf A', b: 'Attic' })[id]);
 	localStorage.clear();
 });
@@ -227,5 +238,90 @@ describe('QuickAddView: saving', () => {
 		setup();
 		await fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
 		expect(mocks.quickAdd).not.toHaveBeenCalled();
+	});
+});
+
+const jpeg = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
+
+async function choose(files: File[]) {
+	await fireEvent.change(screen.getByTestId('photo-input'), { target: { files } });
+}
+
+function saveOk() {
+	mocks.quickAdd.mockResolvedValue({
+		item: { id: 'i1', name: 'Kabel', assetId: null },
+		movedFrom: null,
+	});
+	mocks.problems.mockResolvedValue({ problems: [] });
+}
+
+describe('QuickAddView: photos', () => {
+	it('phone: shows chosen photos with the first primary, ending in a Photo tile', async () => {
+		setup();
+		expect(screen.getByRole('button', { name: /Photo/ })).toBeInTheDocument();
+		await choose([jpeg('a.jpg'), jpeg('b.jpg')]);
+		expect(screen.getByRole('button', { name: /^Primary photo 1/ })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: /^Make photo 2/ })).toBeInTheDocument();
+	});
+
+	it('tapping a thumbnail makes it primary; the remove button removes it', async () => {
+		setup();
+		await choose([jpeg('a.jpg'), jpeg('b.jpg')]);
+		await fireEvent.click(screen.getByRole('button', { name: /^Make photo 2 \(b.jpg\)/ }));
+		expect(add.photos.primary?.file.name).toBe('b.jpg');
+		await fireEvent.click(screen.getByRole('button', { name: /^Remove photo 1 \(b.jpg\)/ }));
+		expect(add.photos.items.map((p) => p.file.name)).toEqual(['a.jpg']);
+	});
+
+	it('wide: a drop zone with the invitation; drop and Ctrl+V add photos', async () => {
+		mocks.wide = true;
+		setup();
+		expect(
+			screen.getByRole('button', { name: 'Drop photos, paste (Ctrl+V) or choose files' })
+		).toBeInTheDocument();
+		await fireEvent.drop(screen.getByRole('group', { name: 'Photos' }), {
+			dataTransfer: {
+				files: [jpeg('d.jpg'), new File(['x'], 'n.pdf', { type: 'application/pdf' })],
+			},
+		});
+		const pasted = jpeg('p.jpg');
+		await fireEvent.paste(window, {
+			clipboardData: { items: [{ kind: 'file', getAsFile: () => pasted }] },
+		});
+		expect(add.photos.items.map((p) => p.file.name)).toEqual(['d.jpg', 'p.jpg']);
+	});
+
+	it('says "N of M photos didn\'t upload" with Retry, and Retry uploads them', async () => {
+		saveOk();
+		mocks.upload.mockImplementation(async (_id: string, f: File) => {
+			if (f.name === 'b.jpg') throw new Error('boom');
+		});
+		setup();
+		add.form.type('name', 'Kabel');
+		await choose([jpeg('a.jpg'), jpeg('b.jpg'), jpeg('c.jpg')]);
+		await fireEvent.click(saveButton());
+		expect(await screen.findByText("1 of 3 photos didn't upload")).toBeInTheDocument();
+		mocks.upload.mockResolvedValue({});
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		await vi.waitFor(() =>
+			expect(screen.queryByText("1 of 3 photos didn't upload")).not.toBeInTheDocument()
+		);
+		expect(mocks.upload).toHaveBeenLastCalledWith(
+			'i1',
+			expect.objectContaining({ name: 'b.jpg' }),
+			{
+				signal: undefined,
+			}
+		);
+	});
+
+	it('a save without photos shows the No photo hint', async () => {
+		saveOk();
+		mocks.problems.mockResolvedValue({ problems: ['no_photo'] });
+		setup();
+		add.form.type('name', 'Kabel');
+		await fireEvent.click(saveButton());
+		expect(await screen.findByText('No photo')).toBeInTheDocument();
+		expect(mocks.upload).not.toHaveBeenCalled();
 	});
 });

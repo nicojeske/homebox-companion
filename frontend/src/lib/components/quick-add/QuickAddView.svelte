@@ -1,18 +1,19 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolveNavHref } from '$lib/navigation/config';
+	import { clipboardImages } from '$lib/utils/photoUpload';
 	import { MORE_FIELDS } from '$lib/workflows/quickAddForm.svelte';
 	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
 	import ConfirmationCard from './ConfirmationCard.svelte';
 	import LocationField from './LocationField.svelte';
+	import PhotosField from './PhotosField.svelte';
 	import QuickField from './QuickField.svelte';
 	import SaveBar from './SaveBar.svelte';
 	import TagsField from './TagsField.svelte';
 
 	/**
 	 * Quick-add (spec #42): one scrolling form for one item. Phone: one column. From 1024px,
-	 * DESIGN.md's Cabinet panes: the photo column on the left (an empty placeholder until photos
-	 * arrive) and the ruled two-column form on the right. After a save the confirmation card
+	 * DESIGN.md's Cabinet panes: the photo column on the left (photos) and the ruled two-column form on the right. After a save the confirmation card
 	 * replaces the form. The page only hosts this; state lives in `QuickAdd` (`lib/workflows`).
 	 */
 	let { add }: { add: QuickAdd } = $props();
@@ -30,6 +31,15 @@
 		}
 	}
 
+	/** Ctrl+V of an image anywhere on the form adds it; text pastes go on as usual. */
+	function onpaste(event: ClipboardEvent): void {
+		if (add.phase !== 'form') return;
+		const images = clipboardImages(event.clipboardData);
+		if (images.length === 0) return;
+		event.preventDefault();
+		add.photos.add(images);
+	}
+
 	function openItem(): void {
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
 		if (add.saved) void goto(resolveNavHref(`/items/${add.saved.id}`));
@@ -41,21 +51,22 @@
 	};
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onpaste} />
 
 {#if add.phase === 'saved' && add.saved}
-	<ConfirmationCard saved={add.saved} onopen={openItem} onadd={() => add.addAnother()} />
+	<ConfirmationCard
+		saved={add.saved}
+		photos={add.photoSummary}
+		retrying={add.saving}
+		onretry={() => void add.retryPhotos()}
+		onopen={openItem}
+		onadd={() => add.addAnother()}
+	/>
 {:else}
 	<div
 		class="grid grid-cols-1 items-start gap-section lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)]"
 	>
-		<!-- Photo column: an empty placeholder until photos arrive (wide layout only) -->
-		<div
-			class="hidden aspect-square place-items-center rounded-card border border-dashed border-ink-pencil text-label text-ink-pencil lg:grid"
-			data-testid="photo-column"
-		>
-			No photos yet
-		</div>
+		<PhotosField photos={add.photos} />
 
 		<div class="flex min-w-0 flex-col gap-md">
 			<div

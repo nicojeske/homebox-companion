@@ -29,7 +29,9 @@ describe('ItemStatusCard', () => {
 	it('says who has it since when and when it is due back, with a big Returned', async () => {
 		const { container } = render(ItemStatusCard, { state: loan() });
 
-		expect(container.textContent).toContain('With Jonas since 12 Nov · due back 1 Dec');
+		expect(container.textContent?.replaceAll('\u00a0', ' ')).toContain(
+			'With Jonas since 12 Nov · due back 1 Dec'
+		);
 		expect(container.textContent).not.toContain('overdue');
 		await fireEvent.click(screen.getByRole('button', { name: 'Returned' }));
 		expect(mocks.returned).toHaveBeenCalledOnce();

@@ -5,6 +5,9 @@
  */
 import type { ItemState, LoanState } from '$lib/types';
 
+/** Holds a date, and "·" with the words after it, together when a sentence wraps. */
+const NBSP = '\u00a0';
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** The device's local calendar day as `YYYY-MM-DD`: "today" for the item state. */
@@ -13,13 +16,13 @@ export function localDate(now: Date = new Date()): string {
 	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** "12 Nov", or "10 Jan 2027" outside `today`'s year. A date it cannot read stays as it is. */
+/** "12 Nov", or "10 Jan 2027" (non-breaking) outside `today`'s year. A date it cannot read stays as it is. */
 export function shortDate(iso: string, today: string = localDate()): string {
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
 	if (!match) return iso;
 	const [, year, month, day] = match;
-	const words = `${Number(day)} ${MONTHS[Number(month) - 1]}`;
-	return year === today.slice(0, 4) ? words : `${words} ${year}`;
+	const words = `${Number(day)}${NBSP}${MONTHS[Number(month) - 1]}`;
+	return year === today.slice(0, 4) ? words : `${words}${NBSP}${year}`;
 }
 
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
@@ -41,12 +44,12 @@ export function loanWords(
 	today: string = localDate()
 ): { borrower: string; since: string; due: string; overdue: string | null } {
 	let due = '';
-	if (loan.dueToday) due = ' · due today';
-	else if (loan.dueBack) due = ` · due back ${shortDate(loan.dueBack, today)}`;
+	if (loan.dueToday) due = ` ·${NBSP}due today`;
+	else if (loan.dueBack) due = ` ·${NBSP}due back ${shortDate(loan.dueBack, today)}`;
 	return {
 		borrower: loan.lentTo,
 		since: loan.lentSince ? ` since ${shortDate(loan.lentSince, today)}` : '',
 		due,
-		overdue: loan.overdue ? ` · ${days(loan.daysOverdue)} overdue` : null,
+		overdue: loan.overdue ? ` ·${NBSP}${days(loan.daysOverdue)} overdue` : null,
 	};
 }

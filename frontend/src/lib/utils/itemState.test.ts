@@ -23,9 +23,9 @@ describe('localDate', () => {
 
 describe('shortDate', () => {
 	it('reads day and month, with the year only when it is not this year', () => {
-		expect(shortDate('2026-11-12', TODAY)).toBe('12 Nov');
-		expect(shortDate('2026-12-01', TODAY)).toBe('1 Dec');
-		expect(shortDate('2027-01-10', TODAY)).toBe('10 Jan 2027');
+		expect(shortDate('2026-11-12', TODAY)).toBe('12\u00a0Nov');
+		expect(shortDate('2026-12-01', TODAY)).toBe('1\u00a0Dec');
+		expect(shortDate('2027-01-10', TODAY)).toBe('10\u00a0Jan\u00a02027');
 	});
 
 	it('shows a date it cannot read as it is', () => {
@@ -59,20 +59,22 @@ describe('loanWords', () => {
 	it('says who has it since when and when it is due back', () => {
 		expect(loanWords(loan(), TODAY)).toEqual({
 			borrower: 'Jonas',
-			since: ' since 12 Nov',
-			due: ' · due back 24 Dec',
+			since: ' since 12\u00a0Nov',
+			due: ' ·\u00a0due back 24\u00a0Dec',
 			overdue: null,
 		});
 	});
 
 	it('adds the days overdue', () => {
 		const words = loanWords(loan({ dueBack: '2026-12-01', overdue: true, daysOverdue: 18 }), TODAY);
-		expect(words.due).toBe(' · due back 1 Dec');
-		expect(words.overdue).toBe(' · 18 days overdue');
+		expect(words.due).toBe(' ·\u00a0due back 1\u00a0Dec');
+		expect(words.overdue).toBe(' ·\u00a018 days overdue');
 	});
 
 	it('reads due today on the due day', () => {
-		expect(loanWords(loan({ dueBack: TODAY, dueToday: true }), TODAY).due).toBe(' · due today');
+		expect(loanWords(loan({ dueBack: TODAY, dueToday: true }), TODAY).due).toBe(
+			' ·\u00a0due today'
+		);
 	});
 
 	it('leaves out what the loan does not have', () => {

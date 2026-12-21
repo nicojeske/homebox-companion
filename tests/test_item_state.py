@@ -40,6 +40,12 @@ class _Homebox(_StubHomeboxClient):
         self.item = {**self.item, **{k: v for k, v in item_data.items() if k != "parentId"}, "fields": fields}
         return self.item
 
+    seed_values: list[str] = []  # noqa: RUF012 - read only: ``Lent to`` values Homebox lists
+
+    async def get_field_values(self, token: str, field: str) -> list[str]:
+        assert field == "Lent to"
+        return self.seed_values
+
     async def get_item_path(self, token: str, item_id: str) -> list[dict[str, Any]]:
         return [{"id": "loc-a", "name": "Garage"}, {"id": item_id, "name": self.item["name"]}]
 

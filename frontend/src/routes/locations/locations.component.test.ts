@@ -16,6 +16,7 @@ vi.mock('$lib/api/items', () => ({
 vi.mock('$lib/services/tokenRefresh', () => ({ getInitPromise: () => Promise.resolve() }));
 vi.mock('$lib/utils/routeGuard', () => ({ routeGuards: { locations: () => true } }));
 
+import { shell } from '$lib/stores/shell.svelte';
 import Locations from './+page.svelte';
 
 const place = (
@@ -192,5 +193,13 @@ describe('Locations screen', () => {
 		const bag = (await screen.findByRole('link', { name: 'Bag' })).parentElement!;
 		expect(bag).toHaveTextContent('Bag empty');
 		expect(bag).not.toHaveTextContent('0');
+	});
+
+	it('takes the whole content pane of the wide shell while it is open, and gives it back', async () => {
+		const { unmount } = render(Locations);
+		await screen.findByRole('link', { name: 'Garage' });
+		expect(shell.fullWidth).toBe(true);
+		unmount();
+		expect(shell.fullWidth).toBe(false);
 	});
 });

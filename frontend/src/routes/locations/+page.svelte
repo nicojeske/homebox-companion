@@ -2,7 +2,7 @@
 	/**
 	 * Locations (spec #43): every Room as an index card holding its outline, so any place is two
 	 * clicks away. The facts come from the Search index (`GET /api/locations/overview`); a filter
-	 * over names narrows the cards as you type. Three masonry columns from 1024px, one below.
+	 * over names narrows the cards as you type. Three masonry columns from 1024px, one below, across the whole content pane.
 	 */
 	import { onMount } from 'svelte';
 	import { MapPin, Search, X } from 'lucide-svelte';
@@ -14,6 +14,7 @@
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { buildRooms, filterRooms } from '$lib/locations/overview';
+	import { useFullWidth } from '$lib/stores/shell.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { routeGuards } from '$lib/utils/routeGuard';
 
@@ -24,6 +25,9 @@
 
 	const rooms = $derived(overview ? buildRooms(overview.locations) : []);
 	const views = $derived(filterRooms(rooms, text));
+
+	// The whole content pane of the wide shell, so three columns are wide enough for a Room's name.
+	$effect(() => useFullWidth());
 
 	let reload: () => Promise<void> = async () => {};
 

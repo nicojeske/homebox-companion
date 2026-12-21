@@ -104,6 +104,9 @@ describe('Location page', () => {
 		expect(crumbs.queryByRole('link', { name: 'Shelf B' })).toBeNull();
 		expect(screen.getByText('Paint and glue')).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: '38 items' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: '38 items' }).parentElement?.className).not.toContain(
+			'font-record'
+		);
 		expect(screen.getByRole('link', { name: '2 lent out' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: '1 gone' })).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Add here' })).toHaveAttribute(

@@ -1,15 +1,21 @@
 """Location API routes."""
 
 import asyncio
+from dataclasses import asdict
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 from loguru import logger
 
 from homebox_companion import HomeboxClient
+from homebox_companion.search import SearchIndex
+from homebox_companion.search.places import place_facts
 
-from ..dependencies import get_client, get_token
+from ..dependencies import get_client, get_search_index, get_token
+from ..schemas.items import ItemPathSegment
+from ..schemas.location_overview import LocationOverviewEntry, LocationOverviewResponse, LocationPhoto
 from ..schemas.locations import LocationCreate, LocationUpdate
+from ..schemas.search import SearchIndexStatus
 
 router = APIRouter()
 
@@ -39,6 +45,33 @@ async def get_locations_tree(
     ensuring deeply nested locations are visible in search results.
     """
     return await client.get_location_tree(token)
+
+
+@router.get("/locations/overview")
+async def get_locations_overview(
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    index: Annotated[SearchIndex, Depends(get_search_index)],
+) -> LocationOverviewResponse:
+    """Every location with the facts the Locations screen shows, from the Search index (the index
+    refreshes in the background when stale and answers from what it holds). Declared before
+    ``/locations/{location_id}``, which would take "overview" for an id."""
+    index.ensure_fresh(client, token)
+    entries = [
+        LocationOverviewEntry(
+            id=facts.location.id,
+            name=facts.location.name,
+            parentId=facts.location.parent_id,
+            path=[ItemPathSegment(id=seg.id, name=seg.name) for seg in facts.path],
+            itemCount=facts.nested_count,
+            lentCount=facts.lent_count,
+            directCount=facts.direct_count,
+            photos=[LocationPhoto(itemId=p.item_id, imageId=p.image_id) for p in facts.photos],
+        )
+        for facts in place_facts(index).values()
+    ]
+    entries.sort(key=lambda entry: entry.name.casefold())
+    return LocationOverviewResponse(locations=entries, status=SearchIndexStatus.model_validate(asdict(index.status)))
 
 
 @router.get("/locations/{location_id}")

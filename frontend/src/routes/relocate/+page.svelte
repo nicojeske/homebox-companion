@@ -21,6 +21,7 @@
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { device } from '$lib/stores/device.svelte';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
+	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { relocateWorkflow, type MoveLogEntry } from '$lib/workflows/relocate.svelte';
 	import { relocateLocationWorkflow } from '$lib/workflows/relocateLocation.svelte';
 	import { locations } from '$lib/api/locations';
@@ -61,6 +62,7 @@
 	// ---------------------------------------------------------------------------
 
 	let unsubscribeScan: (() => void) | null = null;
+	let destroyed = false;
 
 	onMount(async () => {
 		// Wait for auth initialization to complete to avoid race conditions
@@ -74,7 +76,13 @@
 		await relocateWorkflow.restoreSession();
 		await relocateLocationWorkflow.restoreSession();
 
-		unsubscribeScan = bleScanner.onScan(handleScan);
+		// The move takes the scans over from the scan router while this page is open (never
+		// after it closed: a task left registered would swallow every later scan).
+		if (destroyed) return;
+		unsubscribeScan = scanRouter.registerTask({
+			label: 'Moving',
+			onCode: (_code, raw) => handleScan(raw),
+		});
 		// Load Homebox URL for opening items
 		try {
 			const config = await getConfig();
@@ -85,6 +93,7 @@
 	});
 
 	onDestroy(() => {
+		destroyed = true;
 		unsubscribeScan?.();
 		// Revoke all cached thumbnail blob URLs
 		for (const revoke of Object.values(thumbnailRevokes)) {

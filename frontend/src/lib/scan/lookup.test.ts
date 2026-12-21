@@ -1,0 +1,89 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$lib/api/entities', () => ({
+	entities: { holdersOf: vi.fn(), get: vi.fn() },
+}));
+
+import { ApiError } from '$lib/api/client';
+import { entities, type EntityHolder } from '$lib/api/entities';
+import { lookupScan } from './lookup';
+
+const shelf: EntityHolder = {
+	id: 'loc-shelf',
+	name: 'Top shelf',
+	isLocation: true,
+	archived: false,
+	assetId: null,
+	thumbnailId: null,
+	path: [],
+};
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('lookupScan', () => {
+	it('asks for every holder of an asset ID', async () => {
+		vi.mocked(entities.holdersOf).mockResolvedValue({ assetId: '001-281', holders: [shelf] });
+
+		await expect(lookupScan({ kind: 'asset', assetId: '001-281' }, 'a1281')).resolves.toEqual({
+			kind: 'asset',
+			raw: 'a1281',
+			assetId: '001-281',
+			holders: [shelf],
+		});
+		expect(entities.holdersOf).toHaveBeenCalledWith('001-281');
+	});
+
+	it('looks a location URL up as an entity', async () => {
+		vi.mocked(entities.get).mockResolvedValue(shelf);
+
+		await expect(
+			lookupScan({ kind: 'location', locationId: 'loc-shelf' }, 'https://hb/location/loc-shelf')
+		).resolves.toEqual({
+			kind: 'entity',
+			raw: 'https://hb/location/loc-shelf',
+			entityId: 'loc-shelf',
+			entity: shelf,
+		});
+	});
+
+	it('gives null for an entity Homebox does not have', async () => {
+		vi.mocked(entities.get).mockRejectedValue(
+			new ApiError(404, 'No item or location with that ID')
+		);
+
+		const lookup = await lookupScan(
+			{ kind: 'entity', entityId: 'nope', raw: 'https://hb/item/nope' },
+			'https://hb/item/nope'
+		);
+
+		expect(lookup).toEqual({
+			kind: 'entity',
+			raw: 'https://hb/item/nope',
+			entityId: 'nope',
+			entity: null,
+		});
+	});
+
+	it('lets other errors through', async () => {
+		vi.mocked(entities.get).mockRejectedValue(new ApiError(502, 'Homebox API error'));
+
+		await expect(
+			lookupScan({ kind: 'entity', entityId: 'x', raw: 'https://hb/item/x' }, 'https://hb/item/x')
+		).rejects.toThrow();
+	});
+
+	it('needs no call for barcodes and unknown text', async () => {
+		await expect(
+			lookupScan(
+				{ kind: 'barcode', gtin: '0088381640187', format: 'upca', raw: '088381640187' },
+				'088381640187'
+			)
+		).resolves.toEqual({ kind: 'barcode', raw: '088381640187', gtin: '0088381640187' });
+		await expect(lookupScan({ kind: 'unknown', raw: 'hello' }, 'hello')).resolves.toEqual({
+			kind: 'unknown',
+			raw: 'hello',
+		});
+		expect(entities.get).not.toHaveBeenCalled();
+		expect(entities.holdersOf).not.toHaveBeenCalled();
+	});
+});

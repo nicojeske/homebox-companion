@@ -12,6 +12,8 @@
 	import TopBar from '$lib/components/shell/TopBar.svelte';
 	import CollectionSelector from '$lib/components/CollectionSelector.svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
+	import FrameFlash from '$lib/components/shell/FrameFlash.svelte';
+	import { listenToBleScanner } from '$lib/scan/scanRouter.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { collectionStore } from '$lib/stores/collection.svelte';
 	import { uiStore, showToast } from '$lib/stores/ui.svelte';
@@ -60,6 +62,10 @@
 	let nav = $derived(phoneNav(navContext));
 	let sidebar = $derived(sidebarNav(navContext));
 	let title = $derived(shell.titleOverride ?? headerTitle(path));
+
+	// The scan router (spec #39) is the BLE scanner's only subscriber, on every screen while
+	// signed in: settings and chat included.
+	$effect(() => (isAuthenticated ? listenToBleScanner() : undefined));
 
 	let installBannerBusy = $state(false);
 
@@ -357,6 +363,9 @@
 
 	<!-- Toast notifications -->
 	<Toast />
+
+	<!-- Scan confirmation: the green or red frame flash -->
+	<FrameFlash />
 
 	<!-- Session expired re-auth modal -->
 	<SessionExpiredModal />

@@ -582,6 +582,16 @@
 	}
 }
 
+/* The scan frame flash (FrameFlash.svelte) has its own transition layer, so a navigation the
+   scan starts never paints the header, tab bar or sidebar over it; it shows live, untouched. */
+::view-transition-old(frame-flash) {
+	display: none;
+}
+
+::view-transition-new(frame-flash) {
+	animation: none;
+}
+
 @keyframes vt-fade-in {
 	from {
 		opacity: 0;

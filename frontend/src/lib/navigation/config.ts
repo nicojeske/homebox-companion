@@ -120,10 +120,9 @@ export const NAV_DESTINATIONS: Readonly<Record<NavId, NavDestination>> = {
 	search: {
 		id: 'search',
 		label: 'Search',
-		// Today's Browse until the Search spec replaces it.
-		href: '/browse',
+		href: '/search',
 		icon: Search,
-		activeRoutes: ['/browse', '/items'],
+		activeRoutes: ['/search', '/items'],
 		sidebarGroup: 'find',
 	},
 	scan: {

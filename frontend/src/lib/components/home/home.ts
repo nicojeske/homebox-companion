@@ -1,6 +1,6 @@
 /**
- * Home's logic (spec #37, Home): which shortcut dividers show and how Recently added items become
- * drawer entries. Kept out of the markup so it is testable.
+ * Home's logic (spec #37, Home): which shortcut dividers show, and Recently added's size and guide
+ * words. Kept out of the markup so it is testable.
  */
 import {
 	resolveDestination,
@@ -8,7 +8,6 @@ import {
 	type NavEntry,
 	type NavId,
 } from '$lib/navigation/config';
-import type { RecentItem } from '$lib/types';
 
 /** The shortcut dividers on Home, in order. Destinations come from the nav config. */
 const SHORTCUT_IDS: readonly NavId[] = ['move', 'scanShelf', 'printTags'];
@@ -23,27 +22,8 @@ export function homeShortcuts(ctx: NavContext): NavEntry[] {
 	);
 }
 
-export interface RecentEntry {
-	id: string;
-	name: string;
-	/** Room > ... > container, one line; '' when the item has no location. */
-	sub: string;
-	callNumber: string | null;
-	href: string;
-	thumbnailId: string | null;
-}
-
-/** One Recently added item as a drawer entry; it opens the item page. */
-export function recentEntry(item: RecentItem): RecentEntry {
-	return {
-		id: item.id,
-		name: item.name,
-		sub: item.path.map((s) => s.name).join(' › '),
-		callNumber: item.assetId,
-		href: `/items/${item.id}`,
-		thumbnailId: item.thumbnailId,
-	};
-}
+/** How many items Home's Recently added drawer shows. */
+export const RECENT_COUNT = 8;
 
 /** Guide words for the drawer: its first and last entry, e.g. "Cable box — Wrench". */
 export function guideWords(items: readonly { name: string }[]): string | undefined {

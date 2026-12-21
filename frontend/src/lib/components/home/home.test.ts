@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NavContext } from '$lib/navigation/config';
-import type { RecentItem } from '$lib/types';
-import { guideWords, homeShortcuts, recentEntry } from './home';
+import { guideWords, homeShortcuts } from './home';
 
 const ctx = (deviceKind: 'touch' | 'mouse', printing = false): NavContext => ({
 	deviceKind,
@@ -37,38 +36,6 @@ describe('homeShortcuts', () => {
 		expect(homeShortcuts(ctx('mouse', true)).map((r) => [r.id, r.href])).toEqual([
 			['printTags', '/print-tags'],
 		]);
-	});
-});
-
-const item = (over: Partial<RecentItem> = {}): RecentItem => ({
-	id: 'abc',
-	name: 'Cable box',
-	assetId: '000-042',
-	thumbnailId: 'thumb1',
-	path: [
-		{ id: 'r', name: 'Garage' },
-		{ id: 's', name: 'Shelf 2' },
-	],
-	...over,
-});
-
-describe('recentEntry', () => {
-	it('maps name, path, call number and the item page link', () => {
-		expect(recentEntry(item())).toEqual({
-			id: 'abc',
-			name: 'Cable box',
-			sub: 'Garage › Shelf 2',
-			callNumber: '000-042',
-			href: '/items/abc',
-			thumbnailId: 'thumb1',
-		});
-	});
-
-	it('copes with no location, call number or photo', () => {
-		const e = recentEntry(item({ path: [], assetId: null, thumbnailId: null }));
-		expect(e.sub).toBe('');
-		expect(e.callNumber).toBeNull();
-		expect(e.thumbnailId).toBeNull();
 	});
 });
 

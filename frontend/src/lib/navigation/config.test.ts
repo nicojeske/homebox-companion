@@ -36,7 +36,7 @@ describe('phoneNav tab bar', () => {
 
 	it('Search opens Browse and the disc opens the camera in place', () => {
 		const [, search, disc] = phoneNav(touch).tabs;
-		expect(search.kind === 'tab' && search.entry.href).toBe('/browse');
+		expect(search.kind === 'tab' && search.entry.href).toBe('/search');
 		expect(search.kind === 'tab' && search.entry.action).toBeUndefined();
 		expect(disc.kind === 'disc' && disc.entry.action).toBe('camera');
 	});
@@ -127,7 +127,7 @@ describe('activePhoneSlot', () => {
 	});
 
 	it('Search stays active on Browse and the item page', () => {
-		expect(active('/browse')).toBe('search');
+		expect(active('/search')).toBe('search');
 		expect(active('/items/abc-123')).toBe('search');
 	});
 
@@ -155,7 +155,7 @@ describe('activePhoneSlot', () => {
 describe('headerTitle', () => {
 	it('names the destination the screen belongs to', () => {
 		expect(headerTitle('/')).toBe('Home');
-		expect(headerTitle('/browse')).toBe('Search');
+		expect(headerTitle('/search')).toBe('Search');
 		expect(headerTitle('/relocate')).toBe('Move things');
 		expect(headerTitle('/review')).toBe('Scan a shelf');
 		expect(headerTitle('/settings')).toBe('Settings');

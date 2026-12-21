@@ -7,9 +7,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$lib/stores/device.svelte', () => ({ device: mocks.device }));
-vi.mock('$lib/api/items', () => ({
-	items: { recent: mocks.recent, getThumbnail: vi.fn() },
-}));
+vi.mock('$lib/api/search', () => ({ search: { query: mocks.recent } }));
+vi.mock('$lib/api/items', () => ({ items: { getThumbnail: vi.fn() } }));
 vi.mock('$lib/services/tokenRefresh', () => ({ getInitPromise: () => Promise.resolve() }));
 vi.mock('$lib/utils/routeGuard', async (importOriginal) => ({
 	...(await importOriginal<typeof import('$lib/utils/routeGuard')>()),
@@ -26,7 +25,14 @@ function setDevice(kind: 'mouse' | 'touch') {
 
 describe('Home shortcut row', () => {
 	beforeEach(() => {
-		mocks.recent.mockReset().mockResolvedValue([]);
+		mocks.recent.mockReset().mockResolvedValue({
+			hits: [],
+			total: 0,
+			offset: 0,
+			limit: 8,
+			status: { building: false, refreshing: false, indexed: 0, total: 0, updated_at: null },
+			did_you_mean: null,
+		});
 	});
 
 	it('is hidden on a mouse device', async () => {

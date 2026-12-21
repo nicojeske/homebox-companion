@@ -148,11 +148,11 @@ describe('handleShortcutKeydown', () => {
 
 describe('searchHref', () => {
 	it('opens Search with the trimmed query', () => {
-		expect(searchHref('  cable box ')).toBe('/browse?q=cable%20box');
-		expect(searchHref('a&b')).toBe('/browse?q=a%26b');
+		expect(searchHref('  cable box ')).toBe('/search?q=cable%20box');
+		expect(searchHref('a&b')).toBe('/search?q=a%26b');
 	});
 
 	it('opens Search bare for an empty query', () => {
-		expect(searchHref('   ')).toBe('/browse');
+		expect(searchHref('   ')).toBe('/search');
 	});
 });

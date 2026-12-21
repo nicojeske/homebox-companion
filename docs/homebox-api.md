@@ -74,3 +74,11 @@ Probe: `tests/test_cleanup_probe_live.py` (spec #45, ticket #146).
 - **`DELETE /tags/{id}` never refuses**: a Tag still on items (archived ones too) is deleted (204) and taken off every item, their other Tags kept. A "only if unused" check is the companion's job. Deleting it again answers 204; `GET /tags/{id}` then answers 404, and a PUT whose `tagIds` still names it answers 404.
 - **A Tag delete doesn't move the items' `updatedAt`** (record and summary), so the search index's refresh won't re-fetch them.
 - **Tags nest** (`parentId`, zero UUID at the top). `GET /entities?tags=<id>&includeArchived=true` also matches items carrying a child of that Tag, so it over-counts a parent's own use. Deleting a parent moves its children to the top level; their items keep them. `GET /groups/statistics/tags` gives a price `total` per Tag, not an item count.
+
+## Parallel state writes
+
+Probe: `tests/test_bulk_state_probe_live.py` (spec #44, bulk actions).
+
+- **Four item state changes at a time are safe.** 40 mixed changes (Move, Lend, Returned, Gone, Not gone after all) and then their 40 Undos, four in flight, through the `/items/{id}/state/*` routes: all 200, no `SQLITE_BUSY`, no limiter rejection, and every item's other custom fields keep their ids and values.
+- **The write limiter sets the pace**: one limited PUT per change, so a batch runs at ~10 changes/s whatever the concurrency (1, 4 and 8 in flight: 40 changes in ~3.4 / ~3.3 to ~4.1 / ~4.2 s). More in flight only lengthens each call's wait in the limiter. The limiter isn't first come, first served: at four, one call waited up to ~4 s (median ~20 ms), far below its 30 s timeout.
+- Homebox has headroom: with the limiter removed, 4, 16 and 40 concurrent changes all succeeded at ~40 to ~110 changes/s on a local container.

@@ -15,11 +15,11 @@ export interface Toast {
 	type: 'info' | 'success' | 'warning' | 'error' | 'update';
 	exiting?: boolean;
 	persistent?: boolean;
-	action?: {
-		label: string;
-		href: string;
-	};
+	action?: ToastAction;
 }
+
+/** A toast's one action: a link (`href`, opens in a new tab) or a button (`run`, then dismiss). */
+export type ToastAction = { label: string; href: string } | { label: string; run: () => void };
 
 // =============================================================================
 // CONSTANTS
@@ -181,7 +181,7 @@ class UIStore {
 		message: string,
 		type: Toast['type'] = 'info',
 		duration = TOAST_DURATION_MS,
-		options?: { persistent?: boolean; action?: { label: string; href: string } }
+		options?: { persistent?: boolean; action?: ToastAction }
 	): number {
 		const id = ++this.toastIdCounter;
 
@@ -239,6 +239,6 @@ export const showToast = (
 	message: string,
 	type?: Toast['type'],
 	duration?: number,
-	options?: { persistent?: boolean; action?: { label: string; href: string } }
+	options?: { persistent?: boolean; action?: ToastAction }
 ) => uiStore.showToast(message, type, duration, options);
 export const dismissToast = (id: number) => uiStore.dismissToast(id);

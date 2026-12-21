@@ -8,7 +8,7 @@ A companion app that keeps a household's Homebox inventory current: adding thing
 
 **Asset tag**:
 A label stuck on one specific item or location (Data Matrix, QR, or a printed asset ID) that identifies exactly that thing in Homebox.
-_Avoid_: Barcode, QR code (as a generic name), label
+_Avoid_: Barcode, QR code (as a generic name), label (a **label** is the roll media the printer prints on: one label of the roll carries one asset tag)
 
 **Product barcode**:
 A manufacturer's code (EAN/UPC/GTIN) printed on packaging that identifies a product type, shared by every unit of that product.
@@ -16,7 +16,11 @@ _Avoid_: Barcode (unqualified), asset ID
 
 **Asset ID**:
 The number Homebox stores on an item or location: either the number of the **Asset tag** stuck on it, or an **Automatic asset ID**.
-_Avoid_: Tag number, asset tag (for the number itself)
+_Avoid_: Asset tag (for the number itself)
+
+**Tag number**:
+An **Asset ID** in the range printed on **Asset tags**, 000-001 to 998-999; every number the companion prints is one, and an item holding one is **Tagged**.
+_Avoid_: Label number, sticker number
 
 **Automatic asset ID**:
 An **Asset ID** that Homebox handed out on its own, always above every number printed on an **Asset tag**, so an item holding one is not **Tagged**.

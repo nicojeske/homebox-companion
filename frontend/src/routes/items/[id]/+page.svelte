@@ -38,6 +38,7 @@
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { tagStore } from '$lib/stores/tags.svelte';
+	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { settingsService } from '$lib/workflows/settings.svelte';
 	import { getConfig } from '$lib/api/settings';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
@@ -57,10 +58,8 @@
 	let moveLocationId = $state('');
 	let showDeleteConfirm = $state(false);
 	let deleting = $state(false);
-	let printing = $state(false);
 
 	let homeboxUrl = $state<string | null>(null);
-	let printEnabled = $state(false);
 
 	const item = $derived(itemDetailWorkflow.item);
 	const isEditing = $derived(itemDetailWorkflow.mode === 'edit');
@@ -145,6 +144,7 @@
 		});
 
 		ready = true;
+		if (printerSettings.printingAvailable) void printerSettings.load();
 
 		await Promise.all([
 			locationStore.flatList.length > 0 ? Promise.resolve() : locationNavigator.loadTree(),
@@ -153,14 +153,12 @@
 
 		if (settingsService.config) {
 			homeboxUrl = settingsService.config.homebox_url;
-			printEnabled = settingsService.config.print_enabled;
 		} else {
 			try {
 				const config = await getConfig();
 				homeboxUrl = config.homebox_url;
-				printEnabled = config.print_enabled;
 			} catch (err) {
-				log.debug('Failed to load config (Homebox deep link/print disabled):', err);
+				log.debug('Failed to load config (Homebox deep link disabled):', err);
 			}
 		}
 	});
@@ -196,6 +194,9 @@
 			: [...current, tagId];
 	}
 
+	// Whether the Asset ID field currently shows a refusal; blocks saving the field.
+	let assetIdRefused = $state(false);
+
 	function handleAssetIdChange(value: string | null): void {
 		if (!draft) return;
 		draft.assetId = value;
@@ -223,15 +224,6 @@
 		} finally {
 			deleting = false;
 			showDeleteConfirm = false;
-		}
-	}
-
-	async function handlePrintLabel(): Promise<void> {
-		printing = true;
-		try {
-			await itemDetailWorkflow.printLabel();
-		} finally {
-			printing = false;
 		}
 	}
 
@@ -408,16 +400,22 @@
 						</div>
 
 						<div class="flex flex-wrap gap-sm border-t border-ruled-line pt-lg">
-							{#if printEnabled}
-								<Button variant="line" size="sm" onclick={handlePrintLabel} loading={printing}>
-									<Printer size={16} />
-									Print Label
-								</Button>
-							{/if}
 							{#if homeboxUrl}
 								<Button variant="line" size="sm" onclick={openInHomebox}>
 									<ExternalLink size={16} />
 									Open in Homebox
+								</Button>
+							{/if}
+							{#if printerSettings.printingAvailable}
+								<Button
+									variant="line"
+									size="sm"
+									onclick={() => void itemDetailWorkflow.printTag()}
+									disabled={printerSettings.printDisabledReason !== null}
+									loading={itemDetailWorkflow.isPrinting}
+								>
+									<Printer size={16} />
+									{itemDetailWorkflow.isTagged ? 'Reprint tag' : 'Print tag'}
 								</Button>
 							{/if}
 							<Button variant="danger" size="sm" onclick={() => (showDeleteConfirm = true)}>
@@ -425,6 +423,11 @@
 								Delete
 							</Button>
 						</div>
+						{#if printerSettings.printingAvailable && printerSettings.printDisabledReason}
+							<p class="-mt-sm text-caption text-ink-faded">
+								{printerSettings.printDisabledReason}
+							</p>
+						{/if}
 					</div>
 				{:else if draft}
 					<!-- EDIT MODE -->
@@ -436,7 +439,12 @@
 							idPrefix="item-detail"
 						/>
 
-						<AssetIdInput value={draft.assetId} onChange={handleAssetIdChange} />
+						<AssetIdInput
+							value={draft.assetId}
+							onChange={handleAssetIdChange}
+							excludeItemId={item.id}
+							onRefusalChange={(refused) => (assetIdRefused = refused)}
+						/>
 
 						<LocationSelector bind:value={draft.locationId} idPrefix="item-detail" />
 
@@ -504,6 +512,7 @@
 								variant="primary"
 								full
 								onclick={saveEdit}
+								disabled={assetIdRefused}
 								loading={itemDetailWorkflow.isSaving}
 							>
 								Save

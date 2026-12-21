@@ -15,7 +15,12 @@ import {
 
 const ids = (items: { id: string }[]) => items.map((i) => i.id);
 
-const touch: NavContext = { deviceKind: 'touch', demo: false, scanShelfHref: '/location' };
+const touch: NavContext = {
+	deviceKind: 'touch',
+	demo: false,
+	scanShelfHref: '/location',
+	printing: false,
+};
 const mouse: NavContext = { ...touch, deviceKind: 'mouse' };
 
 /** One word per slot: the entry id, 'disc:<id>', 'empty' or 'more'. */
@@ -68,6 +73,43 @@ describe('phoneNav More sheet', () => {
 		expect(chat(false)?.disabled).toBe(false);
 		expect(chat(true)?.disabled).toBe(true);
 		expect(chat(true)?.disabledMessage).toMatch(/demo mode/);
+	});
+});
+
+describe('Print tags, where this browser can print', () => {
+	const printing = { ...touch, printing: true };
+
+	it('joins the More sheet before Chat, on touch and mouse alike', () => {
+		expect(ids(phoneNav(printing).more)).toEqual([
+			'move',
+			'scanShelf',
+			'printTags',
+			'chat',
+			'settings',
+		]);
+		expect(ids(phoneNav({ ...printing, deviceKind: 'mouse' }).more)).toEqual([
+			'printTags',
+			'chat',
+			'settings',
+		]);
+	});
+
+	it('joins the sidebar Do group before Scan, and gives a mouse a Do group', () => {
+		const doGroup = (ctx: NavContext) => sidebarNav(ctx).find((s) => s.group === 'do');
+		expect(ids(doGroup(printing)!.entries)).toEqual(['move', 'scanShelf', 'printTags', 'scan']);
+		expect(ids(doGroup({ ...printing, deviceKind: 'mouse' })!.entries)).toEqual(['printTags']);
+	});
+
+	it('opens /print-tags, titled Print spare tags', () => {
+		const entry = phoneNav(printing).more.find((e) => e.id === 'printTags');
+		expect(entry?.label).toBe('Print tags');
+		expect(entry?.href).toBe('/print-tags');
+		expect(headerTitle('/print-tags')).toBe('Print spare tags');
+	});
+
+	it('is left out where the browser cannot print', () => {
+		expect(ids(phoneNav(touch).more)).not.toContain('printTags');
+		expect(sidebarNav(touch).flatMap((s) => ids(s.entries))).not.toContain('printTags');
 	});
 });
 

@@ -11,10 +11,10 @@ Settings flow:
 
 from __future__ import annotations
 
+import os
 import re
 import threading
 from enum import StrEnum
-from functools import lru_cache
 from pathlib import Path
 from typing import Self
 
@@ -109,6 +109,33 @@ class CustomFieldDefinition(BaseModel):
         return to_camel(self.field_key)
 
 
+class RollSettings(BaseModel):
+    """Where the labels sit on the M110's roll and how it prints, shared by every device.
+
+    The defaults and ranges are the frontend's (``frontend/src/lib/printer/rollSettings.json``);
+    ``tests/test_printer_settings.py`` checks the two agree.
+    """
+
+    x_offset: int = Field(default=58, ge=0, le=383, description="Dots from the head's left edge to the left label.")
+    gap: int = Field(default=16, ge=0, le=383, description="Dots between the two labels.")
+    row_height: int = Field(default=75, ge=30, le=300, description="Dot rows per printed row.")
+    density: int = Field(default=6, ge=1, le=15, description="Print density, 1 to 15.")
+    speed: int = Field(default=1, ge=1, le=5, description="Print speed.")
+
+
+class PrinterSettings(BaseModel):
+    """The printer section of settings.yaml (spec #38).
+
+    Attributes:
+        next_tag_number: The asset ID the next printed asset tag takes; ``None`` until
+            someone sets it in Settings > Printer (printing is off until then).
+        roll: The shared roll settings.
+    """
+
+    next_tag_number: int | None = None
+    roll: RollSettings = Field(default_factory=RollSettings)
+
+
 class PersistentSettings(BaseModel):
     """Unified application settings stored in YAML.
 
@@ -119,18 +146,21 @@ class PersistentSettings(BaseModel):
     - LLM profiles (multi-provider support)
     - Field preferences (AI output customization)
     - Custom fields (user-defined Homebox fields with AI instructions)
+    - Printer (Next tag number and roll settings)
 
     Attributes:
         version: Schema version for migrations
         llm_profiles: List of configured LLM providers
         field_preferences: AI output field customizations
         custom_fields: User-defined Homebox custom fields
+        printer: Next tag number and roll settings
     """
 
     version: int = CURRENT_VERSION
     llm_profiles: list[ModelProfile] = Field(default_factory=list)
     field_preferences: FieldPreferences = Field(default_factory=FieldPreferences)
     custom_fields: list[CustomFieldDefinition] = Field(default_factory=list)
+    printer: PrinterSettings = Field(default_factory=PrinterSettings)
 
     @model_validator(mode="after")
     def validate_profile_constraints(self) -> Self:
@@ -169,6 +199,7 @@ def _settings_to_yaml_dict(settings: PersistentSettings) -> dict:
         "llm_profiles": profiles,
         "field_preferences": settings.field_preferences.model_dump(),
         "custom_fields": [{"name": cf.name, "ai_instruction": cf.ai_instruction} for cf in settings.custom_fields],
+        "printer": settings.printer.model_dump(),
     }
 
 
@@ -198,6 +229,7 @@ def _yaml_dict_to_settings(data: dict) -> PersistentSettings:
         llm_profiles=profiles,
         field_preferences=FieldPreferences.model_validate(field_prefs),
         custom_fields=custom_fields,
+        printer=PrinterSettings.model_validate(data.get("printer") or {}),
     )
 
 
@@ -300,8 +332,15 @@ def load_settings() -> PersistentSettings:
         return bootstrap_from_env()
 
 
-# Lock for thread-safe settings file access
-_settings_lock = threading.Lock()
+# Guards settings.yaml and the cache below: every write, every cache fill and every
+# cache clear happens under it. Reentrant because loading can save (bootstrap, migration).
+_settings_lock = threading.RLock()
+
+# The loaded settings, or None until the next load. Filled and cleared only under
+# _settings_lock, so a load that read the file before a save can never store its stale
+# result after that save cleared the cache (functools.lru_cache stores without a lock,
+# which let two tag-number reservations read the same Next tag number).
+_cached_settings: PersistentSettings | None = None
 
 
 def save_settings(settings: PersistentSettings) -> None:
@@ -321,11 +360,15 @@ def save_settings(settings: PersistentSettings) -> None:
         # Use default_flow_style=False for readable multi-line output
         yaml_content = yaml.dump(yaml_dict, default_flow_style=False, allow_unicode=True)
 
-        SETTINGS_FILE.write_text(yaml_content, encoding="utf-8")
+        # Write a temporary file and swap it in, so a concurrent load never reads a
+        # half-written settings.yaml (and falls back to bootstrapped settings).
+        temp_file = SETTINGS_FILE.with_name(f"{SETTINGS_FILE.name}.tmp")
+        temp_file.write_text(yaml_content, encoding="utf-8")
+        os.replace(temp_file, SETTINGS_FILE)
         logger.debug("Settings saved to settings.yaml")
 
         # Clear cache inside lock to prevent race conditions
-        _get_settings_cached.cache_clear()
+        _clear_cache_locked()
 
         # Invalidate LLM Router so it rebuilds with new profiles
         from .llm_router import invalidate_router
@@ -333,10 +376,18 @@ def save_settings(settings: PersistentSettings) -> None:
         invalidate_router()
 
 
-@lru_cache(maxsize=1)
+def _clear_cache_locked() -> None:
+    global _cached_settings
+    _cached_settings = None
+
+
 def _get_settings_cached() -> PersistentSettings:
-    """Internal cached settings loader."""
-    return load_settings()
+    """Internal cached settings loader: loads and stores under the settings lock."""
+    global _cached_settings
+    with _settings_lock:
+        if _cached_settings is None:
+            _cached_settings = load_settings()
+        return _cached_settings
 
 
 def get_settings() -> PersistentSettings:
@@ -350,7 +401,8 @@ def get_settings() -> PersistentSettings:
 
 def clear_settings_cache() -> None:
     """Clear the settings cache to force reload on next access."""
-    _get_settings_cached.cache_clear()
+    with _settings_lock:
+        _clear_cache_locked()
 
 
 def get_fallback_profile() -> ModelProfile | None:

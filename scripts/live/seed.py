@@ -3,6 +3,11 @@
 
 Creates two users: one with nested locations and 11 items (some with a generated photo,
 two with no location) and one with nothing. Also writes a capture test photo to --out.
+
+Asset IDs: Homebox numbers each new entity highest + 1, so the seeded asset IDs stay far
+below 999-000 and Settings > Printer shows the ceiling warning (ADR 0002). The items in
+UNTAGGED get asset ID 0 afterwards (not Tagged), so Print tag on an untagged item can be
+walked. Nothing calls ensure-asset-ids.
 """
 
 import argparse
@@ -30,6 +35,27 @@ ITEMS = [
     ("Mystery Adapter", None, (100, 150, 80)),
     ("Bike Pump Topeak", "garage", None),
 ]
+
+
+# Items left with no asset ID (0): not Tagged, so the item page offers Print tag.
+UNTAGGED = {"Socket Wrench Set 3/8in", "Loose Batteries AA"}
+
+
+def clear_asset_id(c: httpx.Client, base: str, h: dict[str, str], entity_id: str) -> None:
+    """Set an item's asset ID to 0. Homebox's PUT replaces the whole entity, so send it back whole."""
+    e = c.get(f"{base}/entities/{entity_id}", headers=h).raise_for_status().json()
+    body = {
+        "name": e["name"],
+        "description": e.get("description") or "",
+        "quantity": e.get("quantity", 1),
+        "assetId": "000-000",
+        "parentId": (e.get("parent") or {}).get("id"),
+        "tagIds": [],
+        "insured": False,
+        "archived": False,
+        "fields": [],
+    }
+    c.put(f"{base}/entities/{entity_id}", headers=h, json=body).raise_for_status()
 
 
 def photo(color: tuple[int, int, int], label: str) -> bytes:
@@ -124,8 +150,9 @@ def main() -> None:
                 files={"file": (f"{iid}.jpg", photo(color, name), "image/jpeg")},
                 data={"type": "photo", "name": f"{name}.jpg", "primary": "true"},
             ).raise_for_status()
+        if name in UNTAGGED:
+            clear_asset_id(c, base, h, iid)
         time.sleep(1.1)  # distinct creation times keep Recently added's order stable
-    c.post(f"{base}/actions/ensure-asset-ids", headers=h).raise_for_status()
 
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "test-photo.jpg").write_bytes(capture_photo())

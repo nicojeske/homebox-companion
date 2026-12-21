@@ -3,7 +3,7 @@
 	 * The desktop sidebar (DESIGN.md, Desk layout): 252px of raised oak down the left edge with the
 	 * brand line, Home, then the groups under small divider tabs. Sections come from `sidebarNav()`
 	 * in `$lib/navigation/config`, which already drops empty groups; this component only draws them.
-	 * The foot section (Settings) sits at the bottom.
+	 * The foot sits at the bottom: the printer status line, then the foot section (Settings).
 	 */
 	import { resolve } from '$app/paths';
 	import {
@@ -15,6 +15,9 @@
 	} from '$lib/navigation/config';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { device } from '$lib/stores/device.svelte';
+	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
+	import { TriangleAlert } from 'lucide-svelte';
+	import PrinterStatus from './PrinterStatus.svelte';
 
 	interface Props {
 		sections: SidebarSection[];
@@ -26,9 +29,16 @@
 	const body = $derived(sections.filter((s) => s.group !== 'foot'));
 	const foot = $derived(sections.find((s) => s.group === 'foot'));
 
+	/** Typed detail at the right of an entry: Print tags shows the number the next print takes. */
+	const details = $derived<Partial<Record<NavEntry['id'], string>>>({
+		printTags: printerSettings.nextTag ?? undefined,
+	});
+	/** Why Print tags needs a look: no tag numbers are left before 999-000. */
+	const noneLeft = $derived(printerSettings.noneLeft);
+
 	// DESIGN's 40px rows on a mouse; 44px touch targets on a wide touch device
 	const ROW = $derived(
-		`flex ${device.isTouch ? 'min-h-touch' : 'min-h-10'} w-full items-center gap-[10px] rounded-card px-[10px] text-left font-interface text-body transition-colors`
+		`flex ${device.isTouch ? 'min-h-touch' : 'min-h-10'} w-full items-center gap-[10px] rounded-card px-sidebar-inset text-left font-interface text-body transition-colors`
 	);
 </script>
 
@@ -67,6 +77,16 @@
 		>
 			<entry.icon size={18} aria-hidden="true" />
 			<span class="flex-1">{entry.label}</span>
+			{#if entry.id === 'printTags' && noneLeft}
+				<span class="flex shrink-0 items-center gap-xs text-label font-bold text-ink">
+					<TriangleAlert size={14} class="text-ink-faded" aria-hidden="true" />none left
+					<span class="sr-only">(needs a look: no tag numbers are left before 999-000)</span>
+				</span>
+			{:else if details[entry.id]}
+				<span class="shrink-0 font-record text-guide-word font-normal text-ink-faded"
+					>{details[entry.id]}</span
+				>
+			{/if}
 		</a>
 	{/if}
 {/snippet}
@@ -106,8 +126,12 @@
 		{/each}
 	</nav>
 
+	<div class="border-t border-card-edge pt-sm">
+		<PrinterStatus />
+	</div>
+
 	{#if foot}
-		<ul class="border-t border-card-edge pt-sm" aria-label="Settings">
+		<ul aria-label="Settings">
 			{#each foot.entries as entry (entry.id)}
 				<li>{@render row(entry)}</li>
 			{/each}

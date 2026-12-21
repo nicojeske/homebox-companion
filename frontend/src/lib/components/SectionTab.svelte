@@ -5,6 +5,8 @@
 	 * A section divider tab (DESIGN.md, Components > Section divider tab): a filled tab, flush
 	 * left, standing on a 3px ledge that runs the full width. 24px above, 8px to the content.
 	 * An optional count follows the label; a drawer's guide words sit at the right end of the ledge.
+	 * With an `id` it is a link target (`/settings#settings-printer`) that scrolls clear of the
+	 * sticky top bar.
 	 */
 	interface Props {
 		label: string;
@@ -32,7 +34,7 @@
 	<svelte:element
 		this={`h${level}`}
 		{id}
-		class="-mb-[3px] inline-flex h-[30px] shrink-0 items-baseline gap-sm whitespace-nowrap rounded-section-tab bg-tab-ledge px-md pt-[6px] text-section-tab text-ink"
+		class="-mb-[3px] inline-flex h-[30px] shrink-0 scroll-mt-top-bar-clearance items-baseline gap-sm whitespace-nowrap rounded-section-tab bg-tab-ledge px-md pt-[6px] text-section-tab text-ink"
 	>
 		{label}
 		{#if count !== undefined}

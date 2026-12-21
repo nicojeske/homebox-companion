@@ -70,8 +70,7 @@ async def test_update_location_sends_explicit_null_to_clear_parent() -> None:
 async def test_update_location_preserves_current_asset_id() -> None:
     """Regression test: Homebox's entity update is a full replace (SetAssetID is
     unconditional), so a plain rename/move must echo back the location's current
-    assetId or it silently resets to zero — re-exposing the location to future
-    ensure-asset-ids sweeps."""
+    assetId or it silently resets to zero."""
     captured: list[dict[str, Any]] = []
     client = _make_client(captured, current_asset_id="999-005")
 

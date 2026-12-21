@@ -1,0 +1,51 @@
+{
+	"isTagged": [
+		{ "assetId": 1, "tagged": true },
+		{ "assetId": 1281, "tagged": true },
+		{ "assetId": 998999, "tagged": true },
+		{ "assetId": 0, "tagged": false },
+		{ "assetId": -1, "tagged": false },
+		{ "assetId": 999000, "tagged": false },
+		{ "assetId": 999234, "tagged": false },
+		{ "assetId": 1000000, "tagged": false },
+		{ "assetId": null, "tagged": false },
+		{ "assetId": "", "tagged": false },
+		{ "assetId": "000-001", "tagged": true },
+		{ "assetId": "001-281", "tagged": true },
+		{ "assetId": "998-999", "tagged": true },
+		{ "assetId": "a1281", "tagged": true },
+		{ "assetId": "000-000", "tagged": false },
+		{ "assetId": "999-000", "tagged": false },
+		{ "assetId": "999-234", "tagged": false },
+		{ "assetId": "not-an-id", "tagged": false }
+	],
+	"number": [
+		{ "input": "001-281", "number": 1281 },
+		{ "input": "1-110", "number": 1110 },
+		{ "input": "1 - 110", "number": 1110 },
+		{ "input": "a1281", "number": 1281 },
+		{ "input": "A1281", "number": 1281 },
+		{ "input": "a 123123", "number": 123123 },
+		{ "input": "a123-123", "number": 123123 },
+		{ "input": "1281", "number": 1281 },
+		{ "input": "  a1110  ", "number": 1110 },
+		{ "input": "999-000", "number": 999000 },
+		{ "input": "a999000", "number": 999000 },
+		{ "input": "", "number": 0 },
+		{ "input": "123-456-789", "number": 0 },
+		{ "input": "1000-000", "number": 0 },
+		{ "input": "12-3456", "number": 0 },
+		{ "input": "-123", "number": 0 },
+		{ "input": "a", "number": 0 },
+		{ "input": "a 123 123", "number": 0 },
+		{ "input": "not-an-id", "number": 0 }
+	],
+	"format": [
+		{ "assetId": 0, "dashed": "000-000", "compact": "a0" },
+		{ "assetId": 1, "dashed": "000-001", "compact": "a1" },
+		{ "assetId": 85, "dashed": "000-085", "compact": "a85" },
+		{ "assetId": 1281, "dashed": "001-281", "compact": "a1281" },
+		{ "assetId": 10000, "dashed": "010-000", "compact": "a10000" },
+		{ "assetId": 998999, "dashed": "998-999", "compact": "a998999" }
+	]
+}

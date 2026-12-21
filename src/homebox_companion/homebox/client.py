@@ -683,9 +683,8 @@ class HomeboxClient:
         # Homebox's entity update is a full replace (SetAssetID is unconditional,
         # same as for items — see create_items' comment on this), so an omitted
         # assetId would silently reset the location back to zero — undoing any
-        # asset ID it was given (e.g. by ensure-asset-ids, or reserved manually)
-        # and re-exposing it to future asset ID sweeps. Fetch it fresh and echo
-        # it back so a plain rename/move never touches it.
+        # asset ID it was given and would be left with zero. Fetch it fresh and
+        # echo it back so a plain rename/move never touches it.
         current = await self.client.get(
             f"{self.base_url}/entities/{location_id}",
             headers=self._auth_headers(token),
@@ -956,6 +955,8 @@ class HomeboxClient:
         page: int | None = None,
         page_size: int | None = None,
         order_by: str | None = None,
+        include_archived: bool = False,
+        is_location: bool | None = None,
     ) -> dict[str, Any]:
         """List items with optional filtering, search, pagination and ordering.
 
@@ -968,7 +969,12 @@ class HomeboxClient:
             page_size: Optional number of items per page.
             order_by: Optional sort key. ``"createdAt"`` returns newest-created first
                 (confirmed live against Homebox 0.26.1, though absent from its swagger);
-                without it Homebox sorts by name.
+                without it Homebox sorts by name. ``"assetId"`` sorts ascending by
+                asset ID, entities without one (``""``) first (confirmed live, see
+                ``tests/test_asset_id_rule_live.py``).
+            include_archived: Also list archived entities (left out by default).
+            is_location: ``True`` lists locations instead of items. Homebox never lists
+                both in one call; by default it lists items only.
 
         Returns:
             Full paginated response: {items: [...], page, pageSize, total}
@@ -987,6 +993,10 @@ class HomeboxClient:
             params["pageSize"] = page_size
         if order_by:
             params["orderBy"] = order_by
+        if include_archived:
+            params["includeArchived"] = "true"
+        if is_location is not None:
+            params["isLocation"] = str(is_location).lower()
 
         response = await self.client.get(
             f"{self.base_url}/entities",
@@ -1114,6 +1124,24 @@ class HomeboxClient:
         self._ensure_success(response, "Get statistics by tag")
         return response.json()
 
+    async def find_by_asset_id(self, token: str, asset_id: str) -> list[dict[str, Any]]:
+        """Find every entity holding an asset ID: items, locations and archived items alike.
+
+        Args:
+            token: The bearer token from login.
+            asset_id: The asset ID (e.g., "000-085").
+
+        Returns:
+            The matching entity summaries (each with id, name, assetId and entityType),
+            empty when nothing holds the asset ID.
+        """
+        response = await self.client.get(
+            f"{self.base_url}/assets/{asset_id}",
+            headers=self._auth_headers(token),
+        )
+        self._ensure_success(response, "Get item by asset ID")
+        return response.json().get("items") or []
+
     async def get_item_by_asset_id(self, token: str, asset_id: str) -> dict[str, Any]:
         """Get item by asset ID.
 
@@ -1122,20 +1150,12 @@ class HomeboxClient:
             asset_id: The asset ID (e.g., "000-085").
 
         Returns:
-            The first item dictionary from the paginated result.
-            Note: The API returns a pagination result, we return the first item.
+            The first entity holding the asset ID (see ``find_by_asset_id``).
 
         Raises:
-            Exception if no item found with the given asset ID.
+            ValueError: If no entity holds the asset ID.
         """
-        response = await self.client.get(
-            f"{self.base_url}/assets/{asset_id}",
-            headers=self._auth_headers(token),
-        )
-        self._ensure_success(response, "Get item by asset ID")
-        data = response.json()
-        # API returns paginated result, get first item
-        items = data.get("items", [])
+        items = await self.find_by_asset_id(token, asset_id)
         if not items:
             raise ValueError(f"No item found with asset ID: {asset_id}")
         return items[0]
@@ -1326,53 +1346,6 @@ class HomeboxClient:
         if response.status_code == 404:
             raise FileNotFoundError(f"Attachment {attachment_id} not found for item {item_id}")
         self._ensure_success(response, "Delete attachment")
-
-    @_rate_limited
-    async def print_label(self, token: str, item_id: str) -> str:
-        """Trigger server-side label printing for an item.
-
-        Calls the undocumented Homebox labelmaker endpoint with ?print=true
-        to execute the configured HBOX_LABEL_MAKER_PRINT_COMMAND on the server.
-
-        Args:
-            token: The bearer token from login.
-            item_id: The UUID of the item to print a label for.
-
-        Returns:
-            The text response from Homebox (typically "Printed!").
-
-        Raises:
-            HomeboxAPIError: If the labelmaker endpoint is not available or
-                the print command is not configured on the Homebox server.
-        """
-        response = await self.client.get(
-            f"{self.base_url}/labelmaker/item/{item_id}",
-            params={"print": "true"},
-            headers=self._raw_auth_headers(token, accept="text/plain"),
-        )
-        self._ensure_success(response, "Print label")
-        return response.text
-
-    async def ensure_asset_ids(self, token: str) -> int:
-        """Ensure all items have asset IDs assigned.
-
-        Calls the Homebox action to assign sequential asset IDs to all items
-        that don't currently have one. This is idempotent - items that already
-        have asset IDs are not affected.
-
-        Args:
-            token: The bearer token from login.
-
-        Returns:
-            Number of items that were assigned asset IDs.
-        """
-        response = await self.client.post(
-            f"{self.base_url}/actions/ensure-asset-ids",
-            headers=self._auth_headers(token),
-        )
-        self._ensure_success(response, "Ensure asset IDs")
-        result = response.json()
-        return result.get("completed", 0)
 
     @staticmethod
     def _ensure_success(response: httpx.Response, context: str) -> None:

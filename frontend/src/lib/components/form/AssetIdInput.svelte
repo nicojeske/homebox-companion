@@ -17,6 +17,11 @@
 	import { parseScannedCode } from '$lib/utils/scanCode';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
+	import { resolve } from '$app/paths';
+	import { goto } from '$app/navigation';
+	import { browseWorkflow } from '$lib/workflows/browse.svelte';
+	import { AssetIdRefusalCheck, type AssetIdHolder } from '$lib/workflows/assetIdRefusal.svelte';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 
 	interface Props {
 		value: string | null;
@@ -26,6 +31,10 @@
 		/** Whether to show the label (default: true) */
 		showLabel?: boolean;
 		onChange: (value: string | null) => void;
+		/** The item being edited, so its own Asset ID is not reported as held. */
+		excludeItemId?: string;
+		/** Notified when the typed Asset ID is (true) or stops being (false) refused. */
+		onRefusalChange?: (refused: boolean) => void;
 		/**
 		 * Notified whenever the built-in QR scanner overlay opens/closes.
 		 * Lets a parent page (e.g. one with its own keyboard shortcuts) know
@@ -41,6 +50,8 @@
 		placeholder = 'e.g., 000-001',
 		showLabel = true,
 		onChange,
+		excludeItemId,
+		onRefusalChange,
 		onScannerToggle,
 	}: Props = $props();
 
@@ -58,6 +69,24 @@
 	$effect(() => {
 		onScannerToggle?.(showScanner);
 	});
+
+	// Inline refusals (ADR 0002): the automatic zone at once, a held number once typing pauses.
+	const refusalCheck = new AssetIdRefusalCheck();
+	const refusal = $derived(refusalCheck.refusal);
+
+	$effect(() => {
+		refusalCheck.check(value, excludeItemId);
+		return () => refusalCheck.dispose();
+	});
+
+	$effect(() => {
+		onRefusalChange?.(refusal !== null);
+	});
+
+	async function openLocationHolder(holder: AssetIdHolder) {
+		await browseWorkflow.showLocation({ id: holder.id, name: holder.name });
+		await goto(resolve('/browse'));
+	}
 
 	async function handleScan(scannedText: string) {
 		const parsed = await resolveScannedCode(scannedText);
@@ -143,7 +172,9 @@
 				onkeydown={handleKeydown}
 				{placeholder}
 				{disabled}
-				class="input w-full font-record"
+				class="input w-full font-record {refusal ? 'border-late-red' : ''}"
+				aria-invalid={refusal ? 'true' : undefined}
+				aria-describedby={refusal ? 'asset-id-refusal' : undefined}
 			/>
 		</div>
 
@@ -158,6 +189,32 @@
 			<QrCode size={18} />
 		</button>
 	</div>
+
+	{#if refusal}
+		<p id="asset-id-refusal" class="mt-xs text-label text-late-red" role="alert">
+			{#if refusal.holder}
+				Already on
+				{#if refusal.holder.isLocation}
+					<button
+						type="button"
+						class="inline-flex min-h-touch min-w-touch items-center rounded-control font-semibold underline underline-offset-2 {FOCUS_RING}"
+						onclick={() => refusal?.holder && openLocationHolder(refusal.holder)}
+					>
+						{refusal.holder.name}
+					</button>
+				{:else}
+					<a
+						href={resolve('/items/[id]', { id: refusal.holder.id })}
+						class="inline-flex min-h-touch min-w-touch items-center rounded-control font-semibold underline underline-offset-2 {FOCUS_RING}"
+					>
+						{refusal.holder.name}
+					</a>
+				{/if}
+			{:else}
+				{refusal.message}
+			{/if}
+		</p>
+	{/if}
 </div>
 
 {#if showScanner}

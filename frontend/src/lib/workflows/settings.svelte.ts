@@ -27,32 +27,7 @@ import { tags as tagsApi } from '$lib/api';
 import type { Tag } from '$lib/types';
 import { getLogBuffer, clearLogBuffer, exportLogs, type LogEntry } from '$lib/utils/logger';
 import { chatStore } from '$lib/stores/chat.svelte';
-
-// =============================================================================
-// ERROR HANDLING HELPER
-// =============================================================================
-
-/**
- * Safely extract a user-friendly error message from any error type.
- * Handles Error instances, ApiError, objects with message properties,
- * arrays, and primitives. Returns a fallback string for unhandled cases.
- */
-function getErrorMessage(error: unknown, fallback: string): string {
-	if (error instanceof Error) {
-		return error.message;
-	}
-	if (typeof error === 'string') {
-		return error;
-	}
-	// Handle plain objects with a message property
-	if (error && typeof error === 'object' && 'message' in error) {
-		const msg = (error as { message: unknown }).message;
-		if (typeof msg === 'string') {
-			return msg;
-		}
-	}
-	return fallback;
-}
+import { errorMessage } from '$lib/utils/errorMessage';
 
 /** Default number of log lines to fetch */
 const DEFAULT_LOG_LINES = 300;
@@ -213,7 +188,7 @@ class SettingsService {
 		} catch (error) {
 			// If it's a 401, the session expired modal will already be shown
 			log.error('Failed to load settings data:', error);
-			this.errors.init = getErrorMessage(error, 'Failed to load settings');
+			this.errors.init = errorMessage(error, 'Failed to load settings');
 		} finally {
 			this.isLoading.config = false;
 		}
@@ -237,7 +212,7 @@ class SettingsService {
 			this.showServerLogs = true;
 		} catch (error) {
 			log.error('Failed to load logs:', error);
-			this.errors.serverLogs = getErrorMessage(error, 'Failed to load logs');
+			this.errors.serverLogs = errorMessage(error, 'Failed to load logs');
 		} finally {
 			this.isLoading.serverLogs = false;
 		}
@@ -251,7 +226,7 @@ class SettingsService {
 			this.serverLogs = await getLogs(DEFAULT_LOG_LINES);
 		} catch (error) {
 			log.error('Failed to refresh logs:', error);
-			this.errors.serverLogs = getErrorMessage(error, 'Failed to load logs');
+			this.errors.serverLogs = errorMessage(error, 'Failed to load logs');
 		} finally {
 			this.isLoading.serverLogs = false;
 		}
@@ -264,7 +239,7 @@ class SettingsService {
 			await downloadLogs(this.serverLogs.filename);
 		} catch (error) {
 			log.error('Failed to download logs:', error);
-			this.errors.serverLogs = getErrorMessage(error, 'Failed to download logs');
+			this.errors.serverLogs = errorMessage(error, 'Failed to download logs');
 		}
 	}
 
@@ -317,7 +292,7 @@ class SettingsService {
 			this.showLLMDebugLog = true;
 		} catch (error) {
 			log.error('Failed to load LLM debug log:', error);
-			this.errors.llmDebugLog = getErrorMessage(error, 'Failed to load LLM debug log');
+			this.errors.llmDebugLog = errorMessage(error, 'Failed to load LLM debug log');
 		} finally {
 			this.isLoading.llmDebugLog = false;
 		}
@@ -331,7 +306,7 @@ class SettingsService {
 			this.llmDebugLog = await getLLMDebugLogs(DEFAULT_LOG_LINES);
 		} catch (error) {
 			log.error('Failed to refresh LLM debug log:', error);
-			this.errors.llmDebugLog = getErrorMessage(error, 'Failed to load LLM debug log');
+			this.errors.llmDebugLog = errorMessage(error, 'Failed to load LLM debug log');
 		} finally {
 			this.isLoading.llmDebugLog = false;
 		}
@@ -344,7 +319,7 @@ class SettingsService {
 			await downloadLLMDebugLogs(this.llmDebugLog.filename);
 		} catch (error) {
 			log.error('Failed to download LLM debug logs:', error);
-			this.errors.llmDebugLog = getErrorMessage(error, 'Failed to download LLM debug logs');
+			this.errors.llmDebugLog = errorMessage(error, 'Failed to download LLM debug logs');
 		}
 	}
 
@@ -417,7 +392,7 @@ class SettingsService {
 			this.customFieldDefs = customResult;
 		} catch (error) {
 			log.error('Failed to load field preferences:', error);
-			this.errors.fieldPrefs = getErrorMessage(error, 'Failed to load preferences');
+			this.errors.fieldPrefs = errorMessage(error, 'Failed to load preferences');
 		} finally {
 			this.isLoading.fieldPrefs = false;
 		}
@@ -454,7 +429,7 @@ class SettingsService {
 			}, 2000);
 		} catch (error) {
 			log.error('Failed to save settings:', error);
-			this.errors.fieldPrefs = getErrorMessage(error, 'Failed to save settings');
+			this.errors.fieldPrefs = errorMessage(error, 'Failed to save settings');
 			this.saveState = 'error';
 
 			this._scheduleTimeout(() => {
@@ -539,7 +514,7 @@ class SettingsService {
 			this.showPromptPreview = true;
 		} catch (error) {
 			log.error('Failed to load prompt preview:', error);
-			this.errors.fieldPrefs = getErrorMessage(error, 'Failed to load preview');
+			this.errors.fieldPrefs = errorMessage(error, 'Failed to load preview');
 		} finally {
 			this.isLoading.promptPreview = false;
 		}
@@ -571,7 +546,7 @@ class SettingsService {
 			}
 		} catch (error) {
 			log.error('Failed to check for updates:', error);
-			this.errors.updateCheck = getErrorMessage(error, 'Failed to check for updates');
+			this.errors.updateCheck = errorMessage(error, 'Failed to check for updates');
 		} finally {
 			this.isLoading.updateCheck = false;
 		}

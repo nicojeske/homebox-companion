@@ -12,8 +12,11 @@ from homebox_companion.ai.images import compress_image_for_upload
 from homebox_companion.core.blob_cache import attachment_cache
 from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.homebox import ItemCreate
+from server.services.asset_id_reader import AssetIdReader
+from server.services.asset_id_refusal import check_asset_id
+from server.services.asset_ids import normalize_asset_id
 
-from ..dependencies import get_client, get_token, get_valid_tag_ids, validate_file_size
+from ..dependencies import get_asset_id_reader, get_client, get_token, get_valid_tag_ids, validate_file_size
 from ..schemas.items import (
     AttachmentUpdateRequest,
     BatchCreateRequest,
@@ -30,7 +33,6 @@ from ..schemas.items import (
     ItemUpdateRequest,
     RecentItem,
     RecentItemsResponse,
-    normalize_asset_id,
 )
 
 router = APIRouter()
@@ -313,6 +315,7 @@ async def create_items(
     request: BatchCreateRequest,
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
+    asset_ids: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
 ) -> JSONResponse:
     """Create multiple items in Homebox.
 
@@ -325,12 +328,6 @@ async def create_items(
 
     created: list[dict[str, Any]] = []
     errors: list[str] = []
-    # Homebox's ensure-asset-ids action is group-wide and unconditionally burns a
-    # sequence number per item it touches, so it should only run when this batch
-    # actually left something without an asset ID (a custom one was supplied and
-    # applied above, or the Homebox instance doesn't auto-increment on create).
-    needs_ensure_asset_ids = False
-
     # Fetch valid tag IDs once for the batch to validate against
     valid_tag_ids = await get_valid_tag_ids(token, client)
 
@@ -366,6 +363,14 @@ async def create_items(
         )
 
         try:
+            # Refuse an Asset ID that is automatic or already held *before* creating
+            # anything, so a refused item leaves nothing behind to clean up.
+            if item_input.asset_id:
+                refusal = await check_asset_id(asset_ids, token, item_input.asset_id)
+                if refusal:
+                    errors.append(f"Failed to create '{item_input.name}': {refusal.message}")
+                    continue
+
             # Step 1: Create item with basic fields
             item_create = ItemCreate(
                 name=detected_item.name,
@@ -436,8 +441,6 @@ async def create_items(
                         raise update_err
 
             created.append(result)
-            if not result.get("assetId"):
-                needs_ensure_asset_ids = True
         except HomeboxAuthError:
             # Auth failure means all subsequent items will also fail - abort early
             logger.error(f"Authentication failed while creating '{item_input.name}'")
@@ -459,17 +462,6 @@ async def create_items(
 
     logger.info(f"Item creation complete: {len(created)} created, {len(errors)} failed")
 
-    # After all items created, ensure asset IDs are assigned — only if something
-    # still needs one (see `needs_ensure_asset_ids` above).
-    if created and needs_ensure_asset_ids:
-        try:
-            assigned = await client.ensure_asset_ids(token)
-            if assigned > 0:
-                logger.info(f"Assigned asset IDs to {assigned} item(s)")
-        except Exception as e:
-            # Non-fatal - log but don't fail the request
-            logger.warning(f"Failed to ensure asset IDs: {e}")
-
     return JSONResponse(
         content={
             "created": created,
@@ -478,6 +470,30 @@ async def create_items(
         },
         status_code=200 if not errors else 207,  # 207 Multi-Status if partial success
     )
+
+
+@router.get("/items/asset-id-check")
+async def check_item_asset_id(
+    token: Annotated[str, Depends(get_token)],
+    asset_ids: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
+    asset_id: Annotated[str, Query(alias="assetId")],
+    exclude_id: Annotated[str | None, Query(alias="excludeId")] = None,
+) -> dict[str, Any]:
+    """Say whether an Asset ID may be written, for the inline check on the Asset ID field.
+
+    ``excludeId`` is the item being edited, so its own Asset ID is not refused. The
+    answer is the same rule item create and update enforce.
+    """
+    refusal = await check_asset_id(asset_ids, token, asset_id, exclude_id=exclude_id)
+    if refusal is None:
+        return {"ok": True}
+    holder = refusal.holder
+    return {
+        "ok": False,
+        "code": refusal.code,
+        "message": refusal.message,
+        "holder": {"id": holder.id, "name": holder.name, "isLocation": holder.is_location} if holder else None,
+    }
 
 
 @router.get("/items/by-asset-id/{asset_id}")
@@ -708,6 +724,7 @@ async def update_item(
     request: ItemUpdateRequest,
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
+    asset_ids: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
 ) -> dict[str, Any]:
     """Update an existing item in Homebox.
 
@@ -721,6 +738,10 @@ async def update_item(
     logger.debug(f"Update data: {request.model_dump(by_alias=True, exclude_unset=True)}")
 
     full_item = await _get_item_or_404(client, token, item_id)
+    if request.asset_id:
+        refusal = await check_asset_id(asset_ids, token, request.asset_id, exclude_id=item_id)
+        if refusal:
+            raise HTTPException(status_code=422, detail=refusal.message)
     update_data = _build_item_update_payload(full_item, request)
 
     if request.tag_ids is not None:
@@ -751,36 +772,3 @@ async def delete_item(
     await client.delete_item(token, item_id)
     logger.info(f"Successfully deleted item {item_id}")
     return {"message": "Item deleted"}
-
-
-@router.post("/items/{item_id}/print-label")
-async def print_item_label(
-    item_id: str,
-    token: Annotated[str, Depends(get_token)],
-    client: Annotated[HomeboxClient, Depends(get_client)],
-) -> dict[str, str]:
-    """Trigger server-side label printing for an item.
-
-    Proxies to Homebox's undocumented labelmaker endpoint with ?print=true.
-    Requires HBOX_LABEL_MAKER_PRINT_COMMAND to be configured on the Homebox server.
-    """
-    if not settings.print_enabled:
-        raise HTTPException(
-            status_code=403,
-            detail="Label printing is not enabled on this server (HBC_PRINT_ENABLED=false).",
-        )
-
-    logger.info(f"Printing label for item: {item_id}")
-
-    try:
-        result = await client.print_label(token, item_id)
-        logger.info(f"Label printed for item {item_id}: {result}")
-        return {"message": result}
-    except HomeboxAuthError:
-        raise
-    except Exception as e:
-        logger.error(f"Failed to print label for item {item_id}: {e}")
-        raise HTTPException(
-            status_code=502,
-            detail="Failed to print label. Ensure HBOX_LABEL_MAKER_PRINT_COMMAND is configured on the Homebox server.",
-        ) from e

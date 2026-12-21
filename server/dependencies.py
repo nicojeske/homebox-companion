@@ -22,6 +22,8 @@ if TYPE_CHECKING:
     from homebox_companion.mcp.executor import ToolExecutor
 
 from homebox_companion.core.field_preferences import FieldPreferences, load_field_preferences
+from server.services.asset_id_reader import AssetIdReader
+from server.services.printer_settings import CeilingCheck, PrinterSettingsService, get_ceiling_check
 
 
 class ClientHolder:
@@ -286,6 +288,14 @@ def get_client() -> HomeboxClient:
     return client_holder.get()
 
 
+def get_asset_id_reader(client: Annotated[HomeboxClient, Depends(get_client)]) -> AssetIdReader:
+    """Get a reader for Homebox's highest asset IDs and who holds an asset ID.
+
+    Can be overridden in tests using app.dependency_overrides[get_asset_id_reader].
+    """
+    return AssetIdReader(client)
+
+
 async def get_token(
     authorization: Annotated[str | None, Header()] = None,
 ) -> str:
@@ -309,7 +319,9 @@ async def get_token(
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Invalid authorization format")
 
-    raw_token = authorization[7:]
+    raw_token = authorization[7:].strip()
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Bearer token required")
 
     # Skip companion-side re-validation when disabled (token still forwarded to Homebox)
     if settings.auth_disabled:
@@ -331,6 +343,15 @@ async def get_token(
 # =============================================================================
 # COMPOSITE DEPENDENCIES (depend on core dependencies above)
 # =============================================================================
+
+
+def get_printer_settings(
+    token: Annotated[str, Depends(get_token)],
+    reader: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
+    ceiling: Annotated[CeilingCheck, Depends(get_ceiling_check)],
+) -> PrinterSettingsService:
+    """The printer settings, read and changed as this request's user."""
+    return PrinterSettingsService(reader, token, ceiling)
 
 
 def get_executor(

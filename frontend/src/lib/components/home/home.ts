@@ -11,11 +11,11 @@ import {
 import type { RecentItem } from '$lib/types';
 
 /** The shortcut dividers on Home, in order. Destinations come from the nav config. */
-const SHORTCUT_IDS: readonly NavId[] = ['move', 'scanShelf'];
+const SHORTCUT_IDS: readonly NavId[] = ['move', 'scanShelf', 'printTags'];
 
 /**
- * The shortcut dividers for this device. Both are touch only, so on a mouse the list is empty and
- * Home hides the whole row (DESIGN.md: "On desktop at this stage the row is empty and hidden").
+ * The shortcut dividers for this device. Move things and Scan a shelf are touch only; Print tags
+ * shows wherever the browser can print. When none is left Home hides the whole row.
  */
 export function homeShortcuts(ctx: NavContext): NavEntry[] {
 	return SHORTCUT_IDS.map((id) => resolveDestination(id, ctx)).filter(

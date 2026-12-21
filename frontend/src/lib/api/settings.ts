@@ -121,7 +121,6 @@ export interface ConfigResponse {
 	log_level: string;
 	capture_max_images: number;
 	capture_max_file_size_mb: number;
-	print_enabled: boolean;
 	/** True when HBC_HOMEBOX_API_KEY is configured server-side; login page should be skipped */
 	skip_login: boolean;
 }

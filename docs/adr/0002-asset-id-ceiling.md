@@ -12,3 +12,8 @@ Homebox gives every new entity, and at every server start every entity whose ass
 
 - Moving the ceiling means renumbering every location and every item that holds an automatic asset ID.
 - The companion's call to `ensure-asset-ids` after creating items, the chat tool `ensure_asset_ids` and `scripts/reserve_location_asset_ids.py` are no longer needed.
+
+## Amendment (2026-12-20)
+
+- **When the ceiling is checked.** The server cannot read Homebox at start unless it has a Homebox credential of its own. With `HBC_HOMEBOX_API_KEY` set it checks at startup; otherwise the check first runs on the first printer-settings read after start. Every later printer-settings read checks again, so the warning in Settings > Printer always agrees with the Next tag number's hint.
+- **Retired.** The companion's `ensure-asset-ids` call after creating items, the chat tool `ensure_asset_ids` and `scripts/reserve_location_asset_ids.py` are gone, and the live-env seed no longer calls `ensure-asset-ids`.

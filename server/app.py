@@ -32,6 +32,8 @@ from .middleware import (
     group_context_var,
     request_id_var,
 )
+from .services.asset_id_reader import AssetIdReader
+from .services.printer_settings import check_ceiling_at_startup, get_ceiling_check
 
 # GitHub version check cache with async lock for thread safety within a single worker.
 # NOTE: This cache is per-worker. When running with multiple workers (e.g., uvicorn --workers N),
@@ -299,6 +301,9 @@ async def lifespan(app: FastAPI):
         extra_headers_factory=_group_headers_factory,
     )
     client_holder.set(client)
+
+    # The asset ID ceiling check (ADR 0002), when the server has a Homebox credential of its own
+    await check_ceiling_at_startup(AssetIdReader(client), settings.homebox_api_key.strip() or None, get_ceiling_check())
 
     # Session store and executor are lazily initialized on first use
     # (see their .get() methods in dependencies.py)

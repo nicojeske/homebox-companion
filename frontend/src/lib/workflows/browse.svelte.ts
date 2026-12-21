@@ -259,6 +259,13 @@ class BrowseWorkflow {
 		}
 	}
 
+	/** Browse one location: a fresh search filtered to it (e.g. the holder of an Asset ID). */
+	async showLocation(location: { id: string; name: string }): Promise<void> {
+		this.reset();
+		this.setLocationFilter(location);
+		await this.search();
+	}
+
 	/** Reset all search state (query, filters, results). */
 	reset(): void {
 		this._searchToken++; // Invalidate any in-flight requests

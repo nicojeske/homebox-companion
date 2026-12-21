@@ -5,7 +5,7 @@
 	 */
 	import { onMount } from 'svelte';
 	import { Inbox } from 'lucide-svelte';
-	import { items as itemsApi } from '$lib/api/items';
+	import { search as searchApi } from '$lib/api/search';
 	import { getIsDemoModeExplicit } from '$lib/api/settings';
 	import { getScanHref, resolveNavHref } from '$lib/navigation/config';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
@@ -13,19 +13,20 @@
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { scanWorkflow } from '$lib/workflows/scan.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
-	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
 	import SearchField from '$lib/components/SearchField.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import ShortcutDivider from '$lib/components/ShortcutDivider.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
-	import { guideWords, homeShortcuts, recentEntry } from '$lib/components/home/home';
-	import type { RecentEntry } from '$lib/components/home/home';
+	import ItemRow from '$lib/components/items/ItemRow.svelte';
+	import { guideWords, homeShortcuts, RECENT_COUNT } from '$lib/components/home/home';
+	import type { SearchHit, SearchIndexStatus } from '$lib/types';
 
 	let query = $state('');
-	let entries = $state<RecentEntry[] | null>(null);
+	let entries = $state<SearchHit[] | null>(null);
 	let failed = $state(false);
-	let thumbs = $state<Record<string, string>>({});
+	/** The index status; while the first build runs, Recently added fills in as it goes. */
+	let status = $state<SearchIndexStatus | null>(null);
 
 	const shortcuts = $derived(
 		homeShortcuts({
@@ -52,38 +53,33 @@
 
 	onMount(() => {
 		const controller = new AbortController();
-		const revokers: (() => void)[] = [];
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		// Recently added is Search's empty query: the newest items, with their state for the stamps.
+		async function loadRecent(): Promise<void> {
+			try {
+				const res = await searchApi.query({ limit: RECENT_COUNT }, controller.signal);
+				entries = res.hits;
+				status = res.status;
+				failed = false;
+				// While the index builds, look again so the list fills in.
+				if (res.status.building) timer = setTimeout(() => void loadRecent(), 1500);
+			} catch {
+				if (!controller.signal.aborted && entries === null) {
+					failed = true;
+					entries = [];
+				}
+			}
+		}
 		void (async () => {
 			// Wait for auth initialization so an expired token is cleared before the guard runs
 			await getInitPromise();
 			if (!routeGuards.home()) return;
 			if (printerSettings.printingAvailable) void printerSettings.ensureLoaded();
-			try {
-				const recent = await itemsApi.recent(controller.signal);
-				entries = recent.map(recentEntry);
-				for (const e of entries) {
-					if (!e.thumbnailId) continue;
-					itemsApi
-						.getThumbnail(e.id, e.thumbnailId, { signal: controller.signal, width: 256 })
-						.then((res) => {
-							if (controller.signal.aborted) return res.revoke();
-							revokers.push(res.revoke);
-							thumbs[e.id] = res.url;
-						})
-						.catch(() => {
-							// the stand-in tile stays
-						});
-				}
-			} catch {
-				if (!controller.signal.aborted) {
-					failed = true;
-					entries = [];
-				}
-			}
+			await loadRecent();
 		})();
 		return () => {
 			controller.abort();
-			revokers.forEach((r) => r());
+			clearTimeout(timer);
 		};
 	});
 </script>
@@ -138,23 +134,23 @@
 				class="flex flex-col items-center gap-sm rounded-card border border-dashed border-ink-pencil px-lg py-section text-center font-interface"
 			>
 				<Inbox size={24} class="text-ink-faded" aria-hidden="true" />
-				<p class="text-body text-ink">
-					{failed ? 'Could not load recently added items.' : 'Nothing added yet.'}
-				</p>
-				{#if !failed}
-					<p class="text-label text-ink-faded">Items you add to Homebox show up here.</p>
+				{#if status?.building}
+					<p class="text-body text-ink" role="status">
+						Indexing {status.indexed} of {status.total} items…
+					</p>
+				{:else}
+					<p class="text-body text-ink">
+						{failed ? 'Could not load recently added items.' : 'Nothing added yet.'}
+					</p>
+					{#if !failed}
+						<p class="text-label text-ink-faded">Items you add to Homebox show up here.</p>
+					{/if}
 				{/if}
 			</div>
 		{:else}
 			<DrawerList ariaLabel="Recently added items">
-				{#each entries as e (e.id)}
-					<DrawerEntry
-						name={e.name}
-						sub={e.sub}
-						callNumber={e.callNumber}
-						photo={thumbs[e.id]}
-						href={resolveNavHref(e.href)}
-					/>
+				{#each entries as item (item.id)}
+					<ItemRow {item} href={resolveNavHref(`/items/${item.id}`)} />
 				{/each}
 			</DrawerList>
 		{/if}

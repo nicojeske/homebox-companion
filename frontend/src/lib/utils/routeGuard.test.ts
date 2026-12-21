@@ -73,7 +73,7 @@ describe('touch-only routes', () => {
 	it('routes not marked touch-only stay open to a mouse device', () => {
 		mocks.isMouse = true;
 		expect(checkRouteAccess({}).allowed).toBe(true);
-		expect(routeGuards.browse()).toBe(true);
+		expect(routeGuards.search()).toBe(true);
 		expect(routeGuards.itemDetail()).toBe(true);
 	});
 

@@ -113,7 +113,7 @@ export function searchQuery(query: string): string {
 	return q ? `?q=${encodeURIComponent(q)}` : '';
 }
 
-/** Where a top-bar search goes: Search (Browse today) with the query. */
+/** Where a top-bar search goes: Search with the query. */
 export function searchHref(query: string): string {
-	return `/browse${searchQuery(query)}`;
+	return `/search${searchQuery(query)}`;
 }

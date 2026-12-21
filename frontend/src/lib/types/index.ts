@@ -519,3 +519,73 @@ export interface BatchCreateResponse {
 	/** Summary message (e.g., "Created 2 items, 1 failed") */
 	message: string;
 }
+
+// =============================================================================
+// SEARCH (spec #41: GET /api/search through the companion's own index)
+// =============================================================================
+
+/** Where the search index stands (`server/schemas/search.py` SearchIndexStatus). */
+export interface SearchIndexStatus {
+	/** The first build runs: results come from what is indexed so far. */
+	building: boolean;
+	/** Any refresh runs. */
+	refreshing: boolean;
+	indexed: number;
+	total: number;
+	/** When the last refresh finished (ISO 8601, UTC); null before it. */
+	updated_at: string | null;
+}
+
+/** A piece of a match line; `match` pieces are what the query matched (highlighted). */
+export interface SnippetPart {
+	text: string;
+	match: boolean;
+}
+
+/**
+ * One item in the results, a drawer list row. `path`: Rooms first, the item's own location last.
+ * The match line: `matchField` is the kind of field the best match came from (`name`, `asset_id`,
+ * `tags`, `manufacturer`, `model`, `barcode`, `serial`, `location`, `description`, `notes`,
+ * `field`), `matchLabel` its name ("Serial", "Notes", a custom field's own name), `snippet` its
+ * text around the match. All null / empty for an empty query.
+ */
+export interface SearchHit {
+	id: string;
+	name: string;
+	assetId: string | null;
+	quantity: number;
+	thumbnailId: string | null;
+	path: ItemPathSegment[];
+	tags: ItemTagRef[];
+	/** At home, lent (with the loan read for the device's date) or gone. */
+	state: ItemState;
+	createdAt: string;
+	updatedAt: string;
+	matchField: string | null;
+	matchLabel: string | null;
+	snippet: SnippetPart[];
+}
+
+/** A location whose name matches the typed query; `itemCount` counts nested items, gone ones not. */
+export interface SearchPlace {
+	id: string;
+	name: string;
+	/** Rooms first, the place itself last. */
+	path: ItemPathSegment[];
+	itemCount: number;
+}
+
+/** GET /api/search: a page of hits, the total across every page and the index status. */
+export interface SearchResponse {
+	hits: SearchHit[];
+	total: number;
+	offset: number;
+	limit: number;
+	status: SearchIndexStatus;
+	/** The query with misspelt words corrected ("Did you mean: drill?"); null when none. */
+	did_you_mean: string | null;
+	/** Up to 3 matching locations; empty for an empty query. */
+	places?: SearchPlace[];
+	/** Up to 5 items similar in meaning when a typed query has few hits (Maybe you meant). */
+	maybe_meant?: SearchHit[];
+}

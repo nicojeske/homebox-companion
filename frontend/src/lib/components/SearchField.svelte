@@ -48,7 +48,7 @@
 			return;
 		}
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved via resolveNavHref()
-		void goto(resolveNavHref('/browse') + searchQuery(value));
+		void goto(resolveNavHref('/search') + searchQuery(value));
 		input?.blur();
 	}
 

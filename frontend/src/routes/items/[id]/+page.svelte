@@ -32,6 +32,7 @@
 	import { stampFor } from '$lib/utils/itemState';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { afterDelete } from '$lib/navigation/returnTo';
+	import { searchState } from '$lib/search/searchState.svelte';
 
 	/**
 	 * The item page, "Fix-it" (spec #40): the item card, then everything else. No edit mode:
@@ -52,9 +53,12 @@
 
 	// Where the item page was opened from: a delete goes back there (Home when opened directly).
 	let cameFrom: string | null = null;
+	// Opened from Search: Back to Search steps back in history, so its query and scroll return.
+	let fromSearch = $state(false);
 	afterNavigate(({ from, to }) => {
 		if (from?.url && from.url.pathname !== to?.url.pathname) {
 			cameFrom = from.url.pathname + from.url.search;
+			fromSearch = from.url.pathname === resolveNavHref('/search');
 		}
 	});
 
@@ -161,7 +165,11 @@
 {/snippet}
 
 <div class="flex flex-col gap-lg pb-section pt-sm font-interface text-ink">
-	<BackLink href="/browse" label="Back to Browse" />
+	<BackLink
+		href={searchState.href}
+		label="Back to Search"
+		onclick={fromSearch ? () => history.back() : undefined}
+	/>
 
 	{#if itemDetailWorkflow.isLoading}
 		<div class="space-y-md">

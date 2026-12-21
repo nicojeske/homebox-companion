@@ -8,6 +8,7 @@
  */
 import { cleanup, type Dismissal } from '$lib/api/cleanup';
 import { items, type ItemProblem, type ItemProblems, type VagueReason } from '$lib/api/items';
+import { pairDismissals } from '$lib/cleanup/groups';
 import { cleanupCounts } from '$lib/cleanup/counts.svelte';
 import { kindOfProblem } from '$lib/cleanup/kinds';
 import { undoableToast } from '$lib/services/undoableToast';
@@ -39,6 +40,8 @@ export class NeedsALook {
 	dismissed = $state<ItemProblem[]>([]);
 	catchAll = $state<{ id: string; name: string } | null>(null);
 	vagueReason = $state<VagueReason | null>(null);
+	/** The ids of the Likely duplicate group the item is in (itself included); empty when in none. */
+	duplicateGroup = $state<string[]>([]);
 	status = $state<'idle' | 'ready' | 'error'>('idle');
 
 	/** Bumped by each load so an answer that comes late is dropped. */
@@ -61,6 +64,7 @@ export class NeedsALook {
 			this.dismissed = answer.dismissed ?? [];
 			this.catchAll = answer.catchAll ?? null;
 			this.vagueReason = answer.vagueReason ?? null;
+			this.duplicateGroup = answer.duplicateGroup ?? [];
 			this.status = 'ready';
 		} catch {
 			if (mine !== this.#generation) return;
@@ -74,6 +78,7 @@ export class NeedsALook {
 		this.dismissed = [];
 		this.catchAll = null;
 		this.vagueReason = null;
+		this.duplicateGroup = [];
 		this.status = 'idle';
 	}
 
@@ -100,6 +105,36 @@ export class NeedsALook {
 		this.deps.undoToast(`${kindOfProblem(problem).dismissLabel}: ${itemName}`, {
 			run: async () => {
 				await this.deps.dismissals.remove([entry]);
+				await this.#reloadAfterWrite(itemId);
+			},
+			undone: `Back in Needs a look: ${itemName}`,
+		});
+	}
+
+	/**
+	 * Not a duplicate: dismiss this item's pairs with the rest of its group (the others stay
+	 * paired with each other). The toast's Undo brings them back; throws, with the group put
+	 * back, when the server refuses.
+	 */
+	async notADuplicate(itemName: string): Promise<void> {
+		const itemId = this.itemId;
+		if (!itemId) return;
+		const group = this.duplicateGroup;
+		const entries = group
+			.filter((id) => id !== itemId)
+			.flatMap((other) => pairDismissals([itemId, other]));
+		this.duplicateGroup = [];
+		try {
+			await this.deps.dismissals.add(entries);
+		} catch (err) {
+			this.duplicateGroup = group;
+			throw err;
+		}
+		void this.deps.counts.refresh();
+		this.onchange?.();
+		this.deps.undoToast(`Not a duplicate: ${itemName}`, {
+			run: async () => {
+				await this.deps.dismissals.remove(entries);
 				await this.#reloadAfterWrite(itemId);
 			},
 			undone: `Back in Needs a look: ${itemName}`,

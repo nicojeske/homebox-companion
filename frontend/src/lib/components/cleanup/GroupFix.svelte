@@ -29,7 +29,11 @@
 
 <div class="flex flex-col gap-md">
 	<div class="flex items-center justify-between gap-md">
-		<Button variant="line" size="sm" onclick={() => ondismiss(group)}>{dismissLabel}</Button>
+		{#if body && group.kind === 'duplicate'}
+			<span></span>
+		{:else}
+			<Button variant="line" size="sm" onclick={() => ondismiss(group)}>{dismissLabel}</Button>
+		{/if}
 		{#if onclose}
 			<button
 				type="button"

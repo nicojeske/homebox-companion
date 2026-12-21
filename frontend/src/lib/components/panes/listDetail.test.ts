@@ -94,4 +94,14 @@ describe('paneKeyAction', () => {
 		expect(paneKeyAction(key('Escape', { handled: true }), ctx)).toBeNull();
 		expect(paneKeyAction(key('Escape', { modal: true }), ctx)).toBeNull();
 	});
+
+	it('x toggles the open row, and does nothing with none open or while typing', () => {
+		expect(paneKeyAction(key('x', { target: 'openRow' }), { ids, openId: 'saw' })).toEqual({
+			kind: 'toggle',
+			id: 'saw',
+		});
+		expect(paneKeyAction(key('x'), { ids, openId: null })).toBeNull();
+		expect(paneKeyAction(key('x', { target: 'typing' }), { ids, openId: 'saw' })).toBeNull();
+		expect(paneKeyAction(key('x', { modifier: true }), { ids, openId: 'saw' })).toBeNull();
+	});
 });

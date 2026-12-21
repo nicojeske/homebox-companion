@@ -42,12 +42,13 @@ export type PaneKeyAction =
 	| { kind: 'close' }
 	| { kind: 'clear' }
 	| { kind: 'search' }
+	| { kind: 'toggle'; id: string }
 	| null;
 
 /**
  * What a key does (spec #41, Desktop panes > Keyboard): Up / Down open the result before / after
  * the open one (the first when none is), Enter opens the open one's item page, Esc closes the
- * detail or, with none open, clears the field. `/` brings the list back first when the detail
+ * detail or, with none open, clears the field. `x` ticks or unticks the open row (the selection, spec #44). `/` brings the list back first when the detail
  * stands in for it (`stack`); otherwise the shell's `/` shortcut focuses the field.
  */
 export function paneKeyAction(
@@ -78,6 +79,8 @@ export function paneKeyAction(
 			return openId !== null && mode === 'stack' && k.target !== 'field'
 				? { kind: 'search' }
 				: null;
+		case 'x':
+			return openId !== null && k.target !== 'field' ? { kind: 'toggle', id: openId } : null;
 		default:
 			return null;
 	}

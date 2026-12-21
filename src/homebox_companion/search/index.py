@@ -24,6 +24,7 @@ any vector exists. Vectors made by another model are all made again.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -50,6 +51,10 @@ if TYPE_CHECKING:
 
 FETCH_WORKERS = 4
 """Full item fetches in flight during a refresh; the client's read limiter sets the pace."""
+
+RETRY_AFTER_FAILURE = 45.0
+"""Seconds after a failed refresh before a request (``ensure_fresh``) starts another; an explicit
+``refresh`` runs at once."""
 
 EMBED_BATCH = 256
 """Items embedded per thread call: between batches the index takes writes and answers searches."""
@@ -126,6 +131,7 @@ class SearchIndex:
         self._pending = 0
         self._total = 0
         self._written: set[str] = set()
+        self._failed_at: float | None = None
 
     # -- reading ---------------------------------------------------------------------------
 
@@ -193,8 +199,10 @@ class SearchIndex:
         return self._task
 
     def ensure_fresh(self, reader: HomeboxReader, token: str) -> None:
-        """Start a refresh when the index is ``stale`` and none is running (first build, restart)."""
-        if self.stale and not self.refreshing:
+        """Start a refresh when the index is ``stale`` and none is running (first build, restart),
+        unless the last one failed less than ``RETRY_AFTER_FAILURE`` seconds ago."""
+        failed_lately = self._failed_at is not None and time.monotonic() - self._failed_at < RETRY_AFTER_FAILURE
+        if self.stale and not self.refreshing and not failed_lately:
             self.refresh(reader, token)
 
     async def _refresh(self, reader: HomeboxReader, token: str) -> None:
@@ -213,10 +221,12 @@ class SearchIndex:
             await self._fetch_all(reader, token, wanted)
             self.complete = True
             self.stale = False
+            self._failed_at = None
             self.updated_at = datetime.now(UTC).isoformat()
             self._touch()
             logger.info(f"Search index for group {self.group_id}: {len(self.items)} items, {len(wanted)} fetched")
         except Exception as error:
+            self._failed_at = time.monotonic()
             logger.warning(f"Search index refresh for group {self.group_id} failed: {error!r}")
         finally:
             self._pending = 0

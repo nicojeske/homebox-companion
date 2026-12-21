@@ -14,6 +14,7 @@ from search_fakes import FakeHomebox
 from homebox_companion.core.exceptions import HomeboxAPIError
 from homebox_companion.homebox.client import HomeboxWrite
 from homebox_companion.search import SearchIndex, SearchQuery, search
+from homebox_companion.search import index as search_index
 
 TOKEN = "token"
 
@@ -195,6 +196,33 @@ async def test_a_failed_refresh_leaves_the_index_stale_for_the_next_request() ->
 
     assert index.stale is True
     assert index.status.refreshing is False
+
+
+@pytest.mark.asyncio
+async def test_after_a_failed_refresh_requests_wait_before_trying_again_but_an_explicit_refresh_runs_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _Down(FakeHomebox):
+        async def list_items(self, token: str, **kwargs) -> dict:
+            self.calls["list_items"] += 1
+            raise ConnectionError("Homebox is down")
+
+    homebox = _Down()
+    index = SearchIndex("group-1")
+    await index.refresh(homebox, TOKEN)
+
+    for _ in range(3):
+        index.ensure_fresh(homebox, TOKEN)
+        await asyncio.sleep(0)
+    assert homebox.calls["list_items"] == 1
+
+    await index.refresh(homebox, TOKEN)
+    assert homebox.calls["list_items"] == 2
+
+    monkeypatch.setattr(search_index, "RETRY_AFTER_FAILURE", 0.0)
+    index.ensure_fresh(homebox, TOKEN)
+    await index.refresh(homebox, TOKEN)
+    assert homebox.calls["list_items"] == 3
 
 
 @pytest.mark.asyncio

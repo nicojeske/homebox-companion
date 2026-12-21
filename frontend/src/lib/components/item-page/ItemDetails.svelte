@@ -106,7 +106,7 @@
 							>
 							<EditPencil />
 						</button>
-						{#if itemDetailWorkflow.fillReplacements[row.key] !== undefined}
+						{#if !itemDetailWorkflow.fillInBlock && itemDetailWorkflow.fillReplacements[row.key] !== undefined}
 							<div class="pb-sm">
 								<ReplacePill
 									label={row.label}
@@ -136,7 +136,7 @@
 							<Plus size={14} />
 							{row.label}
 						</button>
-						{#if itemDetailWorkflow.fillRows[row.key] !== undefined}
+						{#if !itemDetailWorkflow.fillInBlock && itemDetailWorkflow.fillRows[row.key] !== undefined}
 							<FillPill
 								label={row.label}
 								value={itemDetailWorkflow.fillRows[row.key]}

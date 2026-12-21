@@ -20,15 +20,13 @@
 	let { label, oldValue, value, busy = false, onuse, ondismiss }: Props = $props();
 </script>
 
-<span class="{DASHED_CHIP_LOOK} max-w-full pl-sm">
+<span class="{DASHED_CHIP_LOOK} h-auto max-w-full flex-wrap py-xs pl-sm">
 	<span
 		class="shrink-0 rounded-tag border border-card-edge bg-oak-raised px-xs py-hairline text-caption font-semibold text-ink"
 		>AI</span
 	>
-	<s class="min-w-0 truncate font-record text-typed-entry text-ink-pencil" title={oldValue}
-		>{oldValue}</s
-	>
-	<span class="min-w-0 truncate font-record text-typed-entry text-ink" title={value}>{value}</span>
+	<s class="min-w-0 break-words font-record text-typed-entry text-ink-pencil">{oldValue}</s>
+	<span class="min-w-0 break-words font-record text-typed-entry text-ink">{value}</span>
 	<button
 		type="button"
 		class="relative shrink-0 rounded-tag px-xs font-semibold text-brass-ink disabled:opacity-60 {FOCUS_RING} {TOUCH_HIT_AREA}"

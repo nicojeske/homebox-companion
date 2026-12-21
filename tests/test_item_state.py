@@ -98,6 +98,16 @@ def test_lend_to_the_same_borrower_keeps_lent_since() -> None:
     assert texts["Due back"] == "2027-01-10"
 
 
+def test_the_same_borrower_is_matched_like_the_borrower_list_does() -> None:
+    # Typed in Homebox with a double space and another case: still the same person (casefold,
+    # spaces collapsed), so the loan keeps its Lent since.
+    stub = _Homebox(_item(**{**LENT, "Lent to": "Jonas  STRASSE"}))
+
+    _run(stub, Lend(borrower="jonas straße"))
+
+    assert _texts(stub.item)["Lent since"] == "2026-11-12"
+
+
 def test_lend_to_a_new_borrower_resets_lent_since_to_today() -> None:
     stub = _Homebox(_item(**LENT))
 
@@ -113,6 +123,15 @@ def test_an_explicit_lent_since_wins() -> None:
     _run(stub, Lend(borrower="Jonas", lent_since=date(2026, 12, 1)))
 
     assert _texts(stub.item)["Lent since"] == "2026-12-01"
+
+
+def test_a_due_back_before_lent_since_is_allowed_and_reads_overdue() -> None:
+    stub = _Homebox(_item())
+
+    result = _run(stub, Lend(borrower="Jonas", lent_since=date(2026, 12, 19), due_back=date(2026, 12, 1)))
+
+    assert result.state.loan is not None
+    assert (result.state.loan.overdue, result.state.loan.daysOverdue) == (True, 18)
 
 
 def test_lend_needs_a_borrower() -> None:

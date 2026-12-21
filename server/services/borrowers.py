@@ -4,7 +4,7 @@ One JSON file in the companion's data directory (beside ``settings.yaml``). Ever
 name; the first read seeds the list from Homebox's current ``Lent to`` values. Suggestions are
 the names containing what was typed (case-insensitive), most recently used first; seeded names
 have no "last used" time and rank after the used ones. A typed name equal to a known one apart
-from case and surrounding spaces is saved with the known spelling (``resolve``). Removing a name
+from case and spaces is saved with the known spelling (``resolve``; ``borrower_key`` is the rule). Removing a name
 only drops it from the list: items lent to it keep it, and it is not seeded again.
 """
 
@@ -16,9 +16,14 @@ import os
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from loguru import logger
+
+from server.services.companion_fields import LENT_TO_FIELD
+
+if TYPE_CHECKING:
+    from homebox_companion import HomeboxClient
 
 BORROWERS_FILE = "borrowers.json"
 """The list's file name in the companion's data directory."""
@@ -28,8 +33,25 @@ type Seed = Callable[[], Awaitable[list[str]]]
 """Homebox's current ``Lent to`` values, raw (no trimming, case folding or dedupe)."""
 
 
-def _clean(name: str) -> str:
+def clean_name(name: str) -> str:
+    """A Borrower name as it is written: trimmed, runs of spaces collapsed to one."""
     return " ".join(name.split())
+
+
+def borrower_key(name: str) -> str:
+    """What makes two Borrower names the same person: the clean name, case-folded (``casefold``,
+    so "Straße" and "STRASSE" match). The one rule for the list, the spelling rule and Lend's
+    "same borrower keeps Lent since"."""
+    return clean_name(name).casefold()
+
+
+def lent_to_values(client: HomeboxClient, token: str) -> Seed:
+    """The seed: Homebox's current ``Lent to`` values, asked for only when the list needs them."""
+
+    async def values() -> list[str]:
+        return await client.get_field_values(token, LENT_TO_FIELD)
+
+    return values
 
 
 class Borrowers:
@@ -52,30 +74,30 @@ class Borrowers:
         """Names containing ``typed`` (case-insensitive; all when blank), most recently used first."""
         async with self._lock:
             entries = await self._load(seed)
-        needle = _clean(typed).casefold()
-        found = [e for e in entries if needle in e["name"].casefold()]
+        needle = borrower_key(typed)
+        found = [e for e in entries if needle in borrower_key(e["name"])]
         found.sort(key=lambda e: (e["used"] is None, -(e["used"] or 0), e["name"].casefold()))
         return [e["name"] for e in found]
 
     async def resolve(self, name: str, seed: Seed | None = None) -> str:
         """``name`` trimmed, in the known spelling when the list has it apart from case and spaces."""
-        cleaned = _clean(name)
+        cleaned = clean_name(name)
         async with self._lock:
             entries = await self._load(seed)
         for entry in entries:
-            if entry["name"].casefold() == cleaned.casefold():
+            if borrower_key(entry["name"]) == borrower_key(cleaned):
                 return entry["name"]
         return cleaned
 
     async def record(self, name: str, seed: Seed | None = None) -> None:
         """Add ``name`` (or move it to the top: used now)."""
-        cleaned = _clean(name)
+        cleaned = clean_name(name)
         if not cleaned:
             return
         async with self._lock:
             entries = await self._load(seed)
             for entry in entries:
-                if entry["name"].casefold() == cleaned.casefold():
+                if borrower_key(entry["name"]) == borrower_key(cleaned):
                     entry["used"] = self._clock()
                     break
             else:
@@ -84,10 +106,10 @@ class Borrowers:
 
     async def remove(self, name: str, seed: Seed | None = None) -> None:
         """Drop ``name`` from the list (case-insensitive); a name that is not there is ignored."""
-        key = _clean(name).casefold()
+        key = borrower_key(name)
         async with self._lock:
             entries = await self._load(seed)
-            kept = [e for e in entries if e["name"].casefold() != key]
+            kept = [e for e in entries if borrower_key(e["name"]) != key]
             if len(kept) != len(entries):
                 entries[:] = kept
                 self._save(entries)
@@ -122,9 +144,9 @@ class Borrowers:
             return None
         seen: dict[str, dict[str, Any]] = {}
         for value in raw:
-            name = _clean(value)
+            name = clean_name(value)
             if name:
-                seen.setdefault(name.casefold(), {"name": name, "used": None})
+                seen.setdefault(borrower_key(name), {"name": name, "used": None})
         return list(seen.values())
 
     def _save(self, entries: list[dict[str, Any]]) -> None:

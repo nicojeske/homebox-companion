@@ -89,6 +89,14 @@ def test_resolve_gives_the_known_spelling_or_the_trimmed_name(tmp_path: Path) ->
     assert asyncio.run(borrowers.resolve("  New  Name ", seed)) == "New Name"
 
 
+def test_names_match_by_casefold_not_just_lower_case(tmp_path: Path) -> None:
+    borrowers, _ = _list(tmp_path)
+    seed = _seed(["Frau Straße"])
+
+    assert asyncio.run(borrowers.resolve("frau  STRASSE", seed)) == "Frau Straße"
+    assert asyncio.run(borrowers.suggest("strasse", seed)) == ["Frau Straße"]
+
+
 def test_remove_drops_the_name_for_good_even_a_seeded_one(tmp_path: Path) -> None:
     borrowers, _ = _list(tmp_path)
     seed = _seed(["Jonas", "Ben"])

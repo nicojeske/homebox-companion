@@ -68,7 +68,7 @@ from PIL import Image
 
 from homebox_companion import HomeboxClient, ItemCreate
 from homebox_companion.ai.images import compress_image_for_upload, encode_image_bytes_to_data_uri
-from server.services.entity_writes import entity_update_payload
+from homebox_companion.homebox.payloads import entity_update_payload
 from server.services.item_fields import merge_custom_fields
 from tests.conftest import ASSETS_DIR
 

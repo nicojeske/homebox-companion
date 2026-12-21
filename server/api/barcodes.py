@@ -13,8 +13,9 @@ from fastapi import APIRouter, Depends, Query
 
 from homebox_companion import HomeboxClient
 from server.services.barcode_lookup import BarcodeLookup, LookupResult
+from server.services.companion_fields import BARCODE_FIELD
 from server.services.entity_paths import fetch_ancestors
-from server.services.product_barcodes import BARCODE_FIELD, normalized_or_422
+from server.services.product_barcodes import normalized_or_422
 
 from ..dependencies import get_barcode_lookup, get_client, get_token, require_auth
 from ..schemas.barcodes import BarcodeMatch, BarcodeMatchesResponse

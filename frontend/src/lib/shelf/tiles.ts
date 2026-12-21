@@ -160,6 +160,7 @@ export function removeTile(record: ShelfSessionRecord, tileId: string): string[]
 	if (!tile) return [];
 	record.tiles = record.tiles.filter((t) => t.id !== tileId);
 	record.cards = record.cards.filter((c) => c.tileId !== tileId);
+	record.leftOut = record.leftOut.filter((e) => e.card.tileId !== tileId);
 	if (record.marks.tile === tileId) markNewestOneThing(record);
 	return [...tile.photoIds];
 }

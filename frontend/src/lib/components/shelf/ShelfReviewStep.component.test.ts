@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	toast: vi.fn(),
 	retry: vi.fn(async (_id: string): Promise<string> => 'cards'),
+	goToStep: vi.fn(async () => {}),
 }));
+
+vi.mock('$lib/shelf/navigate', () => ({ goToStep: mocks.goToStep }));
 
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
 vi.mock('$lib/stores/locations.svelte', () => ({
@@ -135,5 +138,45 @@ describe('ShelfReviewStep', () => {
 		render(ShelfReviewStep);
 		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 		await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
+	});
+
+	describe('left out', () => {
+		const two = () =>
+			s.update((r) => {
+				const a = addTile(r, 'p1');
+				setTileResult(r, a.id, { cards: [card(a.id, 'Hinge'), card(a.id, 'Screw')] });
+			});
+
+		it('x leaves a card out with an Undo toast and lists it as removed', async () => {
+			two();
+			render(ShelfReviewStep);
+			await fireEvent.click(screen.getByRole('button', { name: 'Leave out card 1' }));
+			await waitFor(() => expect(s.record!.cards).toHaveLength(1));
+			expect(screen.getByRole('heading', { name: '1 item' })).toBeInTheDocument();
+			expect(screen.getByText('Left out · 1')).toBeInTheDocument();
+			expect(screen.getByText('removed')).toBeInTheDocument();
+			const [, , , options] = mocks.toast.mock.calls.at(-1)!;
+			expect(options.action.label).toBe('Undo');
+			options.action.run();
+			await waitFor(() => expect(s.record!.cards.map((c) => c.id)).toEqual(['c-Hinge', 'c-Screw']));
+			expect(screen.queryByText(/Left out ·/)).not.toBeInTheDocument();
+		});
+
+		it('Put back restores the card at its list position', async () => {
+			two();
+			render(ShelfReviewStep);
+			await fireEvent.click(screen.getByRole('button', { name: 'Leave out card 1' }));
+			await screen.findByText('Left out · 1');
+			await fireEvent.click(screen.getByRole('button', { name: 'Put back' }));
+			await waitFor(() => expect(s.record!.leftOut).toHaveLength(0));
+			expect(s.record!.cards.map((c) => c.id)).toEqual(['c-Hinge', 'c-Screw']);
+		});
+
+		it('+ More photos goes back to Capture', async () => {
+			two();
+			render(ShelfReviewStep);
+			await fireEvent.click(screen.getByRole('button', { name: /More photos/ }));
+			expect(mocks.goToStep).toHaveBeenCalledWith('capture');
+		});
 	});
 });

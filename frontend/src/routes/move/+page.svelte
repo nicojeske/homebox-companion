@@ -13,6 +13,7 @@
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import { entities } from '$lib/api/entities';
 	import { printer } from '$lib/api/printer';
+	import { destinationText } from '$lib/move/destinationText';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { classifyMoveCode } from '$lib/scan/moveCode';
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
@@ -109,13 +110,23 @@
 	async function pick(locationId: string): Promise<boolean> {
 		return task.setLocation(locationId);
 	}
+
+	async function set(destination: Parameters<MoveTask['setDestination']>[0]): Promise<boolean> {
+		await task.setDestination(destination);
+		showToast(`Destination: ${destinationText(destination).title}`, 'success');
+		return true;
+	}
 </script>
 
 <AppContainer>
 	<div class="flex flex-col gap-lg pb-section pt-sm">
 		<h1 class="sr-only">Move things</h1>
 
-		<DestinationDivider path={task.destinationPath} onclick={() => (pickerOpen = true)} />
+		<DestinationDivider
+			path={task.destinationPath}
+			detail={task.destinationText?.detail}
+			onclick={() => (pickerOpen = true)}
+		/>
 
 		{#if stripOpen}
 			<CameraStrip queued={task.queuedCount} onclose={() => (stripOpen = false)} />
@@ -182,8 +193,10 @@
 
 <DestinationPickerSheet
 	bind:open={pickerOpen}
-	currentId={task.destination?.id ?? null}
+	currentId={task.location?.id ?? null}
+	destination={task.destination}
 	onpick={pick}
+	onset={set}
 />
 
 <ConfirmDialog

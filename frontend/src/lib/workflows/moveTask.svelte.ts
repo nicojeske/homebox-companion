@@ -13,6 +13,7 @@
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { safeReturnTo } from '$lib/navigation/returnTo';
 import type { MoveCode } from '$lib/scan/moveCode';
+import { destinationShort, destinationText, type MoveDestination } from '$lib/move/destinationText';
 import type { Destination, WriteOutcome } from '$lib/services/destinationWriter';
 import type { UndoEntry, UndoEntryInput, UndoStore } from '$lib/services/undoStore.svelte';
 
@@ -64,7 +65,7 @@ interface SessionRow {
 	name: string;
 	photoId: string | null;
 	/** The Destination the row was filed under (Retry writes to this one). */
-	under: LocationDestination;
+	under: MoveDestination;
 	status: LogRow['status'];
 	label: string;
 	reason: string;
@@ -97,16 +98,28 @@ export class MoveTask {
 		this.#deps = deps;
 	}
 
-	/** The Destination (a location for now), or null before one is set. */
-	get destination(): LocationDestination | null {
+	/** The Destination (a location, Lend to or Gone), or null before one is set. */
+	get destination(): MoveDestination | null {
 		const d = this.#deps.store.destination;
+		return d?.kind === 'location' || d?.kind === 'lend' || d?.kind === 'gone' ? d : null;
+	}
+
+	/** The Destination's location, for the picker's "here"; null for Lend to and Gone. */
+	get location(): LocationDestination | null {
+		const d = this.destination;
 		return d?.kind === 'location' ? d : null;
 	}
 
 	/** "Home › Garage": the full path of the Destination. */
 	get destinationPath(): string {
+		return this.destinationText?.title ?? '';
+	}
+
+	/** The divider's words: its title and, for Lend to and Gone, the line under it. */
+	get destinationText(): { title: string; detail: string | null } | null {
 		const d = this.destination;
-		return d ? [...(d.path ?? this.#path), d.name].join(' › ') : '';
+		if (!d) return null;
+		return destinationText(d.kind === 'location' ? { ...d, path: d.path ?? this.#path } : d);
 	}
 
 	/** "Waiting for a destination", newest first like the rest of the log. */
@@ -188,6 +201,12 @@ export class MoveTask {
 		}
 	}
 
+	/** Make Lend to a Borrower or Gone for a reason the Destination (the picker's other tabs). */
+	async setDestination(destination: Exclude<MoveDestination, LocationDestination>): Promise<void> {
+		await this.#deps.store.setDestination(destination);
+		this.#fileWaiting();
+	}
+
 	async undo(key: string): Promise<void> {
 		const entryId = this.#session.find((r) => r.key === key)?.entryId ?? key;
 		const result = await this.#deps.store.undo(entryId);
@@ -205,7 +224,7 @@ export class MoveTask {
 		if (!row) {
 			// A failed row from an earlier visit is retried as part of this one.
 			const entry = this.#deps.store.moveLog.find((e) => e.id === key);
-			if (entry?.status !== 'failed' || entry.under?.kind !== 'location') return;
+			if (entry?.status !== 'failed' || !entry.under) return;
 			row = {
 				key: `row-${++this.#seq}`,
 				itemId: entry.itemId,
@@ -257,7 +276,7 @@ export class MoveTask {
 
 	#file(
 		item: { itemId: string; name: string; photoId: string | null },
-		under: LocationDestination
+		under: MoveDestination
 	): void {
 		const row: SessionRow = {
 			key: `row-${++this.#seq}`,
@@ -304,6 +323,7 @@ export class MoveTask {
 			await this.#settle(row, {
 				status: 'done',
 				label: outcome.label,
+				destination: destinationShort(row.under),
 				snapshot: outcome.snapshot,
 			});
 			row.status = 'done';
@@ -325,7 +345,7 @@ export class MoveTask {
 			itemId: row.itemId,
 			name: row.name,
 			photoId: row.photoId,
-			destination: row.under.name,
+			destination: destinationShort(row.under),
 			under: $state.snapshot(row.under) as Destination,
 			reason: '',
 			...outcome,
@@ -360,7 +380,7 @@ export class MoveTask {
 				itemId: row.itemId,
 				name: row.name,
 				photoId: row.photoId,
-				destination: row.under.name,
+				destination: destinationShort(row.under),
 				status: row.status,
 				label: row.label,
 				reason: row.reason,

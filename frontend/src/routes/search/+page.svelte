@@ -36,15 +36,16 @@
 	import { device } from '$lib/stores/device.svelte';
 	import { searchKey } from '$lib/search/params';
 	import BulkDeleteSheet from '$lib/components/state-sheets/BulkDeleteSheet.svelte';
-	import GoneSheet from '$lib/components/state-sheets/GoneSheet.svelte';
+	import BulkStateSheets from '$lib/components/selection/BulkStateSheets.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
 	import AddTagSheet from '$lib/components/state-sheets/AddTagSheet.svelte';
 	import RemoveTagSheet from '$lib/components/state-sheets/RemoveTagSheet.svelte';
 	import {
 		addTagSpec,
 		deleteSpec,
-		goneSpec,
 		moveSpec,
+		notGoneSpec,
+		returnedSpec,
 		removeTagSpec,
 		tagsOn,
 		type BulkActionSpec,
@@ -74,6 +75,7 @@
 	const selection = new Selection<SearchHit>();
 
 	let movePicking = $state(false);
+	let lending = $state(false);
 	let addTagPicking = $state(false);
 	let removeTagPicking = $state(false);
 	let deleting = $state(false);
@@ -115,6 +117,9 @@
 			);
 		}
 		if (id === 'gone') goneOpen = true;
+		if (id === 'lend') lending = true;
+		if (id === 'returned') propose(returnedSpec());
+		if (id === 'notGone') propose(notGoneSpec());
 		if (id === 'delete') deleting = true;
 	};
 
@@ -270,12 +275,9 @@
 	}}
 />
 
-<GoneSheet
-	bind:open={goneOpen}
-	itemName="{selection.count} {selection.count === 1 ? 'item' : 'items'}"
-	withPrice={false}
-	ongone={async (input) => {
-		propose(goneSpec(input));
-		return true;
-	}}
+<BulkStateSheets
+	bind:lend={lending}
+	bind:gone={goneOpen}
+	count={selection.count}
+	onpropose={propose}
 />

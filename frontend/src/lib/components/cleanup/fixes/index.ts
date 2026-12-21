@@ -7,7 +7,7 @@ import NotTaggedFix from './NotTaggedFix.svelte';
 import NoPhotoFix from './NoPhotoFix.svelte';
 import MoveFix from './MoveFix.svelte';
 import RenameFix from './RenameFix.svelte';
-import SharedAssetIdFix from './SharedAssetIdFix.svelte';
+import ChooseCarrierFix from './ChooseCarrierFix.svelte';
 import type { FixRegistry } from './types';
 
 export const FIXES: FixRegistry = {
@@ -32,6 +32,6 @@ export const FIXES: FixRegistry = {
 			look.sharedAssetId
 				? `${look.sharedAssetId.assetId} is on ${look.sharedAssetId.count} things, but only one carries the printed tag.`
 				: 'This asset ID is on more than one thing.',
-		fix: SharedAssetIdFix,
+		fix: ChooseCarrierFix,
 	},
 };

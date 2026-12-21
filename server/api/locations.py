@@ -121,6 +121,7 @@ async def get_location_page(
         raise HTTPException(status_code=404, detail="Location not found")  # an item, or gone from the index
     problem_rows = await cleanup.item_rows(index, location_id)
     problems_of = Counter(row.item_id for row in problem_rows)
+    to_fix_inside = Counter(place for row in problem_rows for place in row.inside)
     path = [ItemPathSegment(id=seg.id, name=seg.name) for seg in here.path] if here else []
     tiles = sorted(
         (f for f in facts.values() if f.location.parent_id == location_id), key=lambda f: f.location.name.casefold()
@@ -174,7 +175,7 @@ async def get_location_page(
                 id=f.location.id,
                 name=f.location.name,
                 nestedCount=f.nested_count,
-                toFix=sum(1 for row in problem_rows if f.location.id in row.inside),
+                toFix=to_fix_inside[f.location.id],
                 catchAll=f.catch_all,
                 photos=[LocationPhoto(itemId=p.item_id, imageId=p.image_id) for p in f.photos],
             )

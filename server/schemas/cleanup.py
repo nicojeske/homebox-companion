@@ -11,7 +11,7 @@ from server.services.dismissals import Dismissal, dismissal
 from server.services.item_problems import ItemProblem
 
 GroupKind = Literal["duplicate", "location", "messy_tag", "shared_asset_id"]
-"""The desk kinds that are lists of groups (``services.cleanup.GROUP_KINDS``); a new one is added here."""
+"""The desk kinds that are lists of groups (the keys of ``Cleanup``'s groups); a new one is added here."""
 
 
 class RoomCountModel(BaseModel):

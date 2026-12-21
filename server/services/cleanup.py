@@ -43,11 +43,10 @@ from .messy_tags import TagGroup, messy_tags
 from .shared_asset_ids import shared_asset_ids
 
 __all__ = [
-    "GROUP_KINDS",
     "NO_ROOM",
     "Cleanup",
     "Group",
-    "ItemState",
+    "ProblemsOfItem",
     "Member",
     "Overview",
     "PlaceMember",
@@ -58,8 +57,6 @@ __all__ = [
 NO_ROOM = "none"
 """The ``room`` of items whose location chain reaches no Room (no location at all)."""
 NO_ROOM_NAME = "No room"
-GROUP_KINDS = ("duplicate", "location", "messy_tag", "shared_asset_id")
-"""The kinds of ``Cleanup.groups`` (a desk kind's groups), by the server's name for them."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,7 +147,7 @@ class Overview:
 
 
 @dataclass(frozen=True, slots=True)
-class ItemState:
+class ProblemsOfItem:
     """One item's problems: ``open`` as findings, ``dismissed`` as kinds, and the ids of the
     Likely duplicate group it is in (itself included; empty when in none)."""
 
@@ -170,7 +167,7 @@ class Snapshot:
 
     rows: dict[str, list[ProblemRow]]
     groups: dict[str, list[Group | TagGroup]]
-    items: dict[str, ItemState]
+    items: dict[str, ProblemsOfItem]
     dismissed: list[Dismissal]
 
 
@@ -241,15 +238,15 @@ class Cleanup:
         return [row for kind in ITEM_PROBLEMS for row in _scoped(snapshot.rows.get(kind, []), scope)]
 
     async def groups(self, index: SearchIndex, kind: str, *, scope: str | None = None) -> list[Group | TagGroup]:
-        """The open groups of a desk ``kind`` (``GROUP_KINDS``; unknown kind: none) with a member
+        """The open groups of a desk ``kind`` (``GroupKind`` in ``schemas.cleanup``; unknown kind: none) with a member
         inside ``scope`` (a location id, nested), in list order."""
         return _scoped((await self._snapshot(index)).groups.get(kind, []), scope)
 
-    async def item(self, index: SearchIndex, item_id: str) -> ItemState | None:
+    async def item(self, index: SearchIndex, item_id: str) -> ProblemsOfItem | None:
         """The item's open and dismissed problems; ``None`` when the index lacks it."""
         if item_id not in index.items:
             return None
-        return (await self._snapshot(index)).items.get(item_id, ItemState())
+        return (await self._snapshot(index)).items.get(item_id, ProblemsOfItem())
 
     async def dismissed(self, index: SearchIndex) -> list[Dismissal]:
         """The dismissals in effect, of every kind."""
@@ -317,9 +314,9 @@ def _build(
     held = {entry.key for entry in dismissed}
     names = name_counts(index)
     rows: dict[str, list[ProblemRow]] = {kind: [] for kind in ITEM_PROBLEMS}
-    items: dict[str, ItemState] = {}
+    items: dict[str, ProblemsOfItem] = {}
     for item in sorted(index.items.values(), key=lambda i: (i.name.casefold(), i.id)):
-        state = ItemState()
+        state = ProblemsOfItem()
         for finding in item_findings(index, item, flagged, names):
             if (finding.kind, (item.id,)) in held:
                 state.dismissed.append(finding.kind)
@@ -338,7 +335,7 @@ def _build(
     for group in duplicates:
         ids = tuple(member.item_id for member in group.members)
         for member in ids:
-            items[member] = replace(items.get(member, ItemState()), duplicate_group=ids)
+            items[member] = replace(items.get(member, ProblemsOfItem()), duplicate_group=ids)
     for asset_id, holders in shared_asset_ids(index, locations).items():
         is_dismissed = ("shared_asset_id", (asset_id,)) in held
         members = tuple(
@@ -352,7 +349,7 @@ def _build(
         for member in members:
             if not member.is_location:
                 items[member.item_id] = replace(
-                    items.get(member.item_id, ItemState()),
+                    items.get(member.item_id, ProblemsOfItem()),
                     shared_asset_id=asset_id,
                     shared_with=len(members),
                     shared_dismissed=is_dismissed,

@@ -27,7 +27,6 @@ from pydantic import Field, field_validator
 from ..homebox.payloads import entity_update_payload
 from ..homebox.views import ItemView, LocationView, add_tree_urls
 from ..search import SearchQuery, search
-from ..search.matching import fold
 from ..search.query import StateFilter, TagMode
 from .item_search import SearchRefused, current_search_index, item_entry, resolve_location, resolve_tags
 from .item_states import GoneDetails, GoneReason, ItemStateRefused, ItemStates, StateChanged, current_item_states
@@ -271,8 +270,8 @@ class ListItemsTool:
     description: str = (
         "List items in the inventory, A-Z by name, with optional filters (from the app's search index). "
         "Set page_size to the user's requested count (e.g., 'list 100 items' -> page_size=100). "
-        "A location filter includes its nested locations. state: 'any' (default; Gone items are not listed), "
-        "'lent' (items lent out) or 'gone' (archived items). "
+        "A location filter includes its nested locations. state: 'any' (default; Gone items included, "
+        "listed after every item that isn't gone), 'lent' (items lent out) or 'gone' (archived items). "
         "For text-based searches, use search_items instead. Every item carries its state "
         "(lent: to whom, since when, due back, overdue; gone: reason); call get_item for full details."
     )
@@ -300,7 +299,7 @@ class ListItemsTool:
         )
         state: StateFilter = Field(
             default="any",
-            description="'any' (default; not gone), 'lent' (lent out) or 'gone' (archived).",
+            description="'any' (default; gone items included, listed last), 'lent' (lent out) or 'gone' (archived).",
         )
         page: int | None = Field(
             default=None,
@@ -327,25 +326,24 @@ class ListItemsTool:
         try:
             index = await current_search_index(client, token)
             location = params.location_id or params.location_name
+            page = max(params.page or 1, 1)
             query = SearchQuery(
-                limit=len(index.items) + 1,
+                offset=(page - 1) * params.page_size,
+                limit=max(params.page_size, 1),
                 tags=resolve_tags(index, params.tag_ids or []),
                 tag_mode=params.tag_mode,
                 location=resolve_location(index, location) if location else None,
                 state=params.state,
                 today=current_today(),
+                order="az",
             )
         except SearchRefused as refused:
             return ToolResult(success=False, error=str(refused))
 
-        hits = search(index, query).hits
-        if params.state == "any":
-            hits = [hit for hit in hits if not hit.item.gone]
-        hits = sorted(hits, key=lambda hit: (fold(hit.item.name), hit.item.id))  # A-Z whatever the state
-        page = max(params.page or 1, 1)
-        shown = hits[(page - 1) * params.page_size : page * params.page_size]
+        found = search(index, query)
+        shown = found.hits
         items = [item_entry(index, hit, compact=params.compact) for hit in shown]
-        logger.debug(f"list_items returned {len(items)} of {len(hits)} items (A-Z)")
+        logger.debug(f"list_items returned {len(items)} of {found.total} items (A-Z)")
         return ToolResult(
             success=True,
             data={
@@ -353,7 +351,7 @@ class ListItemsTool:
                 "pagination": {
                     "page": page,
                     "page_size": params.page_size,
-                    "total": len(hits),
+                    "total": found.total,
                     "items_returned": len(items),
                 },
                 **_building(index),

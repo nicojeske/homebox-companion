@@ -212,3 +212,20 @@ async def test_route_takes_filters_and_today_and_returns_places_and_loans(tmp_pa
         "path": [{"id": "garage", "name": "Garage"}],
         "itemCount": 4,
     }
+
+
+@pytest.mark.asyncio
+async def test_the_a_to_z_order_lists_gone_items_last_and_pages() -> None:
+    homebox = FakeHomebox()
+    homebox.add_item("b", "banana")
+    homebox.add_item("a", "Apple", archived=True)
+    homebox.add_item("c", "Cherry")
+    homebox.add_item("d", "date")
+    index = SearchIndex("g")
+    await index.refresh(homebox, "t")
+
+    first = search(index, SearchQuery(order="az", limit=2))
+    second = search(index, SearchQuery(order="az", offset=2, limit=2))
+
+    assert [hit.item.name for hit in first.hits + second.hits] == ["banana", "Cherry", "date", "Apple"]
+    assert first.total == 4

@@ -40,6 +40,7 @@ _GONE_DATE = "Gone date"
 
 type TagMode = Literal["all", "any"]
 type StateFilter = Literal["any", "lent", "gone"]
+type ListOrder = Literal["default", "az"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +58,9 @@ class SearchQuery:
     """``lent``: items with a loan (not gone); ``gone``: archived items."""
     today: date | None = None
     """The device's date, for overdue loans (the server's date when ``None``; the API always passes it)."""
+    order: ListOrder = "default"
+    """Without a typed query: ``default`` orders as Search does (see ``search``); ``az`` lists A-Z
+    by name whatever the filters, gone items after every item that isn't (chat's ``list_items``)."""
 
     @property
     def filtered(self) -> bool:
@@ -203,7 +207,9 @@ def search(index: SearchIndex, query: SearchQuery) -> SearchResult:
     allowed = _filter(index, query)
     if not terms:
         items = [item for item in index.items.values() if allowed is None or item.id in allowed]
-        if allowed is None:
+        if query.order == "az":
+            items = sorted(_az(items), key=lambda item: item.gone)
+        elif allowed is None:
             items = _newest_first(items)
         elif query.state == "lent":
             items = _lent_order(items, query.today or date.today())

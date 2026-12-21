@@ -30,6 +30,10 @@ export default defineConfig({
 		// Keep transformed modules on disk (node_modules/.vitest-cache) so reruns skip the
 		// transform step, which dominates a run.
 		fsModuleCache: true,
+		// Vitest defaults to one worker per core minus one (31 on a 32-core box), each
+		// 300-500 MB: a few parallel runs exhaust RAM. Four is plenty for this suite;
+		// `--maxWorkers=<n>` on the command line still overrides it.
+		maxWorkers: 4,
 		projects: [
 			{
 				// Pure logic and stores: node, fast.

@@ -137,3 +137,28 @@ async def test_the_current_group_is_asked_once_per_token_and_requested_group() -
         await client.current_group_id("t")
 
     assert asked == [None, "group-2", "not-mine"]
+
+
+@pytest.mark.asyncio
+async def test_each_token_keeps_its_own_group_after_other_users_log_in() -> None:
+    # Homebox 0.26 answers a login with ``hb.auth.token`` cookies and, given such a cookie,
+    # acts as its user whatever the bearer token says (seen live: spec #41 cross-user leak).
+    def homebox(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/users/login"):
+            user = "alice" if b"alice" in request.read() else "bob"
+            return httpx.Response(
+                200,
+                json={"token": f"Bearer token-{user}", "expiresAt": "2099-01-01T00:00:00Z"},
+                headers={"Set-Cookie": f"hb.auth.token=token-{user}; Path=/; HttpOnly"},
+            )
+        cookie = request.headers.get("Cookie", "")
+        user = cookie.removeprefix("hb.auth.token=token-") if cookie else request.headers["Authorization"][13:]
+        return httpx.Response(200, json={"id": f"group-{user}", "name": f"{user}'s Home"})
+
+    client = _client(homebox)
+
+    alice = (await client.login("alice", "pw"))["token"]
+    bob = (await client.login("bob", "pw"))["token"]
+
+    assert await client.current_group_id(alice) == "group-alice"
+    assert await client.current_group_id(bob) == "group-bob"

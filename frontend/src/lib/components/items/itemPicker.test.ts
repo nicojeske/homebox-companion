@@ -4,6 +4,7 @@ import {
 	fromSearch,
 	notTaggedFirst,
 	notTaggedMark,
+	titleMatchFirst,
 	replaceQuestion,
 	type PickerItem,
 } from './itemPicker';
@@ -83,5 +84,30 @@ describe('projections', () => {
 				],
 			})
 		).toEqual({ id: 'y', name: 'Saw', assetId: null, thumbnailId: null, sub: 'Shed › Box' });
+	});
+});
+
+describe('titleMatchFirst', () => {
+	const named = (id: string, name: string): PickerItem => ({ ...item(id, null), name });
+	const list = [
+		named('a', 'Cordless Drill'),
+		named('b', 'Stabilo Point 88 pens'),
+		named('c', 'Pen holder'),
+		named('d', 'Stabilo markers'),
+	];
+
+	it('puts items sharing words with the title first, most shared first', () => {
+		const ranked = titleMatchFirst('STABILO Point 88 Fineliner')(list, '');
+		expect(ranked.map((i) => i.id)).toEqual(['b', 'd', 'a', 'c']);
+	});
+
+	it('keeps the order when nothing matches or there is no title', () => {
+		expect(titleMatchFirst('Garden hose')(list, '').map((i) => i.id)).toEqual(['a', 'b', 'c', 'd']);
+		expect(titleMatchFirst(null)(list, '').map((i) => i.id)).toEqual(['a', 'b', 'c', 'd']);
+	});
+
+	it('does not change its input', () => {
+		titleMatchFirst('stabilo')(list, '');
+		expect(list.map((i) => i.id)).toEqual(['a', 'b', 'c', 'd']);
 	});
 });

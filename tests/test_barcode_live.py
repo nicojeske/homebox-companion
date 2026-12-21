@@ -44,6 +44,7 @@ import pytest_asyncio
 
 from homebox_companion import HomeboxClient, ItemCreate
 from server.api.barcodes import items_with_barcode
+from server.api.item_barcode import PutBarcodeRequest, RestoreBarcodeRequest, put_item_barcode, restore_item_barcode
 from server.services.barcode_lookup import UPCITEMDB_TRIAL_URL
 from server.services.product_barcodes import merge_barcode_field
 
@@ -152,6 +153,31 @@ async def test_merged_barcode_write_keeps_every_other_field_id_and_value(probe: 
     assert {field["name"]: field["textValue"] for field in after["fields"]} == {"Barcode": CODE, "Colour": "Azure"}
     matched = await client.list_items(token, custom_fields={"Barcode": CODE})
     assert "Barcode probe shorter" in _names(matched)
+
+
+@pytest.mark.asyncio
+async def test_put_and_undo_through_the_routes_keep_field_ids_and_make_the_item_findable(probe: _Probe) -> None:
+    client, token = probe.client, probe.token
+    item_id = probe.ids["shorter"]  # carries Barcode=<shorter> and Colour=Azure
+    before = await client.get_item(token, item_id)
+    ids_before = {field["name"]: field["id"] for field in before["fields"]}
+    new_code = "4260998877664"
+
+    write = await put_item_barcode(item_id, PutBarcodeRequest(code=new_code, replace=True), token, client)
+    after = await client.get_item(token, item_id)
+    assert write.previousCode == CODE[:-1]
+    assert {field["name"]: field["id"] for field in after["fields"]} == ids_before
+    found = await items_with_barcode(new_code, token, client)
+    assert [match.id for match in found.items] == [item_id]
+
+    request = RestoreBarcodeRequest.model_validate({"code": new_code, "previousCode": write.previousCode})
+    await restore_item_barcode(item_id, request, token, client)
+    restored = await client.get_item(token, item_id)
+    assert {field["name"]: field["textValue"] for field in restored["fields"]} == {
+        "Barcode": CODE[:-1],
+        "Colour": "Azure",
+    }
+    assert {field["name"]: field["id"] for field in restored["fields"]} == ids_before
 
 
 @pytest.mark.asyncio

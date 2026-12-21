@@ -53,6 +53,11 @@
 		/** Leave out this location and everything inside it (a location's own Inside picker). */
 		excludeId?: string | null;
 		/**
+		 * Leave out the Catch-all locations and everything in them (Cleanup's Move: an item moved
+		 * there is still In a catch-all), and turn down a scanned code of one.
+		 */
+		excludeCatchAll?: boolean;
+		/**
 		 * Offers a first row "Top level"; choosing it calls this instead of `onpick`, resolving
 		 * true when it was done.
 		 */
@@ -75,6 +80,7 @@
 		taskLabel = 'Moving',
 		allowCreate = true,
 		excludeId = null,
+		excludeCatchAll = false,
 		ontoplevel,
 		tabs,
 		alternate,
@@ -89,7 +95,9 @@
 	let saving = $state(false);
 	const insidePath = $derived(insideId ? (locationStore.pathOf(insideId) ?? '') : '');
 	const canCreate = $derived(allowCreate && query.trim() !== '');
-	const rows = $derived(pickerRows(locationStore.flatList, query, currentId, excludeId));
+	// The flagged locations and what is inside them, from the Search index (the tree has no flag).
+	let flagged = $state<ReadonlySet<string>>(new Set());
+	const rows = $derived(pickerRows(locationStore.flatList, query, currentId, excludeId, flagged));
 
 	// The tree is loaded once per session; open the sheet with a reset search.
 	$effect(() => {
@@ -97,7 +105,18 @@
 		query = '';
 		creating = false;
 		if (locationStore.flatList.length === 0) void locationNavigator.loadTree();
+		if (excludeCatchAll) void loadFlagged();
 	});
+
+	async function loadFlagged(): Promise<void> {
+		try {
+			const { locations: all } = await locations.overview();
+			const roots = new Set(all.filter((l) => l.catchAll).map((l) => l.id));
+			flagged = new Set(all.filter((l) => l.path.some((s) => roots.has(s.id))).map((l) => l.id));
+		} catch {
+			// The server refuses a Move to a catch-all by showing it as one; the list stays whole.
+		}
+	}
 
 	function startCreate(): void {
 		newName = query.trim();
@@ -146,6 +165,10 @@
 					const found = await locationFromCode(code, entities);
 					if ('notForTask' in found) return found;
 					if (busy) return false;
+					if (flagged.has(found.locationId)) {
+						showToast('That is a catch-all location. Pick another.', 'warning');
+						return false;
+					}
 					if (found.locationId === currentId && !herePickable) {
 						showToast(`${itemName} is already there`, 'warning');
 						return false;
@@ -288,6 +311,7 @@
 		itemName=""
 		currentId={insideId}
 		{excludeId}
+		{excludeCatchAll}
 		herePickable
 		allowCreate={false}
 		title="Inside"

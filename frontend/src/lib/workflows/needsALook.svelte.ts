@@ -1,0 +1,122 @@
+/**
+ * The Needs a look block's state (spec #45): one item's open and dismissed problems, Dismiss with
+ * its Undo and Restore. The block (`components/cleanup/NeedsALook.svelte`) is a view of it; it is
+ * the same for the item page's strip, Search's detail pane and Cleanup's fix pane, so it keys on
+ * an item id and knows nothing of where it is shown. `onchange` tells the host a dismissal or
+ * restore happened (Cleanup re-reads its list). A fix itself is a component in
+ * `components/cleanup/fixes/`; it needs nothing here.
+ */
+import { cleanup, type Dismissal } from '$lib/api/cleanup';
+import { items, type ItemProblem, type ItemProblems, type VagueReason } from '$lib/api/items';
+import { cleanupCounts } from '$lib/cleanup/counts.svelte';
+import { kindOfProblem } from '$lib/cleanup/kinds';
+import { undoableToast } from '$lib/services/undoableToast';
+
+export interface NeedsALookDeps {
+	problems(itemId: string): Promise<ItemProblems>;
+	dismissals: {
+		add(list: Dismissal[]): Promise<unknown>;
+		remove(list: Dismissal[]): Promise<unknown>;
+	};
+	counts: { refresh(): Promise<void> };
+	undoToast(message: string, undo: { run: () => Promise<unknown>; undone: string }): unknown;
+}
+
+const defaultDeps: NeedsALookDeps = {
+	problems: (id) => items.problems(id),
+	dismissals: {
+		add: (list) => cleanup.dismissals.add(list),
+		remove: (list) => cleanup.dismissals.remove(list),
+	},
+	counts: cleanupCounts,
+	undoToast: undoableToast,
+};
+
+export class NeedsALook {
+	itemId = $state<string | null>(null);
+	/** In the server's order. */
+	open = $state<ItemProblem[]>([]);
+	dismissed = $state<ItemProblem[]>([]);
+	catchAll = $state<{ id: string; name: string } | null>(null);
+	vagueReason = $state<VagueReason | null>(null);
+	status = $state<'idle' | 'ready' | 'error'>('idle');
+
+	/** Bumped by each load so an answer that comes late is dropped. */
+	#generation = 0;
+
+	constructor(
+		private deps: NeedsALookDeps = defaultDeps,
+		private onchange?: () => void
+	) {}
+
+	/** Read the item's problems; a failure leaves the block empty (the page does not need it). */
+	async load(itemId: string): Promise<void> {
+		const mine = ++this.#generation;
+		if (itemId !== this.itemId) this.#clear();
+		this.itemId = itemId;
+		try {
+			const answer = await this.deps.problems(itemId);
+			if (mine !== this.#generation) return;
+			this.open = answer.problems;
+			this.dismissed = answer.dismissed ?? [];
+			this.catchAll = answer.catchAll ?? null;
+			this.vagueReason = answer.vagueReason ?? null;
+			this.status = 'ready';
+		} catch {
+			if (mine !== this.#generation) return;
+			this.#clear();
+			this.status = 'error';
+		}
+	}
+
+	#clear(): void {
+		this.open = [];
+		this.dismissed = [];
+		this.catchAll = null;
+		this.vagueReason = null;
+		this.status = 'idle';
+	}
+
+	/**
+	 * Dismiss one problem with its kind's label: it leaves the open list at once and the toast's
+	 * Undo brings it back. Throws, with everything put back, when the server refuses.
+	 */
+	async dismiss(problem: ItemProblem, itemName: string): Promise<void> {
+		const itemId = this.itemId;
+		if (!itemId) return;
+		const entry: Dismissal = { kind: problem, subject: [itemId] };
+		const [open, dismissed] = [this.open, this.dismissed];
+		this.open = open.filter((p) => p !== problem);
+		this.dismissed = [...dismissed, problem];
+		try {
+			await this.deps.dismissals.add([entry]);
+		} catch (err) {
+			this.open = open;
+			this.dismissed = dismissed;
+			throw err;
+		}
+		void this.deps.counts.refresh();
+		this.onchange?.();
+		this.deps.undoToast(`${kindOfProblem(problem).dismissLabel}: ${itemName}`, {
+			run: async () => {
+				await this.deps.dismissals.remove([entry]);
+				await this.#reloadAfterWrite(itemId);
+			},
+			undone: `Back in Needs a look: ${itemName}`,
+		});
+	}
+
+	/** Bring a dismissed problem back. */
+	async restore(problem: ItemProblem): Promise<void> {
+		const itemId = this.itemId;
+		if (!itemId) return;
+		await this.deps.dismissals.remove([{ kind: problem, subject: [itemId] }]);
+		await this.#reloadAfterWrite(itemId);
+	}
+
+	async #reloadAfterWrite(itemId: string): Promise<void> {
+		void this.deps.counts.refresh();
+		this.onchange?.();
+		if (this.itemId === itemId) await this.load(itemId);
+	}
+}

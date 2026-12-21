@@ -1,16 +1,15 @@
 <script lang="ts">
 	/**
-	 * The fix pane of a Cleanup row (spec #45): the item card, with the row's Dismiss in its kind's
-	 * words. The fixes themselves (the Needs a look block, one at a time, duplicates...) plug in through
-	 * `block`, which draws above the item card for the open row; this ticket leaves it empty. On the
-	 * desk the pane closes with ×; the phone's fix is a pushed screen with Back instead.
+	 * The fix pane of a Cleanup row (spec #45): the item page's body (`ItemView`), whose Needs a
+	 * look block rings the row's problem and carries its Dismiss in the kind's words. More fixes
+	 * (one at a time, duplicates...) plug in through `block`, which draws above the item card for
+	 * the open row. On the desk the pane closes with ×; the phone's fix is a pushed screen with
+	 * Back instead.
 	 */
 	import type { Snippet } from 'svelte';
 	import { X } from 'lucide-svelte';
 	import type { ProblemRow } from '$lib/api/cleanup';
-	import Button from '$lib/components/Button.svelte';
 	import ItemView from '$lib/components/item-page/ItemView.svelte';
-	import { kindOfProblem } from '$lib/cleanup/kinds';
 	import type { ItemDetail } from '$lib/types';
 
 	interface Props {
@@ -30,15 +29,8 @@
 </script>
 
 <div class="flex flex-col gap-md">
-	<div class="flex items-center justify-between gap-md">
-		{#if row}
-			<Button variant="line" size="sm" onclick={() => ondismiss(row)}
-				>{kindOfProblem(row.kind).dismissLabel}</Button
-			>
-		{:else}
-			<span></span>
-		{/if}
-		{#if onclose}
+	{#if onclose}
+		<div class="flex justify-end">
 			<button
 				type="button"
 				onclick={onclose}
@@ -48,8 +40,15 @@
 			>
 				<X size={20} />
 			</button>
-		{/if}
-	</div>
+		</div>
+	{/if}
 	{#if row && block}{@render block(row)}{/if}
-	<ItemView {itemId} layout="pane" {ondeleted} {onchanged} />
+	<ItemView
+		{itemId}
+		layout="pane"
+		{ondeleted}
+		{onchanged}
+		highlight={row?.kind}
+		ondismissproblem={row ? () => ondismiss(row) : undefined}
+	/>
 </div>

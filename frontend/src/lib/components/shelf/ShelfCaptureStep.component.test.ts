@@ -1,12 +1,26 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ toast: vi.fn() }));
+const mocks = vi.hoisted(() => ({ toast: vi.fn(), reason: { value: null as string | null } }));
 
 vi.mock('$lib/api/settings', () => ({
 	getConfig: async () => ({ capture_max_images: 2, capture_max_file_size_mb: 1 }),
 }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
+vi.mock('$lib/workflows/printerSettings.svelte', () => ({
+	printerSettings: {
+		ensureLoaded: async () => {},
+		printDisabledReason: mocks.reason.value,
+		reserve: async () => [1281, 1282],
+	},
+}));
+vi.mock('$lib/workflows/tagPrint.svelte', async (orig) => ({
+	...(await orig<typeof import('$lib/workflows/tagPrint.svelte')>()),
+	tagPrint: {
+		print: async (pairs: Promise<unknown>) => ({ pairs: await pairs }),
+		reprintLastAction: () => ({ label: 'Reprint last', run: () => {} }),
+	},
+}));
 vi.mock('$lib/stores/locations.svelte', () => ({
 	locationStore: { flatList: [{}], pathOf: () => 'Garage › Shelf 2' },
 }));
@@ -99,5 +113,31 @@ describe('ShelfCaptureStep', () => {
 		await waitFor(() =>
 			expect(mocks.toast).toHaveBeenCalledWith('Maximum 2 images allowed', 'warning')
 		);
+	});
+
+	it('Print tag numbers the tile, shows the number and goes away', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await shoot('b.jpg');
+		await screen.findByLabelText(/Tile 2: /);
+		const buttons = screen.getAllByRole('button', { name: 'Print tag' });
+		await fireEvent.click(buttons[1]);
+		await screen.findByText('001-281');
+		expect(screen.getAllByRole('button', { name: 'Print tag' })).toHaveLength(1);
+		expect(mocks.toast).toHaveBeenCalledWith(
+			'Printed 001-281 for tile 2 ·\u00a0spare\u00a0001-282',
+			'success',
+			expect.anything(),
+			expect.anything()
+		);
+	});
+
+	it('Print tag is absent on several-things tiles', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: /);
+		await fireEvent.click(screen.getByLabelText('Tile 1 options'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Several things' }));
+		await waitFor(() => expect(screen.queryByRole('button', { name: 'Print tag' })).toBeNull());
 	});
 });

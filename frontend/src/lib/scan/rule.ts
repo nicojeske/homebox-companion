@@ -6,12 +6,12 @@
  * | Lookup                                 | Decision                                   |
  * |----------------------------------------|--------------------------------------------|
  * | Asset ID held by one item              | The item page (archived items included)    |
- * | Asset ID held by one location          | The location stand-in (Search, Location)   |
+ * | Asset ID held by one location          | The location's page                        |
  * | Asset ID held by two or more           | The asset ID page, shared form (`/tag/..`) |
  * | Asset ID on nothing, tag range, printed| The spare asset tag page (`/tag/..`)       |
  * | Asset ID on nothing, 999-000 and up    | Warning toast, then Search                 |
  * | Asset ID on nothing, not yet printed   | Warning toast, then Search (not while the Next tag number is unset) |
- * | Location / entity URL, found           | The item page or the location stand-in     |
+ * | Location / entity URL, found           | The item page or the location's page      |
  * | Location / entity URL, unknown UUID    | Warning toast, then Search with the raw text |
  * | Product barcode, one item carries it   | The item page (archived items included)    |
  * | Product barcode, otherwise             | The barcode page `/barcode/[code]`         |
@@ -45,7 +45,7 @@ export type ScanLookup =
 /** Where a scan goes. A `warning` is shown as a toast before the navigation. */
 export type ScanDecision =
 	| { open: 'item'; itemId: string }
-	/** The location stand-in: Search with the Location filter set, until the Locations spec. */
+	/** The location's page. */
 	| { open: 'location'; locationId: string; name: string }
 	/** `/tag/[assetId]`: the shared form (two or more holders) or the spare asset tag page. */
 	| { open: 'tag'; assetId: string }

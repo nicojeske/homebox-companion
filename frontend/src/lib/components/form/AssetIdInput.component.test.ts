@@ -62,6 +62,13 @@ describe('AssetIdInput, a number somebody holds', () => {
 		expect(mocks.goto).toHaveBeenCalledWith('/items/h1');
 	});
 
+	it('Open that location goes to the location page', async () => {
+		mocks.checkAssetId.mockResolvedValue(held(true));
+		render(AssetIdInput, { value: '001-044', onChange: vi.fn() });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Open that location' }));
+		expect(mocks.goto).toHaveBeenCalledWith('/locations/h1');
+	});
+
 	it('Move tag here moves it onto the edited item (a location holder too) and asks again', async () => {
 		mocks.checkAssetId.mockResolvedValueOnce(held(true)).mockResolvedValue({ ok: true });
 		render(AssetIdInput, { value: '001-044', onChange: vi.fn(), excludeItemId: 'item-1' });

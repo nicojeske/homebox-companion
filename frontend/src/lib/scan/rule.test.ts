@@ -55,7 +55,7 @@ describe('decideScan: asset IDs', () => {
 		});
 	});
 
-	it('opens the location stand-in when one location holds the asset ID', () => {
+	it('opens the location page when one location holds the asset ID', () => {
 		expect(asset('001-281', [shelf])).toEqual({
 			open: 'location',
 			locationId: 'loc-shelf',
@@ -126,7 +126,7 @@ describe('decideScan: location and entity URLs', () => {
 		).toEqual({ open: 'item', itemId: 'item-drill' });
 	});
 
-	it('opens the location stand-in for an entity that is a location', () => {
+	it('opens the location page for an entity that is a location', () => {
 		expect(
 			decideScan({
 				kind: 'entity',

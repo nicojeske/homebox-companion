@@ -27,7 +27,6 @@
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { resolveNavHref } from '$lib/navigation/config';
-	import { searchHref } from '$lib/search/params';
 	import { AssetIdRefusalCheck, type AssetIdHolder } from '$lib/workflows/assetIdRefusal.svelte';
 	import type { HolderRef } from '$lib/api/entities';
 	import Button from '$lib/components/Button.svelte';
@@ -180,7 +179,7 @@
 		if (!holder) return;
 		if (holder.isLocation) {
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
-			await goto(resolveNavHref(searchHref({ loc: holder.id })));
+			await goto(resolveNavHref(`/locations/${encodeURIComponent(holder.id)}`));
 		} else {
 			await goto(resolve('/items/[id]', { id: holder.id }));
 		}

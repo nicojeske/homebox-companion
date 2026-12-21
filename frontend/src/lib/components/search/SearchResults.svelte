@@ -194,6 +194,7 @@
 					{/snippet}
 					<ItemRow
 						{item}
+						pathLinks
 						href={onopen ? undefined : resolveNavHref(`/items/${item.id}`)}
 						onclick={onopen ? () => onopen(item.id) : undefined}
 						selected={openId === item.id}

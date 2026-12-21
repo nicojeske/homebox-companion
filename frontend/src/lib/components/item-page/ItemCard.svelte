@@ -6,7 +6,8 @@
 	import { isAutoCallNumber } from '$lib/components/callNumber';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { resolveNavHref } from '$lib/navigation/config';
-	import { searchHref } from '$lib/search/params';
+	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
+	import { locationStore } from '$lib/stores/locations.svelte';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import { itemRow } from '$lib/utils/itemRows';
 	import type { ItemDetail } from '$lib/types';
@@ -77,6 +78,19 @@
 
 	/** The path to the item; an item without a path falls back to its parent. */
 	const path = $derived(item.path.length > 0 ? item.path : item.parent ? [item.parent] : []);
+
+	/**
+	 * A path can end in container items, which have no location page. Locations come first, so
+	 * when the parent is a location every segment is one; when it is a container, only the
+	 * segments the location tree knows are (the tree loads once if it has not yet).
+	 */
+	const containerParent = $derived(item.parent?.isLocation === false);
+	$effect(() => {
+		if (containerParent && locationStore.flatList.length === 0) void locationNavigator.loadTree();
+	});
+	function hasPage(id: string): boolean {
+		return !containerParent || locationStore.flatList.some((f) => f.location.id === id);
+	}
 </script>
 
 {#snippet head()}
@@ -138,13 +152,17 @@
 								class="text-ink-pencil"
 								aria-hidden="true"
 							/>{/if}
-						<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
-						<a
-							href={resolveNavHref(searchHref({ loc: place.id }))}
-							class="relative rounded-tag py-xs underline-offset-2 hover:text-ink hover:underline {FOCUS_RING} {TOUCH_HIT_AREA}"
-							>{place.name}</a
-						>
-						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+						{#if hasPage(place.id)}
+							<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
+							<a
+								href={resolveNavHref(`/locations/${encodeURIComponent(place.id)}`)}
+								class="relative rounded-tag py-xs underline-offset-2 hover:text-ink hover:underline {FOCUS_RING} {TOUCH_HIT_AREA}"
+								>{place.name}</a
+							>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
+						{:else}
+							<span>{place.name}</span>
+						{/if}
 					{:else}
 						<span>No location</span>
 					{/each}

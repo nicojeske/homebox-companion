@@ -37,6 +37,11 @@
 		struck?: boolean;
 		/** Truncate the sub-line at its start, keeping its end (the item's own place) in view. */
 		subFromLeft?: boolean;
+		/**
+		 * The sub-line's segments as links (a path of locations). The entry's own link or button
+		 * then covers the row from behind the name, so no link nests inside another.
+		 */
+		subLinks?: { name: string; href: string }[];
 		/** A third line under the sub-line, e.g. a search's match line. */
 		detail?: Snippet;
 	}
@@ -55,30 +60,64 @@
 		stamp = null,
 		struck = false,
 		subFromLeft = false,
+		subLinks,
 		detail,
 	}: Props = $props();
 
 	const tag = $derived(href ? 'a' : onclick ? 'button' : 'div');
+	/** Path links need the row split: a div holds the content, the name carries the entry's link. */
+	const split = $derived(!!subLinks && subLinks.length > 0 && tag !== 'div');
+	const rowClass = $derived(
+		`flex w-full items-center gap-md px-md py-[10px] text-left ${selected ? 'bg-brass-wash' : ''} ${
+			tag === 'div' ? '' : `transition-colors hover:bg-oak-raised/60 ${split ? '' : FOCUS_RING}`
+		}`
+	);
 </script>
+
+{#snippet nameText()}
+	<span class={struck ? 'text-ink-faded line-through decoration-withdrawn-grey' : ''}>{name}</span>
+{/snippet}
+
+{#snippet segments()}
+	{#each subLinks ?? [] as seg, i (i)}
+		{#if i > 0}<span aria-hidden="true"> › </span>{/if}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- the caller resolves href -->
+		<a
+			href={seg.href}
+			class="relative z-10 rounded-tag underline-offset-2 hover:text-ink hover:underline {FOCUS_RING}"
+			>{seg.name}</a
+		>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{/each}
+{/snippet}
 
 <li class="-mx-md">
 	<svelte:element
-		this={tag}
-		href={href || undefined}
-		type={tag === 'button' ? 'button' : undefined}
-		{onclick}
-		role={tag === 'button' ? 'button' : tag === 'a' ? 'link' : undefined}
-		aria-current={selected && tag !== 'div' ? 'true' : undefined}
-		class="flex w-full items-center gap-md px-md py-[10px] text-left {selected
-			? 'bg-brass-wash'
-			: ''} {tag === 'div' ? '' : `transition-colors hover:bg-oak-raised/60 ${FOCUS_RING}`}"
+		this={split ? 'div' : tag}
+		href={!split ? href || undefined : undefined}
+		type={!split && tag === 'button' ? 'button' : undefined}
+		onclick={split ? undefined : onclick}
+		role={!split && tag === 'button' ? 'button' : !split && tag === 'a' ? 'link' : undefined}
+		aria-current={!split && selected && tag !== 'div' ? 'true' : undefined}
+		class="{rowClass} {split ? 'relative' : ''}"
 	>
 		<ItemPhoto src={photo} alt="" size="entry" icon={photoIcon} />
 		<span class="min-w-0 flex-1">
 			<span class="line-clamp-2 font-record text-typed-entry text-ink">
-				<span class={struck ? 'text-ink-faded line-through decoration-withdrawn-grey' : ''}
-					>{name}</span
-				>{#if quantity && quantity > 1}<span
+				{#if split}
+					<!-- The stretched pseudo-element makes the whole row the target, behind the path links. -->
+					<svelte:element
+						this={tag}
+						href={href || undefined}
+						type={tag === 'button' ? 'button' : undefined}
+						{onclick}
+						aria-current={selected ? 'true' : undefined}
+						class="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-brass-ink"
+						>{@render nameText()}</svelte:element
+					>
+				{:else}
+					{@render nameText()}
+				{/if}{#if quantity && quantity > 1}<span
 						class="ml-sm rounded-tag bg-ink-faded px-[6px] py-px align-[2px] font-interface text-caption font-bold text-oak"
 						>{quantity} pcs</span
 					>{/if}
@@ -93,9 +132,13 @@
 					{#if sub && subFromLeft}
 						<!-- rtl puts the ellipsis at the start; bdi keeps the path reading left to right. -->
 						<span class="min-w-0 truncate text-left" dir="rtl" title={sub}
-							><bdi dir="ltr">{sub}</bdi></span
+							><bdi dir="ltr"
+								>{#if split}{@render segments()}{:else}{sub}{/if}</bdi
+							></span
 						>
-					{:else if sub}<span class="min-w-0 truncate">{sub}</span>{/if}
+					{:else if sub}<span class="min-w-0 truncate"
+							>{#if split}{@render segments()}{:else}{sub}{/if}</span
+						>{/if}
 				</span>
 			{/if}
 			{@render detail?.()}

@@ -38,7 +38,14 @@ export interface UndoEntryInput {
 	label: string;
 	/** Where the item was filed (the log's "→ Garage"), when it was filed under a Destination. */
 	destination?: string;
-	snapshot: StateUndo;
+	/** Absent on a row that wrote nothing (no-op, failed): there is nothing to undo. */
+	snapshot?: StateUndo;
+	/** How the row ended; a row stored before this field existed is done. */
+	status?: 'done' | 'noop' | 'failed';
+	/** Why a failed row failed. */
+	reason?: string;
+	/** The Destination a Move row was filed under, so Retry works after a reload. */
+	under?: Destination;
 }
 
 export interface UndoEntry extends UndoEntryInput {
@@ -142,12 +149,22 @@ export class UndoStore {
 		await this.#save();
 	}
 
+	/** Change an entry in place (a failed row retried), keeping its place in the log. */
+	async update(entryId: string, patch: Partial<UndoEntryInput>): Promise<void> {
+		await this.load();
+		const entry = this.#find(entryId);
+		if (!entry) return;
+		Object.assign(entry, patch);
+		await this.#save();
+	}
+
 	/** Write the entry's snapshot back. A failure leaves the entry as it was. */
 	async undo(entryId: string): Promise<UndoResult> {
 		await this.load();
 		const entry = this.#find(entryId);
 		if (!entry) return { ok: false, reason: 'That entry is gone' };
 		if (entry.undone) return { ok: true };
+		if (!entry.snapshot) return { ok: false, reason: 'Nothing to undo' };
 		try {
 			await items.undoState(entry.itemId, $state.snapshot(entry.snapshot), { force: true });
 		} catch (error) {

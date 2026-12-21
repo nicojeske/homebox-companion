@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { Check, ChevronRight, Plus, QrCode } from 'lucide-svelte';
 	import { entities } from '$lib/api/entities';
 	import { locations } from '$lib/api/locations';
@@ -57,6 +57,10 @@
 		 * true when it was done.
 		 */
 		ontoplevel?: () => Promise<boolean>;
+		/** Rendered above the body (the Move task's Location / Lend to / Gone tabs). */
+		tabs?: Snippet;
+		/** Replaces the picker body while set (another tab's form); the sheet and its scan task stay. */
+		alternate?: Snippet;
 	}
 
 	let {
@@ -72,6 +76,8 @@
 		allowCreate = true,
 		excludeId = null,
 		ontoplevel,
+		tabs,
+		alternate,
 	}: Props = $props();
 
 	let query = $state('');
@@ -156,8 +162,11 @@
 
 <Sheet bind:open {title}>
 	<div class="space-y-md">
+		{@render tabs?.()}
 		{#if itemName}<p class="text-label text-ink-faded">{itemName}</p>{/if}
-		{#if creating}
+		{#if alternate}
+			{@render alternate()}
+		{:else if creating}
 			<div class="space-y-xs">
 				<label for="new-location-name" class="block text-label font-bold">Name</label>
 				<input id="new-location-name" class="input" autocomplete="off" bind:value={newName} />

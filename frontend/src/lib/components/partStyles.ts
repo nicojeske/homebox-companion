@@ -27,3 +27,11 @@ export const DASHED_CHIP = `${DASHED_CHIP_LOOK} relative px-md font-semibold tra
 
 /** A lucide icon component, as the parts' `icon` props take it (`icon={Truck}`). */
 export type PartIcon = typeof import('lucide-svelte').Package;
+
+/**
+ * One ruled field line (spec #183): the label sits above the value below 1024px and in a 120px
+ * column from 1024px. Used by the Quick-add form and the item page Details.
+ */
+export const FIELD_LINE = 'grid grid-cols-1 lg:grid-cols-[120px_minmax(0,1fr)] lg:gap-x-0';
+/** The label of a FIELD_LINE: tight above the value on the phone, aligned to the input from 1024px. */
+export const FIELD_LABEL = 'pt-xs text-label text-ink-faded lg:pt-md';

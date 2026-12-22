@@ -8,9 +8,13 @@ const mocks = vi.hoisted(() => ({
 	>,
 	overview: vi.fn(),
 	last: 'loc-last' as string | null,
+	openCamera: vi.fn(),
 	recent: ['loc-rec'],
 }));
 
+vi.mock('$lib/scan/camera/cameraScan.svelte', () => ({
+	cameraScan: { open: mocks.openCamera },
+}));
 vi.mock('$lib/api/entities', () => ({ entities: { get: vi.fn(), holdersOf: vi.fn() } }));
 vi.mock('$lib/api/locations', () => ({
 	locations: { overview: mocks.overview, create: vi.fn() },
@@ -78,6 +82,12 @@ describe('LocationStep', () => {
 		await waitFor(() => expect(screen.getByText('Recent places')).toBeTruthy());
 		await fireEvent.click(screen.getByRole('button', { name: /Attic/ }));
 		expect(onpick).toHaveBeenCalledWith('loc-rec');
+	});
+
+	it('the location code box opens the camera', async () => {
+		render(LocationStep, { preset: null, sessionLocation: null, onpick: vi.fn() });
+		await fireEvent.click(screen.getByRole('button', { name: /Scan a location code/ }));
+		expect(mocks.openCamera).toHaveBeenCalledWith();
 	});
 
 	it('hands a scanned location code to the pick and warns on others', async () => {

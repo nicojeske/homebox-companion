@@ -11,6 +11,7 @@
 		recentPlaceEntries,
 		type RecentPlace,
 	} from '$lib/locations/recentPlaces';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { classifyLocationStepCode } from '$lib/scan/shelfLocationCode';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
@@ -115,12 +116,14 @@
 		</div>
 	{/if}
 
-	<div
-		class="flex items-center gap-sm rounded-card border border-dashed border-ink-pencil p-gutter text-body text-ink-faded"
+	<button
+		type="button"
+		class="flex w-full items-center gap-sm rounded-card border border-dashed border-ink-pencil p-gutter text-left text-body text-ink-faded {FOCUS_RING} {TOUCH_HIT_AREA} relative"
+		onclick={() => cameraScan.open()}
 	>
 		<ScanLine size={18} class="shrink-0" aria-hidden="true" />
 		Scan a location code to use that one
-	</div>
+	</button>
 
 	{#if recent.length > 0}
 		<section aria-labelledby="shelf-recent">

@@ -106,7 +106,7 @@ describe('Likely duplicate on a card', () => {
 		expect(existingOf(r, results, 'a')).toMatchObject({ more: 1 });
 		expect(existingCount(r, results)).toBe(1);
 		expect(blockerLine(submitState(r, results))).toBe(
-			'1 need a look before Submit all (Likely duplicate)'
+			'1 needs a look before Submit all (Likely duplicate)'
 		);
 	});
 

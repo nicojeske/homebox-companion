@@ -6,6 +6,7 @@ vi.mock('$lib/api', () => ({ tags: { list: mocks.list, create: mocks.create } })
 vi.mock('$lib/api/tags', () => ({ tags: { list: mocks.list, create: mocks.create } }));
 
 import { tagStore } from '$lib/stores/tags.svelte';
+import { uiStore } from '$lib/stores/ui.svelte';
 import { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
 import TagsField from './TagsField.svelte';
 
@@ -33,18 +34,39 @@ describe('TagsField: AI Tags (#116)', () => {
 		expect(mocks.create).not.toHaveBeenCalled();
 	});
 
-	it('accepting an offer goes through the picker Create and ends as a Tag', async () => {
+	it('one tap creates a new offered Tag and adds it with the AI chip', async () => {
 		const form = new QuickAddForm();
 		form.offerAiTags(['Fineliner'], EXISTING);
 		render(TagsField, { form });
 		await fireEvent.click(screen.getByRole('button', { name: 'Fineliner' }));
-		const create = await screen.findByText(/Create/);
-		expect(mocks.create).not.toHaveBeenCalled();
-		await fireEvent.click(create);
-		await fireEvent.click(screen.getByRole('button', { name: 'Save tags' }));
 		await waitFor(() => expect(form.tags).toEqual([{ id: 'n1', name: 'Fineliner' }]));
 		expect(mocks.create).toHaveBeenCalledWith({ name: 'Fineliner' });
-		expect(form.tagOffers).toEqual([]);
+		expect(tagStore.tags).toContainEqual({ id: 'n1', name: 'Fineliner' });
+		expect(screen.getByTestId('source-chip')).toHaveTextContent('AI');
+		expect(screen.queryByRole('list', { name: 'Suggested tags' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+	});
+
+	it('a failed create shows an error toast and keeps the offer', async () => {
+		mocks.create.mockRejectedValueOnce(new Error('down'));
+		const form = new QuickAddForm();
+		form.offerAiTags(['Fineliner'], EXISTING);
+		render(TagsField, { form });
+		await fireEvent.click(screen.getByRole('button', { name: 'Fineliner' }));
+		await waitFor(() =>
+			expect(uiStore.toasts.map((t) => t.message)).toContain(
+				'Could not add the tag "Fineliner". Try again.'
+			)
+		);
+		expect(screen.getByRole('button', { name: 'Fineliner' })).toBeEnabled();
+		expect(form.tags).toEqual([]);
+	});
+
+	it('stacks the label above the value below 1024px', () => {
+		render(TagsField, { form: new QuickAddForm() });
+		const line = screen.getByText('Tags').parentElement!;
+		expect(line.className).toContain('grid-cols-1');
+		expect(line.className).toContain('lg:grid-cols-[120px_minmax(0,1fr)]');
 	});
 
 	it('flags a near-duplicate of an existing Tag when accepting', async () => {

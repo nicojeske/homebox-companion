@@ -11,6 +11,7 @@ vi.mock('$lib/stores/collection.svelte', () => ({
 	collectionStore: { selectedGroup: { currency: 'EUR' } },
 }));
 
+import { FIELD_LABEL, FIELD_LINE } from '$lib/components/partStyles';
 import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 import ItemDetails from './ItemDetails.svelte';
 
@@ -70,6 +71,22 @@ describe('ItemDetails', () => {
 		expect(screen.getByRole('button', { name: 'Add Barcode' })).toBeInTheDocument();
 		expect(screen.queryByText('Lent to')).not.toBeInTheDocument();
 		expect(screen.queryByText('Jonas')).not.toBeInTheDocument();
+	});
+
+	it('puts each label above its value below 1024px: filled, open and Tags lines', async () => {
+		await renderDetails();
+		const line = (label: string) => screen.getByText(label, { selector: 'span' }).parentElement!;
+		const expectStacked = (label: string) => {
+			expect(line(label)).toHaveClass(...FIELD_LINE.split(' '));
+			expect(screen.getByText(label, { selector: 'span' })).toHaveClass(...FIELD_LABEL.split(' '));
+		};
+
+		expectStacked('Manufacturer');
+		expectStacked('Tags');
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit Manufacturer: Makita' }));
+		expectStacked('Manufacturer');
+		await fireEvent.click(screen.getByRole('button', { name: /^Edit Tags/ }));
+		expectStacked('Tags');
 	});
 
 	it('saves a row with Enter through the update path', async () => {

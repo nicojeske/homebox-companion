@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ChevronRight, MapPin } from 'lucide-svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
-	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { FIELD_LABEL, FIELD_LINE, FOCUS_RING } from '$lib/components/partStyles';
 	import { device } from '$lib/stores/device.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import type { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
@@ -26,9 +26,9 @@
 </script>
 
 <div
-	class="grid min-h-touch grid-cols-[120px_minmax(0,1fr)] items-start border-b border-ruled-line py-xs lg:col-span-2"
+	class="{FIELD_LINE} min-h-touch content-start items-start border-b border-ruled-line py-xs lg:col-span-2"
 >
-	<span class="pt-md text-label text-ink-faded">Location</span>
+	<span class={FIELD_LABEL}>Location</span>
 	<div class="flex min-w-0 flex-col">
 		<button
 			type="button"
@@ -38,10 +38,14 @@
 		>
 			<MapPin size={16} class="shrink-0 text-ink-faded" aria-hidden="true" />
 			{#if location}
-				<span class="min-w-0 flex-1 truncate font-record text-typed-entry text-ink"
-					>{location.path}</span
+				<span
+					class="flex min-w-0 flex-1 flex-col items-start gap-xs lg:flex-row lg:items-center lg:gap-sm"
 				>
-				{#if location.source}<SourceChip source={location.source} />{/if}
+					<span class="w-full min-w-0 truncate font-record text-typed-entry text-ink lg:flex-1"
+						>{location.path}</span
+					>
+					{#if location.source}<SourceChip source={location.source} />{/if}
+				</span>
 			{:else}
 				<span class="flex-1 text-label text-ink-pencil">Choose a location</span>
 			{/if}

@@ -48,13 +48,13 @@ describe('IdbShelfStore', () => {
 			defaultTag: null,
 		});
 		setTileResult(rec, 't1', { cards });
-		setTileResult(rec, 't2', { failed: true });
+		setTileResult(rec, 't2', { failed: true, reason: 'No connection' });
 		await store.save(rec);
 		const back = await store.load();
 		expect(back).toEqual(rec);
 		expect(back?.cards[0].form.fields.name.value).toBe('Hinge');
 		expect(back?.cards[0].form.tagOffers).toEqual(['Brass']);
-		expect(back?.tiles[1].outcome).toBe('failed');
+		expect(back?.tiles[1]).toMatchObject({ outcome: 'failed', reason: 'No connection' });
 	});
 
 	it('keeps photos in their own store, apart from the record', async () => {

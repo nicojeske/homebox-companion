@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { newSessionRecord, type ShelfSessionRecord } from '$lib/services/shelfSessionStore';
-import { addPhotoToTile, addTile, setTileKind } from '$lib/shelf/tiles';
+import { addPhotoToTile, addTile, setTileKind, setTileResult } from '$lib/shelf/tiles';
 import type { DetectionResponse } from '$lib/types';
 import { ShelfAnalysis, type ShelfAnalysisDeps } from './shelfAnalysis.svelte';
 
@@ -178,5 +178,108 @@ describe('ShelfAnalysis', () => {
 		expect(summary.cancelled).toBe(true);
 		expect(record.tiles[0]).toMatchObject({ analysed: false });
 		expect(record.tiles[0].outcome).toBeUndefined();
+	});
+
+	it('Retry reads a tile that found nothing, and one never read', async () => {
+		const { record, deps, analysis } = setup();
+		const empty = addTile(record, 'a1');
+		setTileResult(record, empty.id, { cards: [] });
+		const unread = addTile(record, 'b1');
+		expect(await analysis.retry(empty.id)).toBe('cards');
+		expect(await analysis.retry(unread.id)).toBe('cards');
+		expect(record.cards.map((c) => c.tileId)).toEqual([empty.id, unread.id]);
+		// Both have their cards: nothing to read again.
+		expect(await analysis.retry(empty.id)).toBe('gone');
+		expect(deps.detect).toHaveBeenCalledTimes(2);
+	});
+
+	it('a failed tile keeps the reason in plain words', async () => {
+		const reasonOf = async (over: Partial<ShelfAnalysisDeps>) => {
+			const { record, analysis } = setup(over);
+			addTile(record, 'a1');
+			await analysis.run();
+			return record.tiles[0].reason;
+		};
+		const failing = (error: Error) => ({ detect: async () => Promise.reject(error) });
+		const network = (isTimeout: boolean) =>
+			failing(Object.assign(new Error('x'), { name: 'NetworkError', isTimeout }));
+		expect(await reasonOf(network(false))).toBe('No connection');
+		expect(await reasonOf(network(true))).toBe('The AI took too long');
+		expect(await reasonOf(failing(new Error('An unexpected error occurred')))).toBe(
+			'The AI is unavailable'
+		);
+		expect(await reasonOf({ photo: async () => null })).toBe('A photo is missing on this device');
+	});
+
+	it('Retry all reads every failed tile and only those, with progress', async () => {
+		const { record, deps, analysis } = setup();
+		const ids = ['a', 'b', 'c', 'd'].map((p) => addTile(record, p).id);
+		setTileResult(record, ids[0], { failed: true });
+		setTileResult(record, ids[1], { failed: true });
+		setTileResult(record, ids[2], { cards: [] });
+		const run = analysis.retryFailed();
+		expect(analysis.running).toBe(true);
+		expect(analysis.total).toBe(2);
+		expect(analysis.reading).toEqual([ids[0], ids[1]]);
+		// Already in the run: a second Retry, or adding it by hand, does nothing.
+		expect(await analysis.retry(ids[0])).toBe('gone');
+		expect(await analysis.addByHand(ids[1])).toBe(false);
+		expect(await run).toMatchObject({ read: 2, failed: 0 });
+		expect(analysis.done).toBe(2);
+		expect(analysis.reading).toEqual([]);
+		expect(deps.detect).toHaveBeenCalledTimes(2);
+		expect(record.cards.map((c) => c.tileId)).toEqual([ids[0], ids[1]]);
+	});
+
+	it('Add by hand gives a card without a name, with photos, tag, barcode and the default Tag', async () => {
+		const { record, deps, analysis } = setup({
+			knownTags: async () => [{ id: 'd', name: 'Companion' }],
+			defaultTagId: async () => 'd',
+		});
+		const t = addTile(record, 'a1');
+		addPhotoToTile(record, t.id, 'a2');
+		t.number = '001-281';
+		t.barcode = '4006381333931';
+		setTileResult(record, t.id, { failed: true, reason: 'No connection' });
+		expect(await analysis.addByHand(t.id)).toBe(true);
+		expect(deps.detect).not.toHaveBeenCalled();
+		const [card] = record.cards;
+		expect(card).toMatchObject({ tileId: t.id, photoIds: ['a1', 'a2'] });
+		expect(card.form.fields).toMatchObject({
+			name: { value: '' },
+			assetTag: { value: '001-281' },
+			barcode: { value: '4006381333931' },
+		});
+		expect(card.form.tags.map((x) => x.id)).toEqual(['d']);
+		expect(card.form.location?.id).toBe('loc');
+		expect(record.tiles[0]).toMatchObject({ analysed: true });
+		expect(record.tiles[0].outcome).toBeUndefined();
+		expect(record.tiles[0].reason).toBeUndefined();
+	});
+
+	it('a photo and a tag the tile got while it was being read go on its card', async () => {
+		const { record, analysis } = setup({
+			detect: async () => {
+				addPhotoToTile(record, record.tiles[0].id, 'a2');
+				record.tiles[0].number = '001-281';
+				return answer('Thing');
+			},
+		});
+		addTile(record, 'a1');
+		await analysis.run();
+		expect(record.cards[0].photoIds).toEqual(['a1', 'a2']);
+		expect(record.cards[0].form.fields.assetTag.value).toBe('001-281');
+	});
+
+	it('a tile removed while it is read counts as nothing', async () => {
+		const { record, analysis } = setup({
+			detect: async () => {
+				record.tiles = [];
+				return answer('Thing');
+			},
+		});
+		addTile(record, 'a1');
+		expect(await analysis.run()).toEqual({ read: 0, failed: 0, empty: 0, cancelled: false });
+		expect(record.cards).toEqual([]);
 	});
 });

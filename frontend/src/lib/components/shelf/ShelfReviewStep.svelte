@@ -10,15 +10,15 @@
 	import type { CardFormSession } from '$lib/workflows/shelfCardForm.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { locationStore } from '$lib/stores/locations.svelte';
-	import { cardRows, itemsHeading, tileNotices } from '$lib/shelf/review';
+	import { cardRows, itemsHeading, openTileRows } from '$lib/shelf/review';
 	import { duplicateCards, existingOf, lookalikeOf } from '$lib/shelf/duplicates';
 	import { leftOutRows } from '$lib/shelf/leftOut';
 	import { goToStep } from '$lib/shelf/navigate';
 	import { shelfDuplicates } from '$lib/workflows/shelfDuplicates.svelte';
-	import { shelfAnalysis } from '$lib/workflows/shelfAnalysis.svelte';
 	import { shelfReview } from '$lib/workflows/shelfReview.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import ShelfCardRow from './ShelfCardRow.svelte';
+	import ShelfOpenTiles from './ShelfOpenTiles.svelte';
 	import ShelfSubmitBar from './ShelfSubmitBar.svelte';
 	import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
 	import { openDone } from '$lib/shelf/navigate';
@@ -29,15 +29,15 @@
 	import TilePhoto from './TilePhoto.svelte';
 
 	/**
-	 * Review (spec #46): the card list, with a notice on top for each tile that failed (Retry,
-	 * Remove) or found nothing (Remove). The rest of Review is usable beside a failed tile.
+	 * Review (spec #46): the card list, with a row on top for each tile that gave no items
+	 * (`ShelfOpenTiles`). The rest of Review is usable beside them.
 	 * Left out and Put back, the card form, duplicates, Submit all and Print n hang off the rows
 	 * and the sticky bar.
 	 */
 	const record = $derived(shelfSession.record);
 	const rows = $derived(record ? cardRows(record, (id) => locationStore.pathOf(id) ?? null) : []);
 	const leftOutList = $derived(record ? leftOutRows(record) : []);
-	const notices = $derived(record ? tileNotices(record) : []);
+	const openTiles = $derived(record ? openTileRows(record) : []);
 	const path = $derived(
 		shelfSession.location ? (locationStore.pathOf(shelfSession.location) ?? null) : null
 	);
@@ -85,38 +85,7 @@
 </script>
 
 <div class="space-y-lg font-interface text-ink">
-	{#if notices.length > 0}
-		<ul class="space-y-sm">
-			{#each notices as notice (notice.tileId)}
-				<li
-					class="flex flex-wrap items-center gap-x-md gap-y-xs rounded-card border p-gutter text-label {notice.kind ===
-					'failed'
-						? 'border-late-red text-late-red'
-						: 'border-card-edge text-ink-faded'}"
-					role={notice.kind === 'failed' ? 'alert' : undefined}
-				>
-					<span class="flex-1">
-						{#if notice.kind === 'failed'}
-							Tile {notice.position} couldn't be read
-						{:else}
-							Tile {notice.position}: nothing found
-						{/if}
-					</span>
-					{#if notice.kind === 'failed'}
-						<Button
-							variant="line"
-							size="sm"
-							loading={shelfAnalysis.retrying.includes(notice.tileId)}
-							onclick={() => void shelfReview.retryTile(notice.tileId)}>Retry</Button
-						>
-					{/if}
-					<Button variant="line" size="sm" onclick={() => shelfReview.removeTile(notice.tileId)}
-						>Remove</Button
-					>
-				</li>
-			{/each}
-		</ul>
-	{/if}
+	<ShelfOpenTiles rows={openTiles} />
 
 	<div class="space-y-xs">
 		<div class="flex items-center justify-between gap-md">
@@ -126,8 +95,11 @@
 			</Button>
 		</div>
 		<p class="text-body text-ink-faded">
-			All go to <span class="font-semibold text-ink">{path ?? 'the shelf'}</span>. Tap a card to
-			edit it, × to leave it out.
+			{rows.length > 0 ? 'All go' : 'Items go'} to
+			<span class="font-semibold text-ink">{path ?? 'the shelf'}</span>.
+			{#if rows.length > 0}
+				Tap a card to edit it, × to leave it out.
+			{/if}
 		</p>
 	</div>
 

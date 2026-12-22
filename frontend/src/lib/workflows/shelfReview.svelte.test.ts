@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/barcode', () => ({ barcode: {} }));
 vi.mock('$lib/api/entities', () => ({ entities: {} }));
@@ -6,6 +6,8 @@ vi.mock('$lib/stores/locations.svelte', () => ({ locationStore: { pathOf: () => 
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: vi.fn() }));
 
 import { newSessionRecord, type ShelfCardRecord } from '$lib/services/shelfSessionStore';
+import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+import { addTile } from '$lib/shelf/tiles';
 import { ShelfReview } from './shelfReview.svelte';
 import { shelfThisIsIt } from './shelfThisIsIt.svelte';
 
@@ -87,5 +89,43 @@ describe('ShelfReview', () => {
 		const { review, record } = setup();
 		review.keepSeparate('b', 'a');
 		expect(record.cards[1].differentFrom).toEqual(['a']);
+	});
+
+	describe('Remove on a tile without items', () => {
+		afterEach(() => void vi.useRealTimers());
+
+		it('Undo brings the tile back with its photos, which stay stored', () => {
+			vi.useFakeTimers();
+			const { review, record, toasts, removed } = setup();
+			const tile = addTile(record, 'p1');
+			tile.number = '001-281';
+			addTile(record, 'p2');
+			const before = structuredClone(record.tiles);
+			review.removeTile(tile.id);
+			expect(record.tiles.map((t) => t.photoIds[0])).toEqual(['p2']);
+			expect(toasts[0].message).toBe('Removed tile 1.');
+			vi.advanceTimersByTime(UNDO_TOAST_MS);
+			expect(removed).toEqual([]);
+			toasts[0].undo!();
+			expect(record.tiles).toEqual(before);
+			vi.runAllTimers();
+			expect(removed.flat()).toEqual([]);
+		});
+
+		it('the photos go once the Undo is over', () => {
+			vi.useFakeTimers();
+			const { review, record, removed } = setup();
+			review.removeTile(addTile(record, 'p1').id);
+			vi.runAllTimers();
+			expect(removed).toEqual([['p1']]);
+		});
+
+		it('Undo does nothing in a session started since', () => {
+			const { review, record, toasts } = setup();
+			review.removeTile(addTile(record, 'p1').id);
+			record.createdAt = 99;
+			toasts[0].undo!();
+			expect(record.tiles).toEqual([]);
+		});
 	});
 });

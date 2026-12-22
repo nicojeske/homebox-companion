@@ -14,6 +14,7 @@
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { tagWithSpare } from '$lib/services/spareTag';
 	import { errorMessage } from '$lib/utils/errorMessage';
+	import PrinterReason from '$lib/components/PrinterReason.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import type { FixProps } from './types';
@@ -84,6 +85,8 @@
 			<Printer size={16} />
 			Print {printerSettings.nextTag}
 		</Button>
+	{:else if printerSettings.printingAvailable && !printerSettings.state && printerSettings.printDisabledReason}
+		<PrinterReason />
 	{/if}
 	<Button variant="line" size="sm" onclick={() => (spare = true)}>
 		{#if device.isTouch}<QrCode size={16} />{/if}

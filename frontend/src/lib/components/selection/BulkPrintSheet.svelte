@@ -49,7 +49,12 @@
 				>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			{/if}
-			<Button full onclick={() => service.close()}>Close</Button>
+			{#if service.refusal.retry}
+				<Button full onclick={() => service.retryLoad()}>Retry</Button>
+			{:else if service.refusal.ready}
+				<Button full onclick={() => void service.printNow()}>Print tags</Button>
+			{/if}
+			<Button full variant="line" onclick={() => service.close()}>Close</Button>
 		</div>
 	{:else if run}
 		<div class="space-y-lg" aria-live="polite">

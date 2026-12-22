@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { Printer } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 	import { showToast } from '$lib/stores/ui.svelte';
+	import PrinterReason from '$lib/components/PrinterReason.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { ShelfTilePrintTag } from '$lib/workflows/shelfTilePrintTag.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
@@ -21,7 +21,7 @@
 		notify: (message, action) => showToast(message, 'success', UNDO_TOAST_MS, { action }),
 		fail: (message) => showToast(message, 'error'),
 	});
-	onMount(() => void printerSettings.ensureLoaded());
+	// The reason line loads the settings (it shows until they are there).
 	const reason = $derived(printerSettings.printDisabledReason);
 </script>
 
@@ -37,5 +37,5 @@
 		<Printer size={16} aria-hidden="true" />
 		Print tag
 	</Button>
-	{#if reason}<p class="px-sm pb-xs text-caption text-ink-faded">{reason}</p>{/if}
+	{#if reason}<PrinterReason class="px-sm pb-xs" />{/if}
 {/if}

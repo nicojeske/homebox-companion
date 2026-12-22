@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '$lib/api/client';
 import type { StateUndo } from '$lib/api/items';
 import type { WriteOutcome } from '$lib/services/destinationWriter';
 import { UndoStore } from '$lib/services/undoStore.svelte';
@@ -39,6 +40,7 @@ const done = (label = 'moved', name = 'Drill'): WriteOutcome => ({
 });
 
 let clock = 1_000_000;
+let describeFails: Error | null = null;
 function makeTask(store = new UndoStore({ now: () => clock })) {
 	return {
 		store,
@@ -47,6 +49,7 @@ function makeTask(store = new UndoStore({ now: () => clock })) {
 			classify,
 			fileUnder,
 			describeLocation: async (id) => {
+				if (describeFails) throw describeFails;
 				const found = locations[id];
 				if (!found) throw new Error('no such location');
 				return found;
@@ -66,6 +69,7 @@ beforeEach(() => {
 		drill: { kind: 'item', itemId: 'i1', name: 'Drill', photoId: 'ph' },
 	};
 	outcomes = [];
+	describeFails = null;
 	classify.mockReset().mockImplementation(async (c: { raw: string }) => codes[c.raw]);
 	fileUnder.mockReset().mockImplementation(async () => outcomes.shift() ?? done());
 	toast.mockReset();
@@ -192,7 +196,7 @@ describe('Destination', () => {
 });
 
 describe('Lend to and Gone Destinations', () => {
-	it('Lend to becomes the Destination, shown as its divider text, and survives a reload', async () => {
+	it('Lend to becomes the Destination, shown as its divider text', async () => {
 		const first = makeTask();
 		await first.task.start();
 		await first.task.setDestination({ kind: 'lend', borrower: 'Jonas', dueBack: '2026-12-01' });
@@ -200,10 +204,25 @@ describe('Lend to and Gone Destinations', () => {
 			title: 'Lend to Jonas',
 			detail: 'since today · due back 1 Dec · items keep their place',
 		});
+	});
 
-		const later = makeTask(first.store);
-		await later.task.start();
-		expect(later.task.destination).toMatchObject({ kind: 'lend', borrower: 'Jonas' });
+	it.each([
+		{ kind: 'lend', borrower: 'Jonas' },
+		{ kind: 'gone', reason: 'Sold' },
+	] as const)('%o never comes back, after leaving or after a reload', async (dest) => {
+		const first = makeTask();
+		await first.task.start();
+		await first.task.setDestination(dest);
+
+		const reloaded = makeTask();
+		await reloaded.task.start();
+		expect(reloaded.task.destination).toBeNull();
+
+		await first.task.leave();
+		expect(first.store.destination).toBeNull();
+		const next = makeTask(first.store);
+		await next.task.start();
+		expect(next.task.destination).toBeNull();
 	});
 
 	it('files a scanned item under it and names the Borrower in the row', async () => {
@@ -523,5 +542,192 @@ describe('leaving', () => {
 		expect(task.doneTarget).toBe('/');
 		task.openedFrom('https://evil.example/');
 		expect(task.doneTarget).toBe('/');
+	});
+});
+
+describe('the Destination after leaving', () => {
+	it('keeps a location for an hour from when it was set, without a reload', async () => {
+		const first = makeTask();
+		await first.task.start();
+		await first.task.handleCode(code('garage'));
+		await first.task.leave();
+
+		clock += 59 * 60 * 1000;
+		const soon = makeTask(first.store);
+		await soon.task.start();
+		expect(soon.task.destinationPath).toBe('Home › Garage');
+		await soon.task.leave();
+
+		clock += 2 * 60 * 1000;
+		const late = makeTask(first.store);
+		await late.task.start();
+		expect(late.task.destination).toBeNull();
+	});
+});
+
+describe('Done', () => {
+	const saw: MoveCode = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
+
+	async function visit() {
+		codes.saw = saw;
+		const made = makeTask();
+		await made.task.start();
+		return made;
+	}
+	const scan = async (task: MoveTask, ...raw: string[]) => {
+		for (const r of raw) {
+			await task.handleCode(code(r));
+			await task.whenIdle();
+		}
+		toast.mockClear();
+	};
+
+	it('clears the Destination, and Undo still works on the rows from before', async () => {
+		const first = await visit();
+		await scan(first.task, 'garage', 'drill');
+		await first.task.finish();
+
+		const next = makeTask(first.store);
+		await next.task.start();
+		expect(next.task.destination).toBeNull();
+		const reloaded = makeTask();
+		await reloaded.task.start();
+		expect(reloaded.task.destination).toBeNull();
+
+		await next.task.undo(next.task.earlierRows[0].key);
+		expect(mocks.undoState).toHaveBeenCalledWith('i1', snapshot, { force: true });
+		expect(next.task.earlierRows[0].undone).toBe(true);
+	});
+
+	it('says how many items moved to one place', async () => {
+		const { task } = await visit();
+		await scan(task, 'garage', 'drill', 'saw');
+		await task.finish();
+		expect(toast.mock.calls).toEqual([['2 moved to Garage', 'success']]);
+	});
+
+	it('counts the places when there are several', async () => {
+		const { task } = await visit();
+		await scan(task, 'garage', 'drill', 'attic', 'saw');
+		await task.finish();
+		expect(toast.mock.calls).toEqual([['2 moved to 2 places', 'success']]);
+	});
+
+	it('counts an item filed twice once, under where it ended up', async () => {
+		const { task } = await visit();
+		await scan(task, 'garage', 'drill', 'attic', 'drill');
+		await task.finish();
+		expect(toast.mock.calls).toEqual([['1 moved to Attic', 'success']]);
+	});
+
+	it.each([
+		[{ kind: 'lend', borrower: 'Jonas' } as const, '2 lent to Jonas'],
+		[{ kind: 'gone', reason: 'Sold' } as const, '2 marked gone'],
+	])('has its own words for %o', async (dest, words) => {
+		const { task } = await visit();
+		await task.setDestination(dest);
+		await scan(task, 'drill', 'saw');
+		await task.finish();
+		expect(toast.mock.calls).toEqual([[words, 'success']]);
+	});
+
+	it('joins the parts of a mixed visit, several Borrowers counted', async () => {
+		codes.axe = { kind: 'item', itemId: 'i3', name: 'Axe', photoId: null };
+		const { task } = await visit();
+		await scan(task, 'garage', 'axe');
+		await task.setDestination({ kind: 'lend', borrower: 'Jonas' });
+		await scan(task, 'drill');
+		await task.setDestination({ kind: 'lend', borrower: 'Ben' });
+		await scan(task, 'saw');
+		await task.finish();
+		expect(toast.mock.calls).toEqual([['1 moved to Garage · 2 lent to 2 people', 'success']]);
+	});
+
+	it('waits for writes still under way', async () => {
+		const { task } = await visit();
+		await scan(task, 'garage');
+		let settle!: (o: WriteOutcome) => void;
+		fileUnder.mockImplementationOnce(() => new Promise((r) => (settle = r)));
+		await task.handleCode(code('drill'));
+		const finished = task.finish();
+		await vi.waitFor(() => expect(settle).toBeDefined());
+		settle(done());
+		await finished;
+		expect(toast.mock.calls).toEqual([['1 moved to Garage', 'success']]);
+	});
+
+	it('says nothing when nothing was moved (no-op, failed and undone rows)', async () => {
+		const { task } = await visit();
+		await scan(task, 'garage', 'drill');
+		await task.undo(task.visitRows[0].key);
+		outcomes.push({ kind: 'noop', label: 'already here', name: 'Saw', photoId: null });
+		await scan(task, 'saw');
+		outcomes.push({ kind: 'failed', reason: 'down' });
+		await scan(task, 'saw');
+		await task.finish();
+		expect(toast).not.toHaveBeenCalled();
+	});
+});
+
+describe('recent locations', () => {
+	async function visit() {
+		for (let n = 1; n <= 7; n++) {
+			locations[`l${n}`] = { name: `Shelf ${n}`, path: ['Home'] };
+			codes[`l${n}`] = { kind: 'location', locationId: `l${n}` };
+		}
+		const made = makeTask();
+		await made.task.start();
+		return made;
+	}
+	const scan = async (task: MoveTask, ...raw: string[]) => {
+		for (const r of raw) {
+			await task.handleCode(code(r));
+			await task.whenIdle();
+		}
+	};
+	const ids = (task: MoveTask) => task.recentLocations.map((l) => l.id);
+
+	it('offers the last six locations moved to, newest first, each once', async () => {
+		const { task } = await visit();
+		for (const l of ['l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'l3']) await scan(task, l, 'drill');
+		expect(ids(task)).toEqual(['l3', 'l7', 'l6', 'l5', 'l4', 'l2']);
+		expect(task.recentLocations[0]).toEqual({ id: 'l3', name: 'Shelf 3', path: ['Home'] });
+	});
+
+	it('leaves out Lend, Gone and rows that moved nothing', async () => {
+		const { task } = await visit();
+		await scan(task, 'l1', 'drill');
+		await scan(task, 'l2', 'drill');
+		await task.undo(task.visitRows[0].key);
+		outcomes.push({ kind: 'failed', reason: 'down' });
+		await scan(task, 'l3', 'drill');
+		await task.setDestination({ kind: 'lend', borrower: 'Jonas' });
+		await scan(task, 'drill');
+		await task.setDestination({ kind: 'gone', reason: 'Sold' });
+		await scan(task, 'drill');
+		expect(ids(task)).toEqual(['l1']);
+	});
+
+	it('says so when a tapped location was deleted, and stops offering it', async () => {
+		const { task } = await visit();
+		await scan(task, 'l1', 'drill', 'l2', 'drill');
+		await task.finish();
+		toast.mockClear();
+		describeFails = new ApiError(404, 'No item or location with that ID');
+
+		expect(await task.setLocation('l2')).toBe(false);
+		expect(toast).toHaveBeenCalledWith('Shelf 2 is not there any more', 'error');
+		expect(ids(task)).toEqual(['l1']);
+		expect(task.destination).toBeNull();
+	});
+
+	it('keeps offering a location that only could not be read', async () => {
+		const { task } = await visit();
+		await scan(task, 'l1', 'drill');
+		await task.finish();
+		describeFails = new TypeError('offline');
+		await task.setLocation('l1');
+		expect(toast).toHaveBeenCalledWith('Could not read that location', 'error');
+		expect(ids(task)).toEqual(['l1']);
 	});
 });

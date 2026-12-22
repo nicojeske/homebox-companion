@@ -13,9 +13,9 @@ import { dismissExisting, existingOf, keepSeparate, sameThing } from '$lib/shelf
 import { leaveOut, putBack } from '$lib/shelf/leftOut';
 import { removeTile } from '$lib/shelf/tiles';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+import { readNextTag } from '$lib/scan/lookup';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
-import { printerSettings } from './printerSettings.svelte';
 import { shelfAnalysis } from './shelfAnalysis.svelte';
 import { shelfDuplicates } from './shelfDuplicates.svelte';
 import { shelfSession, type ShelfSession } from './shelfSession.svelte';
@@ -61,10 +61,7 @@ export class ShelfReview {
 			lookups: {
 				get: (id) => entities.get(id),
 				holdersOf: (id) => entities.holdersOf(id),
-				nextTag: async () => {
-					await printerSettings.ensureLoaded();
-					return printerSettings.state?.next_tag_number ?? null;
-				},
+				nextTag: readNextTag,
 			},
 			record: () => this.#deps.session.record,
 			update: (change) => this.#deps.session.update(change),

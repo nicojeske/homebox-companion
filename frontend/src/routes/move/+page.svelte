@@ -8,12 +8,12 @@
 	import DestinationDivider from '$lib/components/move/DestinationDivider.svelte';
 	import DestinationPickerSheet from '$lib/components/move/DestinationPickerSheet.svelte';
 	import MoveLogRow from '$lib/components/move/MoveLogRow.svelte';
+	import RecentLocations from '$lib/components/move/RecentLocations.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import WaitingRow from '$lib/components/move/WaitingRow.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import { entities } from '$lib/api/entities';
-	import { printer } from '$lib/api/printer';
 	import { destinationText } from '$lib/move/destinationText';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { classifyMoveCode } from '$lib/scan/moveCode';
@@ -22,6 +22,7 @@
 	import { refreshAfterItemWrite } from '$lib/services/itemStateChange';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { undoStore } from '$lib/services/undoStore.svelte';
+	import { readNextTag } from '$lib/scan/lookup';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { MoveTask } from '$lib/workflows/moveTask.svelte';
@@ -36,13 +37,7 @@
 			classifyMoveCode(code, {
 				get: entities.get,
 				holdersOf: entities.holdersOf,
-				nextTag: async () => {
-					try {
-						return (await printer.get()).next_tag_number;
-					} catch {
-						return null;
-					}
-				},
+				nextTag: readNextTag,
 			}),
 		fileUnder,
 		describeLocation: async (id) => {
@@ -70,6 +65,8 @@
 	 */
 	let leaveTo = $state<string | null>(null);
 	let leaving = false;
+	/** Done was tapped: leaving then forgets the Destination and says what was moved. */
+	let finishing = false;
 	beforeNavigate((navigation) => {
 		if (leaving || navigation.willUnload || task.waitingCount === 0 || !navigation.to) return;
 		navigation.cancel();
@@ -105,6 +102,7 @@
 			// The header's Scan button opens the strip, not the full-screen camera.
 			openCamera: () => (stripOpen = true),
 			done: () => {
+				finishing = true;
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
 				void goto(resolveNavHref(task.doneTarget));
 			},
@@ -114,7 +112,14 @@
 	onDestroy(() => {
 		destroyed = true;
 		unregister?.();
+		void (finishing ? task.finish() : task.leave());
 	});
+
+	/** Stay: the question about waiting items also calls off a Done. */
+	function stay() {
+		leaveTo = null;
+		finishing = false;
+	}
 
 	async function set(destination: Parameters<MoveTask['setDestination']>[0]): Promise<boolean> {
 		await task.setDestination(destination);
@@ -135,6 +140,20 @@
 
 		{#if stripOpen}
 			<CameraStrip queued={task.queuedCount} onclose={() => (stripOpen = false)} />
+		{/if}
+
+		{#if !task.destination}
+			<div class="flex flex-col gap-sm">
+				<p class="font-interface text-body text-ink-faded">
+					{task.recentLocations.length > 0
+						? 'Scan a location code, tap a recent one, or pick Lend or Gone.'
+						: 'Scan a location code, or pick a location, Lend or Gone.'}
+				</p>
+				<RecentLocations
+					locations={task.recentLocations}
+					onpick={(id) => void task.setLocation(id)}
+				/>
+			</div>
 		{/if}
 
 		{#if task.waitingCount > 0}
@@ -173,10 +192,8 @@
 					{/each}
 				</ul>
 			</div>
-		{:else if task.earlierRows.length === 0 && task.waitingCount === 0}
-			<p class="font-interface text-body text-ink-faded">
-				{task.destination ? 'Scan an item to file it here.' : 'Scan a location first.'}
-			</p>
+		{:else if task.destination && task.earlierRows.length === 0}
+			<p class="font-interface text-body text-ink-faded">Scan an item to file it here.</p>
 		{/if}
 
 		{#if task.earlierRows.length > 0}
@@ -213,5 +230,5 @@
 	confirmLabel="Leave"
 	cancelLabel="Stay"
 	onConfirm={leave}
-	onCancel={() => (leaveTo = null)}
+	onCancel={stay}
 />

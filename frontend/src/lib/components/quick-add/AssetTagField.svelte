@@ -6,6 +6,7 @@
 	import { Printer } from 'lucide-svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { device } from '$lib/stores/device.svelte';
+	import PrinterReason from '$lib/components/PrinterReason.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { tagPrint, describeTags } from '$lib/workflows/tagPrint.svelte';
 	import { FIELD_LABELS } from '$lib/workflows/quickAddForm.svelte';
@@ -101,7 +102,7 @@
 				{/if}
 			</div>
 			{#if printTag?.visible && printerSettings.printDisabledReason}
-				<p class="text-caption text-ink-faded">{printerSettings.printDisabledReason}</p>
+				<PrinterReason />
 			{/if}
 		{/if}
 		{#if moveFrom}

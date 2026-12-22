@@ -15,6 +15,7 @@ import { showToast } from '$lib/stores/ui.svelte';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { defaultLocation, loadLastLocation, saveLastLocation } from '$lib/utils/quickAddLocation';
 import { untrack } from 'svelte';
+import { readNextTag } from '$lib/scan/lookup';
 import { printerSettings } from './printerSettings.svelte';
 import { QuickAddAi, offerAiTags, type TellResult } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
@@ -79,10 +80,7 @@ export class QuickAdd {
 	/** The Asset tag field's rules: spare, held (Move tag here), refused (#118). */
 	readonly assetTag = new QuickAddAssetTag(this.form, {
 		holdersOf: (id) => entities.holdersOf(id),
-		nextTag: async () => {
-			await printerSettings.ensureLoaded();
-			return printerSettings.state?.next_tag_number ?? null;
-		},
+		nextTag: readNextTag,
 		notify: (message, undo) => notify(message, undo),
 	});
 	/** Print tag beside the Asset tag field (#119). */

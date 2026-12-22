@@ -376,3 +376,34 @@ describe('the roll settings form', () => {
 		expect(form.isDefault('gap')).toBe(true);
 	});
 });
+
+describe('reading the Next tag number fresh', () => {
+	it('asks the server every time and updates the displayed number', async () => {
+		vi.mocked(printer.get).mockResolvedValue(
+			serverState({ next_tag_number: 107, reserve_from: 107 })
+		);
+		await service.ensureLoaded();
+		vi.mocked(printer.get).mockResolvedValue(
+			serverState({ next_tag_number: 120, reserve_from: 120 })
+		);
+
+		await expect(service.readNextTag()).resolves.toBe(120);
+		expect(service.nextTag).toBe('000-120');
+	});
+
+	it('answers null when the read fails, and keeps what it had', async () => {
+		vi.mocked(printer.get).mockResolvedValue(serverState());
+		await service.load();
+		vi.mocked(printer.get).mockRejectedValue(new Error('Network down'));
+
+		await expect(service.readNextTag()).resolves.toBeNull();
+		expect(service.state?.next_tag_number).toBe(1281);
+		expect(service.printDisabledReason).toBeNull();
+	});
+
+	it('answers null while the number is unset', async () => {
+		vi.mocked(printer.get).mockResolvedValue(unset);
+
+		await expect(service.readNextTag()).resolves.toBeNull();
+	});
+});

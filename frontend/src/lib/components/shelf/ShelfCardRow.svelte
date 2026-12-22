@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Check, ChevronRight, MapPin, X } from 'lucide-svelte';
+	import { Check, MapPin, ScanLine, X } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
@@ -13,8 +13,8 @@
 	/**
 	 * One card on Review's list (spec #46): photo, name (or "No name yet"), its Tags or
 	 * description (or its own path with a pin when it is not on the shelf), the tag number large
-	 * on the right (or "no tag"). The chevron (open the card form) and × (leave it out) show
-	 * only when a handler is given. Submit all adds a red border and a name field on a card with no name (`onname`), "Adding…"
+	 * on the right (or "no tag"). The row (open the card form), the scan button (mark the card)
+	 * and × (leave it out) work only when a handler is given. Submit all adds a red border and a name field on a card with no name (`onname`), "Adding…"
 	 * while it is written, "Couldn't add: reason" after a failure, a check once its item exists,
 	 * and "n of m photos didn't upload · Retry" (`onretryphotos`).
 	 */
@@ -38,9 +38,9 @@
 		onanother?: () => void;
 		/** "+n more": opens the list of candidates. */
 		onmore?: () => void;
-		/** The marked card (#175): a brass outline, "Next scan goes here". */
+		/** The marked card (#175): a brass outline, a filled scan button, "Next scan goes here". */
 		marked?: boolean;
-		/** Send scans here, on a card without a tag. */
+		/** Send scans here (the scan button, on every card not yet added). */
 		onmark?: () => void;
 	}
 	let {
@@ -85,7 +85,7 @@
 	</span>
 	<span class="min-w-0 flex-1">
 		<span
-			class="block truncate text-body {row.name
+			class="line-clamp-2 break-words text-body {row.name
 				? 'font-semibold text-ink'
 				: 'italic text-ink-faded'}">{row.name ?? 'No name yet'}</span
 		>
@@ -126,10 +126,22 @@
 				onclick={onopen}
 			>
 				{@render content()}
-				<ChevronRight size={16} class="shrink-0 text-ink-pencil" aria-hidden="true" />
 			</button>
 		{:else}
 			<div class="flex min-w-0 flex-1 items-center gap-md p-sm">{@render content()}</div>
+		{/if}
+		{#if onmark && !row.added}
+			<button
+				type="button"
+				class="flex min-h-touch min-w-touch items-center justify-center self-center rounded-control {FOCUS_RING} {marked
+					? 'bg-brass-fill text-on-brass'
+					: 'text-brass-ink'}"
+				aria-label="Send scans to card {row.position}"
+				aria-pressed={marked}
+				onclick={onmark}
+			>
+				<ScanLine size={18} aria-hidden="true" />
+			</button>
 		{/if}
 		{#if onleaveout && !row.added}
 			<button
@@ -151,15 +163,6 @@
 		<p class="border-t border-ruled-line px-sm py-xs text-caption text-brass-ink">
 			Next scan goes here
 		</p>
-	{:else if onmark && !row.added && !row.number}
-		<button
-			type="button"
-			class="flex w-full items-center justify-center border-t border-ruled-line py-sm text-label text-brass-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
-			aria-label="Send scans to card {row.position}"
-			onclick={onmark}
-		>
-			Send scans here
-		</button>
 	{/if}
 	{#if showName}
 		<div class="border-t border-ruled-line px-sm py-xs">

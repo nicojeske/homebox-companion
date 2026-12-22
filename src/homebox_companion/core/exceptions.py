@@ -126,6 +126,22 @@ class LLMServiceError(HomeboxCompanionError):
     log_level: LogLevel = "error"
 
 
+class LLMTimeoutError(LLMServiceError):
+    """The AI provider did not answer in time."""
+
+    status_code = 504
+    error_code = "LLM_TIMEOUT"
+    log_level: LogLevel = "warning"
+
+
+class LLMNotConfiguredError(LLMServiceError):
+    """No API key or model is set for the AI."""
+
+    status_code = 500
+    error_code = "LLM_NOT_CONFIGURED"
+    log_level: LogLevel = "warning"
+
+
 class CapabilityNotSupportedError(HomeboxCompanionError):
     """Model doesn't support required capability (e.g., vision)."""
 

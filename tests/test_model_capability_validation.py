@@ -33,7 +33,8 @@ import os
 
 import pytest
 
-from homebox_companion.ai.llm import CapabilityNotSupportedError, LLMServiceError, vision_completion
+from homebox_companion.ai.llm import CapabilityNotSupportedError, vision_completion
+from homebox_companion.core.exceptions import LLMServiceError
 
 # Use a tiny 1x1 pixel image for testing
 TINY_IMAGE_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="

@@ -166,6 +166,11 @@ export const spacing = {
 	'badge-dot': '9px',
 };
 
+/** Layers. `dialog` (a question) lies over `modal` (sheets, 60) and under `overlay` (100). */
+export const zIndex = {
+	dialog: '70',
+};
+
 /** Desk layout widths (DESIGN.md, Desk layout). */
 export const widths = {
 	/** List and detail: the list pane's narrowest and widest. */

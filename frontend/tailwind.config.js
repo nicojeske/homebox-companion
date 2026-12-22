@@ -68,8 +68,6 @@ export default {
       // Z-index scale for layering
       zIndex: {
         'modal': '60',
-        // Questions, which may be asked over a sheet or panel
-        'dialog': '70',
         'overlay': '100',
       },
 

@@ -13,11 +13,16 @@
  * - **Rescans replace** with a toast naming old to new and Undo.
  * - **While a duplicate sheet or checklist is open** every scan is refused ("Answer this first").
  *
+ * Each says what it did on the open camera's card (`show`), a barcode once its lookup answered; a
+ * refusal goes through `warn`.
+ *
  * While a card's form is open its own `QuickAddScan` takes the codes instead. `shelfCode.ts`
  * decides what a code is; this applies it to the session record.
  */
 import type { HolderRef } from '$lib/api/entities';
 import type { BarcodeLookup } from '$lib/api/barcode';
+import { droppedLookup, lookupResult } from '$lib/scan/barcodeResult';
+import type { ScanResult, ScanResultCard } from '$lib/scan/camera/cameraResult.svelte';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
 import type { ShelfCodeLookups } from '$lib/scan/shelfCode';
 import type { ShelfCardRecord, ShelfSessionRecord } from '$lib/services/shelfSessionStore';
@@ -37,7 +42,10 @@ export interface ReviewScanDeps {
 	/** The cached product lookup for a GTIN. */
 	lookup(gtin: string): Promise<BarcodeLookup>;
 	notify(message: string, undo?: () => void): void;
+	/** A refusal or block: on the camera's card or as a toast. */
 	warn(message: string): void;
+	/** The open camera's card: what the scan did. Null when no camera shows it. */
+	show: ScanResultCard['show'];
 	/** The duplicate sheet or Update this item's checklist waits for an answer. */
 	asking(): boolean;
 }
@@ -185,6 +193,7 @@ export class ReviewScan {
 		const id = this.#needMarked();
 		if (!id) return false;
 		const before = this.#cards().find((c) => c.id === id)?.form.location;
+		this.deps.show({ tone: 'ok', text: `Location of card ${this.#position(id)}: ${path}` });
 		if (before?.id === locationId) return true;
 		const saved = [this.#save(id)];
 		this.#edit(id, (form) => form.setLocation({ id: locationId, path }, 'scan'));
@@ -205,6 +214,7 @@ export class ReviewScan {
 			form.setMoveFrom(from);
 		});
 		this.deps.update((r) => advanceMark(r, id));
+		this.deps.show({ tone: 'ok', text: `Tag ${assetId} set on card ${this.#position(id)}` });
 		return true;
 	}
 
@@ -214,7 +224,10 @@ export class ReviewScan {
 		const before = this.#cards()
 			.find((c) => c.id === id)
 			?.form.fields.barcode?.value.trim();
-		if (before === gtin) return true;
+		if (before === gtin) {
+			this.deps.show({ tone: 'ok', text: `Barcode ${gtin} set on card ${this.#position(id)}` });
+			return true;
+		}
 		const saved = [this.#save(id)];
 		// Stored now, so the duplicate check sees it at once; the lookup fills in behind.
 		this.#edit(id, (form) => {
@@ -223,7 +236,8 @@ export class ReviewScan {
 		});
 		const run = (this.#runs[id] ?? 0) + 1;
 		this.#runs[id] = run;
-		void this.#fill(id, gtin, run);
+		const update = this.deps.show({ tone: 'wait', text: `Looking up ${gtin}…` });
+		void this.#fill(id, gtin, run).then((result) => update?.(result));
 		if (before) {
 			this.deps.notify(`Card ${this.#position(id)} product barcode: ${before} → ${gtin}`, () =>
 				this.#restore(saved)
@@ -232,17 +246,21 @@ export class ReviewScan {
 		return true;
 	}
 
-	/** The cached lookup's answer fills the card's empty fields (Quick-add's merge rule). */
-	async #fill(cardId: string, gtin: string, run: number): Promise<void> {
+	/**
+	 * The cached lookup's answer fills the card's empty fields (Quick-add's merge rule). Resolves
+	 * with what the camera says about it.
+	 */
+	async #fill(cardId: string, gtin: string, run: number): Promise<ScanResult> {
 		let answer: BarcodeLookup;
 		try {
 			answer = await this.deps.lookup(gtin);
 		} catch {
 			answer = { code: gtin, status: 'error', product: null, cached: false, looked_up_at: null };
 		}
-		if (this.#runs[cardId] !== run) return;
+		if (this.#runs[cardId] !== run) return droppedLookup(gtin);
 		const card = this.#cards().find((c) => c.id === cardId);
-		if (!card || card.form.fields.barcode?.value.trim() !== gtin) return;
+		if (!card || card.form.fields.barcode?.value.trim() !== gtin) return droppedLookup(gtin);
 		this.#edit(cardId, (form) => form.applyLookup(answer));
+		return lookupResult(answer);
 	}
 }

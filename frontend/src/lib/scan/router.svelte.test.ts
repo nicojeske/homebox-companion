@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseScannedCode, type ScannedCode } from '$lib/utils/scanCode';
 import type { EntityHolder } from '$lib/api/entities';
+import { cameraResult } from './camera/cameraResult.svelte';
 import { ScanRouter, type ScanRouterDeps, type ScanTask, type ToastAction } from './router.svelte';
 import type { ScanDecision, ScanLookup } from './rule';
 
@@ -417,5 +418,81 @@ describe('ScanRouter with a task registered', () => {
 		expect(router.activeTask).toBe(field);
 		leaveAgain();
 		expect(router.activeTask?.label).toBe('Moving');
+	});
+});
+
+describe('ScanRouter with the camera showing results', () => {
+	/** A task behind the camera's card; `texts` is every text the card had, in order. */
+	function withCard(onCode: ScanTask['onCode'], extra: Partial<ScanTask> = {}) {
+		cameraResult.close();
+		cameraResult.open();
+		const texts: string[] = [];
+		const note = () => {
+			const text = cameraResult.current?.text;
+			if (text && text !== texts.at(-1)) texts.push(text);
+		};
+		const made = makeRouter({
+			card: cameraResult,
+			feedback: note,
+		});
+		made.router.registerTask(
+			movingTask(async (code, raw) => {
+				note();
+				return onCode(code, raw);
+			}, extra)
+		);
+		return { ...made, texts };
+	}
+
+	it('a task that says nothing: the code and what it was used for', async () => {
+		const { router, texts } = withCard(() => true);
+		await router.submit('a1281');
+		expect(texts).toEqual([
+			'Looking up 001-281…',
+			"That's an asset tag (001-281): used while moving",
+		]);
+		expect(cameraResult.current?.tone).toBe('ok');
+	});
+
+	it('a task that says nothing and does not use it', async () => {
+		const { router } = withCard(() => false);
+		await router.submit('a1281');
+		expect(cameraResult.current).toMatchObject({
+			tone: 'fail',
+			text: "That's an asset tag (001-281): not used while moving",
+		});
+	});
+
+	it("the task's own words stay", async () => {
+		const { router, texts } = withCard(() => {
+			cameraResult.show({ tone: 'ok', text: 'Tag 001-281 set' });
+		});
+		await router.submit('a1281');
+		expect(texts).toEqual(['Looking up 001-281…', 'Tag 001-281 set']);
+	});
+
+	it('a code that is not for the task: the warning and its Open on the card, no toast', async () => {
+		const { router, toasts, opened } = withCard(() => true);
+		await router.submit('hello shelf');
+		expect(cameraResult.current).toMatchObject({
+			tone: 'fail',
+			text: '"hello shelf" is not a code this app knows: not used while moving',
+			action: { label: 'Open' },
+		});
+		expect(toasts).toEqual([]);
+		await cameraResult.current?.action?.run();
+		expect(opened).toEqual([{ open: 'search', query: 'hello shelf' }]);
+	});
+
+	it('a task that throws says so on the card', async () => {
+		const { router, toasts } = withCard(() => {
+			throw new Error('Homebox is away');
+		});
+		await router.submit('a1281');
+		expect(cameraResult.current).toMatchObject({
+			tone: 'fail',
+			text: 'Scan error: Homebox is away',
+		});
+		expect(toasts).toEqual([]);
 	});
 });

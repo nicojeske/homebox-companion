@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { ScanResult } from '$lib/scan/camera/cameraResult.svelte';
 import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { CaptureScan } from './captureScan.svelte';
@@ -16,7 +17,12 @@ function tile(id: string, over: Record<string, unknown> = {}) {
 }
 
 function setup(
-	opts: { tiles?: ReturnType<typeof tile>[]; marked?: string | null; holders?: unknown[] } = {}
+	opts: {
+		tiles?: ReturnType<typeof tile>[];
+		marked?: string | null;
+		holders?: unknown[];
+		camera?: boolean;
+	} = {}
 ) {
 	const tiles = opts.tiles ?? [tile('t1'), tile('t2')];
 	const record = {
@@ -26,6 +32,7 @@ function setup(
 	} as unknown as ShelfSessionRecord;
 	const notes: { message: string; undo?: () => void }[] = [];
 	const warns: string[] = [];
+	const shown: ScanResult[] = [];
 	let location = 'L1';
 	const scan = new CaptureScan({
 		lookups: {
@@ -45,8 +52,13 @@ function setup(
 		pathOf: (id) => ({ L1: 'Garage', L2: 'Shed' })[id],
 		notify: (message, undo) => notes.push({ message, undo }),
 		warn: (m) => warns.push(m),
+		show: (result) => {
+			if (!opts.camera) return null;
+			shown.push(result);
+			return () => {};
+		},
 	});
-	return { scan, record, notes, warns };
+	return { scan, record, notes, warns, shown };
 }
 const asset = (assetId: string) => ({ kind: 'asset', assetId }) as ScannedCode;
 const held = [{ id: 'i1', name: 'Drill', isLocation: false }];
@@ -141,5 +153,47 @@ describe('CaptureScan', () => {
 		expect(await scan.onCode({ kind: 'location', locationId: 'zz' } as ScannedCode)).toEqual({
 			notForTask: 'That is not a location in Homebox',
 		});
+	});
+});
+
+describe('what Capture says in the open camera', () => {
+	const code = (gtin: string) => ({ kind: 'barcode', gtin }) as ScannedCode;
+
+	it('a tag, a barcode and a location name what they were used for', async () => {
+		const { scan, shown } = setup({ camera: true });
+		await scan.onCode(asset('000-044'));
+		await scan.onCode(code('4006381333931'));
+		await scan.onCode({ kind: 'location', locationId: 'L2' } as ScannedCode);
+		expect(shown).toEqual([
+			{ tone: 'ok', text: 'Tag 000-044 set on tile 2' },
+			{ tone: 'ok', text: 'Barcode 4006381333931 set on tile 2' },
+			{ tone: 'ok', text: 'Location: Shed' },
+		]);
+	});
+
+	it('the same barcode or location again still says so', async () => {
+		const { scan, shown } = setup({ camera: true });
+		await scan.onCode(code('4006381333931'));
+		await scan.onCode(code('4006381333931'));
+		await scan.onCode({ kind: 'location', locationId: 'L1' } as ScannedCode);
+		expect(shown.slice(1)).toEqual([
+			{ tone: 'ok', text: 'Barcode 4006381333931 set on tile 2' },
+			{ tone: 'ok', text: 'Location: Garage' },
+		]);
+	});
+
+	it('a first barcode needs no toast beside the card; a replaced one keeps its Undo', async () => {
+		const { scan, notes } = setup({ camera: true });
+		await scan.onCode(code('4006381333931'));
+		expect(notes).toEqual([]);
+		await scan.onCode(code('5449000000996'));
+		expect(notes).toHaveLength(1);
+		expect(notes[0].undo).toBeDefined();
+	});
+
+	it('without the camera a first barcode is confirmed by the toast', async () => {
+		const { scan, notes } = setup();
+		await scan.onCode(code('4006381333931'));
+		expect(notes[0].message).toBe('Tile 2 product barcode: 4006381333931');
 	});
 });

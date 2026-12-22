@@ -29,6 +29,7 @@ vi.mock('$lib/services/bleScanner.svelte', () => ({ bleScanner: mocks.ble }));
 vi.mock('$lib/scan/camera/codeReader', () => ({ loadCodeReader: mocks.loadCodeReader }));
 
 import ScanCamera from './ScanCamera.svelte';
+import { cameraResult } from '$lib/scan/camera/cameraResult.svelte';
 import { cameraScan, type CameraMode } from '$lib/scan/camera/cameraScan.svelte';
 
 function fakeStream() {
@@ -111,6 +112,62 @@ describe('ScanCamera', () => {
 		mocks.read.mockResolvedValue(['4006381333931']);
 		await waitFor(() => expect(mocks.submit).toHaveBeenCalledWith('4006381333931'));
 		expect(cameraScan.mode).toBe('continuous');
+	});
+
+	it('shows what was read on a card that updates in place and pulls up for each new read', async () => {
+		open('continuous');
+		expect(screen.queryByTestId('camera-result')).not.toBeInTheDocument();
+		const update = cameraResult.start({ tone: 'wait', text: 'Looking up 4006381333931…' });
+		const card = await screen.findByTestId('camera-result');
+		expect(card).toHaveTextContent('Looking up 4006381333931…');
+		expect(card).toHaveClass('animate-card-pull');
+		update?.({ tone: 'ok', text: 'Bosch drill found' });
+		await waitFor(() => expect(card).toHaveTextContent('Bosch drill found'));
+		expect(screen.getByTestId('camera-result')).toBe(card);
+		expect(screen.getByRole('status')).toContainElement(card);
+
+		cameraResult.start({ tone: 'ok', text: 'Tag 000-107 set' });
+		await waitFor(() =>
+			expect(screen.getByTestId('camera-result')).toHaveTextContent('Tag 000-107 set')
+		);
+		expect(screen.getByTestId('camera-result')).not.toBe(card);
+		expect(cameraScan.mode).toBe('continuous');
+	});
+
+	it("the card has the result's button", async () => {
+		const run = vi.fn();
+		open('continuous');
+		cameraResult.start({ tone: 'fail', text: 'Not for adding', action: { label: 'Open', run } });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+		expect(run).toHaveBeenCalledTimes(1);
+	});
+
+	it('toasts stay clear of the card and hint while the camera is open', () => {
+		vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(132);
+		const clear = () => document.documentElement.style.getPropertyValue('--camera-foot-height');
+		const { unmount } = open('continuous');
+		expect(clear()).toBe('132px');
+		unmount();
+		expect(clear()).toBe('');
+	});
+
+	it('the safe area adds to the padding of the hint and the top bar', () => {
+		open('continuous');
+		// `pb-safe` and `pt-safe` set the padding outright: on their own they are 0 without a notch.
+		const hint = screen.getByText('Keeps reading until you close it.');
+		expect(hint.closest('.pb-safe')).not.toHaveClass('py-md');
+		expect(hint.closest('.py-md')).toBeInTheDocument();
+		const close = screen.getByRole('button', { name: 'Close camera' });
+		expect(close.closest('.pt-safe')).not.toHaveClass('py-sm');
+		expect(close.closest('.py-sm')).toBeInTheDocument();
+	});
+
+	it('closed from outside (a question needs an answer) takes its history entry off', () => {
+		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+		const { unmount } = open('continuous');
+		cameraScan.close();
+		unmount();
+		expect(back).toHaveBeenCalledTimes(1);
 	});
 
 	it('shows the torch only when the camera track has one', async () => {

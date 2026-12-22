@@ -432,6 +432,7 @@ For bulk actions in item lists (drawer lists, the location page's photo grid, Cl
 
 ### Camera scan
 - A full-bleed camera view with the scanner status, torch and close buttons along the top. The brass finder corners (4px thick, 28px long) turn Scan Green on a read. On a read, the item's card pulls up from the bottom edge, showing its call number, typed name, photo, path and rod notch. On a failed read, a Late Red hint says what to do ("Hold steady, a hand's width away.").
+- While the camera reads for a task, the card says in one line what became of the read ("Tag 000-107 set", "Looking up…" and then "Bosch drill found", or in Late Red why it was refused). A new read pulls up a new card; a later answer changes the card in place. A message on the card is not shown as a toast as well; only toasts with Undo appear, above the card.
 
 ### Motion
 - **Card pull** (520ms, `cubic-bezier(0.16, 1, 0.3, 1)`): on a scan read, the card slides up from below the frame.

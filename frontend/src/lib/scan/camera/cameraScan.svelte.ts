@@ -9,10 +9,13 @@
  * Without a mode, `open` picks by the scan router: continuous while a task holds the scans
  * (the Scan button inside a task), single otherwise.
  *
+ * A continuous camera shows what became of each code on its card (`cameraResult`).
+ *
  * Touch devices only, like all scanning (spec #37).
  */
 import { device } from '$lib/stores/device.svelte';
 import { scanRouter } from '$lib/scan/scanRouter.svelte';
+import { cameraResult } from './cameraResult.svelte';
 
 export type CameraMode = 'single' | 'continuous';
 
@@ -28,6 +31,7 @@ class CameraScan {
 			if (own) return own();
 		}
 		this.mode = mode ?? (scanRouter.activeTask ? 'continuous' : 'single');
+		if (this.mode === 'continuous') cameraResult.open();
 	}
 
 	/** The task holding the scans ended: a continuous camera, which was reading for it, closes. */
@@ -37,6 +41,7 @@ class CameraScan {
 
 	close(): void {
 		this.mode = null;
+		cameraResult.close();
 	}
 
 	/** A code the camera read: handed to the scan router; in single mode the camera closes first. */

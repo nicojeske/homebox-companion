@@ -11,13 +11,13 @@
 		recentPlaceEntries,
 		type RecentPlace,
 	} from '$lib/locations/recentPlaces';
+	import { tellScan } from '$lib/scan/camera/cameraResult.svelte';
 	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { classifyLocationStepCode } from '$lib/scan/shelfLocationCode';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { readNextTag } from '$lib/scan/lookup';
-	import { showToast } from '$lib/stores/ui.svelte';
 	import { defaultLocation, loadLastLocation } from '$lib/utils/quickAddLocation';
 
 	/**
@@ -84,7 +84,7 @@
 				nextTag: readNextTag,
 			});
 			if ('toast' in found) {
-				showToast(found.toast, 'info');
+				tellScan(found.toast, 'info');
 				return false;
 			}
 			if ('notForTask' in found) return found;

@@ -221,7 +221,7 @@ describe('Not tagged on the Saved card', () => {
 		expect(mocks.putAssetId).toHaveBeenCalledWith('i1', '001-281');
 		expect(mocks.refresh).toHaveBeenCalled();
 		await waitFor(() => expect(printButton()).toBeNull());
-		expect(messages()).toContain('Printed 001-281 for this item · spare\u00a0001-282');
+		expect(messages()).toContain('Printed 001-281 for this item ·\u00a0spare\u00a0001-282');
 	});
 
 	it('hands the printer the reservation inside the click', async () => {
@@ -272,7 +272,7 @@ describe('Not tagged on the Saved card', () => {
 		run.resolve({ pairs: [[1281, 1282]] });
 		await waitFor(() => expect(mocks.putAssetId).toHaveBeenCalledWith('i1', '001-281'));
 		await waitFor(() =>
-			expect(messages()).toContain('Printed 001-281 for Pen · spare\u00a0001-282')
+			expect(messages()).toContain('Printed 001-281 for Pen ·\u00a0spare\u00a0001-282')
 		);
 		expect(add.saved).toBeNull();
 		expect(add.form.field('assetTag').value).toBe('');

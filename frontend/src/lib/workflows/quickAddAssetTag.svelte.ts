@@ -22,7 +22,7 @@ import {
 	assetIdNumber,
 	formatAssetId,
 } from '$lib/utils/assetId';
-import { classifyEmptyAssetId } from '$lib/scan/rule';
+import { classifyEmptyAssetId, unprintedTagMessage } from '$lib/scan/rule';
 import type { QuickAddForm } from './quickAddForm.svelte';
 
 export type AssetTagNotice =
@@ -102,7 +102,7 @@ export class QuickAddAssetTag {
 		}
 		if (holder) return { kind: 'held', assetId, holder };
 		return classifyEmptyAssetId(assetId, await this.deps.nextTag()) === 'unprinted'
-			? { kind: 'refused', message: `No tag ${assetId} has been printed` }
+			? { kind: 'refused', message: unprintedTagMessage(assetId) }
 			: null;
 	}
 

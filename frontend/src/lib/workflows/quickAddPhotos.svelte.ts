@@ -101,24 +101,28 @@ export class QuickAddPhotos {
 	 * Upload every photo still here, in order (primary first), one at a time. Uploaded photos
 	 * leave the list; failed ones stay marked. The chosen primary photo is sent with
 	 * `primary: true` while it is pending (`claimPrimary: false` for an item that has its own
-	 * primary, which stays). Returns how many failed.
+	 * primary, which stays). Returns how many failed. A photo that left the list meanwhile (the
+	 * next item started) still goes up, but changes nothing here.
 	 */
 	async uploadTo(
 		upload: (file: File, options: { primary: boolean }) => Promise<unknown>,
 		{ claimPrimary = true }: { claimPrimary?: boolean } = {}
 	): Promise<number> {
 		const first = this._items[0];
+		const listed = (id: string) => this._items.find((p) => p.id === id);
+		let failed = 0;
 		for (const photo of [...this._items]) {
 			const primary = claimPrimary && this._primaryPending && photo === first;
 			try {
 				await upload(photo.file, { primary });
-				if (primary) this._primaryPending = false;
+				if (primary && listed(photo.id)) this._primaryPending = false;
 				this.remove(photo.id);
 			} catch {
-				const current = this._items.find((p) => p.id === photo.id);
+				failed++;
+				const current = listed(photo.id);
 				if (current) current.failed = true;
 			}
 		}
-		return this._items.length;
+		return failed;
 	}
 }

@@ -34,6 +34,8 @@
 		--bottom-bar-height: 0px;
 		/* Set by ScanCamera.svelte while it is open: its result card and hint, safe area included */
 		--camera-foot-height: 0px;
+		/* Set by Sheet.svelte while one is open on the phone (the on-screen keyboard included) */
+		--sheet-height: 0px;
 		/* What fixed bottom things must clear on a screen with a BottomBar */
 		--bottom-clear: max(
 			var(--tab-bar-clear),
@@ -392,7 +394,8 @@
 	.bottom-nav-offset {
 		bottom: max(
 			calc(var(--bottom-clear) + env(safe-area-inset-bottom, 0px)),
-			var(--camera-foot-height)
+			var(--camera-foot-height),
+			var(--toast-lift, 0px)
 		);
 		/* Ensure proper stacking and prevent layout shifts on iOS Safari */
 		transform: translateZ(0);

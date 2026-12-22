@@ -70,9 +70,13 @@ export function pickerRows(
 
 /**
  * The picker's Recent group: the picked places in their own order, out of the rows this picker
- * offers, so a deleted or excluded one drops out.
+ * offers, so a deleted or excluded one drops out, and so does "here" unless it can be picked.
  */
-export function recentRows(picked: readonly string[], rows: readonly PickerRow[]): PickerRow[] {
-	const byId = new Map(rows.map((row) => [row.id, row]));
+export function recentRows(
+	picked: readonly string[],
+	rows: readonly PickerRow[],
+	{ herePickable }: { herePickable: boolean }
+): PickerRow[] {
+	const byId = new Map(rows.filter((row) => herePickable || !row.here).map((row) => [row.id, row]));
 	return picked.flatMap((id) => byId.get(id) ?? []);
 }

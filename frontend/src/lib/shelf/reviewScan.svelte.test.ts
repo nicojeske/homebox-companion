@@ -42,6 +42,8 @@ function setup(
 		asking?: () => boolean;
 		/** The lookup answers once this resolves. */
 		answer?: Promise<void>;
+		/** The item already owned that has the barcode. */
+		owned?: () => Promise<string | null>;
 	} = {}
 ) {
 	const record: ShelfSessionRecord = newSessionRecord('L1', 'review', 0);
@@ -62,6 +64,7 @@ function setup(
 		record: () => record,
 		update: (change) => change(record),
 		pathOf: (id) => ({ L1: 'Garage', L2: 'Shed' })[id],
+		owned: opts.owned ?? (async () => null),
 		lookup: async (gtin) => {
 			looked.push(gtin);
 			await opts.answer;
@@ -290,6 +293,24 @@ describe('what Review says in the open camera', () => {
 		expect(said()).toMatchObject({ tone: 'ok', text: 'Hinge found' });
 		await scan.onCode(gtin('4006381333931'));
 		expect(said()).toMatchObject({ text: 'Barcode 4006381333931 set on card 1' });
+	});
+
+	it('a barcode of an item already owned says so, and the lookup still fills the card', async () => {
+		const { scan, record } = setup([card('a')], { owned: async () => 'Bosch drill' });
+		await scan.onCode(gtin('4006381333931'));
+		await vi.waitFor(() =>
+			expect(said()).toMatchObject({
+				tone: 'info',
+				text: 'You may already have this: Bosch drill',
+			})
+		);
+		expect(record.cards[0].form.fields.name.value).toBe('Hinge');
+	});
+
+	it('a failing check for owned items leaves what the lookup said', async () => {
+		const { scan } = setup([card('a')], { owned: () => Promise.reject(new Error('offline')) });
+		await scan.onCode(gtin('4006381333931'));
+		await vi.waitFor(() => expect(said()).toMatchObject({ text: 'Hinge found' }));
 	});
 
 	it('a lookup that answers late leaves the result of a newer scan', async () => {

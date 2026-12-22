@@ -158,6 +158,7 @@ describe('a scan on the Saved card', () => {
 
 	it('a spare tag goes on the untagged saved item, and Undo takes it off again', async () => {
 		await add.save();
+		mocks.refresh.mockClear();
 		mocks.problems.mockResolvedValue({ problems: [] });
 		await scan('001-044');
 		expect(mocks.putAssetId).toHaveBeenCalledWith('i1', '001-044');
@@ -271,6 +272,105 @@ describe('a scan on the Saved card', () => {
 		expect(add.phase).toBe('form');
 		expect(add.saved).toBeNull();
 		expect(add.form.field('assetTag').value).toBe('');
+	});
+});
+
+describe('a save still running when the next item starts', () => {
+	it('shows no Saved card over it and sends none of its photos', async () => {
+		const upload = later<void>();
+		mocks.upload.mockReturnValueOnce(upload.promise);
+		add.photos.add([photo('a.jpg')]);
+		const saving = add.save();
+		await vi.waitFor(() => expect(mocks.upload).toHaveBeenCalled());
+		add.discardDraft();
+		add.form.type('name', 'Next');
+		add.photos.add([photo('next.jpg')]);
+		upload.resolve();
+		await saving;
+		expect(add.phase).toBe('form');
+		expect(add.form.field('name').value).toBe('Next');
+		expect(add.photos.items).toHaveLength(1);
+		expect(add.error).toBeNull();
+		expect(store.draft?.saved).toBeUndefined();
+	});
+
+	it('a photo retry leaves the next item alone too', async () => {
+		mocks.upload.mockRejectedValueOnce(new Error('boom'));
+		add.photos.add([photo('a.jpg')]);
+		await add.save();
+		const upload = later<void>();
+		mocks.upload.mockReturnValueOnce(upload.promise);
+		const retrying = add.retryPhotos();
+		add.addAnother();
+		add.photos.add([photo('next.jpg')]);
+		upload.resolve();
+		await retrying;
+		expect(add.photos.primaryPending).toBe(true);
+		expect(mocks.upload).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('the counts, Search and Cleanup are read again', () => {
+	it('after a save, once its photos are up', async () => {
+		const upload = later<void>();
+		mocks.upload.mockReturnValueOnce(upload.promise);
+		add.photos.add([photo('a.jpg')]);
+		const saving = add.save();
+		await vi.waitFor(() => expect(mocks.upload).toHaveBeenCalled());
+		expect(mocks.refresh).not.toHaveBeenCalled();
+		upload.resolve();
+		await saving;
+		expect(mocks.refresh).toHaveBeenCalledTimes(1);
+	});
+
+	it('after a photo retry that sent something', async () => {
+		mocks.upload.mockRejectedValue(new Error('boom'));
+		add.photos.add([photo('a.jpg')]);
+		await add.save();
+		mocks.refresh.mockClear();
+		await add.retryPhotos();
+		expect(mocks.refresh).not.toHaveBeenCalled();
+		mocks.upload.mockResolvedValue({});
+		await add.retryPhotos();
+		expect(mocks.refresh).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('Undo while the duplicate sheet is open', () => {
+	const owned = { id: 'i2', name: 'Drill', assetId: null, thumbnailId: null, path: [] };
+	const ownsB = () =>
+		mocks.matchItems.mockImplementation(async (code: string) => ({
+			code,
+			items: code === EAN_B ? [owned] : [],
+		}));
+
+	it('of the barcode that asked closes the sheet', async () => {
+		ownsB();
+		await scan(EAN_A);
+		await scan(EAN_B);
+		expect(add.duplicates).toHaveLength(1);
+		await tapUndo();
+		expect(add.form.field('barcode').value).toBe(EAN_A);
+		expect(add.asking).toBe(false);
+	});
+
+	it('of an earlier scan that takes the barcode off as well closes it too', async () => {
+		ownsB();
+		await scan(LOCATION_B);
+		await scan(EAN_B);
+		expect(add.duplicates).toHaveLength(1);
+		await tapUndo();
+		expect(add.form.field('barcode').value).toBe('');
+		expect(add.asking).toBe(false);
+	});
+
+	it('that leaves the barcode keeps the question', async () => {
+		mocks.likelyDuplicates.mockResolvedValue({ candidates: [{ id: 'i2', name: 'Pen' }] });
+		await scan(LOCATION_B);
+		await add.save();
+		await tapUndo();
+		expect(add.form.location?.id).toBe('a');
+		expect(add.duplicates).toHaveLength(1);
 	});
 });
 

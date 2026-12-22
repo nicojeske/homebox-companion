@@ -12,7 +12,7 @@ import { ReviewScan } from '$lib/shelf/reviewScan.svelte';
 import { dismissExisting, existingOf, keepSeparate, sameThing } from '$lib/shelf/duplicates';
 import { leaveOut, putBack } from '$lib/shelf/leftOut';
 import { removeTile, restoreTile, unreferenced, type RemovedTile } from '$lib/shelf/tiles';
-import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+import { UNDO_TOAST_MS, undoAction } from '$lib/services/undoableToast';
 import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
 import { readNextTag } from '$lib/scan/lookup';
 import { locationStore } from '$lib/stores/locations.svelte';
@@ -40,12 +40,7 @@ function realDeps(): ShelfReviewDeps {
 			removePhotos: (ids) => shelfSession.removePhotos(ids),
 		},
 		toast: (message, undo) =>
-			showToast(
-				message,
-				'success',
-				UNDO_TOAST_MS,
-				undo ? { action: { label: 'Undo', run: undo } } : undefined
-			),
+			showToast(message, 'success', UNDO_TOAST_MS, undo ? { action: undoAction(undo) } : undefined),
 		warn: (message) => tellScan(message, 'warning'),
 	};
 }
@@ -68,6 +63,7 @@ export class ShelfReview {
 			update: (change) => this.#deps.session.update(change),
 			pathOf: (id) => locationStore.pathOf(id),
 			lookup: (gtin) => barcodeApi.lookup(gtin),
+			owned: async (gtin) => (await barcodeApi.items(gtin)).items[0]?.name ?? null,
 			notify: (message, undo) => this.#deps.toast(message, undo),
 			warn: (message) => this.#deps.warn(message),
 			show: (result) => cameraResult.show(result),

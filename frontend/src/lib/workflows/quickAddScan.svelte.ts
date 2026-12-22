@@ -1,7 +1,7 @@
 /**
  * What Quick-add does with a scanned code while `/add` is open on a touch device (spec #42,
- * ticket #117). `/add` registers as a scan task (see `QuickAdd.startScanning`); the router
- * hands each code it handles to `onCode`, one at a time.
+ * ticket #117). `/add` registers as a scan task (see `QuickAdd.startScanning`); its
+ * `QuickAddScanTask` gets the codes from the router, one at a time, and calls this.
  *
  * - **Location code**: sets Location (chip Scan).
  * - **Product barcode**: sets Product barcode (chip Scan) and runs the match and lookup.
@@ -13,11 +13,11 @@
  *
  * Each says on the camera's card what it did (`show`), a barcode once its lookup answered.
  *
- * `classify` reads a code without changing anything, `apply` puts it on the form: `/add` decides in
- * between who gets it (`quickAddScanTask.svelte.ts`).
+ * `classify` reads a code without changing anything, `apply` puts it on the form: in between
+ * `QuickAddScanTask` decides who gets it, and a shelf card's form that it is still open.
  */
 import type { CodeKind, TaskOutcome } from '$lib/scan/router.svelte';
-import { droppedLookup, lookupResult } from '$lib/scan/barcodeResult';
+import { droppedLookup, lookupResult, ownedResult } from '$lib/scan/barcodeResult';
 import type { ScanResult, ScanResultCard } from '$lib/scan/camera/cameraResult.svelte';
 import { locationFromCode, type LocationLookups } from '$lib/scan/locationTask';
 import type { ScannedCode } from '$lib/utils/scanCode';
@@ -55,7 +55,7 @@ export interface QuickAddScanDeps {
 function barcodeResult(gtin: string, found: BarcodeOutcome): ScanResult {
 	if (!found) return droppedLookup(gtin);
 	if ('answer' in found) return lookupResult(found.answer);
-	return { tone: 'info', text: `You may already have this: ${found.matches[0].name}` };
+	return ownedResult(found.matches[0].name);
 }
 
 export class QuickAddScan {
@@ -64,10 +64,6 @@ export class QuickAddScan {
 		private readonly barcode: QuickAddBarcode,
 		private readonly deps: QuickAddScanDeps
 	) {}
-
-	async onCode(code: ScannedCode): Promise<TaskOutcome> {
-		return this.apply(await this.classify(code));
-	}
 
 	/** What a code is to the form. Asks Homebox, changes nothing. */
 	async classify(code: ScannedCode): Promise<FormCode> {

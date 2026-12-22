@@ -173,7 +173,7 @@
 				{:else}
 					{@render nameText()}
 				{/if}{#if quantity && quantity > 1}<span
-						class="ml-sm rounded-tag bg-ink-faded px-[6px] py-px align-[2px] font-interface text-caption font-bold text-oak"
+						class="ml-sm whitespace-nowrap rounded-tag bg-ink-faded px-[6px] py-px align-[2px] font-interface text-caption font-bold text-oak"
 						>{quantity} pcs</span
 					>{/if}
 			</span>

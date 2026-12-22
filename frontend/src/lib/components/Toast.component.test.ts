@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { showToast, uiStore } from '$lib/stores/ui.svelte';
+import { undoAction } from '$lib/services/undoableToast';
 import Toast from './Toast.svelte';
 
 afterEach(() => uiStore.clearAllToasts());
@@ -29,7 +30,7 @@ describe('Toast', () => {
 	it('shows a plain toast beside a running Undo toast, whose Undo still works', async () => {
 		const run = vi.fn();
 		render(Toast);
-		showToast('Tile removed', 'success', 10_000, { action: { label: 'Undo', run } });
+		showToast('Tile removed', 'success', 10_000, { action: undoAction(run) });
 		showToast('Saved');
 		flushSync();
 

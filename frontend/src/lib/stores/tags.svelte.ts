@@ -62,6 +62,14 @@ class TagsStore {
 		return this._fetched;
 	}
 
+	/**
+	 * No Tag has a count: the server's index was not built when they were read (or no item has a
+	 * Tag). The tag picker, which lists by count, then reads them again when it opens.
+	 */
+	get uncounted(): boolean {
+		return this._fetched && this._tags.length > 0 && this._tags.every((tag) => !tag.itemCount);
+	}
+
 	/** Check if tags are loading */
 	get loading(): boolean {
 		return this._loading;

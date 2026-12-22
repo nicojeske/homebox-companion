@@ -38,6 +38,7 @@ import { addItemPhotos } from '$lib/services/addItemPhotos';
 import { assetIdNumber, formatAssetId, isTagged } from '$lib/utils/assetId';
 import {
 	pairUp,
+	printedWithSpare,
 	tagPrint,
 	TagPrintError,
 	type TagPair,
@@ -47,9 +48,6 @@ import { printerSettings, type PrinterSettingsService } from './printerSettings.
 import type { ItemDetail } from '$lib/types';
 
 const log = createLogger({ prefix: 'ItemDetailWorkflow' });
-
-/** "· spare " held together (non-breaking spaces), so a wrapped toast never splits it. */
-const SPARE = '·\u00a0spare\u00a0';
 
 /** How long the printed toast stays, so there is time to press Reprint last. */
 const PRINTED_TOAST_MS = 10_000;
@@ -621,7 +619,7 @@ export class ItemDetailWorkflow {
 				}
 				// Tagged now: it leaves Not tagged in Cleanup's counts and lists.
 				refreshAfterItemWrite();
-				this.toastPrinted(`Printed ${assetId} for this item ${SPARE}${formatAssetId(spare)}`);
+				this.toastPrinted(printedWithSpare(`Printed ${assetId} for this item`, spare));
 				return true;
 			}
 		);
@@ -636,7 +634,7 @@ export class ItemDetailWorkflow {
 		return this.runPrint(
 			() => this.#printer.reserve(1).then(([spare]): TagPair[] => [[own, spare]]),
 			async ([, spare]) => {
-				this.toastPrinted(`Printed ${formatAssetId(own)} again ${SPARE}${formatAssetId(spare)}`);
+				this.toastPrinted(printedWithSpare(`Printed ${formatAssetId(own)} again`, spare));
 				return true;
 			}
 		);

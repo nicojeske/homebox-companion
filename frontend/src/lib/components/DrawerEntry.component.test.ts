@@ -2,6 +2,13 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DrawerEntry from './DrawerEntry.svelte';
 
+describe('DrawerEntry quantity', () => {
+	it('keeps the pill on one line', () => {
+		render(DrawerEntry, { name: 'Pens', quantity: 6 });
+		expect(screen.getByText('6 pcs')).toHaveClass('whitespace-nowrap');
+	});
+});
+
 describe('DrawerEntry selection check', () => {
 	it('round check (phone): the row is a toggle button that reports ticked or not', async () => {
 		const onclick = vi.fn();

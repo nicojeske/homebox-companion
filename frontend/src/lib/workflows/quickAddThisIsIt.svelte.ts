@@ -4,8 +4,8 @@
  * the draft can give it (each line ticked); `ThisIsIt.apply` writes the ticked lines (fields,
  * tag and move in one call through the item state service, then the photo uploads), toasts
  * with an Undo that puts it all back, and clears the draft. Nothing the existing item already
- * has is overwritten: the lines only offer what is empty there. `choose`, `justOpen` and
- * `confirmOpen` hold the view's decisions: checklist, open at once, or ask before dropping the draft.
+ * has is overwritten: the lines only offer what is empty there. Open it writes nothing and keeps
+ * the draft (`QuickAdd.dismissDuplicates`, then the view opens the item).
  */
 import { items, type FromDraftBody, type StateChangeResult } from '$lib/api/items';
 import { refreshAfterItemWrite } from '$lib/services/itemStateChange';
@@ -16,12 +16,7 @@ import type { ItemDetail } from '$lib/types';
 import { isTagged } from '$lib/utils/assetId';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { itemDetailWorkflow } from './item-detail.svelte';
-import {
-	DRAFT_VALUE_FIELDS,
-	FIELD_LABELS,
-	FIELD_NAMES,
-	type QuickAddForm,
-} from './quickAddForm.svelte';
+import { DRAFT_VALUE_FIELDS, FIELD_LABELS, type QuickAddForm } from './quickAddForm.svelte';
 import type { QuickAddPhotos } from './quickAddPhotos.svelte';
 
 /**
@@ -210,7 +205,8 @@ export class ThisIsIt {
 	private _loading = $state(false);
 	private _applying = $state(false);
 	private _error = $state<string | null>(null);
-	private _confirming = $state<DuplicateCandidate | null>(null);
+	/** The newest `begin`: an older one, or one closed meanwhile, opens nothing. */
+	private run = 0;
 
 	constructor(
 		private readonly form: QuickAddForm,
@@ -246,88 +242,34 @@ export class ThisIsIt {
 	}
 
 	/**
-	 * Whether dropping the draft loses more than presets (the default location, the quantity 1):
-	 * then Open it asks first.
-	 */
-	get draftHoldsMore(): boolean {
-		const text = FIELD_NAMES.some((name) => {
-			const value = this.form.field(name).value.trim();
-			return value !== '' && !(name === 'quantity' && value === '1');
-		});
-		const place = this.form.location;
-		const picked = place !== null && place.source !== 'lastUsed' && place.source !== 'locationPage';
-		return text || picked || this.form.tags.length > 0 || this.photos.items.length > 0;
-	}
-
-	/**
-	 * Update this item on `candidate`: read the item and build the checklist. `'sheet'`: lines to tick;
-	 * `'nothing'`: the draft has nothing to give (just open it); `'failed'`: the item could not be read.
+	 * Update this item on `candidate`: read the item and build the checklist. `'checklist'`: lines to
+	 * tick; `'nothing'`: the draft has nothing to give (just open the item); `'failed'`: the item
+	 * could not be read; `'dropped'`: closed meanwhile, or already reading.
 	 */
 	async begin(
 		candidate: DuplicateCandidate,
 		signal?: AbortSignal
-	): Promise<'sheet' | 'nothing' | 'failed'> {
-		if (this._loading) return 'failed';
+	): Promise<'checklist' | 'nothing' | 'failed' | 'dropped'> {
+		if (this._loading) return 'dropped';
+		const run = ++this.run;
 		this._loading = true;
 		this._error = null;
 		try {
 			const item = await items.get(candidate.id, signal);
+			if (run !== this.run) return 'dropped';
 			const lines = planLines(this.form, this.photos.items.length, item);
 			if (lines.length === 0) return 'nothing';
 			this._target = candidate;
 			this._item = item;
 			this._lines = lines;
-			return 'sheet';
+			return 'checklist';
 		} catch (err) {
+			if (run !== this.run) return 'dropped';
 			showToast(errorMessage(err, `Could not open ${candidate.name}`), 'error');
 			return 'failed';
 		} finally {
-			this._loading = false;
+			if (run === this.run) this._loading = false;
 		}
-	}
-
-	/** The Open it question is up: the existing item that opens once it is answered. */
-	get confirming(): DuplicateCandidate | null {
-		return this._confirming;
-	}
-
-	/**
-	 * What Update this item does on `candidate`: `'checklist'` (lines to tick), `'open'` (nothing to
-	 * give and the draft holds only presets: it is dropped, open the item), `'confirm'` (nothing
-	 * to give but the draft holds more: `confirming` asks first) or `'failed'`.
-	 */
-	async choose(
-		candidate: DuplicateCandidate,
-		signal?: AbortSignal
-	): Promise<'checklist' | 'open' | 'confirm' | 'failed'> {
-		const outcome = await this.begin(candidate, signal);
-		if (outcome === 'sheet') return 'checklist';
-		if (outcome === 'failed') return 'failed';
-		if (this.draftHoldsMore) {
-			this._confirming = candidate;
-			return 'confirm';
-		}
-		this.discard();
-		return 'open';
-	}
-
-	/** Open it (the sheet's or the checklist's button): ask before the draft is dropped. */
-	justOpen(candidate: DuplicateCandidate): void {
-		this.close();
-		this._confirming = candidate;
-	}
-
-	/** The question was answered yes: drop the draft; returns the item to open. */
-	confirmOpen(): string | null {
-		const target = this._confirming;
-		this._confirming = null;
-		if (!target) return null;
-		this.discard();
-		return target.id;
-	}
-
-	cancelConfirm(): void {
-		this._confirming = null;
 	}
 
 	toggle(key: LineKey): void {
@@ -335,8 +277,10 @@ export class ThisIsIt {
 		if (line) line.checked = !line.checked;
 	}
 
-	/** Close the checklist and keep the draft. */
+	/** Close the checklist, or drop the read it waits for; the draft stays. */
 	close(): void {
+		this.run++;
+		this._loading = false;
 		this._target = null;
 		this._item = null;
 		this._lines = [];

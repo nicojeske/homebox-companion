@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import { device } from '$lib/stores/device.svelte';
+	import { publishHeight } from '$lib/utils/publishHeight';
 	import HeadLine from './HeadLine.svelte';
 
 	/**
@@ -17,6 +18,8 @@
 		focusSheet?: boolean;
 		/** On the phone, keep one height while the content changes, above the on-screen keyboard. */
 		fixedHeight?: boolean;
+		/** What was chosen is being written: the sheet cannot be closed. */
+		busy?: boolean;
 		children: Snippet;
 	}
 
@@ -26,6 +29,7 @@
 		onclose,
 		focusSheet = false,
 		fixedHeight = false,
+		busy = false,
 		children,
 	}: Props = $props();
 
@@ -36,6 +40,7 @@
 	let visible = $state<{ top: number; bottom: number } | null>(null);
 
 	function close(): void {
+		if (busy) return;
 		open = false;
 		onclose?.();
 	}
@@ -70,6 +75,13 @@
 			visible = null;
 		};
 	});
+
+	// Phone: the toasts stay above the sheet (Toast.svelte).
+	$effect(() =>
+		panel && !device.isWide
+			? publishHeight(panel, '--sheet-height', visible?.bottom ?? 0)
+			: undefined
+	);
 
 	// Focus the first field when the sheet opens; a choice of chips in a fieldset (the Gone
 	// sheet's Reason) is a field too.

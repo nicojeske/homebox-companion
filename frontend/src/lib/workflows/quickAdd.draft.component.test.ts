@@ -239,6 +239,12 @@ describe('QuickAdd draft: a preset way in while a draft exists', () => {
 		expect(add.form.location?.id).toBe('b');
 	});
 
+	it('Add to current draft with the location the draft has names it once', async () => {
+		const { add } = await withDraft();
+		add.open({ location: 'b' });
+		expect(add.addToDraft()?.message).toBe('Location: Attic');
+	});
+
 	it('Add to current draft applies it as a scan would and returns a message with Undo', async () => {
 		const { add } = await withDraft();
 		add.open({ location: 'a' });

@@ -108,7 +108,9 @@
 
 	onMount(() => {
 		input?.focus();
-		if (!tagStore.fetched) void tagStore.fetchTags().catch(() => undefined);
+		if (!tagStore.fetched || tagStore.uncounted) {
+			void tagStore.fetchTags(tagStore.uncounted).catch(() => undefined);
+		}
 		if (initialName) void addByName(initialName);
 		const outside = (event: PointerEvent) => {
 			if (root && event.target instanceof Node && !root.contains(event.target)) void save();

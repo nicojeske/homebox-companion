@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ wide: false }));
 vi.mock('$lib/stores/device.svelte', () => ({
@@ -72,5 +72,60 @@ describe('Sheet', () => {
 		vv.dispatchEvent(new Event('resize'));
 		await tick();
 		expect(overlay.style.bottom).toBe('0px');
+	});
+
+	it('stays open while something is being written', async () => {
+		const onclose = vi.fn();
+		const { rerender } = mount({ busy: true, onclose });
+		const closeAll = async () => {
+			await fireEvent.keyDown(window, { key: 'Escape' });
+			for (const button of screen.queryAllByRole('button', { name: 'Close' }))
+				await fireEvent.click(button);
+		};
+		await closeAll();
+		expect(onclose).not.toHaveBeenCalled();
+		expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+		await rerender({ busy: false });
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		expect(onclose).toHaveBeenCalledOnce();
+	});
+
+	describe('its height, which the toasts stay above', () => {
+		const published = () => document.documentElement.style.getPropertyValue('--sheet-height');
+		let height = 400;
+		beforeEach(() => {
+			height = 400;
+			vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => height);
+		});
+		afterEach(() => vi.restoreAllMocks());
+
+		it('is published on the phone while it is open, the upper one of two first', () => {
+			const lower = mount();
+			expect(published()).toBe('400px');
+			height = 250;
+			const upper = mount();
+			expect(published()).toBe('250px');
+			height = 400;
+			upper.unmount();
+			expect(published()).toBe('400px');
+			lower.unmount();
+			expect(published()).toBe('');
+		});
+
+		it('counts the on-screen keyboard under it', async () => {
+			const vv = stubViewport();
+			mount({ fixedHeight: true });
+			vv.height = 544;
+			vv.dispatchEvent(new Event('resize'));
+			await tick();
+			expect(published()).toBe('700px');
+		});
+
+		it('is not published in the wide layout, where it is a centred dialog', () => {
+			mocks.wide = true;
+			mount();
+			expect(published()).toBe('');
+		});
 	});
 });

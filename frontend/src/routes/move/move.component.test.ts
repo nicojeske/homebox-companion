@@ -1,4 +1,4 @@
-import { render } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -6,6 +6,10 @@ const h = vi.hoisted(() => ({
 	setLocation: vi.fn(),
 	events: [] as string[],
 	replaceState: vi.fn(),
+	done: null as null | (() => void),
+	destination: null as object | null,
+	recent: [] as { id: string; name: string; path: string[] }[],
+	waiting: 0,
 }));
 
 vi.mock('$app/navigation', () => ({
@@ -24,15 +28,21 @@ vi.mock('$app/state', () => ({
 vi.mock('$lib/services/tokenRefresh', () => ({ getInitPromise: () => Promise.resolve() }));
 vi.mock('$lib/utils/routeGuard', () => ({ routeGuards: { move: () => true } }));
 vi.mock('$lib/scan/scanRouter.svelte', () => ({
-	scanRouter: { registerTask: () => () => {} },
+	scanRouter: {
+		registerTask: (scanTask: { done: () => void }) => {
+			h.done = scanTask.done;
+			return () => {};
+		},
+	},
 }));
 vi.mock('$lib/workflows/moveTask.svelte', () => ({
 	MoveTask: class {
-		destination = null;
+		destination = h.destination;
+		recentLocations = h.recent;
 		destinationPath = [];
 		destinationText = null;
 		location = null;
-		waitingCount = 0;
+		waitingCount = h.waiting;
 		waitingRows = [];
 		visitRows = [];
 		earlierRows = [];
@@ -44,6 +54,12 @@ vi.mock('$lib/workflows/moveTask.svelte', () => ({
 			h.events.push('start');
 		}
 		openedFrom() {}
+		async finish() {
+			h.events.push('finish');
+		}
+		async leave() {
+			h.events.push('leave');
+		}
 		async setLocation(id: string) {
 			h.events.push(`set:${id}`);
 			h.setLocation(id);
@@ -57,6 +73,10 @@ import MovePage from './+page.svelte';
 beforeEach(() => {
 	h.to = null;
 	h.events = [];
+	h.done = null;
+	h.destination = null;
+	h.recent = [];
+	h.waiting = 0;
 	h.setLocation.mockReset();
 	h.replaceState.mockReset();
 });
@@ -81,5 +101,41 @@ describe('Move page', () => {
 		await vi.waitFor(() => expect(h.events).toEqual(['start']));
 		expect(h.setLocation).not.toHaveBeenCalled();
 		expect(h.replaceState).not.toHaveBeenCalled();
+	});
+});
+
+describe('leaving the Move page', () => {
+	it('Done finishes the task', async () => {
+		const { unmount } = render(MovePage);
+		await vi.waitFor(() => expect(h.done).not.toBeNull());
+		h.done!();
+		unmount();
+		expect(h.events).toEqual(['start', 'finish']);
+	});
+
+	it('any other way out only leaves it', async () => {
+		const { unmount } = render(MovePage);
+		await vi.waitFor(() => expect(h.done).not.toBeNull());
+		unmount();
+		expect(h.events).toEqual(['start', 'leave']);
+	});
+});
+
+describe('the start of a Move', () => {
+	const bench = { id: 'bench', name: 'Workbench', path: ['Home', 'Garage'] };
+
+	it('offers recent locations while there is no Destination; a tap sets it', async () => {
+		h.recent = [bench];
+		render(MovePage);
+		expect(screen.getByText(/tap a recent one, or pick Lend or Gone/)).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: /Workbench/ }));
+		expect(h.setLocation).toHaveBeenCalledWith('bench');
+	});
+
+	it('offers none once there is a Destination', () => {
+		h.recent = [bench];
+		h.destination = { kind: 'location' };
+		render(MovePage);
+		expect(screen.queryByRole('button', { name: /Workbench/ })).not.toBeInTheDocument();
 	});
 });

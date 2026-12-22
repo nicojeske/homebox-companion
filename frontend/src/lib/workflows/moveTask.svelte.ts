@@ -10,6 +10,8 @@
  * an item's newest live row can be undone (`#changedAgain`). Items scanned before a Destination
  * wait in memory (`#waiting`) and are filed once one is set.
  */
+import { ApiError } from '$lib/api/client';
+import { moveSummary, recentLocations, type RecentLocation } from '$lib/move/history';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { safeReturnTo } from '$lib/navigation/returnTo';
 import type { MoveCode } from '$lib/scan/moveCode';
@@ -99,8 +101,8 @@ export class MoveTask {
 	#seq = 0;
 	/** Items scanned before any Destination, newest first. Memory only: a reload drops them. */
 	#waiting = $state<WaitingRow[]>([]);
-	/** The ancestors of the Destination's name, when it came from the store. */
-	#path = $state<string[]>([]);
+	/** Locations a tap found deleted: no longer offered. */
+	#deleted = $state<string[]>([]);
 
 	constructor(deps: MoveTaskDeps) {
 		this.#deps = deps;
@@ -127,7 +129,7 @@ export class MoveTask {
 	get destinationText(): { title: string; detail: string | null } | null {
 		const d = this.destination;
 		if (!d) return null;
-		return destinationText(d.kind === 'location' ? { ...d, path: d.path ?? this.#path } : d);
+		return destinationText(d);
 	}
 
 	/** "Waiting for a destination", newest first like the rest of the log. */
@@ -148,6 +150,11 @@ export class MoveTask {
 		return this.#deps.store.moveLog
 			.filter((entry) => this.#earlierIds.includes(entry.id) && !this.#inSession(entry.id))
 			.map((entry) => this.#viewEntry(entry));
+	}
+
+	/** Offered while there is no Destination: where things were last moved to. */
+	get recentLocations(): RecentLocation[] {
+		return recentLocations(this.#deps.store.moveLog, this.#deleted);
 	}
 
 	/** Rows of this visit that are filed and not undone. */
@@ -181,10 +188,27 @@ export class MoveTask {
 
 	/** A new visit: restore the store and put everything already logged under "earlier". */
 	async start(): Promise<void> {
-		await this.#deps.store.load();
+		await this.#deps.store.expireDestination();
 		this.#session = [];
 		this.#waiting = [];
 		this.#earlierIds = this.#deps.store.moveLog.map((e) => e.id);
+	}
+
+	/** The screen was left (tab, Back, a link): only a location is kept, for its hour. */
+	async leave(): Promise<void> {
+		if (this.destination && !this.location) await this.#deps.store.setDestination(null);
+	}
+
+	/** Done: forget the Destination, then say what this visit moved once its writes are through. */
+	async finish(): Promise<void> {
+		await this.#deps.store.setDestination(null);
+		await this.whenIdle();
+		const moved = this.#session.filter((row) => {
+			const view = this.#view(row);
+			return view.status === 'done' && !view.undone && !view.changedAgain;
+		});
+		const summary = moveSummary(moved.map((row) => row.under));
+		if (summary) this.#deps.toast(summary, 'success');
 	}
 
 	/** One code from the scan router. Returns what the router does with it. */
@@ -203,8 +227,14 @@ export class MoveTask {
 			this.#deps.toast(`Destination: ${name}`, 'success');
 			this.#fileWaiting();
 			return true;
-		} catch {
-			this.#deps.toast('Could not read that location', 'error');
+		} catch (error) {
+			const gone = error instanceof ApiError && error.status === 404;
+			const name = this.recentLocations.find((l) => l.id === locationId)?.name;
+			if (gone) this.#deleted = [...this.#deleted, locationId];
+			this.#deps.toast(
+				gone ? `${name ?? 'That location'} is not there any more` : 'Could not read that location',
+				'error'
+			);
 			return false;
 		}
 	}

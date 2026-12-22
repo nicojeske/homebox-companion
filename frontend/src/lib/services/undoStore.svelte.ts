@@ -9,8 +9,8 @@
  * destination live elsewhere and are never stored here.
  *
  * Retention: the move log keeps entries 7 days (dropped when the store loads); the last bulk batch
- * stays until the next bulk action replaces it; the Destination is restored only if it was set
- * within the last hour.
+ * stays until the next bulk action replaces it; a location Destination is kept for one hour from
+ * when it was set, Lend and Gone are never persisted (the Move task also drops them on leaving).
  */
 import { errorMessage } from '$lib/utils/errorMessage';
 import { deleteDB, openDB, type IDBPDatabase } from 'idb';
@@ -118,7 +118,7 @@ export class UndoStore {
 	moveLog = $state<UndoEntry[]>([]);
 	/** The last bulk batch (entries in the order they were filed), or none yet. */
 	bulkBatch = $state<BulkBatch | null>(null);
-	/** The Move task's Destination, restored only if set within the last hour. */
+	/** The Move task's Destination; `expireDestination` drops one that must not come back. */
 	destination = $state<Destination | null>(null);
 
 	#destinationSetAt = 0;
@@ -205,6 +205,18 @@ export class UndoStore {
 		await this.#save();
 	}
 
+	/** A new Move visit: keep only a location set within the last hour. */
+	async expireDestination(): Promise<void> {
+		await this.load();
+		if (this.destination && !this.#keeps(this.destination, this.#destinationSetAt)) {
+			await this.setDestination(null);
+		}
+	}
+
+	#keeps(destination: Destination, setAt: number): boolean {
+		return destination.kind === 'location' && this.#now() - setAt <= DESTINATION_TTL_MS;
+	}
+
 	#find(id: string): UndoEntry | undefined {
 		return (
 			this.moveLog.find((e) => e.id === id) ?? this.bulkBatch?.entries.find((e) => e.id === id)
@@ -219,7 +231,7 @@ export class UndoStore {
 			const now = this.#now();
 			this.moveLog = (saved.moveLog ?? []).filter((e) => now - e.at <= MOVE_LOG_TTL_MS);
 			this.bulkBatch = saved.bulkBatch ?? null;
-			if (saved.destination && now - saved.destination.setAt <= DESTINATION_TTL_MS) {
+			if (saved.destination && this.#keeps(saved.destination.value, saved.destination.setAt)) {
 				this.destination = saved.destination.value;
 				this.#destinationSetAt = saved.destination.setAt;
 			}
@@ -251,9 +263,10 @@ export class UndoStore {
 			JSON.stringify({
 				moveLog: this.moveLog,
 				bulkBatch: this.bulkBatch,
-				destination: this.destination
-					? { value: this.destination, setAt: this.#destinationSetAt }
-					: null,
+				destination:
+					this.destination?.kind === 'location'
+						? { value: this.destination, setAt: this.#destinationSetAt }
+						: null,
 			})
 		);
 		this.#saving = this.#saving.then(async () => {

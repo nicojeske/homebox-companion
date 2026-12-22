@@ -71,6 +71,11 @@ export type EmptyAssetId =
 	/** Not a tag number (000-000), or the Next tag number is unset so nothing can be said. */
 	| 'unknown';
 
+/** The warning for a tag number in the range that no tag was printed for. */
+export function unprintedTagMessage(assetId: string): string {
+	return `No tag ${assetId} has been printed`;
+}
+
 /** Classify an asset ID nobody holds against the Next tag number (null while unset). */
 export function classifyEmptyAssetId(assetId: string, nextTag: number | null): EmptyAssetId {
 	const n = assetIdNumber(assetId);
@@ -94,7 +99,7 @@ function emptyAssetDecision(lookup: Extract<ScanLookup, { kind: 'asset' }>): Sca
 			return {
 				open: 'search',
 				query: lookup.raw,
-				warning: `No tag ${lookup.assetId} has been printed`,
+				warning: unprintedTagMessage(lookup.assetId),
 			};
 		case 'unknown':
 			return { open: 'search', query: lookup.raw };

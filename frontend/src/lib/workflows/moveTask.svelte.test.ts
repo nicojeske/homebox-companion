@@ -895,3 +895,68 @@ describe('recent locations', () => {
 		expect(ids(task)).toEqual(['l1']);
 	});
 });
+
+describe('filing without a tag', () => {
+	const saw = { itemId: 'i2', name: 'Saw', photoId: null };
+
+	it('files a picked item at once, with Undo', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('garage'));
+		outcomes = [done('moved', 'Saw')];
+		task.fileItem(saw);
+		await task.whenIdle();
+
+		expect(fileUnder).toHaveBeenCalledWith('i2', expect.objectContaining({ id: 'garage' }));
+		const [row] = task.visitRows;
+		expect(row).toMatchObject({ name: 'Saw', status: 'done', canUndo: true });
+		await task.undo(row.key);
+		expect(task.visitRows[0].undone).toBe(true);
+	});
+
+	it('keeps a picked item waiting without a Destination', async () => {
+		const { task } = makeTask();
+		await task.start();
+		task.fileItem(saw);
+		task.fileItem(saw);
+		expect(task.waitingRows.map((r) => r.name)).toEqual(['Saw']);
+		expect(fileUnder).not.toHaveBeenCalled();
+	});
+
+	const match = {
+		id: 'i2',
+		name: 'Saw',
+		assetId: null,
+		thumbnailId: null,
+		archived: false,
+		path: [],
+	};
+
+	it('holds several barcode matches as choices and refuses scans while they are open', async () => {
+		codes.shared = { kind: 'choose', items: [match, { ...match, id: 'i3' }] };
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('garage'));
+		expect(await task.handleCode(code('shared'))).toBe(true);
+		expect(task.choices?.map((m) => m.id)).toEqual(['i2', 'i3']);
+
+		classify.mockClear();
+		expect(await task.handleCode(code('drill'))).toBe(false);
+		expect(classify).not.toHaveBeenCalled();
+		expect(toast).toHaveBeenLastCalledWith('Pick an item from the list first', 'warning');
+		expect(task.visitRows).toEqual([]);
+
+		task.closeChoices();
+		expect(task.choices).toBeNull();
+		expect(await task.handleCode(code('drill'))).toBe(true);
+	});
+
+	it('starts a visit with no choices open', async () => {
+		codes.shared = { kind: 'choose', items: [match] };
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('shared'));
+		await task.start();
+		expect(task.choices).toBeNull();
+	});
+});

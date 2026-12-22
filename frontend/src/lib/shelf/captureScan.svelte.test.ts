@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ScanResult } from '$lib/scan/camera/cameraResult.svelte';
-import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
+import type { ShelfCardRecord, ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import type { ScannedCode } from '$lib/utils/scanCode';
+import { tileTag } from './numbers';
 import { CaptureScan } from './captureScan.svelte';
 
 function tile(id: string, over: Record<string, unknown> = {}) {
@@ -20,6 +21,8 @@ function setup(
 	opts: {
 		tiles?: ReturnType<typeof tile>[];
 		marked?: string | null;
+		cards?: ShelfCardRecord[];
+		leftOut?: unknown[];
 		holders?: unknown[];
 		camera?: boolean;
 	} = {}
@@ -28,6 +31,8 @@ function setup(
 	const record = {
 		location: 'L1',
 		tiles,
+		cards: opts.cards ?? [],
+		leftOut: opts.leftOut ?? [],
 		marks: { tile: opts.marked === undefined ? 't2' : opts.marked, card: null },
 	} as unknown as ShelfSessionRecord;
 	const notes: { message: string; undo?: () => void }[] = [];
@@ -60,6 +65,11 @@ function setup(
 	});
 	return { scan, record, notes, warns, shown };
 }
+function card(id: string, tileId: string, number = ''): ShelfCardRecord {
+	const fields = { assetTag: { value: number, source: number ? 'scan' : null, pills: [] } };
+	return { id, tileId, photoIds: [], form: { fields, moveFrom: null } } as never;
+}
+const tagOf = (c: ShelfCardRecord) => c.form.fields.assetTag.value;
 const asset = (assetId: string) => ({ kind: 'asset', assetId }) as ScannedCode;
 const held = [{ id: 'i1', name: 'Drill', isLocation: false }];
 
@@ -103,7 +113,7 @@ describe('CaptureScan', () => {
 			tiles: [tile('t1', { number: '000-044' }), tile('t2')],
 		});
 		expect(await scan.onCode(asset('000-044'))).toBe(false);
-		expect(scan.notice).toMatchObject({ kind: 'heldInSession', position: 1 });
+		expect(scan.notice).toMatchObject({ kind: 'heldInSession', place: 'tile 1' });
 		scan.moveHere();
 		expect(record.tiles[0].number).toBeNull();
 		expect(record.tiles[1].number).toBe('000-044');
@@ -153,6 +163,106 @@ describe('CaptureScan', () => {
 		expect(await scan.onCode({ kind: 'location', locationId: 'zz' } as ScannedCode)).toEqual({
 			notForTask: 'That is not a location in Homebox',
 		});
+	});
+});
+
+describe('a tile that was read', () => {
+	const read = { analysed: true };
+
+	it('takes no scan: the newest tile still to be read gets it', async () => {
+		const { scan, record } = setup({
+			tiles: [tile('t1'), tile('t2', read)],
+			cards: [card('c2', 't2')],
+		});
+		expect(await scan.onCode(asset('000-044'))).toBe(true);
+		expect(record.tiles.map((t) => t.number)).toEqual(['000-044', null]);
+	});
+
+	it('with every tile read a scan is refused and changes nothing', async () => {
+		const { scan, record, warns } = setup({
+			tiles: [tile('t2', read)],
+			cards: [card('c2', 't2')],
+		});
+		expect(await scan.onCode(asset('000-044'))).toBe(false);
+		expect(await scan.onCode({ kind: 'barcode', gtin: '111' } as ScannedCode)).toBe(false);
+		expect(warns).toHaveLength(2);
+		expect(record.tiles[0]).toMatchObject({ number: null, barcode: null });
+	});
+
+	it('Undo of a replaced tag leaves a tile read since alone and says so', async () => {
+		const { scan, record, notes, warns } = setup();
+		await scan.onCode(asset('000-044'));
+		await scan.onCode(asset('000-045'));
+		record.tiles[1].analysed = true;
+		notes[0].undo!();
+		expect(record.tiles[1].number).toBe('000-045');
+		expect(warns).toEqual(['Tile 2 was read since: change it on its card']);
+	});
+
+	it('Undo puts back only the tile it is about', async () => {
+		const { scan, record, notes } = setup();
+		await scan.onCode(asset('000-044'));
+		await scan.onCode(asset('000-045'));
+		record.marks.tile = 't1';
+		await scan.onCode(asset('000-046'));
+		notes[0].undo!();
+		expect(record.tiles.map((t) => t.number)).toEqual(['000-046', '000-044']);
+	});
+});
+
+describe('a tag a card holds', () => {
+	const setupHeld = () =>
+		setup({
+			tiles: [tile('t1', { analysed: true, number: '000-044' }), tile('t2')],
+			cards: [card('c1', 't1', '000-044')],
+		});
+
+	it('is blocked in Capture; Move here takes it off the card, Undo gives it back', async () => {
+		const { scan, record, notes, warns } = setupHeld();
+		record.cards[0].form.moveFrom = { id: 'i1', name: 'Drill', isLocation: false };
+		expect(await scan.onCode(asset('000-044'))).toBe(false);
+		expect(warns).toEqual(['Already on card 1']);
+		scan.moveHere();
+		expect(tagOf(record.cards[0])).toBe('');
+		expect(record.cards[0].form.moveFrom).toBeNull();
+		expect(record.tiles.map((t) => tileTag(record, t).number)).toEqual([null, '000-044']);
+		expect(record.tiles[1].moveFrom).toMatchObject({ id: 'i1' });
+		expect(notes[0].message).toBe('000-044 moved from card 1 to tile 2');
+		notes[0].undo!();
+		expect(tagOf(record.cards[0])).toBe('000-044');
+		expect(record.cards[0].form.moveFrom).toMatchObject({ id: 'i1' });
+		expect(record.tiles.map((t) => tileTag(record, t).number)).toEqual(['000-044', null]);
+	});
+
+	it('is free again once the card gave it up, though its tile showed it', async () => {
+		const { scan, record } = setupHeld();
+		record.cards[0].form.fields.assetTag.value = '';
+		expect(await scan.onCode(asset('000-044'))).toBe(true);
+		expect(record.tiles[1].number).toBe('000-044');
+	});
+
+	it('of an "already have it" entry stays there: no Move here', async () => {
+		const { scan, record, warns } = setup({
+			leftOut: [
+				{
+					id: 'c1',
+					card: card('c1', 't1', '000-044'),
+					reason: { kind: 'have', itemId: 'i', itemName: 'Drill', will: '+tag' },
+				},
+			],
+		});
+		expect(await scan.onCode(asset('000-044'))).toBe(false);
+		expect(warns).toEqual(['Already on a left out card (it goes on Drill)']);
+		expect(scan.notice).toMatchObject({ canMove: false });
+		scan.moveHere();
+		expect(record.tiles[1].number).toBeNull();
+	});
+
+	it('of a card that is an item already is asked of Homebox, like any item', async () => {
+		const { scan, record } = setupHeld();
+		record.cards[0].submit = { item: { id: 'i', name: 'x', assetId: '000-044' } };
+		await scan.onCode(asset('000-044'));
+		expect(scan.notice?.kind).not.toBe('heldInSession');
 	});
 });
 

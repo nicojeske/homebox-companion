@@ -4,7 +4,7 @@
 	import { getConfig } from '$lib/api/settings';
 	import BottomBar from '$lib/components/BottomBar.svelte';
 	import Button from '$lib/components/Button.svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
@@ -15,7 +15,13 @@
 	import { addFiles, removeTilePhoto } from '$lib/shelf/capture';
 	import { itemsHeading } from '$lib/shelf/review';
 	import { cardsOfTile } from '$lib/shelf/leftOut';
-	import { captureBar, DEFAULT_LIMITS, photoCount, type CaptureLimits } from '$lib/shelf/tiles';
+	import {
+		captureBar,
+		DEFAULT_LIMITS,
+		markedTile,
+		photoCount,
+		type CaptureLimits,
+	} from '$lib/shelf/tiles';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { shelfCapture } from '$lib/workflows/shelfCapture.svelte';
@@ -64,7 +70,7 @@
 
 	const capture = shelfCapture.scan;
 	const notice = $derived(capture.notice);
-	const markedId = $derived(shelfSession.record?.marks.tile ?? null);
+	const markedId = $derived(shelfSession.record ? markedTile(shelfSession.record)?.id : null);
 
 	async function openHolder(id: string, isLocation: boolean): Promise<void> {
 		if (isLocation) {
@@ -145,7 +151,7 @@
 <div class="space-y-lg font-interface text-ink">
 	<button
 		type="button"
-		class="flex w-full items-center gap-sm rounded-card bg-card-stock px-md py-sm text-left text-body {FOCUS_RING} {TOUCH_HIT_AREA}"
+		class="flex min-h-touch w-full items-center gap-sm rounded-card bg-card-stock px-md py-sm text-left text-body {FOCUS_RING}"
 		onclick={() => (pickerOpen = true)}
 	>
 		<MapPin size={15} class="shrink-0 text-ink-pencil" aria-hidden="true" />
@@ -172,10 +178,12 @@
 					</Button>
 				</span>
 			{:else if notice.kind === 'heldInSession'}
-				Already on tile {notice.position}
-				<span class="mt-xs flex flex-wrap gap-sm">
-					<Button variant="line" size="sm" onclick={() => capture.moveHere()}>Move here</Button>
-				</span>
+				Already on {notice.place}
+				{#if notice.canMove}
+					<span class="mt-xs flex flex-wrap gap-sm">
+						<Button variant="line" size="sm" onclick={() => capture.moveHere()}>Move here</Button>
+					</span>
+				{/if}
 			{:else}
 				{notice.message}
 			{/if}
@@ -201,7 +209,7 @@
 			>
 				<button
 					type="button"
-					class="flex flex-1 flex-col items-center justify-center gap-xs px-md disabled:text-ink-pencil {FOCUS_RING} {TOUCH_HIT_AREA}"
+					class="flex flex-1 flex-col items-center justify-center gap-xs px-md disabled:text-ink-pencil {FOCUS_RING}"
 					disabled={full}
 					onclick={() => take(null)}
 				>
@@ -210,7 +218,7 @@
 				</button>
 				<button
 					type="button"
-					class="flex items-center gap-xs pb-sm text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING} {TOUCH_HIT_AREA}"
+					class="flex min-h-touch items-center gap-xs px-sm text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING}"
 					disabled={full}
 					onclick={() => galleryInput?.click()}
 				>

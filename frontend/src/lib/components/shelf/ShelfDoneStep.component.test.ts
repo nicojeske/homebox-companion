@@ -16,6 +16,7 @@ vi.mock('$lib/api/items', () => ({
 }));
 vi.mock('$lib/workflows/bulkPrintTags.svelte', () => ({
 	bulkPrintTags: { start: print, printing: false },
+	MAX_ITEMS: 100,
 }));
 vi.mock('$lib/workflows/printerSettings.svelte', () => ({
 	printerSettings: { ensureLoaded: vi.fn(async () => {}) },
@@ -58,7 +59,17 @@ describe('Done', () => {
 		expect(updated.getAttribute('href')).toBe('/items/u');
 		expect(updated.textContent).toContain('000-005');
 		await fireEvent.click(screen.getByRole('button', { name: 'Print tags' }));
-		expect(print).toHaveBeenCalledWith(expect.any(Promise), expect.any(Function), 1);
+		expect(print).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), 1);
+	});
+
+	it('with more than 100 untagged the button says how many it prints', async () => {
+		const added = Array.from({ length: 101 }, (_, i) => ({ id: `a${i}`, name: 'Saw' }));
+		getItem.mockResolvedValue({ name: 'Saw', assetId: null, thumbnailId: null });
+		(shelfSubmit.done as { added: unknown }).added = added;
+		render(ShelfDoneStep);
+		expect(await screen.findByText('101 not tagged')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Print the first 100 tags' }));
+		expect(print).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), 100);
 	});
 
 	it('has no Print tags with everything tagged', async () => {

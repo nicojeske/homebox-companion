@@ -8,7 +8,7 @@
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { markedCardId } from '$lib/shelf/cardMark';
 	import { ShelfCardPager } from '$lib/workflows/shelfCardPager.svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { cardRows, itemsHeading, openTileRows } from '$lib/shelf/review';
 	import { duplicateCards, existingOf, lookalikeOf } from '$lib/shelf/duplicates';
@@ -113,10 +113,12 @@
 					</Button>
 				</span>
 			{:else if notice.kind === 'heldInSession'}
-				Already on card {notice.position}
-				<span class="mt-xs flex flex-wrap gap-sm">
-					<Button variant="line" size="sm" onclick={() => review.moveHere()}>Move here</Button>
-				</span>
+				Already on {notice.place}
+				{#if notice.canMove}
+					<span class="mt-xs flex flex-wrap gap-sm">
+						<Button variant="line" size="sm" onclick={() => review.moveHere()}>Move here</Button>
+					</span>
+				{/if}
 			{:else}
 				{notice.message}
 			{/if}
@@ -134,10 +136,10 @@
 					{existing}
 					onthisisit={() => existing && void shelfReview.thisIsIt(row.id, existing.candidate)}
 					onanother={() => shelfReview.dismissExisting(row.id)}
-					onmore={() => (shelfReview.moreFor = row.id)}
+					onmore={() => shelfReview.openExisting(row.id)}
 					marked={row.id === markedId}
 					onmark={() => shelfReview.markCard(row.id)}
-					adding={shelfSubmit.currentId === row.id}
+					adding={shelfSubmit.busy(row.id)}
 					retryingPhotos={shelfSubmit.retrying.includes(row.id)}
 					onopen={() => cards.open(row.id)}
 					onleaveout={() => shelfReview.leaveCardOut(row.id)}
@@ -156,7 +158,7 @@
 			open={leftOutList.some((e) => e.error || e.photoIssue) || undefined}
 		>
 			<summary
-				class="flex cursor-pointer list-none items-center gap-sm p-sm text-label {FOCUS_RING} {TOUCH_HIT_AREA}"
+				class="flex min-h-touch cursor-pointer list-none items-center gap-sm p-sm text-label {FOCUS_RING}"
 			>
 				<ChevronRight
 					size={16}
@@ -178,9 +180,9 @@
 						</span>
 						<span class="min-w-0 flex-1">
 							<span
-								class="line-clamp-2 break-words text-body {entry.name
-									? 'font-semibold text-ink'
-									: 'italic text-ink-faded'}">{entry.name ?? 'No name yet'}</span
+								class="line-clamp-2 break-words {entry.name
+									? 'font-record text-typed-entry text-ink'
+									: 'text-body italic text-ink-faded'}">{entry.name ?? 'No name yet'}</span
 							>
 							<span class="block text-caption text-ink-faded">
 								{entry.updated ? 'updated' : entry.reason}
@@ -222,8 +224,11 @@
 	open={shelfReview.moreFor !== null}
 	candidates={moreCandidates}
 	onanother={() => shelfReview.moreFor && shelfReview.dismissExisting(shelfReview.moreFor)}
-	onjustopen={(c) => void goto(resolve('/items/[id]', { id: c.id }))}
-	onclose={() => (shelfReview.moreFor = null)}
+	onjustopen={(c) => {
+		shelfReview.closeExisting();
+		void goto(resolve('/items/[id]', { id: c.id }));
+	}}
+	onclose={() => shelfReview.closeExisting()}
 >
 	{#snippet action(candidate)}
 		<Button

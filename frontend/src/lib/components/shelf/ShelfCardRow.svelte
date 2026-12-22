@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Check, MapPin, ScanLine, X } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
 	import ItemRow from '$lib/components/items/ItemRow.svelte';
@@ -62,6 +62,8 @@
 		onmark,
 	}: Props = $props();
 
+	/** Submit all is writing it, or has: nothing on it can change any more. */
+	const fixed = $derived(adding || row.added);
 	const red = $derived(
 		!row.added &&
 			(row.blockers.length > 0 || row.error !== null || lookalike !== null || existing !== null)
@@ -69,7 +71,7 @@
 	/** What was typed in the name field: it stays up while typing, though the name clears the blocker. */
 	let typed = $state('');
 	const nameless = $derived(row.blockers.includes('noName'));
-	const showName = $derived(!row.added && !!onname && (nameless || typed !== ''));
+	const showName = $derived(!fixed && !!onname && (nameless || typed !== ''));
 
 	const number = $derived(row.number ? splitNumber(row.number) : null);
 </script>
@@ -85,9 +87,9 @@
 	</span>
 	<span class="min-w-0 flex-1">
 		<span
-			class="line-clamp-2 break-words text-body {row.name
-				? 'font-semibold text-ink'
-				: 'italic text-ink-faded'}">{row.name ?? 'No name yet'}</span
+			class="line-clamp-2 break-words {row.name
+				? 'font-record text-typed-entry text-ink'
+				: 'text-body italic text-ink-faded'}">{row.name ?? 'No name yet'}</span
 		>
 		{#if row.pin}
 			<span class="flex items-center gap-xs text-caption text-ink-faded">
@@ -118,10 +120,10 @@
 	aria-busy={adding}
 >
 	<div class="flex items-stretch">
-		{#if onopen && !row.added}
+		{#if onopen && !fixed}
 			<button
 				type="button"
-				class="flex min-w-0 flex-1 items-center gap-md p-sm text-left {FOCUS_RING} {TOUCH_HIT_AREA}"
+				class="flex min-w-0 flex-1 items-center gap-md p-sm text-left {FOCUS_RING}"
 				aria-label="Edit card {row.position}"
 				onclick={onopen}
 			>
@@ -130,7 +132,7 @@
 		{:else}
 			<div class="flex min-w-0 flex-1 items-center gap-md p-sm">{@render content()}</div>
 		{/if}
-		{#if onmark && !row.added}
+		{#if onmark && !fixed}
 			<button
 				type="button"
 				class="flex min-h-touch min-w-touch items-center justify-center self-center rounded-control {FOCUS_RING} {marked
@@ -143,7 +145,7 @@
 				<ScanLine size={18} aria-hidden="true" />
 			</button>
 		{/if}
-		{#if onleaveout && !row.added}
+		{#if onleaveout && !fixed}
 			<button
 				type="button"
 				class="flex min-h-touch min-w-touch items-center justify-center text-ink-faded {FOCUS_RING}"
@@ -159,7 +161,7 @@
 			{row.number} · moves from {row.moveFrom} on Submit all
 		</p>
 	{/if}
-	{#if marked && !row.added}
+	{#if marked && !fixed}
 		<p class="border-t border-ruled-line px-sm py-xs text-caption text-brass-ink">
 			Next scan goes here
 		</p>

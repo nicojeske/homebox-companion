@@ -122,16 +122,17 @@ export class BulkActions<T extends { id: string }> {
 	 */
 	#print(): void {
 		const count = this.selection.count;
-		const targets = this.refresh().then(() =>
-			this.targets.map((t) => ({
+		const read = async () => {
+			await this.refresh();
+			return this.targets.map((t) => ({
 				id: t.id,
 				name: t.name,
 				photoId: t.photoId,
 				assetId: t.assetId ?? null,
-			}))
-		);
+			}));
+		};
 		void bulkPrintTags.start(
-			targets,
+			read,
 			(printed) => {
 				this.selection.retain(this.selection.ids.filter((x) => !printed.includes(x)));
 				this.options.onsettled?.();

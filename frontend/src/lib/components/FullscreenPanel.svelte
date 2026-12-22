@@ -9,12 +9,13 @@
 	 * - Escape key to close
 	 * - Header with title, subtitle, and action buttons (`closeButton={false}`: no X, when the
 	 *   header actions already have the way out)
-	 * - `footer`: a bar that stays at the bottom edge
+	 * - `footer`: a bar that stays at the bottom edge; toasts keep clear of it (`--panel-foot-height`)
 	 * - `contentKey`: the content starts afresh, scrolled to the top, when it changes
 	 * - Scrollable content with bottom padding for mobile nav
 	 */
 	import type { Snippet } from 'svelte';
 	import { X } from 'lucide-svelte';
+	import { publishHeight } from '$lib/utils/publishHeight';
 	import { FOCUS_RING } from './partStyles';
 
 	interface Props {
@@ -47,6 +48,9 @@
 		contentKey,
 		children,
 	}: Props = $props();
+
+	let foot = $state<HTMLElement | null>(null);
+	$effect(() => (foot ? publishHeight(foot, '--panel-foot-height') : undefined));
 
 	function handleClose() {
 		open = false;
@@ -108,7 +112,7 @@
 		{/key}
 
 		{#if footer}
-			<div class="pb-safe shrink-0 border-t border-card-edge bg-oak-raised">
+			<div bind:this={foot} class="pb-safe shrink-0 border-t border-card-edge bg-oak-raised">
 				<div class="px-lg py-sm">{@render footer()}</div>
 			</div>
 		{/if}

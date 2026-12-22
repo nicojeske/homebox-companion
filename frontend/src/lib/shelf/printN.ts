@@ -23,14 +23,14 @@ export function printTargets(record: ShelfSessionRecord): PrintTarget[] {
 	}));
 }
 
-/** Gives a card its printed number; false when the card is gone (left out) or already numbered. */
+/** Gives a card its printed number; false when it is gone (left out), numbered or an item already. */
 export function setCardNumber(
 	record: ShelfSessionRecord,
 	cardId: string,
 	assetId: string
 ): boolean {
 	const card = record.cards.find((c) => c.id === cardId);
-	if (!card || card.form.fields.assetTag.value.trim()) return false;
+	if (!card || card.submit?.item || card.form.fields.assetTag.value.trim()) return false;
 	card.form.fields.assetTag = { value: assetId, source: 'printed', pills: [] };
 	return true;
 }

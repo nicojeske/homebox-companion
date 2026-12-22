@@ -9,6 +9,7 @@ import {
 import { FIELD_NAMES } from '$lib/workflows/quickAddForm.svelte';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { advanceMark, markCard, markedCardId } from './cardMark';
+import { newTile } from './tiles';
 import { ReviewScan } from './reviewScan.svelte';
 
 function card(id: string, values: Record<string, string> = {}): ShelfCardRecord {
@@ -40,6 +41,8 @@ function setup(
 		holders?: unknown[];
 		marked?: string | null;
 		asking?: () => boolean;
+		/** The card Submit all is writing. */
+		busy?: string;
 		/** The lookup answers once this resolves. */
 		answer?: Promise<void>;
 		/** The item already owned that has the barcode. */
@@ -61,6 +64,7 @@ function setup(
 			nextTag: async () => 100,
 		},
 		asking: opts.asking ?? (() => false),
+		busy: (id) => id === opts.busy,
 		record: () => record,
 		update: (change) => change(record),
 		pathOf: (id) => ({ L1: 'Garage', L2: 'Shed' })[id],
@@ -238,13 +242,45 @@ describe('ReviewScan', () => {
 		expect(fields.manufacturer.value).toBe('Acme');
 	});
 
+	it('without the camera a first barcode is confirmed by a toast with Undo, as in Capture', async () => {
+		const { scan, record, notes } = setup([card('a')]);
+		await scan.onCode(gtin('4006381333931'));
+		expect(notes.map((n) => n.message)).toEqual(['Card 1 product barcode: 4006381333931']);
+		notes[0]!.undo!();
+		expect(record.cards[0]!.form.fields.barcode!.value).toBe('');
+	});
+
+	it('a tag on a tile that waits on Review is blocked; Move here takes it off the tile', async () => {
+		const { scan, record, notes, warns } = setup([card('a')]);
+		record.tiles = [{ ...newTile('t1', 'p'), number: '000-010' }];
+		expect(await scan.onCode(asset('000-010'))).toBe(false);
+		expect(warns).toEqual(['Already on tile 1']);
+		scan.moveHere();
+		expect(tagOf(record.cards[0]!)).toBe('000-010');
+		expect(record.tiles[0]!.number).toBeNull();
+		expect(notes[0]!.message).toBe('000-010 moved from tile 1 to card 1');
+		notes[0]!.undo!();
+		expect(tagOf(record.cards[0]!)).toBe('');
+		expect(record.tiles[0]!.number).toBe('000-010');
+	});
+
+	it('takes no tag off a card that is being added', async () => {
+		const { scan, record, warns } = setup([card('a', { assetTag: '000-010' }), card('b')], {
+			busy: 'a',
+		});
+		await scan.onCode(asset('000-010'));
+		scan.moveHere();
+		expect(record.cards.map(tagOf)).toEqual(['000-010', '']);
+		expect(warns[1]).toBe('Card 1 is being added');
+	});
+
 	it('a barcode rescan replaces with Undo and drops a lookup still running', async () => {
 		const { scan, record, notes } = setup([card('a')]);
 		await scan.onCode(gtin('4006381333931'));
 		await new Promise((r) => setTimeout(r));
 		await scan.onCode(gtin('5449000000996'));
-		expect(notes[0]!.message).toBe('Card 1 product barcode: 4006381333931 → 5449000000996');
-		notes[0]!.undo!();
+		expect(notes[1]!.message).toBe('Card 1 product barcode: 4006381333931 → 5449000000996');
+		notes[1]!.undo!();
 		await new Promise((r) => setTimeout(r));
 		expect(record.cards[0]!.form.fields.barcode!.value).toBe('4006381333931');
 	});

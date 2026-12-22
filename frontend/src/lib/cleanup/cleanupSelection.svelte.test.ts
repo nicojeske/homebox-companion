@@ -70,8 +70,8 @@ describe('CleanupSelection', () => {
 		sel.selectGroup(KITCHEN);
 		void sel.bulk.handle('print');
 		expect(h.start).toHaveBeenCalledTimes(1);
-		const [targets] = h.start.mock.calls[0];
-		return targets.then((t: { id: string }[]) =>
+		const [read] = h.start.mock.calls[0];
+		return read().then((t: { id: string }[]) =>
 			expect(t.map((x) => x.id)).toEqual(['a', 'b', 'c'])
 		);
 	});

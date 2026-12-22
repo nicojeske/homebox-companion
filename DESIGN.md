@@ -415,13 +415,13 @@ The real-photo rule. A photo is the owner's own picture of the thing, so it is s
 ### Bottom tabs and search
 - **Tab bar:** raised oak with a Card Edge hairline on top, and five columns at least 48px tall. Each tab has a 22px lucide icon and a 12px Caption label in Pencil, and the active tab turns brass. The centre slot holds the brass scan disc (62px). Badges are a cream count with 3px corners, or a 9px brass dot. The problem badge on a location page adds a 12px warning mark before its count.
 - **Bottom bar:** the main action of a task screen (Save, Find items, Submit all) on raised oak with a Card Edge hairline on top. On the phone it is fixed above the tab bar for the whole length of the page, and its foot reaches down behind the scan disc, so nothing shows between the two. The page's bottom padding follows its real height. From 1024px it is a bordered card with 4px corners, stuck to the foot of its column. A screen has at most one.
-- **Toast:** a cream slip (ink fill, oak text) 12px above the bottom bar, or above the scan disc where there is no bar, never on it. One shows at a time and a new one takes its place; only a toast with Undo stays for its full time, with the new one below it.
+- **Toast:** a cream slip (ink fill, oak text) 12px above the bottom bar, or above the scan disc where there is no bar, never on it; over a full-screen panel, above its footer. One shows at a time and a new one takes its place; only a toast with Undo stays for its full time, with the new one below it.
 - **Search field:** raised oak, a 1px Card Edge border, 6px corners and 50px tall, with a search icon, Faded Ink placeholder text and a "/" key hint.
 
 ### Move task
 - **Taskbar:** a brass strip under the header, with oak text at weight 800 and an outlined Done button.
 - **Destination divider:** a brass tab (28px tall, oak text) on a body with a 2px brass border, filled with 16% brass mixed into card stock. The path is typed at 22px, and a 12px Pencil hint explains how to switch.
-- **Filed cards:** each scanned item becomes a card-stock card filed behind the divider. It overlaps the one before by 2px and shows the photo, typed name, a sub-line and a line Undo button. An undone card drops to 45% opacity with its name struck through.
+- **Filed cards:** each scanned item becomes a card-stock card filed behind the divider. It overlaps the one before by 2px and shows the photo, typed name, a sub-line (origin → destination) and a line Undo button. Its item scanned again, the card flashes instead of a second one being filed. An undone card drops to 45% opacity with its name struck through.
 
 ### Selection
 For bulk actions in item lists (drawer lists, the location page's photo grid, Cleanup's lists). A ticked entry gets the brass wash, the same as a selected row.
@@ -439,7 +439,8 @@ For bulk actions in item lists (drawer lists, the location page's photo grid, Cl
 - **Card pull** (520ms, `cubic-bezier(0.16, 1, 0.3, 1)`): on a scan read, the card slides up from below the frame.
 - **Card file** (560ms, same curve): in a move task, a newly filed card drops in from 34px above at a -2.5deg tilt and settles.
 - **Frame flash** (700ms, same curve): a 10px inset frame around the whole screen fades out. It is green on success. On failure it is red and flickers twice before fading.
-- All three are turned off under `prefers-reduced-motion: reduce`. Motion is short ease-out only, with no bounce and no looping decoration.
+- **Row flash** (1200ms, same curve): the brass wash over a filed card whose item was scanned again fades out.
+- All four are turned off under `prefers-reduced-motion: reduce`. Motion is short ease-out only, with no bounce and no looping decoration.
 
 ### Icons
 - lucide icons at stroke width 2 (2.5 to 2.75 for the scan disc and the Add plus). They are 22px in the tab bar and 14 to 18px inline. Scan-bracket glyphs (ScanLine and its relatives) are reserved for code scanning. AI actions get a plain, descriptive icon such as Images, never a generic sparkles glyph.

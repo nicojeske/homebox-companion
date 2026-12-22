@@ -262,3 +262,43 @@ describe('Submit all runner', () => {
 		expect(await submit.run()).toBe('done');
 	});
 });
+
+describe('a card whose form is open', () => {
+	it('is written last, once its form is left, with the edits made in it', async () => {
+		const t = setup([card('a', 'Hinge'), card('b', 'Saw'), card('c', 'Drill')]);
+		const release = t.submit.keepOpen('a');
+		const run = t.submit.run();
+		await vi.waitFor(() => expect(t.calls).toEqual(['create Saw', 'create Drill']));
+		expect(t.submit.busy('a')).toBe(false);
+		t.record.cards[0].form.fields.name.value = 'Long hinge';
+		release();
+		expect(await run).toBe('done');
+		expect(t.calls[2]).toBe('create Long hinge');
+	});
+
+	it('left out or without a name after its form: no item is made', async () => {
+		const t = setup([card('a', 'Hinge'), card('b', 'Saw')]);
+		const releases = [t.submit.keepOpen('a'), t.submit.keepOpen('b')];
+		const run = t.submit.run();
+		t.record.cards[1].form.fields.name.value = '';
+		t.record.cards.splice(0, 1);
+		releases.forEach((release) => release());
+		expect(await run).toBe('stopped');
+		expect(t.calls).toEqual([]);
+	});
+
+	it('busy names the card being written', async () => {
+		const t = setup([card('a', 'Hinge')]);
+		let busy = false;
+		const submit = new ShelfSubmit({
+			...t.deps,
+			quickAdd: async () => {
+				busy = submit.busy('a');
+				throw new Error('No connection');
+			},
+		});
+		await submit.run();
+		expect(busy).toBe(true);
+		expect(submit.busy('a')).toBe(false);
+	});
+});

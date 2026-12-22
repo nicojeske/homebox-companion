@@ -32,6 +32,10 @@
 		--tab-bar-clear: var(--tab-bar-height);
 		/* Set by BottomBar.svelte while a screen's bar is up */
 		--bottom-bar-height: 0px;
+		/* From 1024px, also by BottomBar.svelte: how far up a toast has to go to be clear of it */
+		--bottom-bar-clear: 0px;
+		/* Set by FullscreenPanel.svelte while it shows a footer; unset, var() takes its fallback */
+		--panel-foot-height: initial;
 		/* Set by ScanCamera.svelte while it is open: its result card and hint, safe area included */
 		--camera-foot-height: 0px;
 		/* Set by Sheet.svelte while one is open on the phone (the on-screen keyboard included) */
@@ -389,11 +393,12 @@
 	 * Position above the phone tab bar (lib/components/shell/TabBar.svelte), safe area included.
 	 * Toasts, banners and the chat input use it. On touch it also clears the scan disc raised out
 	 * of the bar, so the disc never covers a button, and on a screen with a BottomBar that bar.
-	 * Over the open camera a toast clears its result card.
+	 * Over the open camera a toast clears its result card, over a full-screen panel its footer
+	 * (`--panel-foot-height`, set by FullscreenPanel.svelte while it shows one) in place of the rest.
 	 */
 	.bottom-nav-offset {
 		bottom: max(
-			calc(var(--bottom-clear) + env(safe-area-inset-bottom, 0px)),
+			var(--panel-foot-height, calc(var(--bottom-clear) + env(safe-area-inset-bottom, 0px))),
 			var(--camera-foot-height),
 			var(--toast-lift, 0px)
 		);
@@ -413,10 +418,10 @@
 		padding-bottom: calc(var(--bottom-clear) + env(safe-area-inset-bottom, 0px) + 1.5rem);
 	}
 
-	/* The wide layout (device.isWide, 1024px) has no tab bar, so reset to bottom: 0 */
+	/* The wide layout (device.isWide, 1024px) has no tab bar: only the bars there are count */
 	@screen lg {
 		.bottom-nav-offset {
-			bottom: var(--camera-foot-height);
+			bottom: max(var(--panel-foot-height, var(--bottom-bar-clear)), var(--camera-foot-height));
 		}
 	}
 

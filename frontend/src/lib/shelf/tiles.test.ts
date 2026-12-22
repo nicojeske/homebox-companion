@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { newSessionRecord, type ShelfCardRecord } from '$lib/services/shelfSessionStore';
+import {
+	newSessionRecord,
+	type ShelfCardRecord,
+	type ShelfSessionRecord,
+} from '$lib/services/shelfSessionStore';
 import {
 	addPhotoToTile,
 	addTile,
 	captureBar,
 	checkFile,
+	markedTile,
+	markTile,
 	restoreCodes,
 	openTiles,
 	pendingTiles,
@@ -327,5 +333,40 @@ describe('tiles without items', () => {
 			form: { fields: { assetTag: { value: '001-281' } } },
 		} as unknown as ShelfCardRecord);
 		expect(tileForCard(r, t).number).toBeNull();
+	});
+});
+
+describe('the marked tile', () => {
+	const read = (r: ShelfSessionRecord, id: string) =>
+		setTileResult(r, id, { cards: [{ id: `c-${id}`, tileId: id } as never] });
+
+	it('a tile that got its cards gives the mark to the newest one still to be read', () => {
+		const r = newSessionRecord('loc', 'capture', 0);
+		const a = addTile(r, 'p1');
+		const b = addTile(r, 'p2');
+		read(r, b.id);
+		expect(markedTile(r)?.id).toBe(a.id);
+		expect(markTile(r, b.id)).toBe(false);
+		read(r, a.id);
+		expect(markedTile(r)).toBeNull();
+		expect(r.marks.tile).toBeNull();
+	});
+
+	it('a tile on which nothing was found, or that failed, still takes scans', () => {
+		const r = newSessionRecord('loc', 'capture', 0);
+		const a = addTile(r, 'p1');
+		setTileResult(r, a.id, { cards: [] });
+		expect(markedTile(r)?.id).toBe(a.id);
+		setTileResult(r, a.id, { failed: true });
+		expect(markedTile(r)?.id).toBe(a.id);
+	});
+
+	it('a mark stored on a read tile before this rule counts no more', () => {
+		const r = newSessionRecord('loc', 'capture', 0);
+		const a = addTile(r, 'p1');
+		const b = addTile(r, 'p2');
+		read(r, b.id);
+		r.marks.tile = b.id;
+		expect(markedTile(r)?.id).toBe(a.id);
 	});
 });

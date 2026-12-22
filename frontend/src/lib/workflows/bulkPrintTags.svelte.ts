@@ -81,14 +81,17 @@ export interface Refusal {
 /** The printer settings as bulk Print tags needs them. */
 export type BulkPrintSettings = Pick<PrinterSettingsService, 'reserve' | 'printDisabledReason'> & {
 	/** False until the settings were read once; a direct open may not have read them yet. */
-	readonly loaded?: boolean;
-	readonly loadFailed?: boolean;
-	load?(): Promise<void>;
+	readonly loaded: boolean;
+	readonly loadFailed: boolean;
+	load(): Promise<void>;
 };
+
+/** What to print: the items, or how to read them as they are when the printing starts. */
+export type PrintSource = readonly PrintTarget[] | (() => Promise<readonly PrintTarget[]>);
 
 /** A run that waits for the settings to load. */
 interface HeldRun {
-	targets: readonly PrintTarget[] | Promise<readonly PrintTarget[]>;
+	source: PrintSource;
 	onsettled: ((printedIds: string[]) => void) | undefined;
 	count: number;
 }
@@ -127,19 +130,19 @@ export class BulkPrintTagsService {
 		return {
 			message: reason,
 			settingsLink: reason === PRINT_DISABLED_NOT_SET,
-			retry: this.#deps.settings.loadFailed === true,
+			retry: this.#deps.settings.loadFailed,
 		};
 	}
 
 	/** Load the printer settings again after a failed load. */
 	retryLoad(): void {
-		void this.#deps.settings.load?.();
+		void this.#deps.settings.load();
 	}
 
 	/** Start the run that waited for the settings; call from the click. */
 	async printNow(): Promise<void> {
 		const held = this.#held;
-		if (held) await this.start(held.targets, held.onsettled, held.count);
+		if (held) await this.start(held.source, held.onsettled, held.count);
 	}
 
 	get printing(): boolean {
@@ -157,16 +160,16 @@ export class BulkPrintTagsService {
 		return run.entries.filter((entry) => entry.row < run.printed);
 	}
 
-	/** Start from the user's click (the printer picker needs the gesture). */
 	/**
-	 * `targets` may be a promise (the items re-read from the server): the printer request still
-	 * starts in the click, and the numbers are counted and reserved once the targets are there.
-	 * Then `count` is the number of items, for the refusals that need no reads.
+	 * Start from the user's click (the printer picker needs the gesture). `source` may read the
+	 * items from the server: that begins with the printing (also after waiting for the settings),
+	 * the printer request still starts in the click, and the numbers are counted and reserved once
+	 * the items are there. Then `count` is the number of items, for the refusals that need no reads.
 	 */
 	async start(
-		targets: readonly PrintTarget[] | Promise<readonly PrintTarget[]>,
+		source: PrintSource,
 		onsettled?: (printedIds: string[]) => void,
-		count: number = Array.isArray(targets) ? targets.length : 0
+		count: number = typeof source === 'function' ? 0 : source.length
 	): Promise<void> {
 		if (this.printing || count === 0) return;
 		this.#refused = null;
@@ -174,10 +177,8 @@ export class BulkPrintTagsService {
 		this.#onsettled = onsettled;
 		if (count > MAX_ITEMS) return this.#refuse(TOO_MANY_MESSAGE, false);
 		const reason = this.#deps.settings.printDisabledReason;
-		if (reason && this.#deps.settings.loaded === false) {
-			// A failed re-read is reported by the run that takes these targets, if one does.
-			Promise.resolve(targets).catch(() => {});
-			this.#held = { targets, onsettled, count };
+		if (reason && !this.#deps.settings.loaded) {
+			this.#held = { source, onsettled, count };
 			this.open = true;
 			this.retryLoad();
 			return;
@@ -188,7 +189,8 @@ export class BulkPrintTagsService {
 		// Read it back: only the state proxy is reactive.
 		const run = this.run;
 		this.open = true;
-		const pairs = Promise.resolve(targets).then(async (known) => {
+		const targets = typeof source === 'function' ? source() : Promise.resolve(source);
+		const pairs = targets.then(async (known) => {
 			const untagged = known.filter((t) => !isTagged(t.assetId)).length;
 			const spares = known.length % 2;
 			const reserved =

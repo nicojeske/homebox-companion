@@ -9,7 +9,7 @@
 
 import type { BarcodeMatch, BarcodeMatches } from '$lib/api/barcode';
 import type { AssetHolders, EntityHolder } from '$lib/api/entities';
-import { rowItemOf } from '$lib/components/items/itemRow';
+import { stateOf } from '$lib/utils/itemState';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { missingEntityMessage, resolveEntityCode } from './entityCode';
 import { classifyEmptyAssetId, unprintedTagMessage } from './rule';
@@ -65,7 +65,7 @@ export async function classifyMoveCode(
 		}
 		case 'barcode': {
 			const { items } = await lookups.barcodeItems(code.gtin);
-			const here = items.filter((m) => rowItemOf(m).state.status !== 'gone');
+			const here = items.filter((m) => stateOf(m).status !== 'gone');
 			if (here.length === 0) return { notForTask: 'No item has this barcode' };
 			if (here.length > 1) return { kind: 'choose', items: here };
 			const [only] = here;

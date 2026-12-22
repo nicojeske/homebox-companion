@@ -7,6 +7,9 @@
  * a card whose photos failed keeps the item and its list of photos left.
  *
  * - `run()` does every included card that has no item yet (also what Retry failed does).
+ * - A card whose form is open (`keepOpen`) is written after the others, once its form is left: what
+ *   is typed there goes into its item.
+ * - `busy(cardId)`: the card is being written, so nothing may change it or take it off the list.
  * - `retryPhotos(cardId)` uploads the photos a card still owes.
  * - `finish()` turns the cards into the Done summary (`done`); the caller opens Done and clears
  *   the session (`openDone` in `lib/shelf/navigate.ts`).
@@ -28,7 +31,7 @@ import type {
 	ShelfCardSubmit,
 	ShelfSessionRecord,
 } from '$lib/services/shelfSessionStore';
-import { submitState } from '$lib/shelf/submit';
+import { hasName, submitState } from '$lib/shelf/submit';
 import { haveEntries, type HaveEntry } from '$lib/shelf/thisIsIt';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { locationStore } from '$lib/stores/locations.svelte';
@@ -158,6 +161,8 @@ export class ShelfSubmit {
 	retrying = $state<string[]>([]);
 
 	readonly #deps: SubmitDeps;
+	/** The card whose form is open. */
+	#open: { id: string; left: Promise<void> } | null = null;
 
 	constructor(deps?: Partial<SubmitDeps>) {
 		this.#deps = {
@@ -171,11 +176,41 @@ export class ShelfSubmit {
 		};
 	}
 
+	/** This card is being written now (or its photos are going up). */
+	busy(cardId: string): boolean {
+		return this.currentId === cardId;
+	}
+
+	/** The card's form opened: a run waits with it until the returned function is called. */
+	keepOpen(cardId: string): () => void {
+		let release = () => {};
+		const open = { id: cardId, left: new Promise<void>((done) => (release = done)) };
+		this.#open = open;
+		return () => {
+			if (this.#open === open) this.#open = null;
+			release();
+		};
+	}
+
+	/** The next card of the run: the one whose form is open last, once it is left. */
+	async #next(queue: string[]): Promise<string> {
+		for (;;) {
+			const at = queue.findIndex((id) => id !== this.#open?.id);
+			if (at >= 0) return queue.splice(at, 1)[0];
+			await this.#open?.left;
+		}
+	}
+
+	/** The card is an "already have it" entry: the run updates its item. */
+	#updates(id: string): HaveEntry | undefined {
+		const record = this.#deps.session.record;
+		return record ? haveEntries(record).find((e) => e.id === id) : undefined;
+	}
+
 	#writer(card: ShelfCardRecord): CardWriter {
 		const custom = this.#deps.writerFor?.(card);
 		if (custom) return custom;
-		const record = this.#deps.session.record;
-		const have = record ? haveEntries(record).find((e) => e.id === card.id) : undefined;
+		const have = this.#updates(card.id);
 		return have ? updateWriter(this.#deps, have) : createWriter(this.#deps);
 	}
 
@@ -202,15 +237,20 @@ export class ShelfSubmit {
 		if (this.running || !record?.location) return 'stopped';
 		const shelf = { id: record.location };
 		const state = submitState(record);
-		const targets = [...state.waiting, ...state.haveWaiting.map((e) => e.card)].map((c) => c.id);
+		const queue = [...state.waiting, ...state.haveWaiting.map((e) => e.card)].map((c) => c.id);
+		const total = queue.length;
 		this.running = true;
 		let wrote = false;
 		try {
-			for (const [i, id] of targets.entries()) {
+			while (queue.length > 0) {
+				this.currentId = null;
+				this.progress = { current: total - queue.length + 1, total };
+				const id = await this.#next(queue);
+				if (signal?.aborted) break;
 				const card = this.#card(id);
-				if (!card) continue;
+				// Left out, or its name was taken off, since the run began.
+				if (!card || (!this.#updates(id) && !hasName(card))) continue;
 				this.currentId = id;
-				this.progress = { current: i + 1, total: targets.length };
 				const writer = this.#writer(card);
 				let item: WrittenItem;
 				try {

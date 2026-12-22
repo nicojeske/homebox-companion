@@ -7,7 +7,7 @@
 	/**
 	 * A tile that gave no items, as a row on Review (#205): its photo, what happened and why, and
 	 * the three ways on: Retry (Read, when it was never read), Add by hand, Remove. Submit all
-	 * waits for it. `busy` while it is read or added: only Remove is left then.
+	 * waits for it. Late Red is for the one whose reading failed. `busy` while it is read or added: only Remove is left then.
 	 */
 	interface Props {
 		row: OpenTileRow;
@@ -17,9 +17,13 @@
 		onremove: () => void;
 	}
 	let { row, busy = false, onretry, onhand, onremove }: Props = $props();
+	const failed = $derived(row.kind === 'failed');
 </script>
 
-<li class="rounded-card border border-late-red bg-card-stock" aria-busy={busy}>
+<li
+	class="rounded-card border {failed ? 'border-late-red' : 'border-card-edge'} bg-card-stock"
+	aria-busy={busy}
+>
 	<div class="flex items-center gap-md p-sm">
 		<span class="size-14 shrink-0 overflow-hidden rounded-tag bg-oak-raised">
 			{#if row.photoId}
@@ -32,10 +36,12 @@
 				{/key}
 			{/if}
 		</span>
-		<span class="min-w-0 flex-1" role={row.kind === 'failed' ? 'alert' : undefined}>
+		<span class="min-w-0 flex-1" role={failed ? 'alert' : undefined}>
 			<span class="block text-body font-semibold text-ink">{row.title}</span>
 			{#if row.reason}
-				<span class="block text-caption text-late-red">{row.reason}</span>
+				<span class="block text-caption {failed ? 'text-late-red' : 'text-ink-faded'}"
+					>{row.reason}</span
+				>
 			{/if}
 		</span>
 	</div>

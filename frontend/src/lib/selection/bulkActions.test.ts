@@ -130,7 +130,7 @@ describe('BulkActions', () => {
 		// printed a moment ago: the selection still holds the old, untagged hit
 		fresh = { a: { assetId: '001-040' } };
 		await bulk.handle('print');
-		const printed = (await h.start.mock.calls[0][0]) as { id: string; assetId: string | null }[];
+		const printed = (await h.start.mock.calls[0][0]()) as { id: string; assetId: string | null }[];
 		expect(printed.find((t) => t.id === 'a')?.assetId).toBe('001-040');
 	});
 
@@ -158,9 +158,10 @@ describe('BulkActions', () => {
 		const pressed = slowBulk.handle('print');
 		expect(h.start).toHaveBeenCalledOnce();
 		expect(h.start.mock.calls[0][2]).toBe(3);
-		resolveRead();
 		await pressed;
-		expect(await h.start.mock.calls[0][0]).toHaveLength(3);
+		const targets = h.start.mock.calls[0][0]();
+		resolveRead();
+		expect(await targets).toHaveLength(3);
 	});
 
 	describe('Move', () => {

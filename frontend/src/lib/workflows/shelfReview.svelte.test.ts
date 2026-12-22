@@ -25,7 +25,7 @@ const card = (id: string, name: string): ShelfCardRecord =>
 		},
 	}) as unknown as ShelfCardRecord;
 
-function setup() {
+function setup(busy: (cardId: string) => boolean = () => false) {
 	const record = newSessionRecord('shelf', 'review', 0);
 	record.cards = [card('a', 'Saw'), card('b', 'Drill')];
 	const toasts: { message: string; undo?: () => void }[] = [];
@@ -39,6 +39,7 @@ function setup() {
 		},
 		toast: (message, undo) => toasts.push({ message, undo }),
 		warn: (m) => warns.push(m),
+		busy,
 	});
 	return { review, record, toasts, warns, removed };
 }
@@ -47,9 +48,9 @@ describe('ShelfReview', () => {
 	it('refuses scans while the list of existing candidates or the checklist is open', async () => {
 		const { review, record, warns } = setup();
 		const code = { kind: 'location', locationId: 'garage' } as const;
-		review.moreFor = 'a';
+		review.openExisting('a');
 		expect(await review.scan.onCode(code)).toBe(false);
-		review.moreFor = null;
+		review.closeExisting();
 		shelfThisIsIt.target = { id: 'i1', name: 'Saw' } as never;
 		expect(await review.scan.onCode(code)).toBe(false);
 		shelfThisIsIt.close();
@@ -73,6 +74,91 @@ describe('ShelfReview', () => {
 		expect(record.leftOut[0].reason).toMatchObject({ kind: 'same', cardId: 'a' });
 		toasts[0].undo!();
 		expect(record.cards.map((c) => c.id)).toEqual(['a', 'b']);
+	});
+
+	describe('the tag of a card left out', () => {
+		const tag = (record: ReturnType<typeof setup>['record'], id: string, value = '000-107') => {
+			const card = record.cards.find((c) => c.id === id)!;
+			card.form.fields.assetTag = { value, source: 'printed', pills: [] };
+			card.form.moveFrom = { id: 'i', name: 'Old', isLocation: false };
+		};
+		const tagOf = (record: ReturnType<typeof setup>['record'], id: string) =>
+			record.cards.find((c) => c.id === id)!.form;
+
+		it('Undo brings it back, with the item it moves from', () => {
+			const { review, record, toasts } = setup();
+			tag(record, 'a');
+			review.leaveCardOut('a');
+			expect(record.leftOut[0].card.form.fields.assetTag.value).toBe('');
+			toasts[0].undo!();
+			expect(tagOf(record, 'a').fields.assetTag).toMatchObject({
+				value: '000-107',
+				source: 'printed',
+			});
+			expect(tagOf(record, 'a').moveFrom).toMatchObject({ id: 'i' });
+		});
+
+		it('Undo does not when another card or a tile took it since', () => {
+			const { review, record, toasts } = setup();
+			tag(record, 'a');
+			review.leaveCardOut('a');
+			tag(record, 'b');
+			toasts[0].undo!();
+			expect(tagOf(record, 'a').fields.assetTag.value).toBe('');
+			record.cards[1].form.fields.assetTag.value = '';
+			tag(record, 'a');
+			review.leaveCardOut('a');
+			addTile(record, 'p9').number = '000-107';
+			toasts[1].undo!();
+			expect(tagOf(record, 'a').fields.assetTag.value).toBe('');
+		});
+
+		it.each([
+			['the earlier card had none', ''],
+			['the earlier card has its own', '000-001'],
+		])('Undo of Same thing brings it back when %s', (_name, own) => {
+			const { review, record, toasts } = setup();
+			if (own) tag(record, 'a', own);
+			tag(record, 'b');
+			review.sameThing('b', 'a');
+			toasts[0].undo!();
+			expect(tagOf(record, 'a').fields.assetTag.value).toBe(own);
+			expect(tagOf(record, 'b').fields.assetTag.value).toBe('000-107');
+		});
+
+		it('Put back later does not', () => {
+			const { review, record } = setup();
+			tag(record, 'a');
+			review.leaveCardOut('a');
+			review.putBack('a');
+			expect(tagOf(record, 'a').fields.assetTag.value).toBe('');
+		});
+	});
+
+	describe('a card Submit all is writing, or has written', () => {
+		it('is not left out, renamed, merged or given a tag, and says why', async () => {
+			const { review, record, warns, toasts } = setup((id) => id === 'a');
+			const before = structuredClone(record);
+			review.leaveCardOut('a');
+			review.setName('a', 'New');
+			review.sameThing('b', 'a');
+			review.sameThing('a', 'b');
+			review.markCard('a');
+			await review.scan.onCode({ kind: 'barcode', gtin: '4006381333931' } as never);
+			expect(record.cards).toEqual(before.cards);
+			expect(record.leftOut).toEqual([]);
+			expect(toasts).toEqual([]);
+			expect(warns[0]).toBe('Card 1 is being added');
+			expect(warns).toHaveLength(6);
+		});
+
+		it('a card that has its item stays on the list: its photos may still be owed', () => {
+			const { review, record, warns } = setup();
+			record.cards[0].submit = { item: { id: 'i', name: 'Saw', assetId: null } };
+			review.leaveCardOut('a');
+			expect(record.cards).toHaveLength(2);
+			expect(warns).toEqual(['Card 1 is added already']);
+		});
 	});
 
 	it('a typed name goes on the card as typed, not from the AI', () => {
@@ -110,6 +196,23 @@ describe('ShelfReview', () => {
 			expect(record.tiles).toEqual(before);
 			vi.runAllTimers();
 			expect(removed.flat()).toEqual([]);
+		});
+
+		it('a second Remove keeps the photos until its own Undo is over', () => {
+			vi.useFakeTimers();
+			const { review, record, toasts, removed } = setup();
+			const { id } = addTile(record, 'p1');
+			review.removeTile(id);
+			vi.advanceTimersByTime(3000);
+			toasts[0].undo!();
+			vi.advanceTimersByTime(2000);
+			review.removeTile(id);
+			vi.advanceTimersByTime(8000);
+			expect(removed).toEqual([]);
+			toasts[1].undo!();
+			vi.runAllTimers();
+			expect(record.tiles[0].photoIds).toEqual(['p1']);
+			expect(removed).toEqual([]);
 		});
 
 		it('the photos go once the Undo is over', () => {

@@ -3,7 +3,9 @@
  * data, the progress and the result sheet's data, and keeps the run so Undo and Retry failed work
  * after the sheet is closed or the page reloaded.
  *
- * A Move with nothing unusual skips both sheets (`moveNow`, #212).
+ * A Move with nothing unusual skips both sheets (`moveNow`, #212), and so does the Undo in its toast
+ * unless an item could not be put back. A toast's Undo undoes the batch it names, also when another
+ * action has run since.
  *
  * Generic over the action: a `BulkActionSpec` (plain data, `bulkActions.ts`) says what one item's
  * write is, and the runner does the rest: confirm first (nothing is written before `confirm()`),
@@ -34,12 +36,17 @@ import {
 	undoStore,
 	type BulkRow,
 	type BulkRunRecord,
+	type UndoEntry,
 	type UndoStore,
 } from './undoStore.svelte';
 import { UNDO_TOAST_MS, undoAction } from './undoableToast';
 
 const log = createLogger({ prefix: 'BulkRunner' });
 const REFRESH_EVERY_MS = 1000;
+
+/** How many items the entries stand for. */
+const weightOf = (entries: readonly UndoEntry[]): number =>
+	entries.reduce((n, e) => n + entryWeight(e), 0);
 
 export interface BulkRunnerOptions {
 	store?: Pick<UndoStore, 'load' | 'startBulkBatch' | 'add' | 'undo' | 'setBulkRun' | 'bulkBatch'>;
@@ -96,9 +103,7 @@ export class BulkRunner {
 		if (!run) return { done: 0, skipped: 0, failed: 0, notDone: 0 };
 		if (run.undoing) {
 			return {
-				undone: (this.#store.bulkBatch?.entries ?? [])
-					.filter((e) => e.undone)
-					.reduce((n, e) => n + entryWeight(e), 0),
+				undone: weightOf((this.#store.bulkBatch?.entries ?? []).filter((e) => e.undone)),
 				failed: run.undoFailed.length,
 			};
 		}
@@ -136,7 +141,7 @@ export class BulkRunner {
 		const run = this.run;
 		if (this.running || !run) return false;
 		if (run.undoing && run.undoFailed.length > 0) return false;
-		return (this.#store.bulkBatch?.entries ?? []).some((e) => !e.undone);
+		return this.#standing.length > 0;
 	}
 
 	/** Ask for the confirm sheet: nothing is written until `confirm()`. */
@@ -220,32 +225,38 @@ export class BulkRunner {
 	undo(): Promise<void> {
 		const run = this.run;
 		if (!run || this.running) return Promise.resolve();
-		const entries = (this.#store.bulkBatch?.entries ?? []).filter((e) => !e.undone);
+		const entries = this.#standing;
 		run.undoing = true;
 		run.undoFailed = [];
 		return this.#track(async () => {
-			this.progress = { finished: 0, total: entries.length };
-			let lastRefresh = Date.now();
-			const results = await runPool(
-				entries,
-				async (entry) => ({ entry, result: await this.#store.undo(entry.id) }),
-				{
-					concurrency: this.#concurrency,
-					shouldStop: () => this.#stopRequested,
-					onResult: () => {
-						this.progress.finished++;
-						lastRefresh = this.#throttledRefresh(lastRefresh);
-					},
-				}
-			);
-			results.forEach((r, i) => {
-				const entry = entries[i];
-				if (!r) run.undoFailed.push({ entryId: entry.id, name: entry.name, reason: 'Not done' });
-				else if (!r.result.ok)
-					run.undoFailed.push({ entryId: entry.id, name: entry.name, reason: r.result.reason });
-			});
+			const failed = await this.#putBack(entries);
+			run.undoFailed.push(...failed);
 			await this.#store.setBulkRun(run);
 			this.#refresh();
+		});
+	}
+
+	/** The current batch's entries that are not undone. */
+	get #standing(): UndoEntry[] {
+		return (this.#store.bulkBatch?.entries ?? []).filter((e) => !e.undone);
+	}
+
+	/** Write each entry's snapshot back, with progress; resolves with those that failed. */
+	async #putBack(entries: UndoEntry[]): Promise<BulkRunRecord['undoFailed']> {
+		this.progress = { finished: 0, total: entries.length };
+		let lastRefresh = Date.now();
+		const results = await runPool(entries, (entry) => this.#store.undo(entry), {
+			concurrency: this.#concurrency,
+			shouldStop: () => this.#stopRequested,
+			onResult: () => {
+				this.progress.finished++;
+				lastRefresh = this.#throttledRefresh(lastRefresh);
+			},
+		});
+		return entries.flatMap((entry, i) => {
+			const result = results[i];
+			if (result?.ok) return [];
+			return { entryId: entry.id, name: entry.name, reason: result?.reason ?? 'Not done' };
 		});
 	}
 
@@ -254,21 +265,23 @@ export class BulkRunner {
 		return this.#dismissSheet(false);
 	}
 
-	/** `sayThere`: no sheet showed the skips, so the toast names the items already there. */
-	async #dismissSheet(sayThere: boolean): Promise<void> {
+	/**
+	 * `quiet`: no sheet was up. The toast then names the items already there, and its Undo opens a
+	 * sheet only when an item could not be put back.
+	 */
+	async #dismissSheet(quiet: boolean): Promise<void> {
 		const run = this.run;
 		if (!run || this.running) return;
 		run.closed = true;
 		await this.#store.setBulkRun(run);
-		const left = (this.#store.bulkBatch?.entries ?? [])
-			.filter((e) => !e.undone)
-			.reduce((n, e) => n + entryWeight(e), 0);
+		const entries = this.#standing;
+		const left = weightOf(entries);
 		if (run.undoing) return;
-		const there = sayThere ? run.rows.filter((r) => r.status === 'skipped').length : 0;
+		const there = quiet ? run.rows.filter((r) => r.status === 'skipped').length : 0;
 		if (left > 0) {
 			const also = there > 0 ? ` · ${there} already there` : '';
 			showToast(`${left} ${run.spec.past}${also}`, 'success', UNDO_TOAST_MS, {
-				action: undoAction(() => void this.#reopenAndUndo()),
+				action: undoAction(() => void this.#undoFromToast(run, entries, quiet)),
 			});
 		} else if (
 			there > 0 &&
@@ -298,11 +311,45 @@ export class BulkRunner {
 		if (cut) await this.#store.setBulkRun(run);
 	}
 
-	async #reopenAndUndo(): Promise<void> {
-		const run = this.run;
-		if (!run) return;
-		run.closed = false;
+	/** A toast's Undo: puts back `entries`, what `run` changed, whatever ran since. */
+	async #undoFromToast(run: BulkRunRecord, entries: UndoEntry[], quiet: boolean): Promise<void> {
+		while (this.running) await this.#active;
+		if (this.run !== run) return this.#undoReplaced(run, entries);
+		if (!quiet) run.closed = false;
 		await this.undo();
+		if (!quiet) return;
+		if (run.undoFailed.length === 0) {
+			showToast(`Undone: ${weightOf(entries)} ${run.spec.past}`, 'success');
+			return;
+		}
+		run.closed = false;
+		await this.#store.setBulkRun(run);
+	}
+
+	/**
+	 * Undo of a batch another one has replaced: the sheets belong to the newer one, so toasts say
+	 * what became of it. An item the newer batch changed again stays as that one left it.
+	 */
+	async #undoReplaced(run: BulkRunRecord, entries: UndoEntry[]): Promise<void> {
+		const again = this.#standing.map((e) => e.itemId);
+		const mine = entries.filter((e) => !e.undone && !again.includes(e.itemId));
+		const kept = entries.filter((e) => !e.undone).length - mine.length;
+		let failed: BulkRunRecord['undoFailed'] = [];
+		await this.#track(async () => {
+			failed = await this.#putBack(mine);
+			this.#refresh();
+		});
+		if (failed.length > 0) {
+			showToast(
+				`${failed.length} of ${mine.length} couldn't be put back: ${failed[0].reason}`,
+				'error',
+				UNDO_TOAST_MS,
+				{ action: undoAction(() => void this.#undoFromToast(run, mine, true)) }
+			);
+			return;
+		}
+		const since = kept > 0 ? ` · ${kept} changed again since` : '';
+		showToast(`Undone: ${weightOf(mine)} ${run.spec.past}${since}`, 'success');
 	}
 
 	#throttledRefresh(last: number): number {

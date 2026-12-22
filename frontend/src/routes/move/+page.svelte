@@ -62,7 +62,8 @@
 	let destroyed = false;
 
 	afterNavigate(({ from }) => {
-		if (from) task.openedFrom(from.url.pathname + from.url.search);
+		// After a reload `from` has no address (its type says otherwise).
+		if (from?.url) task.openedFrom(from.url.pathname + from.url.search);
 	});
 
 	/**

@@ -175,10 +175,13 @@ export class UndoStore {
 		await this.#save();
 	}
 
-	/** Write the entry's snapshot back. A failure leaves the entry as it was. */
-	async undo(entryId: string): Promise<UndoResult> {
+	/**
+	 * Write the entry's snapshot back. A failure leaves the entry as it was. A caller that holds an
+	 * entry of a bulk batch replaced since passes the entry itself.
+	 */
+	async undo(which: string | UndoEntry): Promise<UndoResult> {
 		await this.load();
-		const entry = this.#find(entryId);
+		const entry = typeof which === 'string' ? this.#find(which) : which;
 		if (!entry) return { ok: false, reason: 'That entry is gone' };
 		if (entry.undone) return { ok: true };
 		if (!entry.snapshot && !entry.dismissals) return { ok: false, reason: 'Nothing to undo' };

@@ -290,16 +290,36 @@ describe('ShelfReviewStep', () => {
 		expect(first).toHaveAttribute('aria-pressed', 'false');
 	});
 
+	it('only a tile that failed has a red border', () => {
+		s.update((r) => {
+			setTileResult(r, addTile(r, 'p1').id, { failed: true });
+			addTile(r, 'p2');
+		});
+		render(ShelfReviewStep);
+		const row = (action: string) => screen.getByRole('button', { name: action }).closest('li')!;
+		expect(row('Retry')).toHaveClass('border-late-red');
+		expect(row('Read')).toHaveClass('border-card-edge');
+		expect(row('Read').querySelector('.text-late-red')).toBeNull();
+	});
+
 	it('names take up to two lines, on cards and in Left out', async () => {
 		s.update((r) => {
 			const a = addTile(r, 'p1');
 			setTileResult(r, a.id, { cards: [card(a.id, 'Hinge'), card(a.id, 'Screw')] });
 		});
 		render(ShelfReviewStep);
-		expect(screen.getByText('Screw')).toHaveClass('line-clamp-2');
+		expect(screen.getByText('Screw')).toHaveClass(
+			'line-clamp-2',
+			'font-record',
+			'text-typed-entry'
+		);
 		await fireEvent.click(screen.getByRole('button', { name: 'Leave out card 1' }));
 		await screen.findByText('Left out · 1');
-		expect(screen.getByText('Hinge')).toHaveClass('line-clamp-2');
+		expect(screen.getByText('Hinge')).toHaveClass(
+			'line-clamp-2',
+			'font-record',
+			'text-typed-entry'
+		);
 	});
 
 	describe('left out', () => {

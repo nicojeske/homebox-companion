@@ -17,7 +17,7 @@
 	/**
 	 * Done (spec #46, #171, #192): a check mark, "Added n items to path · k tagged", "Updated m you
 	 * already had" when any, the items as drawer rows (photo, name, tag number; each opens its item
-	 * page), "n not tagged" with Print tags for the added ones without a tag, then Scan another shelf
+	 * page), "n not tagged" with Print tags for the added ones without a tag (one run at a time), then Scan another shelf
 	 * (asks for the location), More in this location (Capture, empty grid), Open the location and
 	 * Home. The session was cleared on the way here, so a reload (nothing left to show) goes Home.
 	 */
@@ -25,6 +25,7 @@
 	const shelf = new ShelfDone();
 	const rows = $derived(done ? shelf.rows(done) : []);
 	const untagged = $derived(done ? shelf.untagged(done) : []);
+	const nextPrint = $derived(done ? shelf.nextPrint(done).length : 0);
 	const words = $derived(
 		done ? doneWords({ ...done, tagged: shelf.tagged(done) }) : { heading: '', detail: null }
 	);
@@ -83,7 +84,8 @@
 					disabled={bulkPrintTags.printing}
 					onclick={() => void shelf.printTags(done)}
 				>
-					<Printer size={18} aria-hidden="true" />Print tags
+					<Printer size={18} aria-hidden="true" />
+					{nextPrint < untagged.length ? `Print the first ${nextPrint} tags` : 'Print tags'}
 				</Button>
 			</div>
 		{/if}

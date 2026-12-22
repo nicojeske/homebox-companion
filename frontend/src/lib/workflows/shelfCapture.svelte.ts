@@ -17,14 +17,11 @@ import {
 	type TileCodes,
 } from '$lib/shelf/tiles';
 import type { ShelfTileRecord } from '$lib/services/shelfSessionStore';
-import { UNDO_TOAST_MS, undoAction } from '$lib/services/undoableToast';
+import { notify } from '$lib/services/undoableToast';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
 import { shelfSession } from './shelfSession.svelte';
-
-function notify(message: string, undo?: () => void): void {
-	showToast(message, 'success', UNDO_TOAST_MS, undo ? { action: undoAction(undo) } : {});
-}
+import { shelfSubmit } from './shelfSubmit.svelte';
 
 export class ShelfCapture {
 	readonly scan = new CaptureScan({
@@ -98,6 +95,12 @@ export class ShelfCapture {
 
 	/** The tile goes with its cards, and its photos that nothing else holds. */
 	dropTile(tileId: string): void {
+		// Submit all goes on while Capture shows: the item being made still needs its card.
+		const cards = shelfSession.record?.cards.filter((c) => c.tileId === tileId) ?? [];
+		if (cards.some((c) => shelfSubmit.busy(c.id))) {
+			showToast('An item of this tile is being added: try again in a moment', 'warning');
+			return;
+		}
 		let photos: string[] = [];
 		shelfSession.update((r) => {
 			photos = removeTile(r, tileId);

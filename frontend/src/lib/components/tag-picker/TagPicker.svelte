@@ -4,6 +4,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import { DASHED_CHIP, FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { createTag } from '$lib/services/tagCreate';
+	import { device } from '$lib/stores/device.svelte';
 	import { tagStore } from '$lib/stores/tags.svelte';
 	import { loadRecentTags, recordRecentTags } from '$lib/utils/recentTags';
 	import { pickerRows, resolveTagName, type TagLike } from '$lib/utils/tagMatch';
@@ -99,6 +100,13 @@
 	$effect(() => {
 		// Keep the highlighted row inside the list as it changes.
 		if (active >= rows.length) active = Math.max(0, rows.length - 1);
+	});
+
+	// Phone: opening and typing bring the box and its rows into view, clear of the header and
+	// the bottom bar (the root's scroll padding, app.css). In a sheet only the sheet scrolls.
+	$effect(() => {
+		void [query, rows.length];
+		if (!device.isWide) root?.scrollIntoView?.({ block: 'nearest' });
 	});
 
 	onMount(() => {

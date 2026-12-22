@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Printer } from 'lucide-svelte';
+	import BottomBar from '$lib/components/BottomBar.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { printTargets, untaggedCards } from '$lib/shelf/printN';
@@ -18,7 +19,7 @@
 	import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
 
 	/**
-	 * Review's sticky bar (spec #46, #171): Submit all n with progress ("Adding 4 of 12…"), the
+	 * Review's bottom bar (spec #46, #171): Submit all n with progress ("Adding 4 of 12…"), the
 	 * blockers line above it ("2 need a look before Submit all (Likely duplicate, No name)"),
 	 * "k failed · Retry failed" after a run that had failures, and Done when every item exists
 	 * or the failed cards were left out; a card with photos owed keeps its own Retry and holds Done back. Print n (#179)
@@ -68,9 +69,7 @@
 </script>
 
 {#if state && (state.included.length > 0 || state.haveWaiting.length > 0 || state.allAdded)}
-	<div
-		class="bottom-nav-offset sticky z-30 -mx-gutter space-y-xs border-t border-card-edge bg-oak-raised px-gutter py-sm font-interface lg:bottom-0 lg:mx-0 lg:rounded-card lg:border"
-	>
+	<BottomBar class="space-y-xs font-interface">
 		{#if shelfDuplicates.failed && !shelfSubmit.running}
 			<p class="flex items-center justify-center gap-sm text-caption text-ink-faded" role="status">
 				Couldn't check for duplicates ·
@@ -123,5 +122,5 @@
 				{/if}
 			</Button>
 		</div>
-	</div>
+	</BottomBar>
 {/if}

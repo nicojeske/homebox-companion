@@ -5,7 +5,10 @@
  * the screens stay as they are.
  */
 import { SvelteMap } from 'svelte/reactivity';
+import { showToast } from '$lib/stores/ui.svelte';
 import {
+	alreadyIn,
+	moveGate,
 	readTarget,
 	notGoneSpec,
 	returnedSpec,
@@ -73,22 +76,44 @@ export class BulkActions<T extends { id: string }> {
 			this.#fresh.clear();
 			ids.forEach((id, i) => {
 				const now = found[i];
-				if (now) this.#fresh.set(id, now);
+				this.#fresh.set(id, now ?? { unread: true });
 			});
 		} finally {
 			this.reading = false;
 		}
 	}
 
-	/** Propose the action to the runner; the failed and not done items stay selected. */
+	/**
+	 * Propose the action to the runner; the failed and not done items stay selected. A move to a
+	 * location with nothing unusual does not wait for the confirm sheet.
+	 */
 	propose = async (spec: BulkActionSpec): Promise<void> => {
+		const picked = this.selection.ids;
 		await this.refresh();
+		if (spec.kind === 'destination' && spec.destination.kind === 'location') {
+			const { id, name } = spec.destination;
+			// An item ticked during the re-read was not read: its state isn't known.
+			const targets = this.targets.map((t) => (picked.includes(t.id) ? t : { ...t, unread: true }));
+			if (targets.length === 0 || bulkRunner.running) return;
+			const gate = moveGate(id, targets);
+			if (gate === 'start') return bulkRunner.moveNow(spec, targets, this.#moved);
+			if (gate === 'nothing') {
+				showToast(alreadyIn(targets.length, name), 'info');
+				return this.#moved([]);
+			}
+		}
 		bulkRunner.propose(spec, this.targets, this.#settled);
 	};
 
 	#settled = (unresolved: string[]): void => {
 		this.selection.retain(unresolved);
 		this.options.onsettled?.();
+	};
+
+	/** After a move without sheets: nothing left to act on ends select mode. */
+	#moved = (unresolved: string[]): void => {
+		this.#settled(unresolved);
+		if (unresolved.length === 0) this.selection.leave();
 	};
 
 	/**

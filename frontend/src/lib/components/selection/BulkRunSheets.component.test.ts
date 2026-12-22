@@ -48,6 +48,16 @@ beforeEach(async () => {
 });
 
 describe('BulkRunSheets', () => {
+	it('a Move with nothing unusual leaves no sheet; with a failure the result sheet stays', async () => {
+		render(BulkRunSheets, { runner });
+		await runner.moveNow(spec, targets.slice(0, 2));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+		await runner.moveNow(spec, targets);
+		await screen.findByText('Failed: Network down');
+		expect(screen.getByRole('button', { name: 'Retry failed' })).toBeTruthy();
+	});
+
 	it('confirms first, then shows counts, the failed item with its reason, and Retry failed / Undo / Done', async () => {
 		const write = vi.spyOn(runner, 'confirm');
 		render(BulkRunSheets, { runner });

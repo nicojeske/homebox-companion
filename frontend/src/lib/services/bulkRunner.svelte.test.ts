@@ -273,6 +273,53 @@ describe('closing and coming back', () => {
 	});
 });
 
+describe('moveNow (a Move with nothing unusual)', () => {
+	it('writes without a confirm, leaves no result sheet and toasts the count with Undo', async () => {
+		outcomes = { b: noop, c: noop };
+		const runner = make();
+		const settled = vi.fn();
+		await runner.moveNow(spec, ['a', 'b', 'c'].map(target), settled);
+
+		expect(runner.pending).toBeNull();
+		expect(runner.open).toBe(false);
+		expect(settled).toHaveBeenCalledWith([]);
+		expect(mocks.showToast).toHaveBeenCalledWith(
+			'1 moved to Garage · 2 already there',
+			'success',
+			10_000,
+			expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) })
+		);
+	});
+
+	it('the toast Undo puts every moved item back', async () => {
+		const runner = make();
+		await runner.moveNow(spec, ['a', 'b', 'c'].map(target));
+		expect(mocks.showToast.mock.calls[0][0]).toBe('3 moved to Garage');
+		mocks.showToast.mock.calls[0][3].action.run();
+		await vi.waitFor(() => expect(mocks.undoState).toHaveBeenCalledTimes(3));
+	});
+
+	it('keeps the result sheet open when something failed, and Retry failed works', async () => {
+		outcomes = { b: failed('Network down') };
+		const runner = make();
+		await runner.moveNow(spec, ['a', 'b'].map(target));
+		expect(runner.open).toBe(true);
+		expect(mocks.showToast).not.toHaveBeenCalled();
+
+		outcomes = {};
+		await runner.retry();
+		expect(runner.counts).toEqual({ done: 2, skipped: 0, failed: 0, notDone: 0 });
+	});
+
+	it('says so when the writes all turned out to be already done', async () => {
+		outcomes = { a: noop };
+		const runner = make();
+		await runner.moveNow(spec, [target('a')]);
+		expect(runner.open).toBe(false);
+		expect(mocks.showToast).toHaveBeenCalledWith('Already in Garage', 'info');
+	});
+});
+
 describe('a Delete run', () => {
 	it('counts deleted items as done, keeps no Undo entries and offers no Undo', async () => {
 		outcomes = { a: { kind: 'deleted' }, b: { kind: 'deleted' }, c: failed('Network down') };

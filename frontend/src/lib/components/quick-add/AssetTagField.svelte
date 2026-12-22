@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Button from '$lib/components/Button.svelte';
+	import { FIELD_LABEL, FIELD_LINE } from '$lib/components/partStyles';
 	import { Printer } from 'lucide-svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { device } from '$lib/stores/device.svelte';
@@ -51,18 +52,16 @@
 	}
 </script>
 
-<div
-	class="grid min-h-touch grid-cols-[120px_minmax(0,1fr)] items-start border-b border-ruled-line py-xs"
->
-	<label for="qa-assetTag" class="pt-md text-label text-ink-faded">{FIELD_LABELS.assetTag}</label>
+<div class="{FIELD_LINE} min-h-touch content-start items-start border-b border-ruled-line py-xs">
+	<label for="qa-assetTag" class={FIELD_LABEL}>{FIELD_LABELS.assetTag}</label>
 	<div class="flex min-w-0 flex-col gap-xs">
-		<div class="flex items-center gap-sm">
+		<div class="flex flex-col items-start gap-xs lg:flex-row lg:items-center lg:gap-sm">
 			<input
 				id="qa-assetTag"
 				type="text"
 				readonly={device.isTouch}
 				placeholder={device.isTouch ? 'Scan a spare tag' : 'e.g., 001-044'}
-				class="input min-w-0 flex-1 border-none bg-transparent px-0 font-record text-typed-entry focus:ring-0"
+				class="input w-full min-w-0 border-none bg-transparent px-0 font-record text-typed-entry focus:ring-0 lg:flex-1"
 				value={typing ?? field.value}
 				oninput={(e) => (typing = e.currentTarget.value)}
 				onblur={() => void commit()}
@@ -97,7 +96,7 @@
 						size="sm"
 						onclick={() => void tagPrint.reprintLast().catch(() => {})}
 					>
-						Reprint last ({describeTags(lastPrint)})
+						<span class="text-left">Reprint last ({describeTags(lastPrint)})</span>
 					</Button>
 				{/if}
 			</div>

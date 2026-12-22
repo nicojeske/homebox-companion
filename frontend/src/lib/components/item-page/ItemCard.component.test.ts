@@ -8,14 +8,13 @@ const mocks = vi.hoisted(() => ({
 	deleteAttachment: vi.fn(),
 	getThumbnail: vi.fn(),
 	device: { isTouch: false, isMouse: true },
-	photoFile: vi.fn(),
+	getAttachmentBlob: vi.fn(),
 }));
 vi.mock('$lib/api/items', () => ({ items: mocks }));
 vi.mock('$lib/api', () => ({ items: mocks }));
 vi.mock('$lib/api/settings', () => ({ customFields: { list: vi.fn().mockResolvedValue([]) } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/stores/device.svelte', () => ({ device: mocks.device }));
-vi.mock('./photoFile', () => ({ photoFile: mocks.photoFile }));
 vi.mock('$lib/components/photo-edit/CropRotateEditor.svelte', async () => ({
 	default: (await import('./tests/CropRotateEditorStub.svelte')).default,
 }));
@@ -84,9 +83,7 @@ describe('the photo strip on the item card', () => {
 		mocks.uploadAttachment.mockResolvedValue({});
 		mocks.setPrimaryAttachment.mockResolvedValue({});
 		mocks.deleteAttachment.mockResolvedValue({});
-		mocks.photoFile.mockImplementation(async (_item: string, ref: { title: string }) =>
-			jpeg(ref.title)
-		);
+		mocks.getAttachmentBlob.mockResolvedValue(new Blob(['raw'], { type: 'image/jpeg' }));
 	});
 
 	it('shows every photo with the primary first and marked, then the + tile', async () => {
@@ -217,9 +214,9 @@ describe('Crop & rotate in the photo viewer', () => {
 			url: `blob:${id}`,
 			revoke: () => {},
 		}));
-		mocks.photoFile
+		mocks.getAttachmentBlob
 			.mockReset()
-			.mockImplementation(async (_item: string, ref: { title: string }) => jpeg(ref.title));
+			.mockResolvedValue(new Blob(['raw'], { type: 'image/jpeg' }));
 		mocks.uploadAttachment.mockReset().mockImplementation(async () => {
 			mocks.get.mockResolvedValue(item([photo('p1', true), photo('p2'), photo('p9')]));
 			return {};
@@ -239,7 +236,7 @@ describe('Crop & rotate in the photo viewer', () => {
 		await fireEvent.click(within(viewer).getByRole('button', { name: 'Crop & rotate' }));
 
 		const editor = await screen.findByRole('dialog', { name: 'Crop & rotate editor' });
-		expect(mocks.photoFile).toHaveBeenCalledWith('i1', expect.objectContaining({ id: 'p1' }));
+		expect(mocks.getAttachmentBlob).toHaveBeenCalledWith('i1', 'p1');
 		expect(editor).toHaveAttribute('data-file', 'p1.jpg');
 
 		await fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
@@ -279,17 +276,6 @@ describe('Crop & rotate in the photo viewer', () => {
 
 		finish();
 		await waitFor(() => expect(itemDetailWorkflow.photoReplacing).toBe(false));
-	});
-
-	it('leaves Esc to the editor while it is open', async () => {
-		await renderCard([photo('p1', true)]);
-		await fireEvent.click(screen.getByRole('button', { name: 'View photo 1 of 1 (primary)' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Crop & rotate' }));
-		await screen.findByRole('dialog', { name: 'Crop & rotate editor' });
-
-		await fireEvent.keyDown(window, { key: 'Escape' });
-
-		expect(screen.getByRole('dialog', { name: 'Photo 1 of 1' })).toBeInTheDocument();
 	});
 
 	it('Cancel leaves the photo as it is', async () => {

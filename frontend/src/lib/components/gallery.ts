@@ -3,9 +3,6 @@
  * which photo the viewer shows after a step.
  */
 
-/** A photo strip tile's side in px: a square crop, above the 44px touch minimum. */
-export const STRIP_TILE_PX = 56;
-
 /**
  * The photos in strip order: the primary photo first, then the rest in upload order (the order
  * Homebox returns them in).

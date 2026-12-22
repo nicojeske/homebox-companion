@@ -1,8 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { Camera, Images, LoaderCircle, Plus } from 'lucide-svelte';
-	import { STRIP_TILE_PX } from '$lib/components/gallery';
-	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { FOCUS_RING, type PartIcon } from '$lib/components/partStyles';
 	import { device } from '$lib/stores/device.svelte';
 
 	/**
@@ -15,13 +14,16 @@
 		disabled?: boolean;
 		/** Shows a spinner and disables the tiles. */
 		busy?: boolean;
-		/** `thumb`: 80px tiles; `strip`: the item card strip's size; `large`: fill the width. */
+		/** `thumb`: 80px tiles; `strip`: the item card strip's 56px; `large`: fill the width. */
 		size?: 'thumb' | 'strip' | 'large';
 		/** The mouse button, in place of the tile. */
 		choose?: Snippet<[open: () => void]>;
 	}
 
 	let { onfiles, disabled = false, busy = false, size = 'thumb', choose }: Props = $props();
+
+	/** Photos only, HEIC included (an iPhone's own format, which some browsers don't list as image/*). */
+	const ACCEPT = 'image/*,.heic,.heif';
 
 	let cameraInput = $state<HTMLInputElement | null>(null);
 	let filesInput = $state<HTMLInputElement | null>(null);
@@ -41,20 +43,19 @@
 	const sizeClasses = $derived(
 		{
 			thumb: 'size-20 shrink-0',
-			strip: 'shrink-0',
+			strip: 'size-14 shrink-0',
 			large: device.isTouch ? 'aspect-square flex-1' : 'aspect-video flex-1',
 		}[size]
 	);
 	const iconSize = $derived(size === 'large' ? 32 : 20);
 </script>
 
-{#snippet tile(label: string, Icon: typeof Plus, onclick: () => void, name?: string)}
+{#snippet tile(label: string, Icon: PartIcon, onclick: () => void, name?: string)}
 	<button
 		type="button"
-		class="flex flex-col items-center justify-center gap-xs rounded-tag border border-dashed border-ink-pencil text-ink-faded transition-colors hover:border-ink-faded hover:text-ink disabled:opacity-60 {busy
+		class="flex flex-col items-center justify-center gap-xs rounded-tag border border-dashed border-ink-pencil text-ink-faded transition-colors hover:border-ink-faded hover:text-ink disabled:opacity-50 {busy
 			? 'disabled:cursor-wait'
 			: 'disabled:cursor-not-allowed'} {FOCUS_RING} {sizeClasses}"
-		style={size === 'strip' ? `width: ${STRIP_TILE_PX}px; height: ${STRIP_TILE_PX}px;` : undefined}
 		disabled={disabled || busy}
 		aria-label={busy ? 'Adding photo…' : name}
 		{onclick}
@@ -76,7 +77,7 @@
 	<input
 		bind:this={cameraInput}
 		type="file"
-		accept="image/*"
+		accept={ACCEPT}
 		capture="environment"
 		class="hidden"
 		onchange={chosen}
@@ -91,7 +92,7 @@
 <input
 	bind:this={filesInput}
 	type="file"
-	accept="image/*"
+	accept={ACCEPT}
 	multiple
 	class="hidden"
 	onchange={chosen}

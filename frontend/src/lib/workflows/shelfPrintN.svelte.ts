@@ -5,19 +5,13 @@
  * unsent row stays untagged.
  */
 import { setCardNumber } from '$lib/shelf/printN';
-import { BulkPrintTagsService } from './bulkPrintTags.svelte';
-import { printerSettings } from './printerSettings.svelte';
+import { BulkPrintTagsService, bulkPrintSettings } from './bulkPrintTags.svelte';
 import { shelfSession } from './shelfSession.svelte';
 import { tagPrint } from './tagPrint.svelte';
 
 export const shelfPrintN = new BulkPrintTagsService({
 	tagPrint,
-	settings: {
-		reserve: (count) => printerSettings.reserve(count),
-		get printDisabledReason() {
-			return printerSettings.printDisabledReason;
-		},
-	},
+	settings: bulkPrintSettings,
 	writeAssetId: (cardId, assetId) => {
 		shelfSession.update((record) => void setCardNumber(record, cardId, assetId));
 		return Promise.resolve();

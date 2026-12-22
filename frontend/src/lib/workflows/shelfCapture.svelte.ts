@@ -5,13 +5,13 @@
  * the session record is only changed through `shelfSession.update`.
  */
 import { entities } from '$lib/api/entities';
+import { readNextTag } from '$lib/scan/lookup';
 import { CaptureScan } from '$lib/shelf/captureScan.svelte';
 import { markTile, removeTile, setTileKind } from '$lib/shelf/tiles';
 import type { ShelfTileRecord } from '$lib/services/shelfSessionStore';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
-import { printerSettings } from './printerSettings.svelte';
 import { shelfSession } from './shelfSession.svelte';
 
 export class ShelfCapture {
@@ -19,10 +19,7 @@ export class ShelfCapture {
 		lookups: {
 			get: (id) => entities.get(id),
 			holdersOf: (id) => entities.holdersOf(id),
-			nextTag: async () => {
-				await printerSettings.ensureLoaded();
-				return printerSettings.state?.next_tag_number ?? null;
-			},
+			nextTag: readNextTag,
 		},
 		record: () => shelfSession.record,
 		update: (change) => shelfSession.update(change),

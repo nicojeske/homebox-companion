@@ -16,6 +16,7 @@ import { device } from '$lib/stores/device.svelte';
 import type { BulkActionHandler } from './actions';
 import { selectionBar } from './phoneBar.svelte';
 import type { Selection } from './selection.svelte';
+import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 
 export function useSelectionScreen<T extends { id: string }>(
 	selection: Selection<T>,
@@ -35,6 +36,14 @@ export function useSelectionScreen<T extends { id: string }>(
 				: null
 		)
 	);
+
+	// Bulk Print tags must start in its click, so the printer settings load when select mode opens.
+	$effect(() => {
+		if (!selection.active) return;
+		untrack(() => {
+			if (printerSettings.printingAvailable) void printerSettings.ensureLoaded();
+		});
+	});
 
 	let entryHref: string | null = null;
 	$effect(() => {

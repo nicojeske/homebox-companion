@@ -25,6 +25,7 @@ import { showToast } from '$lib/stores/ui.svelte';
 import { createLogger } from '$lib/utils/logger';
 import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
+import { readNextTag } from '$lib/scan/lookup';
 import { printerSettings } from './printerSettings.svelte';
 import { QuickAddAi, filledCustomFields, offerAiTags, type TellResult } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
@@ -93,10 +94,7 @@ export class CardFormSession implements FieldsSession {
 	});
 	readonly assetTag = new QuickAddAssetTag(this.form, {
 		holdersOf: (id) => entities.holdersOf(id),
-		nextTag: async () => {
-			await printerSettings.ensureLoaded();
-			return printerSettings.state?.next_tag_number ?? null;
-		},
+		nextTag: readNextTag,
 		notify: (message, undo) => notify(message, undo),
 	});
 	/** What a scanned code does to the open form (#175 registers it as the scan task). */

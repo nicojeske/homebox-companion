@@ -15,9 +15,9 @@
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
+	import { readNextTag } from '$lib/scan/lookup';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { defaultLocation, loadLastLocation } from '$lib/utils/quickAddLocation';
-	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 
 	/**
 	 * The Location step (spec #46): "Where are you scanning?". The big card's Continue defaults to
@@ -80,10 +80,7 @@
 			const found = await classifyLocationStepCode(code, {
 				get: (id) => entities.get(id),
 				holdersOf: (id) => entities.holdersOf(id),
-				nextTag: async () => {
-					await printerSettings.ensureLoaded();
-					return printerSettings.state?.next_tag_number ?? null;
-				},
+				nextTag: readNextTag,
 			});
 			if ('toast' in found) {
 				showToast(found.toast, 'info');

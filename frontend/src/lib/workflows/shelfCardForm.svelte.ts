@@ -89,7 +89,7 @@ export class CardFormSession implements FieldsSession {
 		(message, undo) => notify(message, undo)
 	);
 	readonly ai = new QuickAddAi(this.form, this.photos, {
-		onAnswer: (item) => offerAiTags(this.form, item),
+		onAnswer: (item, signal) => offerAiTags(this.form, item, signal),
 		context: () => this.aiContext(),
 	});
 	readonly assetTag = new QuickAddAssetTag(this.form, {
@@ -128,8 +128,11 @@ export class CardFormSession implements FieldsSession {
 	/** The photo on the form that is the crop. */
 	private cropFile: File | null = null;
 	private _gone = false;
+	/** The card's custom field values as they are now (`deps.card` is how it was opened). */
+	private custom: Record<string, string>;
 
 	constructor(private readonly deps: CardFormDeps) {
+		this.custom = { ...deps.card.customFields };
 		this.committed = [...deps.card.photoIds];
 		this._crop = deps.card.crop ? { ...deps.card.crop } : null;
 	}
@@ -351,16 +354,19 @@ export class CardFormSession implements FieldsSession {
 	 * Tell the AI (#174): `/correct` with the card's photos, fields and note. One item in the
 	 * answer fills or replaces every field not typed (typed ones get pills), and its custom field
 	 * values go on the card; several replace the card in the list by as many, each with the same
-	 * photos (and an empty note). 'failed' leaves everything as it was.
+	 * photos (and an empty note). 'failed' and 'cancelled' leave everything as it was.
 	 */
 	tellAi(): Promise<TellResult> {
 		return this.ai.tell({
 			before: () => this.syncPhotos(),
 			applied: (item) => {
 				const custom = filledCustomFields(item);
-				if (Object.keys(custom).length > 0) {
-					this.deps.commit({ customFields: { ...this.deps.card.customFields, ...custom } });
+				const changed = Object.keys(custom).filter((name) => custom[name] !== this.custom[name]);
+				if (changed.length > 0) {
+					this.custom = { ...this.custom, ...custom };
+					this.deps.commit({ customFields: this.custom });
 				}
+				return changed;
 			},
 			several: async (items) => {
 				const split = this.deps.split;

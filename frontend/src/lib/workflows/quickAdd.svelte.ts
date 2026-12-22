@@ -68,7 +68,7 @@ export class QuickAdd {
 	readonly photos = new QuickAddPhotos();
 	/** The photo AI: looks at the photos whenever one is added or removed (#115). */
 	readonly ai = new QuickAddAi(this.form, this.photos, {
-		onAnswer: (item) => offerAiTags(this.form, item),
+		onAnswer: (item, signal) => offerAiTags(this.form, item, signal),
 	});
 	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
 	readonly thisIsIt = new ThisIsIt(this.form, this.photos, () => this.discardDraft());

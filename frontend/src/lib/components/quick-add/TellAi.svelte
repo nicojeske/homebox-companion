@@ -3,18 +3,17 @@
 	import { tick } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { device } from '$lib/stores/device.svelte';
-	import { showToast } from '$lib/stores/ui.svelte';
 	import type { TellResult } from '$lib/workflows/quickAddAi.svelte';
 	import type { FieldsSession } from './fieldsSession';
 
 	/**
 	 * Tell the AI (spec #46, #174): a note on the form ("it's a 10 mm socket", "a spare part for
 	 * the dishwasher"). The note stays in the box and goes with every look at the photos; Tell
-	 * the AI asks `/correct` with it now. `ontold` gets what happened ('split' is the host's).
+	 * the AI asks `/correct` with it now. `ontold` gets what happened and says it.
 	 * Below 1024px it folds to one "Tell the AI…" line, so the fields stay near the photos; it
 	 * opens on a tap, and stays open once the box holds a note.
 	 */
-	let { session, ontold }: { session: FieldsSession; ontold?: (result: TellResult) => void } =
+	let { session, ontold }: { session: FieldsSession; ontold: (result: TellResult) => void } =
 		$props();
 
 	const form = $derived(session.form);
@@ -34,11 +33,7 @@
 
 	async function submit(): Promise<void> {
 		if (!form.aiNote.trim() || telling) return;
-		const result = await session.tellAi();
-		if (result === 'applied') showToast('Updated from your note', 'success');
-		else if (result === 'nothing') showToast('The AI had nothing to change', 'info');
-		else if (result === 'failed') showToast("Couldn't reach the AI", 'error');
-		ontold?.(result);
+		ontold(await session.tellAi());
 	}
 </script>
 

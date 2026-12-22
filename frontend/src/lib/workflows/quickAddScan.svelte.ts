@@ -9,17 +9,32 @@
  *   "old → new" and Undo. A barcode rescan takes back only what the previous lookup filled and
  *   you did not touch (`QuickAddForm.dropLookupValues`).
  *
- * - **Asset tag** (#118): goes to `QuickAddAssetTag.enter` (spare / held / refused rules).
+ * - **Asset tag** (#118): goes to `QuickAddAssetTag` (spare / held / refused rules).
+ *
+ * `classify` reads a code without changing anything, `apply` puts it on the form: `/add` decides in
+ * between who gets it (`quickAddScanTask.svelte.ts`).
  */
 import type { CodeKind, TaskOutcome } from '$lib/scan/router.svelte';
 import { locationFromCode, type LocationLookups } from '$lib/scan/locationTask';
 import type { ScannedCode } from '$lib/utils/scanCode';
-import type { QuickAddAssetTag } from './quickAddAssetTag.svelte';
+import type { AssetTagNotice, QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import type { QuickAddBarcode } from './quickAddBarcode.svelte';
 import type { QuickAddForm } from './quickAddForm.svelte';
 
 /** The code kinds the task takes. `entity` is here so an item label gets a worded refusal. */
 export const QUICK_ADD_HANDLES: readonly CodeKind[] = ['location', 'entity', 'barcode', 'asset'];
+
+/** A code the form can use. */
+export type UsableCode =
+	| { kind: 'location'; id: string; path: string }
+	| { kind: 'barcode'; gtin: string }
+	| { kind: 'spare'; assetId: string };
+
+/** What a scanned code is to the form: usable, a tag it cannot take, or no code for it at all. */
+export type FormCode =
+	| UsableCode
+	| { kind: 'blocked'; assetId: string; notice: AssetTagNotice }
+	| { notForTask: string | null };
 
 export interface QuickAddScanDeps {
 	/** Takes asset tags (spare, held, refused). */
@@ -39,39 +54,55 @@ export class QuickAddScan {
 	) {}
 
 	async onCode(code: ScannedCode): Promise<TaskOutcome> {
+		return this.apply(await this.classify(code));
+	}
+
+	/** What a code is to the form. Asks Homebox, changes nothing. */
+	async classify(code: ScannedCode): Promise<FormCode> {
+		if (code.kind === 'barcode') return { kind: 'barcode', gtin: code.gtin };
+		if (code.kind === 'asset') {
+			// A tag held by a location names that location, like a location code (Scanning
+			// everywhere's rule); held by an item or spare, it is the Asset tag field's.
+			const found = await locationFromCode(code, this.deps.lookups).catch(() => null);
+			if (found && 'locationId' in found) return this.locationCode(found.locationId);
+			const { assetId } = code;
+			const notice = await this.deps.assetTag.check(assetId);
+			return notice ? { kind: 'blocked', assetId, notice } : { kind: 'spare', assetId };
+		}
+		const found = await locationFromCode(code, this.deps.lookups);
+		return 'notForTask' in found ? found : this.locationCode(found.locationId);
+	}
+
+	/** Put a code on the form, or show why a tag cannot go on it. */
+	apply(code: FormCode): TaskOutcome {
+		if ('notForTask' in code) return code;
 		switch (code.kind) {
 			case 'location':
-			case 'entity':
-				return this.location(code);
+				return this.setLocation(code);
 			case 'barcode':
 				return this.product(code.gtin);
-			case 'asset': {
-				// A tag held by a location names that location, like a location code (Scanning
-				// everywhere's rule); held by an item or spare, it is the Asset tag field's.
-				const found = await locationFromCode(code, this.deps.lookups).catch(() => null);
-				if (found && 'locationId' in found) return this.setLocation(found.locationId);
-				return this.deps.assetTag.enter(code.assetId);
-			}
-			default:
-				return { notForTask: null };
+			case 'spare':
+				return this.deps.assetTag.take(code.assetId, null);
+			case 'blocked':
+				return this.deps.assetTag.take(code.assetId, code.notice);
 		}
 	}
 
-	private async location(code: ScannedCode): Promise<TaskOutcome> {
-		const found = await locationFromCode(code, this.deps.lookups);
-		if ('notForTask' in found) return found;
-		return this.setLocation(found.locationId);
+	private locationCode(id: string): FormCode {
+		const path = this.deps.pathOf(id);
+		return path === undefined
+			? { notForTask: 'That is not a location in Homebox' }
+			: { kind: 'location', id, path };
 	}
 
-	private setLocation(locationId: string): TaskOutcome {
-		const found = { locationId };
-		const path = this.deps.pathOf(found.locationId);
-		if (path === undefined) return { notForTask: 'That is not a location in Homebox' };
+	private setLocation({ id, path }: { id: string; path: string }): TaskOutcome {
 		const before = this.form.location;
-		if (before?.id === found.locationId && before.source === 'scan') return true;
+		if (before?.id === id && before.source === 'scan') return true;
 		const snapshot = this.form.snapshot();
-		this.form.setLocation({ id: found.locationId, path }, 'scan');
-		if (before) this.deps.notify(`Location: ${before.path} → ${path}`, () => this.undo(snapshot));
+		this.form.setLocation({ id, path }, 'scan');
+		if (before && before.id !== id) {
+			this.deps.notify(`Location: ${before.path} → ${path}`, () => this.undo(snapshot));
+		}
 		return true;
 	}
 

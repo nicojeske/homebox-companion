@@ -9,11 +9,19 @@
  * - 999-000 and up, or at or above the Next tag number, is refused (`notice` kind `refused`,
  *   Scanning everywhere's wording) and the field stays as it was.
  *
+ * `check` says which of these a tag is, `take` acts on it. A check still running when another tag
+ * is entered or a new item starts (`cancel`) is dropped.
+ *
  * The server keeps its own refusals, so an unreachable lookup never blocks. #119 (Print tag)
  * puts the reserved number in with `form.set('assetTag', n, 'printed')`; it needs none of this.
  */
 import type { AssetHolders, HolderRef } from '$lib/api/entities';
-import { ZONE_REFUSAL, assetIdNumber, formatAssetId } from '$lib/utils/assetId';
+import {
+	AUTOMATIC_ZONE_START,
+	ZONE_REFUSAL,
+	assetIdNumber,
+	formatAssetId,
+} from '$lib/utils/assetId';
 import { classifyEmptyAssetId } from '$lib/scan/rule';
 import type { QuickAddForm } from './quickAddForm.svelte';
 
@@ -31,6 +39,8 @@ export interface QuickAddAssetTagDeps {
 
 export class QuickAddAssetTag {
 	private _notice = $state<AssetTagNotice | null>(null);
+	/** The newest entry: an older one's answer is dropped. */
+	private run = 0;
 
 	constructor(
 		private readonly form: QuickAddForm,
@@ -46,10 +56,17 @@ export class QuickAddAssetTag {
 		this._notice = null;
 	}
 
+	/** A new item: the notice goes and a check still running is dropped. */
+	cancel(): void {
+		this.run++;
+		this._notice = null;
+	}
+
 	/** A number typed into the field (mouse): read it as a tag number, then the same rules. */
 	async typed(text: string): Promise<boolean> {
 		const trimmed = text.trim();
 		if (!trimmed) {
+			this.run++;
 			this._notice = null;
 			this.form.set('assetTag', '', null);
 			return true;
@@ -69,25 +86,33 @@ export class QuickAddAssetTag {
 			this._notice = null;
 			return true;
 		}
+		const run = ++this.run;
+		const notice = await this.check(assetId);
+		return run === this.run && this.take(assetId, notice);
+	}
+
+	/** Why the tag cannot go on a new item (held or refused); null for a spare tag. */
+	async check(assetId: string): Promise<AssetTagNotice | null> {
 		const holder = await this.holder(assetId);
-		const n = assetIdNumber(assetId);
-		if (n >= 999_000) {
-			this._notice = {
+		if (assetIdNumber(assetId) >= AUTOMATIC_ZONE_START) {
+			return {
 				kind: 'refused',
 				message: holder ? ZONE_REFUSAL : `${assetId} is an automatic asset ID on nothing`,
 			};
-			return false;
 		}
-		if (holder) {
-			this._notice = { kind: 'held', assetId, holder };
-			return false;
-		}
-		if (classifyEmptyAssetId(assetId, await this.deps.nextTag()) === 'unprinted') {
-			this._notice = { kind: 'refused', message: `No tag ${assetId} has been printed` };
-			return false;
-		}
-		this._notice = null;
-		this.apply(assetId, null, before);
+		if (holder) return { kind: 'held', assetId, holder };
+		return classifyEmptyAssetId(assetId, await this.deps.nextTag()) === 'unprinted'
+			? { kind: 'refused', message: `No tag ${assetId} has been printed` }
+			: null;
+	}
+
+	/** A checked tag: a spare one goes in the field, another shows its notice. True when it is in. */
+	take(assetId: string, notice: AssetTagNotice | null): boolean {
+		this.run++;
+		this._notice = notice;
+		if (notice) return false;
+		const before = this.form.field('assetTag').value.trim();
+		if (before !== assetId || this.form.moveFrom !== null) this.apply(assetId, null, before);
 		return true;
 	}
 

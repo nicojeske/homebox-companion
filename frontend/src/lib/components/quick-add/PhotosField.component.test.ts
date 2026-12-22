@@ -1,0 +1,142 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const device = vi.hoisted(() => ({ isTouch: true, isMouse: false, isWide: false }));
+vi.mock('$lib/stores/device.svelte', () => ({ device }));
+
+// jsdom has no canvas: the editor's decode and encode are faked at its browser boundary.
+const canvas = vi.hoisted(() => ({
+	decodePhoto: vi.fn(),
+	drawPreview: vi.fn(),
+	encodePhoto: vi.fn(),
+}));
+vi.mock('$lib/components/photo-edit/photoCanvas', () => canvas);
+
+import { QuickAddPhotos } from '$lib/workflows/quickAddPhotos.svelte';
+import PhotosField from './PhotosField.svelte';
+
+const jpeg = (name: string) => new File([name], name, { type: 'image/jpeg' });
+
+let photos: QuickAddPhotos;
+
+function setup(...names: string[]) {
+	photos = new QuickAddPhotos();
+	photos.add(names.map(jpeg));
+	return render(PhotosField, { props: { photos } });
+}
+
+/** The file the big photo shows. */
+function bigPhoto(): string {
+	const img = within(screen.getByTestId('big-photo')).getByRole('img');
+	return img.getAttribute('src')!.replace('blob:', '');
+}
+
+beforeEach(() => {
+	device.isTouch = true;
+	device.isMouse = false;
+	device.isWide = false;
+	vi.clearAllMocks();
+	URL.createObjectURL = (blob: Blob | MediaSource) => `blob:${(blob as File).name}`;
+	URL.revokeObjectURL = () => {};
+	canvas.decodePhoto.mockResolvedValue({ source: {}, width: 400, height: 300, close: vi.fn() });
+	canvas.encodePhoto.mockImplementation(
+		async (_photo, _plan, type: string) => new Blob(['edited'], { type })
+	);
+});
+
+describe('PhotosField on the phone: the big photo', () => {
+	it('shows the primary photo big; tapping a thumb shows that one without making it primary', async () => {
+		setup('a.jpg', 'b.jpg');
+		expect(bigPhoto()).toBe('a.jpg');
+		await fireEvent.click(screen.getByRole('button', { name: /^Show photo 2 \(b.jpg\)/ }));
+		expect(bigPhoto()).toBe('b.jpg');
+		expect(photos.primary?.file.name).toBe('a.jpg');
+	});
+
+	it('offers Make primary only for a photo that is not primary', async () => {
+		setup('a.jpg', 'b.jpg');
+		expect(screen.queryByRole('button', { name: 'Make primary' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: /^Show photo 2 \(b.jpg\)/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Make primary' }));
+		expect(photos.items.map((p) => p.file.name)).toEqual(['b.jpg', 'a.jpg']);
+		expect(bigPhoto()).toBe('b.jpg');
+		expect(screen.queryByRole('button', { name: 'Make primary' })).not.toBeInTheDocument();
+	});
+
+	it("Crop & rotate saves the edited copy in the photo's place, still viewed and not primary", async () => {
+		setup('a.jpg', 'b.jpg', 'c.jpg');
+		await fireEvent.click(screen.getByRole('button', { name: /^Show photo 2 \(b.jpg\)/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Crop & rotate' }));
+		const editor = await screen.findByRole('dialog', { name: 'Crop & rotate' });
+		await fireEvent.click(await within(editor).findByRole('button', { name: 'Save' }));
+		await waitFor(() =>
+			expect(screen.queryByRole('dialog', { name: 'Crop & rotate' })).not.toBeInTheDocument()
+		);
+		const [, second] = photos.items;
+		expect(photos.items).toHaveLength(3);
+		expect(photos.primary?.file.name).toBe('a.jpg');
+		expect(second.file.name).toBe('b.jpg');
+		await expect(second.file.text()).resolves.toBe('edited');
+		expect(screen.getByRole('button', { name: /^Show photo 2 \(b.jpg\)/ })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+	});
+
+	it('Cancel and Esc leave the photo as it was, and Esc goes no further than the editor', async () => {
+		const outside = vi.fn();
+		window.addEventListener('keydown', outside);
+		setup('a.jpg');
+		const before = photos.primary;
+		await fireEvent.click(screen.getByRole('button', { name: 'Crop & rotate' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Crop & rotate' }));
+		const editor = await screen.findByRole('dialog', { name: 'Crop & rotate' });
+		await fireEvent.keyDown(editor, { key: 'Escape' });
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		expect(outside).not.toHaveBeenCalled();
+		expect(photos.primary).toBe(before);
+		window.removeEventListener('keydown', outside);
+	});
+
+	it('removing the viewed photo falls back to the primary', async () => {
+		setup('a.jpg', 'b.jpg', 'c.jpg');
+		await fireEvent.click(screen.getByRole('button', { name: /^Show photo 3 \(c.jpg\)/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove photo 3 (c.jpg)' }));
+		expect(photos.items.map((p) => p.file.name)).toEqual(['a.jpg', 'b.jpg']);
+		expect(bigPhoto()).toBe('a.jpg');
+	});
+
+	it('with no photos shows the Camera and Gallery tiles at full size; a photo taken shows big', async () => {
+		const { container } = setup();
+		expect(screen.queryByTestId('big-photo')).not.toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Camera' })).toHaveClass('flex-1');
+		expect(screen.getByRole('button', { name: 'Gallery' })).toHaveClass('flex-1');
+		const camera = container.querySelector<HTMLInputElement>('input[capture]')!;
+		await fireEvent.change(camera, { target: { files: [jpeg('shot.jpg')] } });
+		expect(bigPhoto()).toBe('shot.jpg');
+		expect(screen.getByRole('button', { name: 'Camera' })).toHaveClass('size-20');
+	});
+});
+
+describe('PhotosField wide', () => {
+	beforeEach(() => {
+		device.isWide = true;
+	});
+
+	it('Crop & rotate works on the primary and keeps it primary', async () => {
+		setup('a.jpg', 'b.jpg');
+		await fireEvent.click(screen.getByRole('button', { name: 'Crop & rotate' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+		expect(photos.items.map((p) => p.file.name)).toEqual(['a.jpg', 'b.jpg']);
+		await expect(photos.primary!.file.text()).resolves.toBe('edited');
+	});
+
+	it('a tap on a thumbnail still makes it primary', async () => {
+		setup('a.jpg', 'b.jpg');
+		await fireEvent.click(screen.getByRole('button', { name: /^Make photo 2 \(b.jpg\) primary/ }));
+		expect(photos.primary?.file.name).toBe('b.jpg');
+	});
+});

@@ -126,6 +126,14 @@ _Avoid_: Single add, fast capture
 The one **Quick-add** form kept on this device (fields, photos, lookup result) until it is saved or discarded; it survives a reload and never expires.
 _Avoid_: Unsaved item, session, autosave
 
+**Big photo**:
+On the phone's **Quick-add** form (Add item and the shelf **card**), the photo shown whole at full width: the viewed photo, which is the primary one until another thumbnail is tapped. Tapping a thumbnail only shows it big; the big photo carries Make primary (when it isn't primary), **Crop & rotate** and Remove. With no photos, the Camera and Gallery tiles stand in its place.
+_Avoid_: Preview, hero photo, main photo (the primary photo is the one Homebox shows first)
+
+**Crop & rotate**:
+Editing one photo: a free crop, quarter turns and a fine straighten, saved as an edited copy. On the **Quick-add** form (and a shelf **card**) the copy takes the photo's place, keeping its position and primary. In the item page's photo viewer it works on any uploaded photo: the copy is uploaded, made primary when the original was, then the original is deleted. Never opens by itself.
+_Avoid_: Edit photo, Crop (alone: that is the several-things shelf card's square crop of the shelf photo, with Use whole photo)
+
 **Gone**:
 Said of an item that has left the household for good (sold, given away, thrown away or lost), kept in the inventory as a record of what it was and where it went.
 _Avoid_: Disposed, archived, deleted, retired

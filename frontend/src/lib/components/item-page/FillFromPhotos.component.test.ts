@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -21,6 +21,7 @@ vi.mock('$lib/api/settings', () => ({
 }));
 vi.mock('$lib/api/itemFill', () => ({ itemFill: { fromPhotos: mocks.fill } }));
 
+import { FIELD_LABEL, FIELD_LINE } from '$lib/components/partStyles';
 import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 import FillFromPhotosLink from './FillFromPhotosLink.svelte';
 import ItemCard from './ItemCard.svelte';
@@ -128,7 +129,7 @@ describe('Suggest from photos', () => {
 		expect(screen.getByRole('button', { name: LINK })).toBeDisabled();
 	});
 
-	it('shows progress, then a pill on the "+" chip; use saves like an inline check', async () => {
+	it('shows progress, then a line per suggested field; use saves like an inline check', async () => {
 		let resolve!: (value: unknown) => void;
 		mocks.fill.mockReturnValue(new Promise((r) => (resolve = r)));
 		await renderDetails();
@@ -144,7 +145,16 @@ describe('Suggest from photos', () => {
 		});
 		const use = await screen.findByRole('button', { name: 'Use AI value for Model: DTD153Z' });
 		expect(screen.getAllByText('AI', { selector: 'span' })).toHaveLength(2);
-		expect(screen.getByRole('button', { name: 'Add Model' })).toBeInTheDocument();
+		// Each suggested field has its own line, outside the "+ Field" group.
+		expect(screen.queryByRole('button', { name: 'Add Model' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add Price' })).not.toBeInTheDocument();
+		const line = screen.getByRole('group', { name: 'Suggestion for Model' });
+		expect(line).toHaveClass(...FIELD_LINE.split(' '));
+		expect(within(line).getByText('Model')).toHaveClass(...FIELD_LABEL.split(' '));
+		expect(within(line).getByText('DTD153Z')).toHaveClass('line-clamp-2');
+		expect(within(line).getByText('DTD153Z')).not.toHaveClass('truncate');
+		const empty = screen.getByRole('list', { name: 'Empty fields' });
+		expect(within(empty).queryByRole('button', { name: /AI value/ })).not.toBeInTheDocument();
 
 		await fireEvent.click(use);
 		await waitFor(() =>
@@ -175,6 +185,7 @@ describe('Suggest from photos', () => {
 		);
 
 		expect(screen.queryByText('Two batteries')).not.toBeInTheDocument();
+		expect(screen.queryByRole('group', { name: 'Suggestion for Notes' })).not.toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Add Notes' })).toBeInTheDocument();
 		expect(mocks.update).not.toHaveBeenCalled();
 	});
@@ -228,7 +239,7 @@ describe('Suggest from photos', () => {
 		});
 		expect(screen.getByText('Makita', { selector: 's' }).tagName).toBe('S'); // the old value, struck through
 		expect(screen.getByText('Makita Corp')).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Add Model' })).toBeInTheDocument(); // empty-field pill kept
+		expect(screen.getByRole('button', { name: /^Use AI value for Model/ })).toBeInTheDocument(); // suggestion kept
 		expect(mocks.update).not.toHaveBeenCalled();
 
 		await fireEvent.click(use);

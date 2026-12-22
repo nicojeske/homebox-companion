@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Plus } from 'lucide-svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
-	import { DASHED_CHIP, FOCUS_RING } from '$lib/components/partStyles';
+	import { DASHED_CHIP, FIELD_LABEL, FIELD_LINE, FOCUS_RING } from '$lib/components/partStyles';
 	import { collectionStore } from '$lib/stores/collection.svelte';
 	import { device } from '$lib/stores/device.svelte';
 	import { formatPrice } from '$lib/utils/itemState';
@@ -16,8 +16,9 @@
 
 	/**
 	 * The item's Details (spec #40, Item page > Details; DESIGN.md, Cabinet panes): the Tags as
-	 * chips first, then every filled field as a ruled line that edits in place, then the empty
-	 * fields folded into "+ Field" chips that open the same input. One row is open at a time
+	 * chips first, then every filled field as a ruled line that edits in place (label above the
+	 * value below 1024px), an empty field with an AI suggestion on a line of its own, then the other
+	 * empty fields folded into "+ Field" chips that open the same input. One row is open at a time
 	 * (the workflow's `openRow`); Photo fix replacements sit under their filled rows; a save is the workflow's `saveRow`. From 1024px the lines sit
 	 * in two columns, with multi-line fields across both; `oneColumn` keeps one column at every
 	 * width (the desktop detail pane, spec #41).
@@ -35,8 +36,16 @@
 
 	const rows = $derived(detailRows(item, itemDetailWorkflow.knownFieldNames));
 	const openKey = $derived(itemDetailWorkflow.openRowKey);
-	const shown = $derived(rows.filter((row) => row.filled || row.key === openKey));
-	const folded = $derived(rows.filter((row) => !row.filled && row.key !== openKey));
+	const shown = $derived(
+		rows.filter((row) => row.filled || row.key === openKey || suggestion(row) !== undefined)
+	);
+	const folded = $derived(rows.filter((row) => !shown.includes(row)));
+
+	/** The value offered for an empty, closed row; the Needs a look block shows its own. */
+	function suggestion(row: ItemRow): string | undefined {
+		if (row.filled || row.key === openKey || itemDetailWorkflow.fillInBlock) return undefined;
+		return itemDetailWorkflow.fillRows[row.key];
+	}
 
 	/** A row's value as the line reads: the price in the collection's currency, like the status card. */
 	function shownValue(row: ItemRow): string {
@@ -75,15 +84,27 @@
 		</div>
 
 		{#each shown as row (row.key)}
+			{@const offered = suggestion(row)}
 			<div
-				class="grid min-h-touch grid-cols-[120px_minmax(0,1fr)] items-start border-b border-ruled-line {wide(
+				class="{FIELD_LINE} min-h-touch content-start items-start border-b border-ruled-line {wide(
 					row
 				)
 					? span
 					: ''}"
+				role={offered !== undefined ? 'group' : undefined}
+				aria-label={offered !== undefined ? `Suggestion for ${row.label}` : undefined}
 			>
-				<span class="self-start pt-gutter text-label text-ink-faded">{row.label}</span>
-				{#if row.key === openKey}
+				<span class={FIELD_LABEL}>{row.label}</span>
+				{#if offered !== undefined}
+					<FillPill
+						line
+						label={row.label}
+						value={offered}
+						busy={itemDetailWorkflow.rowSaving}
+						onuse={() => void itemDetailWorkflow.useFill(row.key)}
+						ondismiss={() => itemDetailWorkflow.dismissFill(row.key)}
+					/>
+				{:else if row.key === openKey}
 					<RowEditor
 						{row}
 						error={itemDetailWorkflow.rowError}
@@ -126,7 +147,7 @@
 		{#if folded.length > 0}
 			<ul class="flex flex-wrap gap-sm py-md {span}" aria-label="Empty fields">
 				{#each folded as row (row.key)}
-					<li class="flex max-w-full flex-wrap items-center gap-xs">
+					<li>
 						<button
 							type="button"
 							class={DASHED_CHIP}
@@ -136,15 +157,6 @@
 							<Plus size={14} />
 							{row.label}
 						</button>
-						{#if !itemDetailWorkflow.fillInBlock && itemDetailWorkflow.fillRows[row.key] !== undefined}
-							<FillPill
-								label={row.label}
-								value={itemDetailWorkflow.fillRows[row.key]}
-								busy={itemDetailWorkflow.rowSaving}
-								onuse={() => void itemDetailWorkflow.useFill(row.key)}
-								ondismiss={() => itemDetailWorkflow.dismissFill(row.key)}
-							/>
-						{/if}
 					</li>
 				{/each}
 			</ul>

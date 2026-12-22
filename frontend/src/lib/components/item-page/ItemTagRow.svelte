@@ -6,6 +6,7 @@
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { isAutoCallNumber } from '$lib/components/callNumber';
 	import { device } from '$lib/stores/device.svelte';
+	import PrinterReason from '$lib/components/PrinterReason.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import type { ItemDetail } from '$lib/types';
@@ -137,8 +138,8 @@
 				</Button>
 			</div>
 		{/if}
-		{#if printerSettings.printingAvailable && itemDetailWorkflow.isTagged && printerSettings.printDisabledReason}
-			<p class="pb-sm text-caption text-ink-faded">{printerSettings.printDisabledReason}</p>
+		{#if printerSettings.printingAvailable && (itemDetailWorkflow.isTagged || printWhenUntagged) && printerSettings.printDisabledReason}
+			<PrinterReason class="pb-sm" />
 		{/if}
 	{/if}
 </section>

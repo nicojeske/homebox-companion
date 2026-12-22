@@ -25,7 +25,14 @@
 			>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/if}
-		<div><Button variant="text" size="sm" onclick={() => service.close()}>Close</Button></div>
+		<div>
+			{#if service.refusal.retry}
+				<Button variant="text" size="sm" onclick={() => service.retryLoad()}>Retry</Button>
+			{:else if service.refusal.ready}
+				<Button variant="text" size="sm" onclick={() => void service.printNow()}>Print tags</Button>
+			{/if}
+			<Button variant="text" size="sm" onclick={() => service.close()}>Close</Button>
+		</div>
 	</div>
 {:else if run?.phase === 'printing'}
 	<p class="text-center text-caption text-ink-faded" role="status">

@@ -7,17 +7,16 @@
 import { ApiError } from '$lib/api/client';
 import { barcode } from '$lib/api/barcode';
 import { entities, type EntityHolder } from '$lib/api/entities';
-import { printer } from '$lib/api/printer';
 import type { ScannedCode } from '$lib/utils/scanCode';
+import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 import type { ScanLookup } from './rule';
 
-/** The Next tag number, or null while unset or when the printer settings cannot be read. */
-async function readNextTag(): Promise<number | null> {
-	try {
-		return (await printer.get()).next_tag_number;
-	} catch {
-		return null;
-	}
+/**
+ * The Next tag number read fresh, or null while unset or when the printer settings cannot be
+ * read. Every scan that may refuse a tag as never printed reads it here.
+ */
+export function readNextTag(): Promise<number | null> {
+	return printerSettings.readNextTag();
 }
 
 async function findEntity(id: string): Promise<EntityHolder | null> {

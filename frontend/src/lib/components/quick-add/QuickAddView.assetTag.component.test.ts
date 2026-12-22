@@ -24,10 +24,7 @@ vi.mock('$lib/api/barcode', () => ({ barcode: { items: vi.fn(), lookup: vi.fn() 
 vi.mock('$lib/api/entities', () => ({ entities: { get: vi.fn(), holdersOf: mocks.holdersOf } }));
 vi.mock('$lib/workflows/printerSettings.svelte', () => ({
 	printerSettings: {
-		ensureLoaded: async () => {},
-		get state() {
-			return mocks.printer.state;
-		},
+		readNextTag: async () => mocks.printer.state?.next_tag_number ?? null,
 	},
 }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));

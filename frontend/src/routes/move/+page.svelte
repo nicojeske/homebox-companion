@@ -13,7 +13,6 @@
 	import WaitingRow from '$lib/components/move/WaitingRow.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import { entities } from '$lib/api/entities';
-	import { printer } from '$lib/api/printer';
 	import { destinationText } from '$lib/move/destinationText';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { classifyMoveCode } from '$lib/scan/moveCode';
@@ -22,6 +21,7 @@
 	import { refreshAfterItemWrite } from '$lib/services/itemStateChange';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { undoStore } from '$lib/services/undoStore.svelte';
+	import { readNextTag } from '$lib/scan/lookup';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { MoveTask } from '$lib/workflows/moveTask.svelte';
@@ -36,13 +36,7 @@
 			classifyMoveCode(code, {
 				get: entities.get,
 				holdersOf: entities.holdersOf,
-				nextTag: async () => {
-					try {
-						return (await printer.get()).next_tag_number;
-					} catch {
-						return null;
-					}
-				},
+				nextTag: readNextTag,
 			}),
 		fileUnder,
 		describeLocation: async (id) => {

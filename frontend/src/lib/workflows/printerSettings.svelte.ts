@@ -182,6 +182,22 @@ export class PrinterSettingsService {
 		}
 	}
 
+	/**
+	 * The Next tag number as the server has it now (another device may have printed), which also
+	 * updates what the screens show. Null while unset or when it cannot be read, and a scan then
+	 * refuses nothing.
+	 */
+	async readNextTag(): Promise<number | null> {
+		try {
+			const state = await printer.get();
+			this.state = state;
+			this.loadError = null;
+			return state.next_tag_number;
+		} catch {
+			return null;
+		}
+	}
+
 	/** Set the Next tag number from what was typed: `001-281`, `1281` or `a1281`. */
 	async setNextTagNumberFromText(text: string): Promise<SetOutcome> {
 		const value = assetIdNumber(text);

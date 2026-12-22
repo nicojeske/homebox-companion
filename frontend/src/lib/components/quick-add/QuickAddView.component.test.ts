@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -57,6 +57,7 @@ vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => (
 
 import { QuickAdd } from '$lib/workflows/quickAdd.svelte';
 import type { DraftStore, StoredDraft } from '$lib/services/quickAddDraftStore';
+import { FIELD_LABEL, FIELD_LINE } from '$lib/components/partStyles';
 import QuickAddView from './QuickAddView.svelte';
 
 const EAN = '4006381333931';
@@ -774,5 +775,29 @@ describe('QuickAddView: the photo AI', () => {
 		expect(await screen.findByText('AI unavailable · type the rest')).toBeInTheDocument();
 		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Saw' } });
 		expect(saveButton()).toBeEnabled();
+	});
+});
+
+describe('QuickAddView: labels on their own line below 1024px', () => {
+	const stacked = ['Name', 'Quantity', 'Location', 'Asset tag'];
+
+	it('puts each label above its value, in the label column from 1024px', () => {
+		setup();
+		for (const text of stacked) {
+			const label = screen.getByText(text, { selector: 'label, span' });
+			expect(label).toHaveClass(...FIELD_LABEL.split(' '));
+			expect(label.parentElement).toHaveClass(...FIELD_LINE.split(' '));
+		}
+	});
+
+	it('puts the source chip under the value below 1024px', async () => {
+		setup();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Drill' } });
+		add.form.fill('manufacturer', 'Bosch', 'ai');
+		await waitFor(() => expect(screen.getAllByTestId('source-chip')).toHaveLength(2));
+		const chips = screen.getAllByTestId('source-chip');
+		for (const chip of chips) {
+			expect(chip.parentElement).toHaveClass('flex-col', 'items-start', 'lg:flex-row');
+		}
 	});
 });

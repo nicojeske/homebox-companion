@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { Plus, Tag as TagIcon, X } from 'lucide-svelte';
-	import { DASHED_CHIP, FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import {
+		DASHED_CHIP,
+		FIELD_LABEL,
+		FIELD_LINE,
+		FOCUS_RING,
+		TOUCH_HIT_AREA,
+	} from '$lib/components/partStyles';
 	import { TagPicker } from '$lib/components/tag-picker';
 	import { itemDetailWorkflow, TAGS_ROW } from '$lib/workflows/item-detail.svelte';
 	import type { ItemTagRef } from '$lib/types';
@@ -33,12 +39,8 @@
 	}
 </script>
 
-<div
-	class="grid min-h-touch items-start border-b border-ruled-line py-sm {open
-		? 'grid-cols-1 gap-xs md:grid-cols-[120px_minmax(0,1fr)]'
-		: 'grid-cols-[120px_minmax(0,1fr)]'}"
->
-	<span class="pt-gutter text-label text-ink-faded">Tags</span>
+<div class="{FIELD_LINE} min-h-touch content-start items-start border-b border-ruled-line py-sm">
+	<span class={FIELD_LABEL}>Tags</span>
 	{#if open}
 		<TagPicker
 			selected={tags}

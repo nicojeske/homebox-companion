@@ -103,13 +103,6 @@
 		</p>
 	</div>
 
-	{#if rows.length > 0}
-		{@const marked = rows.find((r) => r.id === markedId)}
-		{#if marked}
-			<p class="text-caption text-brass-ink">Next scan goes to card {marked.position}</p>
-		{/if}
-	{/if}
-
 	{#if notice}
 		<div class="rounded-card border border-late-red p-gutter text-label text-late-red" role="alert">
 			{#if notice.kind === 'held'}
@@ -192,7 +185,7 @@
 						</span>
 						<span class="min-w-0 flex-1">
 							<span
-								class="block truncate text-body {entry.name
+								class="line-clamp-2 break-words text-body {entry.name
 									? 'font-semibold text-ink'
 									: 'italic text-ink-faded'}">{entry.name ?? 'No name yet'}</span
 							>

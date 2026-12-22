@@ -107,7 +107,7 @@ One thing found on **Review**: a **Quick-add**-shaped form (name, fields, **Tags
 _Avoid_: Row, result, draft item
 
 **Marked tile / marked card**:
-The tile (on **Capture**) or card (on **Review**) the next scanned code goes to, drawn with a brass mark; **Print n** and scans move it on.
+The tile (on **Capture**) or card (on **Review**) the next scanned code goes to, drawn with a brass mark; **Print n** and scans move it on. Any card can be marked, tagged or not; a scanned tag never replaces a card's own.
 _Avoid_: Selected, active
 
 **Left out**:

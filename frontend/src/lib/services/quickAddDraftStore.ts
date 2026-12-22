@@ -9,7 +9,7 @@
  */
 import { browser } from '$app/environment';
 import { openDB, type IDBPDatabase } from 'idb';
-import type { FormSnapshot } from '$lib/workflows/quickAddForm.svelte';
+import { formHasContent, type FormSnapshot } from '$lib/workflows/quickAddForm.svelte';
 import { createLogger } from '$lib/utils/logger';
 
 const log = createLogger({ prefix: 'QuickAddDraft' });
@@ -54,8 +54,12 @@ export interface DraftStore {
 	summary(): Promise<DraftSummary | null>;
 }
 
-/** The summary Home shows for a draft; "Unnamed item" is the card's job. */
-export function summaryOf(draft: StoredDraft): DraftSummary {
+/**
+ * The summary Home shows for a draft, `null` (no card) for one that only remembers a location;
+ * "Unnamed item" is the card's job.
+ */
+export function summaryOf(draft: StoredDraft): DraftSummary | null {
+	if (draft.photos.length === 0 && !formHasContent(draft.form)) return null;
 	return {
 		name: draft.form.fields.name?.value.trim() ?? '',
 		photo: draft.photos[0] ?? null,
@@ -96,9 +100,10 @@ export const idbDraftStore: DraftStore = {
 		try {
 			const db = await getDb();
 			const tx = db.transaction(STORE, 'readwrite');
+			const summary = summaryOf(draft);
 			await Promise.all([
 				tx.store.put(draft, DRAFT_KEY),
-				tx.store.put(summaryOf(draft), SUMMARY_KEY),
+				summary ? tx.store.put(summary, SUMMARY_KEY) : tx.store.delete(SUMMARY_KEY),
 				tx.done,
 			]);
 			return true;

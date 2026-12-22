@@ -131,7 +131,7 @@ The one **Quick-add** form kept on this device (fields, photos, lookup result) u
 _Avoid_: Unsaved item, session, autosave
 
 **Big photo**:
-On the phone's **Quick-add** form (Add item and the shelf **card**), the photo shown whole at full width: the viewed photo, which is the primary one until another thumbnail is tapped. Tapping a thumbnail only shows it big; the big photo carries Make primary (when it isn't primary), **Crop & rotate** and Remove. With no photos, the Camera and Gallery tiles stand in its place.
+On the phone's **Quick-add** form (Add item and the shelf **card**), the photo shown whole at full width: the viewed photo, which is the primary one until another thumbnail is tapped. Tapping a thumbnail only shows it big; the big photo carries Make primary (when it isn't primary), **Crop & rotate** and Remove. Once the AI has read the photos it shrinks into its thumbnail so the filled fields are in view; tapping a thumbnail makes it big again, until new photos are read. With no photos, the Camera and Gallery tiles stand in its place.
 _Avoid_: Preview, hero photo, main photo (the primary photo is the one Homebox shows first)
 
 **Crop & rotate**:
@@ -167,7 +167,7 @@ The one place that changes an **Item state** (Lend, **Returned**, **Gone**, **No
 _Avoid_: Archive logic, state machine
 
 **Move task**:
-Scanning items one after another so each goes to the same **Destination**, without leaving the screen.
+Scanning items one after another (or picking them by name) so each goes to the same **Destination**, without leaving the screen.
 _Avoid_: Relocate, move mode
 
 **Destination**:

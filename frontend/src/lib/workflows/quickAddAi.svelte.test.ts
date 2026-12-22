@@ -191,16 +191,28 @@ describe('QuickAddAi: the lookup as context', () => {
 
 describe('QuickAddAi: when it cannot answer', () => {
 	it.each([
-		['a provider error', new Error('500')],
-		['a timeout', new NetworkError('timed out', new Error('abort'), { isTimeout: true })],
-	])('says AI unavailable after %s and leaves the form alone', async (_n, error) => {
-		const { ai, form, photos } = setup();
-		mocks.detect.mockRejectedValueOnce(error);
-		photos.add([photo('a.jpg')]);
-		await ai.refresh();
-		expect(ai.statusText).toBe('AI unavailable · type the rest');
-		expect(form.field('name').value).toBe('');
-	});
+		['a provider error', new Error('500'), 'AI unavailable · type the rest'],
+		[
+			'a timeout',
+			new NetworkError('timed out', new Error('abort'), { isTimeout: true }),
+			'The AI took too long · type the rest',
+		],
+		[
+			'a lost connection',
+			new NetworkError('x', new Error('fetch')),
+			'No connection · type the rest',
+		],
+	])(
+		'says so after %s, with a reason that helps, and leaves the form alone',
+		async (_n, error, text) => {
+			const { ai, form, photos } = setup();
+			mocks.detect.mockRejectedValueOnce(error);
+			photos.add([photo('a.jpg')]);
+			await ai.refresh();
+			expect(ai.statusText).toBe(text);
+			expect(form.field('name').value).toBe('');
+		}
+	);
 
 	it('says so when the AI finds nothing in the photos', async () => {
 		const { ai, photos } = setup();
@@ -227,7 +239,8 @@ describe('QuickAddAi: the answer hook for AI Tags', () => {
 		photos.add([photo('a.jpg')]);
 		await ai.refresh();
 		expect(onAnswer).toHaveBeenCalledWith(
-			expect.objectContaining({ tag_ids: ['t1'], suggested_tags: ['Pens'] })
+			expect.objectContaining({ tag_ids: ['t1'], suggested_tags: ['Pens'] }),
+			expect.any(AbortSignal)
 		);
 	});
 });
@@ -284,8 +297,11 @@ describe('QuickAddAi: the note (Tell the AI)', () => {
 		expect(options.singleItem).toBe(true);
 		expect(form.field('name')).toMatchObject({ value: 'Socket set', source: 'ai' });
 		expect(form.field('quantity').value).toBe('2');
-		expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ name: 'Socket set' }));
-		expect(ai.statusText).toBe('Updated from your note · another photo refines it');
+		expect(onAnswer).toHaveBeenCalledWith(
+			expect.objectContaining({ name: 'Socket set' }),
+			expect.any(AbortSignal)
+		);
+		expect(ai.statusText).toBe('Changed: Name, Quantity');
 		expect(form.aiNote).toBe('two sockets');
 	});
 
@@ -315,5 +331,194 @@ describe('QuickAddAi: the note (Tell the AI)', () => {
 		await run;
 		expect(ai.telling).toBe(false);
 		expect(form.field('name').value).toBe('Stabilo Point 88');
+	});
+});
+
+/** A call that is answered by hand and rejects when its signal aborts, as fetch does. */
+function pending() {
+	let release!: (v: unknown) => void;
+	const call = (signal: AbortSignal) =>
+		new Promise((resolve, reject) => {
+			release = resolve;
+			signal.addEventListener('abort', () => reject(new DOMException('x', 'AbortError')));
+		});
+	return { call, release: (v: unknown) => release(v) };
+}
+
+describe('QuickAddAi: Cancel', () => {
+	beforeEach(() => mocks.correct.mockReset());
+
+	it('stops a photo reading: no error, the form as it was, the clock gone', async () => {
+		const { ai, form, photos } = setup();
+		const { call } = pending();
+		mocks.detect.mockImplementationOnce((_f, o) => call(o.signal));
+		photos.add([photo('a.jpg')]);
+		const before = form.snapshot();
+		const run = ai.refresh();
+		expect(ai.startedAt).not.toBeNull();
+		ai.cancel();
+		await run;
+		expect(form.snapshot()).toEqual(before);
+		expect(ai.statusText).toBeNull();
+		expect(ai.startedAt).toBeNull();
+		expect(ai.canRetry).toBe(false);
+	});
+
+	it('stops Tell the AI, keeps the note, and lets it be told again at once', async () => {
+		const { ai, form, photos, onAnswer } = setup();
+		const { call } = pending();
+		mocks.correct.mockImplementationOnce((_f, _i, _n, o) => call(o.signal));
+		photos.add([photo('a.jpg')]);
+		form.fill('name', 'Pen', 'ai');
+		form.aiNote = 'a marker';
+		const before = form.snapshot();
+		const telling = ai.tell();
+		await vi.waitFor(() => expect(mocks.correct).toHaveBeenCalled());
+		ai.cancel();
+		expect(ai.telling).toBe(false);
+		mocks.correct.mockResolvedValue({ items: [{ name: 'Marker' }], message: '' });
+		const again = ai.tell();
+		expect(await telling).toBe('cancelled');
+		expect(form.snapshot()).toEqual(before);
+		expect(onAnswer).not.toHaveBeenCalled();
+		expect(ai.telling).toBe(true);
+		expect(await again).toBe('applied');
+	});
+
+	it('while the Tags of the answer are looked up, still changes nothing', async () => {
+		const form = new QuickAddForm();
+		const photos = new QuickAddPhotos();
+		let looked!: () => void;
+		const ai = new QuickAddAi(form, photos, {
+			onAnswer: () => new Promise((resolve) => (looked = () => resolve('ignored'))),
+		});
+		mocks.correct.mockResolvedValue({ items: [{ name: 'Marker' }], message: '' });
+		photos.add([photo('a.jpg')]);
+		form.aiNote = 'x';
+		const telling = ai.tell();
+		await vi.waitFor(() => expect(looked).toBeDefined());
+		ai.cancel();
+		looked();
+		expect(await telling).toBe('cancelled');
+		expect(form.field('name').value).toBe('');
+	});
+});
+
+describe('QuickAddAi: what Tell the AI changed', () => {
+	beforeEach(() => mocks.correct.mockReset());
+
+	const tell = async (
+		item: Record<string, unknown>,
+		{ tags, custom = [] }: { tags?: 'filled' | 'pill'; custom?: string[] } = {},
+		prepare: (form: QuickAddForm) => void = () => {}
+	) => {
+		const form = new QuickAddForm();
+		const photos = new QuickAddPhotos();
+		const ai = new QuickAddAi(form, photos, { onAnswer: async () => tags ?? 'ignored' });
+		photos.add([photo('a.jpg')]);
+		form.fill('name', 'Pen', 'ai');
+		prepare(form);
+		form.aiNote = 'x';
+		mocks.correct.mockResolvedValue({ items: [item], message: '' });
+		expect(await ai.tell({ applied: () => custom })).toBe('applied');
+		return ai.statusText;
+	};
+
+	it('names only the fields whose value changed, Tags and custom fields included', async () => {
+		expect(
+			await tell(
+				{ name: 'Pen', model_number: '88/57', quantity: 1 },
+				{ tags: 'filled', custom: ['Colour'] }
+			)
+		).toBe('Changed: Model, Tags, Colour');
+	});
+
+	it('says that nothing changed', async () => {
+		expect(await tell({ name: 'Pen', quantity: 1 })).toBe('Nothing changed');
+	});
+
+	it('points at the suggestions when a typed field only got an offer', async () => {
+		expect(await tell({ name: 'Marker' }, {}, (form) => form.type('name', 'My pen'))).toBe(
+			'Nothing changed · see its suggestions'
+		);
+		expect(await tell({ name: 'Pen' }, { tags: 'pill' })).toBe(
+			'Nothing changed · see its suggestions'
+		);
+	});
+});
+
+describe('QuickAddAi: Retry', () => {
+	beforeEach(() => mocks.correct.mockReset());
+
+	it('after a failed photo reading reads the same photos again', async () => {
+		const { ai, form, photos } = setup();
+		mocks.detect.mockRejectedValueOnce(new Error('500'));
+		photos.add([photo('a.jpg')]);
+		await ai.refresh();
+		expect(ai.canRetry).toBe(true);
+		expect(await ai.retry()).toBeNull();
+		expect(mocks.detect).toHaveBeenCalledTimes(2);
+		expect(mocks.detect.mock.calls[1][0].name).toBe('a.jpg');
+		expect(form.field('name').value).toBe('Stabilo Point 88');
+		expect(ai.canRetry).toBe(false);
+	});
+
+	it('after a failed note sends the note again, with what its host needs, even if the box was cleared', async () => {
+		const { ai, form, photos } = setup();
+		const applied = vi.fn();
+		mocks.correct.mockRejectedValueOnce(new Error('500'));
+		photos.add([photo('a.jpg')]);
+		form.aiNote = 'a marker';
+		expect(await ai.tell({ applied })).toBe('failed');
+		expect(ai.statusText).toBe('AI unavailable · type the rest');
+		form.aiNote = '';
+		mocks.correct.mockResolvedValue({ items: [{ name: 'Marker' }], message: '' });
+		expect(await ai.retry()).toBe('applied');
+		expect(mocks.correct.mock.calls[1][2]).toBe('a marker');
+		expect(applied).toHaveBeenCalledTimes(1);
+		expect(mocks.detect).not.toHaveBeenCalled();
+		expect(ai.canRetry).toBe(false);
+	});
+
+	it('does nothing when nothing failed', async () => {
+		const { ai, photos } = setup();
+		photos.add([photo('a.jpg')]);
+		await ai.refresh();
+		expect(await ai.retry()).toBeNull();
+		expect(mocks.detect).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('QuickAddAi: the big photo makes room for the fields', () => {
+	it('shrinks once photos were read, and after that only for photos not read before', async () => {
+		const { ai, photos } = setup();
+		photos.add([photo('a.jpg'), photo('b.jpg')]);
+		expect(photos.small).toBe(false);
+		await ai.refresh();
+		expect(photos.small).toBe(true);
+		photos.enlarge();
+		photos.remove(photos.items[1].id);
+		await ai.refresh();
+		expect(photos.small).toBe(false);
+		photos.add([photo('c.jpg')]);
+		await ai.refresh();
+		expect(photos.small).toBe(true);
+	});
+
+	it('stays big when the reading failed', async () => {
+		const { ai, photos } = setup();
+		mocks.detect.mockRejectedValueOnce(new Error('500'));
+		photos.add([photo('a.jpg')]);
+		await ai.refresh();
+		expect(photos.small).toBe(false);
+	});
+
+	it('the next item starts big again', async () => {
+		const { ai, photos } = setup();
+		photos.add([photo('a.jpg')]);
+		await ai.refresh();
+		photos.remove(photos.items[0].id);
+		photos.add([photo('b.jpg')]);
+		expect(photos.small).toBe(false);
 	});
 });

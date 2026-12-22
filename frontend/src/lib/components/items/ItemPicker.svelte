@@ -6,6 +6,7 @@
 	 * - `rank`: orders the list (default: not-Tagged items first).
 	 * - `mark`: a short label drawn on a row (default: "not tagged").
 	 * - `confirmFor`: a question to answer before a pick goes through (default: none).
+	 * - `offer`: which items are listed at all (default: every one).
 	 * - `startItems`: the list for an empty query (default: the recently added items).
 	 * - `onpick`: the write; the picker shows a busy state and any error it throws.
 	 */
@@ -32,6 +33,7 @@
 		rank?: PickerRank;
 		mark?: PickerMark;
 		confirmFor?: PickerConfirmFor;
+		offer?: (item: PickerItem) => boolean;
 		startItems?: (signal: AbortSignal) => Promise<PickerItem[]>;
 		onpick: (item: PickerItem) => void | Promise<void>;
 	}
@@ -41,12 +43,15 @@
 		rank = notTaggedFirst,
 		mark = notTaggedMark,
 		confirmFor = () => null,
-		startItems = async (signal) => (await search.query({ limit: LIST_LIMIT }, signal)).hits,
+		offer,
+		startItems = async (signal) => (await search.query({ limit: fetchLimit() }, signal)).hits,
 		onpick,
 	}: Props = $props();
 
 	const SEARCH_DELAY_MS = 250;
 	const LIST_LIMIT = 25;
+	/** More is asked for when some are left out, so the list doesn't run short. */
+	const fetchLimit = () => (offer ? 2 * LIST_LIMIT : LIST_LIMIT);
 
 	let query = $state('');
 	let results = $state<PickerItem[] | null>(null);
@@ -55,7 +60,9 @@
 	let busy = $state(false);
 	let pickError = $state<string | null>(null);
 
-	const ranked = $derived(results ? rank(results, query.trim()) : null);
+	const ranked = $derived(
+		results ? rank(offer ? results.filter(offer) : results, query.trim()) : null
+	);
 	const question = $derived(pending ? confirmFor(pending) : null);
 
 	let controller: AbortController | null = null;
@@ -66,7 +73,7 @@
 		failed = null;
 		try {
 			const found = text
-				? (await search.query({ q: text, limit: LIST_LIMIT }, mine.signal)).hits
+				? (await search.query({ q: text, limit: fetchLimit() }, mine.signal)).hits
 				: await startItems(mine.signal);
 			if (mine.signal.aborted) return;
 			results = found;

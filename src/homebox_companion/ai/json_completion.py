@@ -16,11 +16,12 @@ import copy
 import json
 from typing import Any
 
+from litellm.exceptions import Timeout
 from loguru import logger
 from pydantic import BaseModel
 
 from ..core import config
-from ..core.exceptions import JSONRepairError, LLMServiceError
+from ..core.exceptions import JSONRepairError, LLMServiceError, LLMTimeoutError
 from ..core.llm_router import get_primary_model_name, get_router
 from ..core.rate_limiter import acquire_rate_limit, estimate_tokens, is_rate_limiting_enabled
 
@@ -235,6 +236,7 @@ async def json_completion(
 
     Raises:
         JSONRepairError: If JSON parsing fails after repair attempt.
+        LLMTimeoutError: If the provider does not answer in time.
         LLMServiceError: For rate limit or other LLM-related errors.
     """
     router = get_router()
@@ -253,6 +255,8 @@ async def json_completion(
     # First attempt via Router
     try:
         completion = await router.acompletion(**kwargs)
+    except Timeout as e:
+        raise LLMTimeoutError(f"LLM request timed out: {e}", user_message="The AI took too long to answer") from e
     except Exception as e:
         logger.exception(f"Router call failed: {e}")
         raise LLMServiceError(f"LLM request failed: {e}") from e

@@ -1,7 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { MORE_FIELDS } from '$lib/workflows/quickAddForm.svelte';
+	import { showToast } from '$lib/stores/ui.svelte';
 	import type { FieldsSession } from './fieldsSession';
+	import AiStatus from './AiStatus.svelte';
 	import LookupCard from './LookupCard.svelte';
 	import AssetTagField from './AssetTagField.svelte';
 	import LocationField from './LocationField.svelte';
@@ -33,6 +35,21 @@
 
 	const form = $derived(session.form);
 
+	/** Tell the AI is done, asked from its box or by Retry: the toast says it wherever you scrolled. */
+	function told(result: TellResult): void {
+		const { status, statusText } = session.ai;
+		if (result === 'applied') showToast(statusText ?? 'Nothing changed', 'success');
+		else if (result === 'nothing') showToast('The AI had nothing to change', 'info');
+		else if (result === 'failed')
+			showToast((status === 'unavailable' && statusText) || "Couldn't reach the AI", 'error');
+		ontold?.(result);
+	}
+
+	async function retry(): Promise<void> {
+		const result = await session.ai.retry();
+		if (result) told(result);
+	}
+
 	const NUMERIC: Partial<Record<(typeof MORE_FIELDS)[number], 'numeric' | 'decimal'>> = {
 		price: 'decimal',
 		barcode: 'numeric',
@@ -45,17 +62,9 @@
 	<div class="flex min-w-0 flex-col gap-sm">
 		<PhotosField photos={session.photos} />
 		{@render photoActions?.()}
-		{#if session.ai.statusText}
-			<p
-				role="status"
-				data-testid="ai-status"
-				class="text-label {session.ai.status === 'unavailable' ? 'text-ink-faded' : 'text-ink'}"
-			>
-				{session.ai.statusText}
-			</p>
-		{/if}
+		<AiStatus ai={session.ai} onretry={() => void retry()} />
 		{#if session.photos.items.length > 0}
-			<TellAi {session} {ontold} />
+			<TellAi {session} ontold={told} />
 		{/if}
 	</div>
 
@@ -70,7 +79,7 @@
 		<div
 			class="grid grid-cols-1 rounded-card border border-card-edge bg-card-stock px-lg pb-sm lg:grid-cols-2 lg:gap-x-section"
 		>
-			<QuickField {form} name="name" wide />
+			<QuickField {form} name="name" grow placeholder="What is it?" wide />
 			<LocationField {form} />
 			<AssetTagField add={session} />
 			<QuickField {form} name="quantity" inputmode="numeric" />

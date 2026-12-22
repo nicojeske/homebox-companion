@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from homebox_companion.mcp.executor import ToolExecutor
 
 from homebox_companion.core.config import Settings
+from homebox_companion.core.exceptions import LLMNotConfiguredError
 from homebox_companion.core.field_preferences import FieldPreferences, load_field_preferences
 from homebox_companion.core.persistent_settings import DATA_DIR
 from homebox_companion.search import SearchIndex
@@ -576,16 +577,15 @@ def require_llm_configured() -> str:
         The configured LLM API key.
 
     Raises:
-        HTTPException: 500 if LLM API key is not configured.
+        LLMNotConfiguredError: 500 if LLM API key is not configured.
     """
     from homebox_companion.core.llm_utils import resolve_llm_credentials
 
     creds = resolve_llm_credentials()
     if not creds.api_key:
-        logger.error("LLM API key not configured")
-        raise HTTPException(
-            status_code=500,
-            detail="LLM API key not configured. Configure a profile in Settings or set HBC_LLM_API_KEY.",
+        raise LLMNotConfiguredError(
+            "LLM API key not configured",
+            user_message="LLM API key not configured. Configure a profile in Settings or set HBC_LLM_API_KEY.",
         )
     return creds.api_key
 

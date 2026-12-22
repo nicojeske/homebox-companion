@@ -20,6 +20,7 @@ export class QuickAddPhotos {
 	private readonly replaced = new WeakMap<File, File>();
 	/** The draft's primary photo has not gone up yet (it failed, or nothing was uploaded). */
 	private _primaryPending = true;
+	private _small = $state(false);
 
 	/** In order; the first is primary. */
 	get items(): QuickAddPhoto[] {
@@ -34,6 +35,20 @@ export class QuickAddPhotos {
 	 */
 	get primaryPending(): boolean {
 		return this._primaryPending;
+	}
+
+	/**
+	 * The phone's big photo has shrunk into its thumbnail, so the fields the AI filled are in view.
+	 * `QuickAddAi` shrinks it when it has read new photos; a tap on a thumbnail makes it big again.
+	 */
+	get small(): boolean {
+		return this._small && this._items.length > 0;
+	}
+	shrink(): void {
+		this._small = true;
+	}
+	enlarge(): void {
+		this._small = false;
 	}
 
 	/** Add the images among `files`; returns how many files were not images. */
@@ -82,12 +97,14 @@ export class QuickAddPhotos {
 		const photo = this._items.find((p) => p.id === id);
 		if (photo) revokeObjectUrl(photo.file);
 		this._items = this._items.filter((p) => p.id !== id);
+		if (this._items.length === 0) this._small = false;
 	}
 
 	clear(): void {
 		this._items.forEach((p) => revokeObjectUrl(p.file));
 		this._items = [];
 		this._primaryPending = true;
+		this._small = false;
 	}
 
 	/**

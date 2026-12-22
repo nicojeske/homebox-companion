@@ -45,6 +45,8 @@ export interface ShelfTileRecord {
 	 * stays false so Find items and Retry read it again) or 'empty' (read, nothing found).
 	 */
 	outcome?: 'failed' | 'empty';
+	/** Why the read failed, in plain words; absent on sessions stored before #205. */
+	reason?: string;
 }
 
 export interface ShelfCardCrop {

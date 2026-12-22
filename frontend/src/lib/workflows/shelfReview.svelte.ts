@@ -11,7 +11,7 @@ import { markCard } from '$lib/shelf/cardMark';
 import { ReviewScan } from '$lib/shelf/reviewScan.svelte';
 import { dismissExisting, existingOf, keepSeparate, sameThing } from '$lib/shelf/duplicates';
 import { leaveOut, putBack } from '$lib/shelf/leftOut';
-import { removeTile } from '$lib/shelf/tiles';
+import { removeTile, restoreTile, unreferenced, type RemovedTile } from '$lib/shelf/tiles';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
 import { readNextTag } from '$lib/scan/lookup';
@@ -144,18 +144,54 @@ export class ShelfReview {
 		});
 	}
 
-	/** Remove a failed or empty tile with its cards and photos. */
+	/**
+	 * Remove a tile that gave no items, with Undo. Its photos leave the device only when the Undo
+	 * is over (a reload before that leaves them to the session's end).
+	 */
 	removeTile(tileId: string): void {
-		let photos: string[] = [];
-		this.#deps.session.update((r) => {
-			photos = removeTile(r, tileId);
-		});
-		void this.#deps.session.removePhotos(photos);
+		const { session, toast } = this.#deps;
+		const record = session.record;
+		const index = record?.tiles.findIndex((t) => t.id === tileId) ?? -1;
+		if (!record || index < 0) return;
+		const { createdAt } = record;
+		const saved: RemovedTile = {
+			tile: $state.snapshot(record.tiles[index]) as RemovedTile['tile'],
+			index,
+			marked: record.marks.tile === tileId,
+		};
+		session.update((r) => void removeTile(r, tileId));
+		toast(`Removed tile ${index + 1}.`, () =>
+			session.update((r) => {
+				// Never into a session started since.
+				if (r.createdAt === createdAt) restoreTile(r, saved);
+			})
+		);
+		setTimeout(() => {
+			const now = session.record;
+			const { photoIds } = saved.tile;
+			void session.removePhotos(now ? unreferenced(now, photoIds) : photoIds);
+		}, UNDO_TOAST_MS + 1000);
 	}
 
+	/** Read a tile again (or for the first time). */
 	async retryTile(tileId: string): Promise<void> {
 		const result = await shelfAnalysis.retry(tileId);
 		if (result === 'failed') this.#deps.warn("That tile still couldn't be read.");
+		else if (result === 'empty') this.#deps.warn('Nothing found on that tile.');
+	}
+
+	/** Retry all: read every tile again that couldn't be read. */
+	async retryFailedTiles(): Promise<void> {
+		const { failed } = await shelfAnalysis.retryFailed();
+		if (failed > 0)
+			this.#deps.warn(
+				failed === 1 ? "1 tile still couldn't be read." : `${failed} tiles still couldn't be read.`
+			);
+	}
+
+	/** Add by hand: the tile becomes a card without a name. */
+	async addByHand(tileId: string): Promise<void> {
+		await shelfAnalysis.addByHand(tileId);
 	}
 
 	/** Retry a card's photos; true when everything is in and Done can open. */

@@ -13,7 +13,10 @@ import type { QuickAddPrintTag } from '$lib/workflows/quickAddPrintTag.svelte';
 export interface FieldsSession {
 	readonly form: QuickAddForm;
 	readonly photos: QuickAddPhotos;
-	readonly ai: Pick<QuickAddAi, 'status' | 'statusText' | 'telling'>;
+	readonly ai: Pick<
+		QuickAddAi,
+		'status' | 'statusText' | 'telling' | 'startedAt' | 'cancel' | 'canRetry' | 'retry'
+	>;
 	/** Tell the AI: `/correct` with the photos, the fields and the form's `aiNote`. */
 	tellAi(): Promise<TellResult>;
 	readonly barcode: QuickAddBarcode;

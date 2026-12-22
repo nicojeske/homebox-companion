@@ -123,11 +123,45 @@ beforeEach(() => {
 });
 
 describe('QuickAddView: the form', () => {
-	it('disables Save and says in red what is missing', () => {
+	it('disables Save and says what is missing, red only once something is entered', async () => {
 		setup(false);
 		expect(saveButton()).toBeDisabled();
 		const note = screen.getByText('Name and location needed');
-		expect(note).toHaveClass('text-late-red');
+		expect(note).toHaveClass('text-ink-faded');
+		expect(note).not.toHaveClass('text-late-red');
+		await fireEvent.input(screen.getByLabelText('Description'), { target: { value: 'red' } });
+		expect(screen.getByText('Name and location needed')).toHaveClass('text-late-red');
+	});
+
+	it('shows a placeholder in the empty Name, which is one growing line', () => {
+		setup();
+		const name = screen.getByLabelText('Name');
+		expect(name).toHaveAttribute('placeholder', 'What is it?');
+		expect(name.tagName).toBe('TEXTAREA');
+		expect(name).toHaveAttribute('rows', '1');
+		expect(name).toHaveAttribute('maxlength', '255');
+	});
+
+	it('never takes a line break into the Name', async () => {
+		setup();
+		const name = screen.getByLabelText('Name') as HTMLTextAreaElement;
+		// `fireEvent` answers false when the default action was prevented.
+		expect(await fireEvent.keyDown(name, { key: 'Enter' })).toBe(false);
+		expect(await fireEvent.keyDown(name, { key: 'Enter', shiftKey: true })).toBe(false);
+		await fireEvent.input(name, { target: { value: 'Bosch\nDrill' } });
+		expect(name).toHaveValue('Bosch Drill');
+		// A pasted break over a space leaves the value as it was: the box must still follow.
+		await fireEvent.input(name, { target: { value: 'Bosch\nDrill' } });
+		expect(name).toHaveValue('Bosch Drill');
+	});
+
+	it('saves on Ctrl+Enter from inside the Name', async () => {
+		mocks.quickAdd.mockRejectedValue(new Error('no'));
+		setup();
+		const name = screen.getByLabelText('Name');
+		await fireEvent.input(name, { target: { value: 'Kabel' } });
+		await fireEvent.keyDown(name, { key: 'Enter', ctrlKey: true });
+		await vi.waitFor(() => expect(mocks.quickAdd).toHaveBeenCalledTimes(1));
 	});
 
 	it('enables Save once Name and Location are set, and says the draft is kept', async () => {
@@ -863,9 +897,9 @@ describe('QuickAddView: Tell the AI', () => {
 		expect(note).toBe('a spare part for the dishwasher');
 		expect(options.singleItem).toBe(true);
 		expect(noteBox()).toHaveValue('a spare part for the dishwasher');
-		expect(screen.getByTestId('ai-status')).toHaveTextContent('Updated from your note');
+		expect(screen.getByTestId('ai-status')).toHaveTextContent('Changed: Name, Description');
 		await waitFor(() =>
-			expect(mocks.toast).toHaveBeenCalledWith('Updated from your note', 'success')
+			expect(mocks.toast).toHaveBeenCalledWith('Changed: Name, Description', 'success')
 		);
 	});
 
@@ -883,5 +917,60 @@ describe('QuickAddView: Tell the AI', () => {
 		);
 		await add.flushDraft();
 		expect(state.draft?.form.aiNote).toBe('it is a 10 mm socket');
+	});
+
+	it('Retry after a failed note sends it again and says what changed', async () => {
+		setup();
+		await choose([jpeg('a.jpg')]);
+		await waitFor(() => expect(add.form.field('name').value).toBe('Socket'));
+		mocks.correct.mockRejectedValueOnce(new Error('500'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI…' }));
+		await fireEvent.input(noteBox()!, { target: { value: 'a spray arm' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI' }));
+		expect(await screen.findByText('AI unavailable · type the rest')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		await waitFor(() =>
+			expect(mocks.toast).toHaveBeenLastCalledWith('Changed: Name, Description', 'success')
+		);
+		expect(mocks.correct.mock.calls.map((c) => c[2])).toEqual(['a spray arm', 'a spray arm']);
+		expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+	});
+});
+
+describe('QuickAddView: while the AI reads', () => {
+	afterEach(() => vi.useRealTimers());
+
+	const hangs = (_f: unknown, o: { signal: AbortSignal }) =>
+		new Promise((_resolve, reject) =>
+			o.signal.addEventListener('abort', () => reject(new DOMException('x', 'AbortError')))
+		);
+
+	it('counts the seconds, and Cancel stops it without an error', async () => {
+		vi.useFakeTimers();
+		mocks.detect.mockImplementation(hangs);
+		setup();
+		add.photos.add([jpeg('a.jpg')]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(screen.getByTestId('ai-seconds')).toHaveTextContent('0 s');
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(screen.getByTestId('ai-seconds')).toHaveTextContent('3 s');
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(mocks.detect.mock.calls[0][1].signal.aborted).toBe(true);
+		expect(screen.queryByTestId('ai-status')).not.toBeInTheDocument();
+		expect(screen.queryByTestId('ai-seconds')).not.toBeInTheDocument();
+		expect(screen.getByLabelText('Name')).toHaveValue('');
+		expect(mocks.toast).not.toHaveBeenCalled();
+	});
+
+	it('Retry after a failed reading reads the photos again', async () => {
+		mocks.detect.mockRejectedValueOnce(new Error('500'));
+		setup();
+		add.photos.add([jpeg('a.jpg')]);
+		const retry = await screen.findByRole('button', { name: 'Retry' });
+		mocks.detect.mockResolvedValue({ items: [{ name: 'Drill', quantity: 1 }], message: '' });
+		await fireEvent.click(retry);
+		await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Drill'));
+		expect(mocks.detect).toHaveBeenCalledTimes(2);
 	});
 });

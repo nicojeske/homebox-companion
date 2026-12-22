@@ -19,7 +19,7 @@ from loguru import logger
 from pydantic import BaseModel
 
 from ..core import config
-from ..core.exceptions import CapabilityNotSupportedError, LLMServiceError
+from ..core.exceptions import CapabilityNotSupportedError, LLMNotConfiguredError
 from .json_completion import json_completion
 from .model_capabilities import get_model_capabilities
 
@@ -121,9 +121,10 @@ async def vision_completion(
     else:
         # Validate model capabilities
         if not resolved_model:
-            raise LLMServiceError(
+            raise LLMNotConfiguredError(
                 "No model configured for vision request. Set HBC_LLM_MODEL environment variable "
-                "or configure a PRIMARY LLM profile in Settings."
+                "or configure a PRIMARY LLM profile in Settings.",
+                user_message="No AI model configured. Configure a profile in Settings or set HBC_LLM_MODEL.",
             )
 
         caps = get_model_capabilities(resolved_model)

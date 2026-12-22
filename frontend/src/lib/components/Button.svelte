@@ -10,6 +10,7 @@
 	 * - danger: Late Red text, no fill, 44px, alone at the foot of a page
 	 * `secondary`, `ghost` and `warning` are the old names, kept so existing screens work:
 	 * they draw as line, text and primary.
+	 * `loading` shows a spinner in place of the button's own icon and disables it.
 	 */
 	interface Props {
 		variant?: 'primary' | 'line' | 'text' | 'danger' | 'secondary' | 'ghost' | 'warning';
@@ -120,7 +121,9 @@
 	onclick={handleClick}
 	ontouchend={handleTouchEnd}
 	disabled={disabled || loading}
-	class="relative inline-flex items-center justify-center gap-[6px] rounded-control font-interface transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 {FOCUS_RING} {lookClasses}"
+	class="relative inline-flex items-center justify-center gap-[6px] rounded-control font-interface transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 {FOCUS_RING} {lookClasses} {loading
+		? '[&_svg]:hidden'
+		: ''}"
 	class:w-full={full}
 >
 	{#if loading}

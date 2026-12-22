@@ -17,6 +17,9 @@
 		form: QuickAddForm;
 		name: FieldName;
 		multiline?: boolean;
+		/** One value that wraps over as many lines as it needs; it takes no line break. */
+		grow?: boolean;
+		placeholder?: string;
 		inputmode?: 'numeric' | 'decimal' | 'text';
 		/** Spans both columns of the wide form. */
 		wide?: boolean;
@@ -32,6 +35,8 @@
 		form,
 		name,
 		multiline = false,
+		grow = false,
+		placeholder,
 		inputmode,
 		wide = false,
 		readonly = false,
@@ -43,13 +48,44 @@
 	const label = $derived(FIELD_LABELS[name]);
 	const inputClass =
 		'input w-full min-w-0 lg:flex-1 border-none bg-transparent px-0 font-record text-typed-entry focus:ring-0';
+
+	/** Pasted breaks reach the box before the form turns them into spaces: put its value back. */
+	function typeOneLine(box: HTMLTextAreaElement): void {
+		const { selectionStart, selectionEnd } = box;
+		form.type(name, box.value);
+		if (box.value === field.value) return;
+		box.value = field.value;
+		box.setSelectionRange(selectionStart, selectionEnd);
+	}
 </script>
 
 <div class="{FIELD_ROW} py-xs {wide ? 'lg:col-span-2' : ''}">
 	<label for="qa-{name}" class={FIELD_LABEL}>{label}</label>
 	<div class="flex min-w-0 flex-col gap-xs">
 		<div class="flex flex-col items-start gap-xs lg:flex-row lg:items-center lg:gap-sm">
-			{#if multiline}
+			{#if grow}
+				<!-- The hidden copy of the text gives the grid cell its height, and the box fills it. -->
+				<div class="grid w-full min-w-0 grid-cols-1 lg:flex-1">
+					<span
+						aria-hidden="true"
+						class="{inputClass} invisible col-start-1 row-start-1 whitespace-pre-wrap break-words"
+						>{field.value}&nbsp;</span
+					>
+					<textarea
+						id="qa-{name}"
+						rows="1"
+						maxlength={FIELD_MAX_LENGTH[name]}
+						{placeholder}
+						class="{inputClass} col-start-1 row-start-1 h-full resize-none overflow-hidden break-words"
+						value={field.value}
+						oninput={(e) => typeOneLine(e.currentTarget)}
+						onkeydown={(e) => {
+							// Ctrl+Enter still reaches the view's Save.
+							if (e.key === 'Enter') e.preventDefault();
+						}}
+					></textarea>
+				</div>
+			{:else if multiline}
 				<textarea
 					id="qa-{name}"
 					rows="3"

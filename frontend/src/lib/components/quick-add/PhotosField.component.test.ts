@@ -120,6 +120,30 @@ describe('PhotosField on the phone: the big photo', () => {
 	});
 });
 
+describe('PhotosField on the phone: the big photo once the AI has read the photos', () => {
+	it('shrinks into its thumbnail; a tap on it brings the big photo back with its actions', async () => {
+		setup('a.jpg', 'b.jpg');
+		await fireEvent.click(screen.getByRole('button', { name: /^Show photo 2 \(b.jpg\)/ }));
+		photos.shrink();
+		await waitFor(() => expect(screen.queryByTestId('big-photo')).not.toBeInTheDocument());
+		expect(screen.queryByRole('button', { name: 'Crop & rotate' })).not.toBeInTheDocument();
+		const thumb = screen.getByRole('button', { name: /^Show photo 2 \(b.jpg\)/ });
+		expect(thumb).toHaveAttribute('aria-pressed', 'false');
+		expect(screen.getByRole('button', { name: 'Camera' })).toBeInTheDocument();
+		await fireEvent.click(thumb);
+		expect(bigPhoto()).toBe('b.jpg');
+		for (const name of ['Make primary', 'Crop & rotate', 'Remove photo 2 (b.jpg)'])
+			expect(screen.getByRole('button', { name })).toBeInTheDocument();
+	});
+
+	it('wide: nothing shrinks', () => {
+		device.isWide = true;
+		setup('a.jpg');
+		photos.shrink();
+		expect(screen.getByRole('button', { name: 'Crop & rotate' })).toBeInTheDocument();
+	});
+});
+
 describe('PhotosField wide', () => {
 	beforeEach(() => {
 		device.isWide = true;

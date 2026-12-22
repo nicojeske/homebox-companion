@@ -80,6 +80,10 @@ _Avoid_: Include archived, show deleted
 The last locations opened on this device (at most six), shown on Home so a place is one tap away.
 _Avoid_: History, favourites
 
+**Picked places**:
+The places last picked in any location picker on this device (at most six), listed first in the picker under "Recent". Not **Recent places**: opening a location page does not pick it.
+_Avoid_: Recent places, recent locations
+
 ### Keeping the inventory current
 
 **Upkeep**:

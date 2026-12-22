@@ -34,6 +34,8 @@
 		--bottom-bar-height: 0px;
 		/* From 1024px, also by BottomBar.svelte: how far up a toast has to go to be clear of it */
 		--bottom-bar-clear: 0px;
+		/* Set by FullscreenPanel.svelte while it shows a footer; unset, var() takes its fallback */
+		--panel-foot-height: initial;
 		/* Set by ScanCamera.svelte while it is open: its result card and hint, safe area included */
 		--camera-foot-height: 0px;
 		/* Set by Sheet.svelte while one is open on the phone (the on-screen keyboard included) */

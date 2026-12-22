@@ -13,10 +13,10 @@ import CropRotateEditor from './CropRotateEditor.svelte';
 
 const photo = (name = 'shelf.jpg', type = 'image/jpeg') => new File(['raw'], name, { type });
 
-function setup(file = photo(), busy = false) {
+function setup(file = photo()) {
 	const onsave = vi.fn();
 	const oncancel = vi.fn();
-	render(CropRotateEditor, { props: { file, onsave, oncancel, busy } });
+	render(CropRotateEditor, { props: { file, onsave, oncancel } });
 	return { onsave, oncancel };
 }
 
@@ -111,8 +111,20 @@ describe('CropRotateEditor', () => {
 		expect(onsave).not.toHaveBeenCalled();
 	});
 
-	it('holds Save while the caller is busy with the last one', async () => {
-		setup(photo(), true);
-		expect(await screen.findByRole('button', { name: 'Save' })).toBeDisabled();
+	it('keeps its keys from the screen underneath (a viewer or sheet listening on the window)', async () => {
+		const underneath = vi.fn();
+		window.addEventListener('keydown', underneath);
+		try {
+			const { oncancel } = setup();
+			const right = await screen.findByRole('button', { name: 'Right side' });
+
+			await fireEvent.keyDown(right, { key: 'ArrowLeft' });
+			await fireEvent.keyDown(document.body, { key: 'Escape' });
+
+			expect(oncancel).toHaveBeenCalledOnce();
+			expect(underneath).not.toHaveBeenCalled();
+		} finally {
+			window.removeEventListener('keydown', underneath);
+		}
 	});
 });

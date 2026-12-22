@@ -478,6 +478,24 @@ export async function requestBlobUrl(
 	endpoint: string,
 	options?: AbortSignal | BlobUrlRequestOptions
 ): Promise<BlobUrlResult> {
+	const blob = await requestBlob(endpoint, options);
+	const url = URL.createObjectURL(blob);
+
+	return {
+		url,
+		revoke: () => URL.revokeObjectURL(url),
+	};
+}
+
+/**
+ * Fetch a binary resource (image, file) with authentication and timeout, as a Blob: for code
+ * that needs the bytes (a File to edit) rather than a URL to show. Same retry and errors as
+ * `requestBlobUrl`.
+ */
+export async function requestBlob(
+	endpoint: string,
+	options?: AbortSignal | BlobUrlRequestOptions
+): Promise<Blob> {
 	// Support both legacy AbortSignal parameter and new options object
 	const opts: BlobUrlRequestOptions =
 		options instanceof AbortSignal ? { signal: options } : (options ?? {});
@@ -536,13 +554,7 @@ export async function requestBlobUrl(
 		throw new ApiError(response.status, `Blob request failed with status ${response.status}`);
 	}
 
-	const blob = await response.blob();
-	const url = URL.createObjectURL(blob);
-
-	return {
-		url,
-		revoke: () => URL.revokeObjectURL(url),
-	};
+	return response.blob();
 }
 
 /**

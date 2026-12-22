@@ -18,6 +18,7 @@
 		turnQuarter,
 		type CropHandle,
 		type CropRect,
+		type ResizeHandle,
 		type Rotation,
 	} from '$lib/photos/cropRotate';
 	import { decodePhoto, drawPreview, encodePhoto, type DecodedPhoto } from './photoCanvas';
@@ -26,18 +27,18 @@
 	 * Crop & rotate (spec #183, ticket #184): one photo full screen on the dark ground, a free
 	 * crop dragged by its corners and sides (or moved whole), Rotate in quarter turns and a fine
 	 * Straighten. Save hands back an edited copy of the file (same name and type, a JPEG for
-	 * anything else); Cancel and Esc leave it. The maths is `$lib/photos/cropRotate`; decoding,
-	 * drawing and encoding are `./photoCanvas`.
+	 * anything else); the caller then closes it and does the saving. Cancel and Esc leave it.
+	 * While open it owns the keyboard: Esc is caught before any screen underneath sees it, and no
+	 * key pressed in it reaches their window listeners. The maths is `$lib/photos/cropRotate`;
+	 * decoding, drawing and encoding are `./photoCanvas`.
 	 */
 	interface Props {
 		file: File;
 		onsave: (file: File) => void;
 		oncancel: () => void;
-		/** The caller is still busy with a saved copy (uploading it): Save waits. */
-		busy?: boolean;
 	}
 
-	let { file, onsave, oncancel, busy = false }: Props = $props();
+	let { file, onsave, oncancel }: Props = $props();
 
 	/** Room around the frame on the stage, so a handle on its edge is whole and reachable. */
 	const STAGE_INSET = 24;
@@ -94,7 +95,7 @@
 		return Math.max(1, Math.min(onScreen, shortest / 2));
 	});
 
-	const canSave = $derived(load.status === 'ready' && !saving && !busy);
+	const canSave = $derived(load.status === 'ready' && !saving);
 
 	// Decode the photo (and start over) whenever the file changes.
 	$effect(() => {
@@ -225,14 +226,15 @@
 		onsave(new File([blob], target.name, { type: blob.type || target.type }));
 	}
 
-	function handleKeydown(e: KeyboardEvent): void {
-		if (e.key === 'Escape') {
-			e.preventDefault();
-			oncancel();
-		}
+	/** Esc, wherever focus is: caught on the way down, so a viewer or sheet underneath never sees it. */
+	function onkeydowncapture(e: KeyboardEvent): void {
+		if (e.key !== 'Escape') return;
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		oncancel();
 	}
 
-	const HANDLES: { handle: CropHandle; label: string; at: [number, number] }[] = [
+	const HANDLES: { handle: ResizeHandle; label: string; at: [number, number] }[] = [
 		{ handle: 'nw', label: 'Top left corner', at: [0, 0] },
 		{ handle: 'n', label: 'Top side', at: [0.5, 0] },
 		{ handle: 'ne', label: 'Top right corner', at: [1, 0] },
@@ -244,7 +246,7 @@
 	];
 
 	/** The brass mark each handle draws (an L at a corner, a bar on a side). */
-	const MARK: Record<Exclude<CropHandle, 'move'>, string> = {
+	const MARK: Record<ResizeHandle, string> = {
 		nw: 'size-5 translate-x-1 translate-y-1 border-l-4 border-t-4',
 		ne: 'size-5 -translate-x-1 translate-y-1 border-r-4 border-t-4',
 		se: 'size-5 -translate-x-1 -translate-y-1 border-b-4 border-r-4',
@@ -256,7 +258,7 @@
 	};
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window {onkeydowncapture} />
 
 <!-- Stays dark in both themes around the photo, never on it -->
 <div
@@ -266,6 +268,7 @@
 	aria-modal="true"
 	aria-labelledby="crop-rotate-title"
 	tabindex="-1"
+	onkeydown={(e) => e.stopPropagation()}
 	class="fixed inset-0 z-overlay flex flex-col bg-oak font-interface text-ink outline-none"
 >
 	<div class="pt-safe shrink-0 border-b border-card-edge">
@@ -275,7 +278,7 @@
 			{#if load.status === 'refused'}
 				<span class="min-w-touch" aria-hidden="true"></span>
 			{:else}
-				<Button size="sm" onclick={save} disabled={!canSave} loading={saving || busy}>Save</Button>
+				<Button size="sm" onclick={save} disabled={!canSave} loading={saving}>Save</Button>
 			{/if}
 		</div>
 		{#if saveError}
@@ -311,7 +314,7 @@
 				<button
 					type="button"
 					aria-label={label}
-					class="absolute flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass-ink"
+					class="absolute flex size-touch -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-control focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass-ink"
 					style="left: {box.x + at[0] * box.width}px; top: {box.y + at[1] * box.height}px;"
 					onpointerdown={(e) => startDrag(e, handle)}
 					onpointermove={moveDrag}
@@ -319,8 +322,7 @@
 					onpointercancel={endDrag}
 					onkeydown={(e) => nudge(e, handle)}
 				>
-					<span class="block border-brass-fill {MARK[handle as Exclude<CropHandle, 'move'>]}"
-					></span>
+					<span class="block border-brass-fill {MARK[handle]}"></span>
 				</button>
 			{/each}
 		{/if}

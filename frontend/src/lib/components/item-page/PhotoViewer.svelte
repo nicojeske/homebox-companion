@@ -6,15 +6,15 @@
 	import { stepPhoto } from '$lib/components/gallery';
 	import { createLogger } from '$lib/utils/logger';
 	import type { ItemAttachmentRef } from '$lib/types';
-	import type { CropStatus } from './photoFile';
+	import type { CropStatus } from '$lib/workflows/item-detail.svelte';
 
 	/**
 	 * One photo at a time, full screen on a dark ground (the photo is never tinted), opened from
 	 * the photo strip or the card photo. Set as primary and Delete act on the photo shown (as the
 	 * gallery's buttons did); the arrows and ←/→ step through the strip's order, Esc closes.
 	 * Crop & rotate (spec #183) asks the owner to edit the photo shown; `cropStatus` says how far
-	 * that got: while it runs no second edit starts, and while the editor is open over the viewer
-	 * the viewer leaves the keys to it.
+	 * that got: while it runs no second edit starts. The editor, open over the viewer, keeps its
+	 * keys to itself.
 	 */
 	interface Props {
 		itemId: string;
@@ -95,7 +95,7 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent): void {
-		if (!viewing || cropStatus === 'editing') return;
+		if (!viewing) return;
 		if (e.key === 'Escape') onclose();
 		else if (e.key === 'ArrowRight') step(1);
 		else if (e.key === 'ArrowLeft') step(-1);

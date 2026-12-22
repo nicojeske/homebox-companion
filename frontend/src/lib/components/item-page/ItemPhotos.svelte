@@ -2,19 +2,17 @@
 	import { onDestroy } from 'svelte';
 	import { ImageIcon, Star } from 'lucide-svelte';
 	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
-	import { STRIP_TILE_PX, stepPhoto, stripOrder } from '$lib/components/gallery';
+	import { stepPhoto, stripOrder } from '$lib/components/gallery';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import PhotoAddTiles from '$lib/components/photos/PhotoAddTiles.svelte';
 	import CropRotateEditor from '$lib/components/photo-edit/CropRotateEditor.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
-	import { showToast } from '$lib/stores/ui.svelte';
 	import { device } from '$lib/stores/device.svelte';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import { createLogger } from '$lib/utils/logger';
 	import { clipboardImages } from '$lib/utils/photoUpload';
 	import type { ItemDetail } from '$lib/types';
 	import PhotoViewer from './PhotoViewer.svelte';
-	import { photoFile, type CropStatus } from './photoFile';
 
 	/**
 	 * The item card's photo strip (spec #40, Item card; DESIGN.md, Full card): every photo, the
@@ -45,7 +43,7 @@
 		else addTiles?.open();
 	}
 
-	function chosen(files: File[]): void {
+	function add(files: File[]): void {
 		choosing = false;
 		void itemDetailWorkflow.addPhotos(files);
 	}
@@ -112,7 +110,7 @@
 	}
 
 	function closeViewer(): void {
-		cropping = null;
+		itemDetailWorkflow.cancelCrop();
 		viewingId = null;
 		returnFocus?.focus();
 		returnFocus = null;
@@ -120,7 +118,7 @@
 
 	/** Stepping away from a photo still being fetched for Crop & rotate drops that edit. */
 	function step(id: string): void {
-		if (cropStatus === 'loading') cropping = null;
+		if (itemDetailWorkflow.cropStatus === 'loading') itemDetailWorkflow.cancelCrop();
 		viewingId = id;
 	}
 
@@ -134,43 +132,16 @@
 	}
 
 	// ---------------------------------------------------------------------------
-	// Crop & rotate: fetch the photo, edit it, then the workflow swaps it for the copy
+	// Crop & rotate (the workflow fetches the photo and swaps it for the edited copy)
 	// ---------------------------------------------------------------------------
-
-	/** The photo being cropped; its file once it's fetched (the editor is open). */
-	let cropping = $state<{ id: string; file: File | null } | null>(null);
-	const cropStatus = $derived<CropStatus>(
-		itemDetailWorkflow.photoReplacing
-			? 'saving'
-			: cropping?.file
-				? 'editing'
-				: cropping
-					? 'loading'
-					: 'idle'
-	);
-
-	async function startCrop(id: string): Promise<void> {
-		const photo = photos.find((p) => p.id === id);
-		if (!photo || cropStatus !== 'idle') return;
-		cropping = { id, file: null };
-		try {
-			const file = await photoFile(item.id, photo);
-			if (cropping?.id === id) cropping = { id, file };
-		} catch (err) {
-			log.error(`Failed to fetch photo ${id} for Crop & rotate:`, err);
-			if (cropping?.id === id) cropping = null;
-			showToast("Couldn't open the photo. Try again.", 'error');
-		}
-	}
 
 	/** Save: the editor closes, the viewer shows the busy state, then the copy. */
 	async function saveCrop(file: File): Promise<void> {
-		if (!cropping) return;
-		const { id } = cropping;
-		cropping = null;
+		const id = itemDetailWorkflow.cropPhotoId;
+		if (!id) return;
 		pendingId = id;
 		try {
-			const copyId = await itemDetailWorkflow.replacePhoto(id, file);
+			const copyId = await itemDetailWorkflow.saveCrop(file);
 			if (copyId && viewingId === id) viewingId = copyId;
 		} finally {
 			pendingId = null;
@@ -200,8 +171,7 @@
 			<li class="shrink-0">
 				<button
 					type="button"
-					class="relative block rounded-tag {FOCUS_RING}"
-					style="width: {STRIP_TILE_PX}px; height: {STRIP_TILE_PX}px;"
+					class="relative block size-14 rounded-tag {FOCUS_RING}"
 					onclick={() => openViewer(photo.id)}
 					aria-label="View photo {index + 1} of {photos.length}{photo.primary ? ' (primary)' : ''}"
 				>
@@ -233,12 +203,7 @@
 			</li>
 		{/each}
 		<li class="shrink-0">
-			<PhotoAddTiles
-				bind:this={addTiles}
-				size="strip"
-				busy={uploading}
-				onfiles={(files) => void itemDetailWorkflow.addPhotos(files)}
-			/>
+			<PhotoAddTiles bind:this={addTiles} size="strip" busy={uploading} onfiles={add} />
 		</li>
 	</ul>
 	{#if itemDetailWorkflow.photoError}
@@ -254,23 +219,23 @@
 	{viewingId}
 	{thumbnails}
 	{pendingId}
-	{cropStatus}
+	cropStatus={itemDetailWorkflow.cropStatus}
 	onclose={closeViewer}
 	onstep={step}
 	onsetprimary={(id) => void setPrimary(id)}
 	ondelete={(id) => void remove(id)}
-	oncrop={(id) => void startCrop(id)}
+	oncrop={(id) => void itemDetailWorkflow.startCrop(id)}
 />
 
-{#if cropping?.file}
+{#if itemDetailWorkflow.cropFile}
 	<CropRotateEditor
-		file={cropping.file}
+		file={itemDetailWorkflow.cropFile}
 		onsave={(file) => void saveCrop(file)}
-		oncancel={() => (cropping = null)}
+		oncancel={() => itemDetailWorkflow.cancelCrop()}
 	/>
 {/if}
 
 <!-- The card's empty photo on touch: the same two tiles as the strip, full size -->
 <Sheet bind:open={choosing} title="Add a photo">
-	<PhotoAddTiles size="large" busy={uploading} onfiles={chosen} />
+	<PhotoAddTiles size="large" busy={uploading} onfiles={add} />
 </Sheet>

@@ -35,7 +35,7 @@ describe('on touch', () => {
 		const input = await openedBy(container, 'Camera');
 		expect(input.getAttribute('capture')).toBe('environment');
 		expect(input.multiple).toBe(false);
-		expect(input.accept).toBe('image/*');
+		expect(input.accept).toBe('image/*,.heic,.heif');
 	});
 
 	it('Gallery picks several photos and does not force the camera', async () => {
@@ -43,7 +43,7 @@ describe('on touch', () => {
 		const input = await openedBy(container, 'Gallery');
 		expect(input.getAttribute('capture')).toBeNull();
 		expect(input.multiple).toBe(true);
-		expect(input.accept).toBe('image/*');
+		expect(input.accept).toBe('image/*,.heic,.heif');
 	});
 
 	it('hands over the files and resets the input so the same file can be picked again', async () => {
@@ -76,6 +76,7 @@ describe('with a mouse', () => {
 		const input = await openedBy(container, 'Add a photo');
 		expect(input.getAttribute('capture')).toBeNull();
 		expect(input.multiple).toBe(true);
+		expect(input.accept).toBe('image/*,.heic,.heif');
 	});
 });
 

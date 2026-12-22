@@ -209,7 +209,10 @@ export function cropFits(image: Size, rotation: Rotation, crop: CropRect): boole
 }
 
 /** What a drag takes hold of: a corner, a side, or (`move`) the whole crop. */
-export type CropHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'move';
+export type CropHandle = ResizeHandle | 'move';
+
+/** A corner or side of the crop: dragging it resizes the crop. */
+export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
 /** The crop with the handle moved by (dx, dy), no side closer than `minSize` to its opposite. */
 function moved(crop: CropRect, handle: CropHandle, dx: number, dy: number, minSize: number) {

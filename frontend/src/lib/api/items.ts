@@ -77,6 +77,11 @@ export interface StateChangeResult {
 	state: ItemState;
 }
 
+/** Move's answer: also how many things went along inside the item (0 when that can't be said). */
+export interface MoveResult extends StateChangeResult {
+	inside: number;
+}
+
 /** Lend: `lentSince` omitted is kept for the same borrower, else today; `dueBack` optional. */
 export interface LendInput {
 	borrower: string;
@@ -357,7 +362,7 @@ export const items = {
 
 	/** Move to a location: a lent item's loan ends, a gone item comes back (409 when already there). */
 	move: (itemId: string, locationId: string) =>
-		request<StateChangeResult>(`/items/${itemId}/state/move`, {
+		request<MoveResult>(`/items/${itemId}/state/move`, {
 			method: 'POST',
 			body: JSON.stringify({ locationId }),
 		}),

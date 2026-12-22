@@ -42,6 +42,10 @@ export interface UndoEntryInput {
 	highlight?: boolean;
 	/** Where the item was filed (the log's "→ Garage"), when it was filed under a Destination. */
 	destination?: string;
+	/** The place a moved item came from ("Garage"); absent on rows stored before this was kept. */
+	origin?: string;
+	/** How many things went along inside a moved item. */
+	inside?: number;
 	/** Absent on a row that wrote nothing (no-op, failed): there is nothing to undo. */
 	snapshot?: StateUndo;
 	/**

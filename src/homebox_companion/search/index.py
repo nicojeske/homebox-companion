@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
@@ -204,6 +205,22 @@ class SearchIndex:
             seen.add(parent_id)
             parent_id = self.items[parent_id].parent_id
         return parent_id if parent_id in self.locations else None
+
+    def count_inside(self, item_id: str) -> int:
+        """How many items sit in this one at any depth (gone ones not, like ``location_entries``)."""
+        children: defaultdict[str, list[IndexedItem]] = defaultdict(list)
+        for item in self.items.values():
+            if item.parent_id:
+                children[item.parent_id].append(item)
+        count, seen, containers = 0, {item_id}, [item_id]
+        while containers:
+            for item in children[containers.pop()]:
+                if item.id in seen:
+                    continue
+                seen.add(item.id)
+                containers.append(item.id)
+                count += not item.gone
+        return count
 
     def location_path(self, location_id: str | None) -> list[IndexedLocation]:
         """A location's path, Rooms first, itself last; ``[]`` for an unknown location."""

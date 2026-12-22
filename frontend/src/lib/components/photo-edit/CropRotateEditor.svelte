@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { RotateCcw, RotateCw } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Loader from '$lib/components/Loader.svelte';
@@ -18,6 +18,7 @@
 		turnQuarter,
 		type CropHandle,
 		type CropRect,
+		type EditState,
 		type ResizeHandle,
 		type Rotation,
 	} from '$lib/photos/cropRotate';
@@ -27,18 +28,21 @@
 	 * Crop & rotate (spec #183, ticket #184): one photo full screen on the dark ground, a free
 	 * crop dragged by its corners and sides (or moved whole), Rotate in quarter turns and a fine
 	 * Straighten. Save hands back an edited copy of the file (same name and type, a JPEG for
-	 * anything else); the caller then closes it and does the saving. Cancel and Esc leave it.
+	 * anything else) and the crop and turn it was made with; the caller then closes it and does the
+	 * saving. Cancel and Esc leave it. `edit` opens it at an earlier crop and turn of this file.
 	 * While open it owns the keyboard: Esc is caught before any screen underneath sees it, and no
 	 * key pressed in it reaches their window listeners. The maths is `$lib/photos/cropRotate`;
 	 * decoding, drawing and encoding are `./photoCanvas`.
 	 */
 	interface Props {
 		file: File;
-		onsave: (file: File) => void;
+		/** Where to start: the crop and turn of an earlier save. Default: the whole photo. */
+		edit?: EditState | null;
+		onsave: (file: File, edit: EditState) => void;
 		oncancel: () => void;
 	}
 
-	let { file, onsave, oncancel }: Props = $props();
+	let { file, edit = null, onsave, oncancel }: Props = $props();
 
 	/** Room around the frame on the stage, so a handle on its edge is whole and reachable. */
 	const STAGE_INSET = 24;
@@ -111,8 +115,9 @@
 				load = { status: 'refused' };
 				return;
 			}
-			rotation = NO_ROTATION;
-			chosen = fullCrop(result, NO_ROTATION);
+			const start = untrack(() => edit);
+			rotation = start?.rotation ?? NO_ROTATION;
+			chosen = start?.crop ?? fullCrop(result, NO_ROTATION);
 			load = { status: 'ready', photo: result };
 		});
 		return () => {
@@ -215,7 +220,8 @@
 		if (!photo || !size || !canSave) return;
 		saving = true;
 		saveError = null;
-		const plan = outputPlan(size, rotation, crop);
+		const saved = $state.snapshot({ rotation, crop });
+		const plan = outputPlan(size, saved.rotation, saved.crop);
 		const target = savedFile(file.name, file.type);
 		const blob = await encodePhoto(photo, plan, target.type, JPEG_QUALITY).catch(() => null);
 		saving = false;
@@ -223,7 +229,7 @@
 			saveError = "Couldn't save the edited photo. Try again.";
 			return;
 		}
-		onsave(new File([blob], target.name, { type: blob.type || target.type }));
+		onsave(new File([blob], target.name, { type: blob.type || target.type }), saved);
 	}
 
 	/** Esc, wherever focus is: caught on the way down, so a viewer or sheet underneath never sees it. */

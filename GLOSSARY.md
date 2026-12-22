@@ -135,8 +135,8 @@ On the phone's **Quick-add** form (Add item and the shelf **card**), the photo s
 _Avoid_: Preview, hero photo, main photo (the primary photo is the one Homebox shows first)
 
 **Crop & rotate**:
-Editing one photo: a free crop, quarter turns and a fine straighten, saved as an edited copy. On the **Quick-add** form (and a shelf **card**) the copy takes the photo's place, keeping its position and primary. In the item page's photo viewer it works on any uploaded photo: the copy is uploaded, made primary when the original was, then the original is deleted. Never opens by itself.
-_Avoid_: Edit photo, Crop (alone: that is the several-things shelf card's square crop of the shelf photo, with Use whole photo)
+Editing one photo: a free crop, quarter turns and a fine straighten, saved as an edited copy. On the **Quick-add** form (and a shelf **card**) the copy takes the photo's place, keeping its position and primary. In the item page's photo viewer it works on any uploaded photo: the copy is uploaded, made primary when the original was, then the original is deleted. On a several-things shelf card's shelf photo the crop is remembered: it reopens where it was, and **Use whole photo** puts the shelf photo back. Never opens by itself.
+_Avoid_: Edit photo, Crop (alone)
 
 **Gone**:
 Said of an item that has left the household for good (sold, given away, thrown away or lost), kept in the inventory as a record of what it was and where it went.

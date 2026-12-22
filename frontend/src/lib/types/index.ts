@@ -71,20 +71,6 @@ export interface Item extends ItemCore, ItemExtended {
 }
 
 // =============================================================================
-// WORKFLOW TYPES - Shelf scan
-// =============================================================================
-
-/** Thumbnail editor transform state */
-export interface ThumbnailTransform {
-	scale: number;
-	rotation: number;
-	offsetX: number;
-	offsetY: number;
-	sourceImageIndex: number;
-	dataUrl: string | null;
-}
-
-// =============================================================================
 // API TYPES - Requests
 // =============================================================================
 

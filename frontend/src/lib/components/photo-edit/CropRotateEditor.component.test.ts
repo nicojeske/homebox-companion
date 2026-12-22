@@ -83,6 +83,20 @@ describe('CropRotateEditor', () => {
 		expect(height).toBeLessThan(300);
 	});
 
+	it('starts from the crop and turn it is given, and hands back what was saved', async () => {
+		const edit = {
+			rotation: { quarterTurns: 1, straighten: 0 },
+			crop: { x: 10, y: 20, width: 100, height: 200 },
+		};
+		const onsave = vi.fn();
+		render(CropRotateEditor, { props: { file: photo(), edit, onsave, oncancel: vi.fn() } });
+		await fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+
+		await waitFor(() => expect(onsave).toHaveBeenCalledOnce());
+		expect(savedSize()).toEqual({ width: 100, height: 200 });
+		expect(onsave.mock.calls[0][1]).toEqual(edit);
+	});
+
 	it('cancels with Cancel and with Esc, saving nothing', async () => {
 		const { onsave, oncancel } = setup();
 		await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));

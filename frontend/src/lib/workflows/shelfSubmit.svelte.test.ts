@@ -6,7 +6,7 @@ import {
 	type ShelfSessionRecord,
 } from '$lib/services/shelfSessionStore';
 import { buildCards } from '$lib/shelf/cards.svelte';
-import { newTile } from '$lib/shelf/tiles';
+import { addTile, newTile } from '$lib/shelf/tiles';
 import { ShelfSubmit, type CardWriter, type SubmitDeps } from './shelfSubmit.svelte';
 
 function card(
@@ -231,5 +231,16 @@ describe('Submit all runner', () => {
 			updated: [],
 			tagged: 1,
 		});
+	});
+
+	it('a tile without items keeps a run from being done, also after a photo retry', async () => {
+		const { submit, record, failing } = setup([card('a', 'Saw', ['p1'])]);
+		addTile(record, 'p9');
+		failing.photo.add('p1');
+		expect(await submit.run()).toBe('stopped');
+		failing.photo.clear();
+		expect(await submit.retryPhotos('a')).toBe('stopped');
+		record.tiles = [];
+		expect(await submit.run()).toBe('done');
 	});
 });

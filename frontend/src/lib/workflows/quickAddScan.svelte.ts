@@ -11,14 +11,18 @@
  *
  * - **Asset tag** (#118): goes to `QuickAddAssetTag` (spare / held / refused rules).
  *
+ * Each says on the camera's card what it did (`show`), a barcode once its lookup answered.
+ *
  * `classify` reads a code without changing anything, `apply` puts it on the form: `/add` decides in
  * between who gets it (`quickAddScanTask.svelte.ts`).
  */
 import type { CodeKind, TaskOutcome } from '$lib/scan/router.svelte';
+import { droppedLookup, lookupResult } from '$lib/scan/barcodeResult';
+import type { ScanResult, ScanResultCard } from '$lib/scan/camera/cameraResult.svelte';
 import { locationFromCode, type LocationLookups } from '$lib/scan/locationTask';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import type { AssetTagNotice, QuickAddAssetTag } from './quickAddAssetTag.svelte';
-import type { QuickAddBarcode } from './quickAddBarcode.svelte';
+import type { BarcodeOutcome, QuickAddBarcode } from './quickAddBarcode.svelte';
 import type { QuickAddForm } from './quickAddForm.svelte';
 
 /** The code kinds the task takes. `entity` is here so an item label gets a worded refusal. */
@@ -44,6 +48,14 @@ export interface QuickAddScanDeps {
 	pathOf(id: string): string | undefined;
 	/** Tell the person what a scan replaced; `undo` puts the form back as it was. */
 	notify(message: string, undo?: () => void): void;
+	/** The open camera's card: what the scan did. */
+	show: ScanResultCard['show'];
+}
+
+function barcodeResult(gtin: string, found: BarcodeOutcome): ScanResult {
+	if (!found) return droppedLookup(gtin);
+	if ('answer' in found) return lookupResult(found.answer);
+	return { tone: 'info', text: `You may already have this: ${found.matches[0].name}` };
 }
 
 export class QuickAddScan {
@@ -82,9 +94,19 @@ export class QuickAddScan {
 			case 'barcode':
 				return this.product(code.gtin);
 			case 'spare':
+				this.deps.show({ tone: 'ok', text: `Tag ${code.assetId} set` });
 				return this.deps.assetTag.take(code.assetId, null);
-			case 'blocked':
-				return this.deps.assetTag.take(code.assetId, code.notice);
+			case 'blocked': {
+				const { assetId, notice } = code;
+				this.deps.show({
+					tone: 'fail',
+					text:
+						notice.kind === 'held'
+							? `Tag ${assetId} is already on ${notice.holder.name}`
+							: notice.message,
+				});
+				return this.deps.assetTag.take(assetId, notice);
+			}
 		}
 	}
 
@@ -97,6 +119,7 @@ export class QuickAddScan {
 
 	private setLocation({ id, path }: { id: string; path: string }): TaskOutcome {
 		const before = this.form.location;
+		this.deps.show({ tone: 'ok', text: `Location: ${path}` });
 		if (before?.id === id && before.source === 'scan') return true;
 		const snapshot = this.form.snapshot();
 		this.form.setLocation({ id, path }, 'scan');
@@ -107,8 +130,17 @@ export class QuickAddScan {
 	}
 
 	private product(gtin: string): TaskOutcome {
-		if (this.form.field('barcode').value.trim() === gtin) return true;
-		void this.barcode.replace(gtin, 'scan');
+		if (this.form.field('barcode').value.trim() === gtin) {
+			const known = this.form.lookup;
+			this.deps.show(
+				known?.code === gtin
+					? lookupResult(known)
+					: { tone: 'info', text: `Barcode ${gtin} is already set` }
+			);
+			return true;
+		}
+		const update = this.deps.show({ tone: 'wait', text: `Looking up ${gtin}…` });
+		void this.barcode.replace(gtin, 'scan').then((found) => update?.(barcodeResult(gtin, found)));
 		return true;
 	}
 

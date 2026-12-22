@@ -37,6 +37,18 @@ function whatItIs(code: ScannedCode, raw: string): string {
 	}
 }
 
+/** The camera's card while a code is looked up: "Looking up 000-107…". */
+export function lookingUpText(code: ScannedCode): string {
+	if (code.kind === 'asset') return `Looking up ${code.assetId}…`;
+	if (code.kind === 'barcode') return `Looking up ${code.gtin}…`;
+	return 'Looking that up…';
+}
+
+/** A code the task used without saying what for: "That's an asset tag (000-107): used while adding". */
+export function usedCodeMessage(code: ScannedCode, raw: string, label: string): string {
+	return `${whatItIs(code, raw)}: used while ${label.toLowerCase()}`;
+}
+
 /**
  * The warning for a code the task does not handle:
  * "That's a product barcode (0088381640187): not used while moving".

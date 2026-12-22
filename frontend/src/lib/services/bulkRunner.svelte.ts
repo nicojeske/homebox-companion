@@ -3,6 +3,8 @@
  * data, the progress and the result sheet's data, and keeps the run so Undo and Retry failed work
  * after the sheet is closed or the page reloaded.
  *
+ * A Move with nothing unusual skips both sheets (`moveNow`, #212).
+ *
  * Generic over the action: a `BulkActionSpec` (plain data, `bulkActions.ts`) says what one item's
  * write is, and the runner does the rest: confirm first (nothing is written before `confirm()`),
  * four writes in flight in list order (`bulkPool.ts`), one persisted record in the undo store after
@@ -18,7 +20,13 @@ import { errorMessage } from '$lib/utils/errorMessage';
 import { createLogger } from '$lib/utils/logger';
 import { showToast } from '$lib/stores/ui.svelte';
 import { BULK_CONCURRENCY, runPool } from './bulkPool';
-import { performerFor, type BulkActionSpec, type BulkTarget, type Performer } from './bulkActions';
+import {
+	alreadyIn,
+	performerFor,
+	type BulkActionSpec,
+	type BulkTarget,
+	type Performer,
+} from './bulkActions';
 import { refreshAfterItemWrite } from './itemStateChange';
 import { cleanup, type Dismissal } from '$lib/api/cleanup';
 import {
@@ -151,6 +159,28 @@ export class BulkRunner {
 		const pending = this.pending;
 		if (!pending || this.running) return;
 		this.pending = null;
+		await this.#begin(pending);
+	}
+
+	/**
+	 * A Move with nothing unusual: no confirm sheet, and when every item went through (or was
+	 * there already) no result sheet stays open either, only the toast with Undo.
+	 */
+	async moveNow(
+		spec: BulkActionSpec,
+		targets: BulkTarget[],
+		onsettled?: (unresolvedIds: string[]) => void
+	): Promise<void> {
+		if (this.running || targets.length === 0) return;
+		this.pending = null;
+		this.onsettled = onsettled;
+		await this.#begin({ spec, targets });
+		const clean = this.run?.rows.every((r) => r.status === 'done' || r.status === 'skipped');
+		if (clean) await this.#dismissSheet(true);
+	}
+
+	/** A new batch and its record, then the first pass. */
+	async #begin(pending: { spec: BulkActionSpec; targets: BulkTarget[] }): Promise<void> {
 		await this.#store.startBulkBatch(pending.spec.name);
 		this.run = {
 			spec: pending.spec,
@@ -220,7 +250,12 @@ export class BulkRunner {
 	}
 
 	/** Done: close the result sheet; the toast offers Undo once more. */
-	async close(): Promise<void> {
+	close(): Promise<void> {
+		return this.#dismissSheet(false);
+	}
+
+	/** `sayThere`: no sheet showed the skips, so the toast names the items already there. */
+	async #dismissSheet(sayThere: boolean): Promise<void> {
 		const run = this.run;
 		if (!run || this.running) return;
 		run.closed = true;
@@ -228,10 +263,19 @@ export class BulkRunner {
 		const left = (this.#store.bulkBatch?.entries ?? [])
 			.filter((e) => !e.undone)
 			.reduce((n, e) => n + entryWeight(e), 0);
-		if (left > 0 && !run.undoing) {
-			showToast(`${left} ${run.spec.past}`, 'success', UNDO_TOAST_MS, {
+		if (run.undoing) return;
+		const there = sayThere ? run.rows.filter((r) => r.status === 'skipped').length : 0;
+		if (left > 0) {
+			const also = there > 0 ? ` · ${there} already there` : '';
+			showToast(`${left} ${run.spec.past}${also}`, 'success', UNDO_TOAST_MS, {
 				action: { label: 'Undo', run: () => void this.#reopenAndUndo() },
 			});
+		} else if (
+			there > 0 &&
+			run.spec.kind === 'destination' &&
+			run.spec.destination.kind === 'location'
+		) {
+			showToast(alreadyIn(there, run.spec.destination.name), 'info');
 		}
 	}
 

@@ -25,6 +25,8 @@ export interface BulkTarget {
 	tags?: TagRef[];
 	/** Its asset ID, when known (Print tags, and Delete's "asset tags become spare" line). */
 	assetId?: string | null;
+	/** The re-read before the run failed: what is said above may be out of date. */
+	unread?: boolean;
 }
 
 /**
@@ -255,6 +257,34 @@ const loansEnd = (n: number) =>
 const comeBack = (n: number) =>
 	`${n} ${plural(n, 'is', 'are')} gone: ${plural(n, 'it comes back', 'they come back')}.`;
 
+/** What a move to the location does beyond moving: loans ending, comebacks, skips. */
+function moveEffects(locationId: string, targets: readonly BulkTarget[]) {
+	const count = (fits: (t: BulkTarget) => boolean) => targets.filter(fits).length;
+	return {
+		lent: count((t) => t.state?.status === 'lent'),
+		gone: count((t) => t.state?.status === 'gone'),
+		already: count((t) => t.state?.status === 'home' && t.parentId === locationId),
+	};
+}
+
+/**
+ * Whether a bulk Move needs an answer: `confirm` when a loan ends, a gone item comes back or an
+ * item's state isn't known; `nothing` when all are there already; else it starts at once.
+ */
+export function moveGate(
+	locationId: string,
+	targets: readonly BulkTarget[]
+): 'confirm' | 'start' | 'nothing' {
+	const { lent, gone, already } = moveEffects(locationId, targets);
+	if (lent > 0 || gone > 0 || targets.some((t) => t.unread || !t.state)) return 'confirm';
+	return already === targets.length ? 'nothing' : 'start';
+}
+
+/** The toast's words when a move had nothing to write. */
+export function alreadyIn(count: number, location: string): string {
+	return count === 1 ? `Already in ${location}` : `${count} already in ${location}`;
+}
+
 export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[]): Confirmation {
 	const n = targets.length;
 	const count = `${n} ${plural(n, 'item', 'items')}`;
@@ -319,9 +349,7 @@ export function confirmFor(spec: BulkActionSpec, targets: readonly BulkTarget[])
 				);
 			}
 			if (d.kind === 'location') {
-				const already = targets.filter(
-					(t) => t.state?.status === 'home' && t.parentId === d.id
-				).length;
+				const { already } = moveEffects(d.id, targets);
 				if (lent > 0) lines.push(loansEnd(lent));
 				if (gone > 0) lines.push(comeBack(gone));
 				if (already > 0)

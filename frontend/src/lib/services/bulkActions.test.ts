@@ -5,6 +5,7 @@ import {
 	dismissSpec,
 	goneSpec,
 	lendSpec,
+	moveGate,
 	moveSpec,
 	notGoneSpec,
 	removeTagSpec,
@@ -49,6 +50,23 @@ describe('confirmFor Move', () => {
 
 	it('says item for one', () => {
 		expect(confirmFor(garage, [t('a', home)]).headline).toBe('1 item → Garage');
+	});
+});
+
+describe('moveGate', () => {
+	it('starts at once when nothing is unusual, "already there" included', () => {
+		expect(moveGate('garage', [t('a', home), t('b', home, 'garage')])).toBe('start');
+	});
+
+	it('asks when a loan ends, a gone item comes back or an item could not be re-read', () => {
+		expect(moveGate('garage', [t('a', home), t('b', lent)])).toBe('confirm');
+		expect(moveGate('garage', [t('a', gone)])).toBe('confirm');
+		expect(moveGate('garage', [{ ...t('a', home), unread: true }])).toBe('confirm');
+		expect(moveGate('garage', [t('a', undefined)])).toBe('confirm');
+	});
+
+	it('writes nothing when every item is already there', () => {
+		expect(moveGate('garage', [t('a', home, 'garage'), t('b', home, 'garage')])).toBe('nothing');
 	});
 });
 

@@ -79,11 +79,17 @@ describe('No photo', () => {
 		expect(mocks.addPhotos).toHaveBeenCalledWith([file], { photoFix: true });
 	});
 
-	it('touch: Take photo opens the camera', async () => {
+	it('touch: offers Camera and Gallery, and hands either choice to the workflow', async () => {
 		const { container } = setup({ problems: ['no_photo'], touch: true });
-		await screen.findByRole('button', { name: 'Take photo' });
-		const input = container.querySelector('input[type=file]') as HTMLInputElement;
-		expect(input.getAttribute('capture')).toBe('environment');
+		await screen.findByRole('button', { name: 'Camera' });
+		expect(screen.getByRole('button', { name: 'Gallery' })).toBeTruthy();
+
+		for (const input of container.querySelectorAll('input[type=file]')) {
+			const file = png();
+			await fireEvent.change(input, { target: { files: [file] } });
+			expect(mocks.addPhotos).toHaveBeenLastCalledWith([file], { photoFix: true });
+		}
+		expect(mocks.addPhotos).toHaveBeenCalledTimes(2);
 	});
 });
 

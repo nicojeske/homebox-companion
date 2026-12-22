@@ -7,11 +7,13 @@ const mocks = vi.hoisted(() => ({
 	setPrimaryAttachment: vi.fn(),
 	deleteAttachment: vi.fn(),
 	getThumbnail: vi.fn(),
+	device: { isTouch: false, isMouse: true },
 }));
 vi.mock('$lib/api/items', () => ({ items: mocks }));
 vi.mock('$lib/api', () => ({ items: mocks }));
 vi.mock('$lib/api/settings', () => ({ customFields: { list: vi.fn().mockResolvedValue([]) } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/stores/device.svelte', () => ({ device: mocks.device }));
 
 import { ApiError } from '$lib/api/client';
 import { locationStore } from '$lib/stores/locations.svelte';
@@ -68,7 +70,8 @@ function strip() {
 describe('the photo strip on the item card', () => {
 	beforeEach(() => {
 		itemDetailWorkflow.reset();
-		for (const mock of Object.values(mocks)) mock.mockReset();
+		for (const mock of Object.values(mocks)) if ('mockReset' in mock) mock.mockReset();
+		Object.assign(mocks.device, { isTouch: false, isMouse: true });
 		mocks.getThumbnail.mockImplementation(async (_item: string, id: string) => ({
 			url: `blob:${id}`,
 			revoke: () => {},
@@ -103,6 +106,13 @@ describe('the photo strip on the item card', () => {
 		await rerender({ item: itemDetailWorkflow.item!, photoUrl: null });
 		expect(within(strip()).getAllByRole('button')).toHaveLength(3);
 		expect(mocks.uploadAttachment).toHaveBeenCalledWith('i1', expect.any(File));
+	});
+
+	it('offers Camera and Gallery in the strip on touch', async () => {
+		Object.assign(mocks.device, { isTouch: true, isMouse: false });
+		await renderCard([photo('p1', true)]);
+		expect(within(strip()).getByRole('button', { name: 'Camera' })).toBeInTheDocument();
+		expect(within(strip()).getByRole('button', { name: 'Gallery' })).toBeInTheDocument();
 	});
 
 	it('adds a photo dropped on the card', async () => {

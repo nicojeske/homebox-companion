@@ -162,6 +162,19 @@
 				<span class="font-record text-call-number text-ink">{v.assetId}</span>
 			{/snippet}
 			<p class="pt-xs text-body">{v.why}</p>
+			{#if v.checkPrinter}
+				<p class="pt-xs text-label text-ink-faded">
+					It can't go on an item: the printer could hand the number out again. If the tag really
+					exists, check the Next tag number in the
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
+					<a
+						href="{resolveNavHref('/settings')}#settings-printer"
+						class="inline-block min-h-touch py-md font-semibold text-brass-ink underline"
+						>Printer settings</a
+					>.
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				</p>
+			{/if}
 			<div class="mt-md">
 				<Button variant="text" onclick={() => go(searchHref({ q: v.assetId }))}
 					>Search for it</Button

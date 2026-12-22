@@ -312,7 +312,7 @@ Both families must be self-hosted in production, with the font files bundled int
 
 A single-column phone layout, checked at 390px wide. Each screen has a fixed header (16px padding, with a Card Edge hairline below), one scrolling main column with a 14px gutter, and a fixed bottom tab bar of five equal columns. The centre slot of the tab bar holds the 62px brass scan disc, raised 30px above the bar.
 
-Section divider tabs set the vertical rhythm: 24px above each tab and 8px between its ledge and the content. Gaps between blocks are small and consistent: 8px between shortcut dividers and between chips, 10px between paired attention cards, and 12px between an entry's photo and its text. On Home, the attention cards sit two across and the shortcut dividers sit in one row of three. Destructive actions sit alone at the bottom of a page, 48px below the last block and behind a hairline.
+Section divider tabs set the vertical rhythm: 24px above each tab and 8px between its ledge and the content. Gaps between blocks are small and consistent: 8px between shortcut dividers and between chips, 10px between paired attention cards, and 12px between an entry's photo and its text. On Home, the attention cards sit two across and the shortcut dividers sit in one row of three. On the phone Home goes Search, the Resume cards (shelf scan and draft, when there is something to resume), Shortcuts, Recently added, Needs attention, Recent places. Destructive actions sit alone at the bottom of a page, 48px below the last block and behind a hairline.
 
 A task mode changes the frame, not the layout. The whole screen gets a 3px brass inset frame, and a brass taskbar under the header says what scans do now and offers Done.
 
@@ -384,7 +384,7 @@ The core object.
 - A filled Card Edge tab (30px tall, 7px top corners, 12px side padding, Libre Franklin 800 at 14px) standing on a 3px Card Edge ledge that runs the full width. It is always flush left and stays in place, never staggered. A count can follow the label in 12px Faded Ink ("Needs a look 1"). A drawer's guide words sit at the right end of the ledge in 12px Courier Prime, in Pencil.
 
 ### Shortcut dividers
-- One row of three tab dividers. Each has a card-stock body (at least 64px tall, 4px corners except the top left) and a small tab at the top left with an icon and a 12px Caption label (Move, Shelf, Print). The body names the action in Libre Franklin 700 at 14px ("Move things"). Typed detail goes underneath in 12.5px Courier Prime ("next 001-312").
+- One row of three tab dividers. Each has a card-stock body (at least 64px tall from 1024px and 44px on the phone, its labels on one line, 4px corners except the top left) and a small tab at the top left with an icon and a 12px Caption label (Move, Shelf, Print). The body names the action in Libre Franklin 700 at 14px ("Move things"). Typed detail goes underneath in 12.5px Courier Prime ("next 001-312").
 
 ### Drawer list
 - A card-stock container (4px corners, 2px by 12px padding) of entries divided by 1px Ruled Lines. Each entry has, in order:
@@ -411,7 +411,7 @@ The real-photo rule. A photo is the owner's own picture of the thing, so it is s
 - A card-stock block with a 1px dashed Pencil border and 4px corners. It holds a sentence naming the suspected problem, with the other item in bold, and a line button plus a text button.
 
 ### Bottom tabs and search
-- **Tab bar:** raised oak with a Card Edge hairline on top, and five columns at least 48px tall. Each tab has a 22px lucide icon and a 12px Caption label in Pencil, and the active tab turns brass. The centre slot holds the brass scan disc (62px). Badges are a cream count with 3px corners, or a 9px brass dot.
+- **Tab bar:** raised oak with a Card Edge hairline on top, and five columns at least 48px tall. Each tab has a 22px lucide icon and a 12px Caption label in Pencil, and the active tab turns brass. The centre slot holds the brass scan disc (62px). Badges are a cream count with 3px corners, or a 9px brass dot. The problem badge on a location page adds a 12px warning mark before its count.
 - **Bottom bar:** the main action of a task screen (Save, Find items, Submit all) on raised oak with a Card Edge hairline on top. On the phone it is fixed above the tab bar for the whole length of the page, and its foot reaches down behind the scan disc, so nothing shows between the two. The page's bottom padding follows its real height. From 1024px it is a bordered card with 4px corners, stuck to the foot of its column. A screen has at most one.
 - **Toast:** a cream slip (ink fill, oak text) 12px above the bottom bar, or above the scan disc where there is no bar, never on it. One shows at a time and a new one takes its place; only a toast with Undo stays for its full time, with the new one below it.
 - **Search field:** raised oak, a 1px Card Edge border, 6px corners and 50px tall, with a search icon, Faded Ink placeholder text and a "/" key hint.

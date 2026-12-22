@@ -158,24 +158,30 @@
 		{/if}
 		<ItemPhoto src={photo} alt="" size="entry" icon={photoIcon} />
 		<span class="min-w-0 flex-1">
-			<span class="line-clamp-2 font-record text-typed-entry text-ink">
-				{#if split}
-					<!-- The stretched pseudo-element makes the whole row the target, behind the path links. -->
-					<svelte:element
-						this={tag}
-						href={href || undefined}
-						type={tag === 'button' ? 'button' : undefined}
-						{onclick}
-						aria-current={selected ? 'true' : undefined}
-						class="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-brass-ink"
-						>{@render nameText()}</svelte:element
-					>
-				{:else}
-					{@render nameText()}
-				{/if}{#if quantity && quantity > 1}<span
-						class="ml-sm whitespace-nowrap rounded-tag bg-ink-faded px-[6px] py-px align-[2px] font-interface text-caption font-bold text-oak"
+			<!-- The pill sits beside the clamped name, so a long name never cuts it off. -->
+			<span class="flex items-baseline gap-sm">
+				<span class="line-clamp-2 min-w-0 font-record text-typed-entry text-ink">
+					{#if split}
+						<!-- The stretched pseudo-element makes the whole row the target, behind the path links. -->
+						<svelte:element
+							this={tag}
+							href={href || undefined}
+							type={tag === 'button' ? 'button' : undefined}
+							{onclick}
+							aria-current={selected ? 'true' : undefined}
+							class="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-brass-ink"
+							>{@render nameText()}</svelte:element
+						>
+					{:else}
+						{@render nameText()}
+					{/if}
+				</span>
+				{#if quantity && quantity > 1}
+					<span
+						class="shrink-0 whitespace-nowrap rounded-tag bg-ink-faded px-[6px] py-px font-interface text-caption font-bold text-oak"
 						>{quantity} pcs</span
-					>{/if}
+					>
+				{/if}
 			</span>
 			{#if sub || mark}
 				<!-- The mark sits outside the truncated text, so its outline is never clipped. -->

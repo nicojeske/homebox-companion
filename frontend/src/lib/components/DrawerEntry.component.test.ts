@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import DrawerEntry from './DrawerEntry.svelte';
 
 describe('DrawerEntry quantity', () => {
-	it('keeps the pill on one line', () => {
+	it('keeps the pill on one line, outside the clamped name that could cut it off', () => {
 		render(DrawerEntry, { name: 'Pens', quantity: 6 });
 		expect(screen.getByText('6 pcs')).toHaveClass('whitespace-nowrap');
+		expect(screen.getByText('6 pcs').closest('.line-clamp-2')).toBeNull();
 	});
 });
 

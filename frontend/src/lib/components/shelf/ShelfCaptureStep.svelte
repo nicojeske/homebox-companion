@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Camera, Check, Ellipsis, Images, MapPin, Plus, Search, X } from 'lucide-svelte';
-	import { entities } from '$lib/api/entities';
 	import { getConfig } from '$lib/api/settings';
 	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
@@ -15,20 +14,10 @@
 	import { addFiles, removeTilePhoto } from '$lib/shelf/capture';
 	import { splitNumber } from '$lib/shelf/review';
 	import { cardsOfTile } from '$lib/shelf/leftOut';
-	import { CaptureScan } from '$lib/shelf/captureScan.svelte';
-	import {
-		DEFAULT_LIMITS,
-		markTile,
-		pendingTiles,
-		photoCount,
-		removeTile,
-		setTileKind,
-		type CaptureLimits,
-	} from '$lib/shelf/tiles';
-	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
+	import { DEFAULT_LIMITS, pendingTiles, photoCount, type CaptureLimits } from '$lib/shelf/tiles';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
-	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+	import { shelfCapture } from '$lib/workflows/shelfCapture.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import TilePhoto from './TilePhoto.svelte';
 	import TilePrintTag from './TilePrintTag.svelte';
@@ -71,29 +60,7 @@
 	const menuFor = $derived(tiles.find((t) => t.id === menuTile) ?? null);
 	const photosFor = $derived(tiles.find((t) => t.id === photosTile) ?? null);
 
-	const capture = new CaptureScan({
-		lookups: {
-			get: (id) => entities.get(id),
-			holdersOf: (id) => entities.holdersOf(id),
-			nextTag: async () => {
-				await printerSettings.ensureLoaded();
-				return printerSettings.state?.next_tag_number ?? null;
-			},
-		},
-		record: () => shelfSession.record,
-		update: (change) => shelfSession.update(change),
-		setLocation: (id) => shelfSession.setLocation(id),
-		location: () => shelfSession.location,
-		pathOf: (id) => locationStore.pathOf(id),
-		notify: (message, undo) =>
-			showToast(
-				message,
-				'success',
-				UNDO_TOAST_MS,
-				undo ? { action: { label: 'Undo', run: undo } } : {}
-			),
-		warn: (message) => showToast(message, 'warning'),
-	});
+	const capture = shelfCapture.scan;
 	const notice = $derived(capture.notice);
 	const markedId = $derived(shelfSession.record?.marks.tile ?? null);
 
@@ -133,11 +100,7 @@
 	}
 
 	function toggleKind(id: string, kind: 'one' | 'several'): void {
-		let ok = true;
-		shelfSession.update((r) => {
-			ok = setTileKind(r, id, kind);
-		});
-		if (!ok) showToast('Remove the extra photos first: several things takes one photo.', 'warning');
+		shelfCapture.setKind(id, kind);
 		menuOpen = false;
 	}
 
@@ -158,11 +121,7 @@
 	}
 
 	function dropTile(tileId: string): void {
-		let photos: string[] = [];
-		shelfSession.update((r) => {
-			photos = removeTile(r, tileId);
-		});
-		void shelfSession.removePhotos(photos);
+		shelfCapture.dropTile(tileId);
 		dropAsk = null;
 		photosOpen = false;
 	}
@@ -296,7 +255,7 @@
 						type="button"
 						class="flex w-full items-center justify-center border-t border-ruled-line py-sm text-label text-brass-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
 						aria-label="Send scans to tile {i + 1}"
-						onclick={() => shelfSession.update((r) => void markTile(r, tile.id))}
+						onclick={() => shelfCapture.markTile(tile.id)}
 					>
 						Send scans here
 					</button>
@@ -406,7 +365,7 @@
 	taskLabel="Scanning a shelf"
 	currentId={shelfSession.location}
 	onpick={async (id) => {
-		await shelfSession.setLocation(id);
+		await shelfCapture.setLocation(id);
 		return true;
 	}}
 />

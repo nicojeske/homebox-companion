@@ -4,32 +4,19 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { ChevronRight, ImagePlus } from 'lucide-svelte';
-	import { entities } from '$lib/api/entities';
-	import { barcode as barcodeApi } from '$lib/api/barcode';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
-	import { markCard, markedCardId } from '$lib/shelf/cardMark';
-	import { ReviewScan } from '$lib/shelf/reviewScan.svelte';
-	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
+	import { markedCardId } from '$lib/shelf/cardMark';
 	import type { CardFormSession } from '$lib/workflows/shelfCardForm.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { locationStore } from '$lib/stores/locations.svelte';
-	import { showToast } from '$lib/stores/ui.svelte';
 	import { cardRows, itemsHeading, tileNotices } from '$lib/shelf/review';
-	import {
-		dismissExisting,
-		duplicateCards,
-		existingOf,
-		lookalikeOf,
-		sameThing,
-		keepSeparate,
-	} from '$lib/shelf/duplicates';
-	import { leaveOut, leftOutRows, putBack } from '$lib/shelf/leftOut';
+	import { duplicateCards, existingOf, lookalikeOf } from '$lib/shelf/duplicates';
+	import { leftOutRows } from '$lib/shelf/leftOut';
 	import { goToStep } from '$lib/shelf/navigate';
-	import { removeTile } from '$lib/shelf/tiles';
-	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
-	import { shelfAnalysis } from '$lib/workflows/shelfAnalysis.svelte';
 	import { shelfDuplicates } from '$lib/workflows/shelfDuplicates.svelte';
+	import { shelfAnalysis } from '$lib/workflows/shelfAnalysis.svelte';
+	import { shelfReview } from '$lib/workflows/shelfReview.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import ShelfCardRow from './ShelfCardRow.svelte';
 	import ShelfSubmitBar from './ShelfSubmitBar.svelte';
@@ -39,7 +26,6 @@
 	import ShelfThisIsItSheet from './ShelfThisIsItSheet.svelte';
 	import DuplicateSheet from '$lib/components/quick-add/DuplicateSheet.svelte';
 	import { shelfThisIsIt } from '$lib/workflows/shelfThisIsIt.svelte';
-	import type { DuplicateCandidate } from '$lib/api/items';
 	import TilePhoto from './TilePhoto.svelte';
 
 	/**
@@ -63,28 +49,7 @@
 	let formSession: CardFormSession | null = null;
 	const markedId = $derived(record ? markedCardId(record) : null);
 
-	const review = new ReviewScan({
-		lookups: {
-			get: (id) => entities.get(id),
-			holdersOf: (id) => entities.holdersOf(id),
-			nextTag: async () => {
-				await printerSettings.ensureLoaded();
-				return printerSettings.state?.next_tag_number ?? null;
-			},
-		},
-		record: () => shelfSession.record,
-		update: (change) => shelfSession.update(change),
-		pathOf: (id) => locationStore.pathOf(id),
-		lookup: (gtin) => barcodeApi.lookup(gtin),
-		notify: (message, undo) =>
-			showToast(
-				message,
-				'success',
-				UNDO_TOAST_MS,
-				undo ? { action: { label: 'Undo', run: undo } } : {}
-			),
-		warn: (message) => showToast(message, 'warning'),
-	});
+	const review = shelfReview.scan;
 	const notice = $derived(review.notice);
 
 	onMount(() =>
@@ -107,94 +72,15 @@
 		if (record) shelfDuplicates.watch(duplicateCards(record));
 	});
 
-	/** Same thing: leaves this card out as "same as card n"; Undo is Put back. */
-	function same(cardId: string, earlierId: string): void {
-		let done = false;
-		shelfSession.update((r) => {
-			done = sameThing(r, cardId, earlierId);
-		});
-		if (!done) return;
-		showToast('Left out as the same thing.', 'success', UNDO_TOAST_MS, {
-			action: { label: 'Undo', run: () => put(cardId) },
-		});
-	}
-
 	/** The "+n more" list of a card's existing candidates. */
-	let moreFor = $state<string | null>(null);
 	const moreCandidates = $derived(
-		moreFor && record ? (existingOf(record, shelfDuplicates.results, moreFor)?.all ?? []) : []
+		shelfReview.moreFor && record
+			? (existingOf(record, shelfDuplicates.results, shelfReview.moreFor)?.all ?? [])
+			: []
 	);
 
-	async function thisIsIt(cardId: string, candidate: DuplicateCandidate): Promise<void> {
-		moreFor = null;
-		await shelfThisIsIt.begin(cardId, candidate);
-	}
-
-	/** Apply on Submit all: the card goes to Left out; Undo is Put back. */
-	function applyThisIsIt(): void {
-		const cardId = shelfThisIsIt.cardId;
-		if (!cardId || !shelfThisIsIt.apply()) return;
-		showToast('Left out: it will update the item you already have.', 'success', UNDO_TOAST_MS, {
-			action: { label: 'Undo', run: () => put(cardId) },
-		});
-	}
-
-	/** It's another one: the warning clears for these items; nothing else is stored. */
-	function another(cardId: string): void {
-		moreFor = null;
-		shelfSession.update((r) => {
-			const found = existingOf(r, shelfDuplicates.results, cardId);
-			if (found)
-				dismissExisting(
-					r,
-					cardId,
-					found.all.map((c) => c.id)
-				);
-		});
-	}
-
-	function two(cardId: string, earlierId: string): void {
-		shelfSession.update((r) => keepSeparate(r, cardId, earlierId));
-	}
-
-	async function retry(tileId: string): Promise<void> {
-		const result = await shelfAnalysis.retry(tileId);
-		if (result === 'failed') showToast("That tile still couldn't be read.", 'warning');
-	}
-
-	function setName(cardId: string, name: string): void {
-		shelfSession.update((r) => {
-			const card = r.cards.find((c) => c.id === cardId);
-			if (card) card.form.fields.name = { value: name, source: null, pills: [] };
-		});
-	}
-
 	async function retryPhotos(cardId: string): Promise<void> {
-		if ((await shelfSubmit.retryPhotos(cardId)) === 'done') await openDone();
-	}
-
-	/** × on a card: it goes to Left out as "removed", with an Undo toast. */
-	function leaveCardOut(cardId: string): void {
-		let left = false;
-		shelfSession.update((r) => {
-			left = leaveOut(r, cardId);
-		});
-		if (!left) return;
-		showToast('Left out.', 'success', UNDO_TOAST_MS, {
-			action: { label: 'Undo', run: () => put(cardId) },
-		});
-	}
-
-	function put(cardId: string): void {
-		shelfSession.update((r) => void putBack(r, cardId));
-	}
-
-	function remove(tileId: string): void {
-		let photos: string[] = [];
-		shelfSession.update((r) => {
-			photos = removeTile(r, tileId);
-		});
-		void shelfSession.removePhotos(photos);
+		if (await shelfReview.retryPhotos(cardId)) await openDone();
 	}
 </script>
 
@@ -221,10 +107,12 @@
 							variant="line"
 							size="sm"
 							loading={shelfAnalysis.retrying.includes(notice.tileId)}
-							onclick={() => void retry(notice.tileId)}>Retry</Button
+							onclick={() => void shelfReview.retryTile(notice.tileId)}>Retry</Button
 						>
 					{/if}
-					<Button variant="line" size="sm" onclick={() => remove(notice.tileId)}>Remove</Button>
+					<Button variant="line" size="sm" onclick={() => shelfReview.removeTile(notice.tileId)}
+						>Remove</Button
+					>
 				</li>
 			{/each}
 		</ul>
@@ -286,19 +174,19 @@
 					{row}
 					{lookalike}
 					{existing}
-					onthisisit={() => existing && void thisIsIt(row.id, existing.candidate)}
-					onanother={() => another(row.id)}
-					onmore={() => (moreFor = row.id)}
+					onthisisit={() => existing && void shelfReview.thisIsIt(row.id, existing.candidate)}
+					onanother={() => shelfReview.dismissExisting(row.id)}
+					onmore={() => (shelfReview.moreFor = row.id)}
 					marked={row.id === markedId}
-					onmark={() => shelfSession.update((r) => void markCard(r, row.id))}
+					onmark={() => shelfReview.markCard(row.id)}
 					adding={shelfSubmit.currentId === row.id}
 					retryingPhotos={shelfSubmit.retrying.includes(row.id)}
 					onopen={() => (openCard = row.id)}
-					onleaveout={() => leaveCardOut(row.id)}
-					onname={(name) => setName(row.id, name)}
+					onleaveout={() => shelfReview.leaveCardOut(row.id)}
+					onname={(name) => shelfReview.setName(row.id, name)}
 					onretryphotos={() => void retryPhotos(row.id)}
-					onsame={() => lookalike && same(row.id, lookalike.cardId)}
-					ontwo={() => lookalike && two(row.id, lookalike.cardId)}
+					onsame={() => lookalike && shelfReview.sameThing(row.id, lookalike.cardId)}
+					ontwo={() => lookalike && shelfReview.keepSeparate(row.id, lookalike.cardId)}
 				/>
 			{/each}
 		</ul>
@@ -357,7 +245,9 @@
 							{/if}
 						</span>
 						{#if !entry.updated}
-							<Button variant="line" size="sm" onclick={() => put(entry.id)}>Put back</Button>
+							<Button variant="line" size="sm" onclick={() => shelfReview.putBack(entry.id)}
+								>Put back</Button
+							>
 						{/if}
 					</li>
 				{/each}
@@ -368,17 +258,21 @@
 	<ShelfSubmitBar />
 </div>
 
-<ShelfThisIsItSheet flow={shelfThisIsIt} onapply={applyThisIsIt} />
+<ShelfThisIsItSheet flow={shelfThisIsIt} onapply={() => shelfReview.applyThisIsIt()} />
 
 <DuplicateSheet
-	open={moreFor !== null}
+	open={shelfReview.moreFor !== null}
 	candidates={moreCandidates}
-	onanother={() => moreFor && another(moreFor)}
+	onanother={() => shelfReview.moreFor && shelfReview.dismissExisting(shelfReview.moreFor)}
 	onjustopen={(c) => void goto(resolve('/items/[id]', { id: c.id }))}
-	onclose={() => (moreFor = null)}
+	onclose={() => (shelfReview.moreFor = null)}
 >
 	{#snippet action(candidate)}
-		<Button variant="line" size="sm" onclick={() => moreFor && void thisIsIt(moreFor, candidate)}
+		<Button
+			variant="line"
+			size="sm"
+			onclick={() =>
+				shelfReview.moreFor && void shelfReview.thisIsIt(shelfReview.moreFor, candidate)}
 			>This is it</Button
 		>
 	{/snippet}

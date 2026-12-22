@@ -17,6 +17,12 @@ import { createLogger } from '$lib/utils/logger';
 
 const log = createLogger({ prefix: 'ShelfSession' });
 
+/** The shelf (or any location) as the scan flow carries it: its id and full path. */
+export interface ShelfPlace {
+	id: string;
+	path: string;
+}
+
 export type ShelfStep = 'location' | 'capture' | 'review';
 export const SHELF_STEPS: readonly ShelfStep[] = ['location', 'capture', 'review'];
 

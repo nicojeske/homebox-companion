@@ -9,7 +9,7 @@
  * chip), the rest are "+ Tag" offers; the default Tag from field preferences is added last.
  */
 import type { BarcodeLookup } from '$lib/api/barcode';
-import type { ShelfCardRecord, ShelfTileRecord } from '$lib/services/shelfSessionStore';
+import type { ShelfCardRecord, ShelfPlace, ShelfTileRecord } from '$lib/services/shelfSessionStore';
 import type { DetectedItem } from '$lib/types';
 import type { TagLike } from '$lib/utils/tagMatch';
 import { aiTagNames, answerFields, filledCustomFields } from '$lib/workflows/quickAddAi.svelte';
@@ -18,7 +18,7 @@ import { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
 export interface CardContext {
 	tile: ShelfTileRecord;
 	/** The shelf the cards go to. */
-	location: { id: string; path: string };
+	location: ShelfPlace;
 	/** The tile barcode's lookup, when there was one (a hit also went to the AI as context). */
 	lookup: BarcodeLookup | null;
 	/** The Tags that exist in Homebox. */

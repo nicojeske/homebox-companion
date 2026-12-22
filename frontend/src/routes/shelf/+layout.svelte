@@ -10,7 +10,7 @@
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { decideEntry, previousStep, shelfPath, stepOfPath } from '$lib/shelf/entry';
-	import { goToStep } from '$lib/shelf/navigate';
+	import { goToStep, startNewSession } from '$lib/shelf/navigate';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { locationStore } from '$lib/stores/locations.svelte';
@@ -117,13 +117,9 @@
 
 	async function startNew(): Promise<void> {
 		const preset = choicePreset;
-		// The choice stays up until the new session stands: with it gone, the URL effect below
+		// The choice stays up until the new session stands: with it gone, the URL effect above
 		// would see no session and send the page back to Location.
-		await shelfSession.discard();
-		if (preset && routeStep !== 'location') {
-			await shelfSession.start(preset, 'capture');
-			await goToStep('capture', { replace: true });
-		}
+		await startNewSession(preset, routeStep === 'location');
 		choicePreset = null;
 	}
 

@@ -18,7 +18,7 @@ import { entities } from '$lib/api/entities';
 import { vision } from '$lib/api/vision';
 import type { FieldsSession } from '$lib/components/quick-add/fieldsSession';
 import { splitCards, replaceCard } from '$lib/shelf/cardSplit';
-import type { ShelfCardCrop, ShelfCardRecord } from '$lib/services/shelfSessionStore';
+import type { ShelfCardCrop, ShelfCardRecord, ShelfPlace } from '$lib/services/shelfSessionStore';
 import type { DetectedItem, MergeItem, ThumbnailTransform } from '$lib/types';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 import { locationStore } from '$lib/stores/locations.svelte';
@@ -48,7 +48,7 @@ export interface CardFormDeps {
 	/** What the card is about: a several-things card's AI runs get its name as context. */
 	kind: 'one' | 'several';
 	/** The shelf location: where a card whose Location was cleared goes back to. */
-	shelf(): { id: string; path: string } | null;
+	shelf(): ShelfPlace | null;
 	photos: {
 		load(id: string): Promise<Blob | null>;
 		add(blob: Blob): Promise<string>;

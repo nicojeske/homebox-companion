@@ -36,6 +36,7 @@ export async function classifyLocationStepCode(
 			nextTag: lookups.nextTag ?? (async () => null),
 			heldInSession: () => null,
 		});
+		if ('notForTask' in found) return found;
 		switch (found.kind) {
 			case 'location':
 				return { locationId: found.locationId };

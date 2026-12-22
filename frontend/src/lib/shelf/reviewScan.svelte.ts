@@ -17,16 +17,14 @@
 import type { HolderRef } from '$lib/api/entities';
 import type { BarcodeLookup } from '$lib/api/barcode';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
-import { classifyShelfCode, type ShelfCodeLookups } from '$lib/scan/shelfCode';
+import type { ShelfCodeLookups } from '$lib/scan/shelfCode';
 import type { ShelfCardRecord, ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { advanceMark, markedCardId } from './cardMark';
+import { ShelfScanDispatch, type ShelfScanNotice } from './scanDispatch.svelte';
 
-export type ReviewNotice =
-	| { kind: 'held'; assetId: string; holder: HolderRef }
-	| { kind: 'heldInSession'; assetId: string; holderId: string; position: number }
-	| { kind: 'refused'; message: string };
+export type ReviewNotice = ShelfScanNotice;
 
 export interface ReviewScanDeps {
 	lookups: Omit<ShelfCodeLookups, 'heldInSession'>;
@@ -43,64 +41,47 @@ export interface ReviewScanDeps {
 type Saved = { cardId: string; form: ShelfCardRecord['form']; mark: string | null };
 
 export class ReviewScan {
-	#notice = $state<ReviewNotice | null>(null);
+	readonly #dispatch: ShelfScanDispatch;
 	/** The newest lookup per card: an older answer, or one for a replaced code, is dropped. */
 	#runs: Record<string, number> = {};
 
-	constructor(private readonly deps: ReviewScanDeps) {}
+	constructor(private readonly deps: ReviewScanDeps) {
+		this.#dispatch = new ShelfScanDispatch({
+			noun: 'card',
+			lookups: deps.lookups,
+			heldByOther: (assetId) => this.#heldByOther(assetId),
+			position: (id) => this.#position(id),
+			location: (id) => this.#location(id),
+			barcode: (gtin) => this.#barcode(gtin),
+			number: (assetId, from) => this.#number(assetId, from),
+			moveHere: (notice) => this.#moveHere(notice),
+			warn: (message) => deps.warn(message),
+		});
+	}
 
 	get notice(): ReviewNotice | null {
-		return this.#notice;
+		return this.#dispatch.notice;
 	}
 
 	clearNotice(): void {
-		this.#notice = null;
+		this.#dispatch.clearNotice();
 	}
 
-	async onCode(code: ScannedCode): Promise<TaskOutcome> {
-		const found = await classifyShelfCode(code, {
-			...this.deps.lookups,
-			heldInSession: (assetId) => this.#heldByOther(assetId),
-		});
-		if ('notForTask' in found) return found;
-		switch (found.kind) {
-			case 'location':
-				return this.#location(found.locationId);
-			case 'barcode':
-				return this.#barcode(found.gtin);
-			case 'spare':
-				this.#notice = null;
-				return this.#number(found.assetId);
-			case 'held':
-				this.#notice = { kind: 'held', assetId: found.assetId, holder: found.holder };
-				this.deps.warn(`Already on ${found.holder.name}`);
-				return false;
-			case 'heldInSession': {
-				const position = this.#position(found.holderId);
-				this.#notice = { ...found, position };
-				this.deps.warn(`Already on card ${position}`);
-				return false;
-			}
-			case 'refused':
-				this.#notice = { kind: 'refused', message: found.message };
-				this.deps.warn(found.message);
-				return false;
-		}
+	onCode(code: ScannedCode): Promise<TaskOutcome> {
+		return this.#dispatch.onCode(code);
 	}
 
 	/** Move tag here: the blocked tag goes on the marked card; the old holder changes on Submit all. */
 	moveTagHere(): void {
-		const notice = this.#notice;
-		if (notice?.kind !== 'held') return;
-		this.#notice = null;
-		this.#number(notice.assetId, notice.holder);
+		this.#dispatch.moveTagHere();
 	}
 
 	/** Move here: the tag leaves the other card and goes on the marked one. */
 	moveHere(): void {
-		const notice = this.#notice;
-		if (notice?.kind !== 'heldInSession') return;
-		this.#notice = null;
+		this.#dispatch.moveHere();
+	}
+
+	#moveHere(notice: Extract<ReviewNotice, { kind: 'heldInSession' }>): void {
 		const marked = this.#markedId();
 		if (!marked) return;
 		const saved = [this.#save(marked), this.#save(notice.holderId)];

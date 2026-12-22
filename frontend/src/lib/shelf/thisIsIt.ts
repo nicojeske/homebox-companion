@@ -5,6 +5,7 @@
  */
 import type {
 	ShelfCardRecord,
+	ShelfPlace,
 	ShelfLeftOutRecord,
 	ShelfSessionRecord,
 } from '$lib/services/shelfSessionStore';
@@ -19,7 +20,7 @@ import type { ItemDetail } from '$lib/types';
 /** The checklist of what the card gives `item`: the card's photos, tag, fields and location. */
 export function planForCard(
 	card: ShelfCardRecord,
-	shelf: { id: string; path: string },
+	shelf: ShelfPlace,
 	item: ItemDetail
 ): ThisIsItLine[] {
 	const form = new QuickAddForm();

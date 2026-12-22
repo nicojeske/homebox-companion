@@ -24,6 +24,7 @@ import { items, type QuickAddRequest, type QuickAddResult } from '$lib/api/items
 import { refreshAfterItemWrite } from '$lib/services/itemStateChange';
 import type {
 	ShelfCardRecord,
+	ShelfPlace,
 	ShelfCardSubmit,
 	ShelfSessionRecord,
 } from '$lib/services/shelfSessionStore';
@@ -94,7 +95,7 @@ export interface SubmitDeps {
 }
 
 export interface DoneSummary {
-	location: { id: string; path: string };
+	location: ShelfPlace;
 	added: { id: string; name: string }[];
 	updated: { id: string; name: string }[];
 	/** Added items that carry a tag number. */

@@ -69,6 +69,7 @@ export class ShelfReview {
 			lookup: (gtin) => barcodeApi.lookup(gtin),
 			notify: (message, undo) => this.#deps.toast(message, undo),
 			warn: (message) => this.#deps.warn(message),
+			asking: () => this.moreFor !== null || shelfThisIsIt.open || shelfThisIsIt.loading,
 		});
 	}
 

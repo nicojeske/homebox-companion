@@ -20,7 +20,7 @@
 
 	/**
 	 * Review's bottom bar (spec #46, #171): Submit all n with progress ("Adding 4 of 12…"), the
-	 * blockers line above it ("2 need a look before Submit all (Likely duplicate, No name)"),
+	 * blockers line above it ("2 need a look before Submit all (No name, Tile without items)"),
 	 * "k failed · Retry failed" after a run that had failures, and Done when every item exists
 	 * or the failed cards were left out; a card with photos owed keeps its own Retry and holds Done back. Print n (#179)
 	 * sits beside it: it numbers the untagged cards in list order; the numbers show on the cards.
@@ -68,7 +68,7 @@
 	}
 </script>
 
-{#if state && (state.included.length > 0 || state.haveWaiting.length > 0 || state.allAdded)}
+{#if state && (state.included.length > 0 || state.haveWaiting.length > 0 || state.needLook > 0 || state.allAdded)}
 	<BottomBar class="space-y-xs font-interface">
 		{#if shelfDuplicates.failed && !shelfSubmit.running}
 			<p class="flex items-center justify-center gap-sm text-caption text-ink-faded" role="status">
@@ -92,22 +92,26 @@
 		{/if}
 		<ShelfPrintRun service={shelfPrintN} />
 		<div class="flex gap-sm">
-			<Button
-				variant="line"
-				disabled={shelfSubmit.running || shelfPrintN.printing || untagged === 0}
-				loading={shelfPrintN.printing}
-				onclick={printN}
-			>
-				<Printer size={18} aria-hidden="true" />
-				<span class="whitespace-nowrap">{untagged === 0 ? 'All tagged' : `Print ${untagged}`}</span>
-			</Button>
+			{#if state.included.length > 0}
+				<Button
+					variant="line"
+					disabled={shelfSubmit.running || shelfPrintN.printing || untagged === 0}
+					loading={shelfPrintN.printing}
+					onclick={printN}
+				>
+					<Printer size={18} aria-hidden="true" />
+					<span class="whitespace-nowrap"
+						>{untagged === 0 ? 'All tagged' : `Print ${untagged}`}</span
+					>
+				</Button>
+			{/if}
 			<Button
 				variant="primary"
 				full
 				loading={shelfSubmit.running}
 				disabled={shelfSubmit.running ||
 					shelfPrintN.printing ||
-					(!allAdded && state.blocked.length > 0) ||
+					(!allAdded && state.needLook > 0) ||
 					(allAdded && !finished)}
 				onclick={() => void go()}
 			>
@@ -118,7 +122,7 @@
 				{:else if failed > 0}
 					Retry failed
 				{:else}
-					Submit all {total}
+					Submit all{total > 0 ? ` ${total}` : ''}
 				{/if}
 			</Button>
 		</div>

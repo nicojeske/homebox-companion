@@ -1,10 +1,11 @@
 /**
  * What Review's card list shows (spec #46, #170), as plain data over the session record: the
- * rows (tile order, the AI's order inside a tile) and the notices for tiles that failed or found
- * nothing. The components only draw these.
+ * rows (tile order, the AI's order inside a tile) and the rows of the tiles that gave no items
+ * (#205). The components only draw these.
  */
 import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import { cardBlockers, photoIssueText, type BlockerKind } from './submit';
+import { isOpenTile } from './tiles';
 
 export interface CardRow {
 	id: string;
@@ -59,18 +60,40 @@ export function cardRows(
 	});
 }
 
-export interface TileNotice {
+/** A tile without items as Review's list shows it. */
+export interface OpenTileRow {
 	tileId: string;
 	/** The tile's place on Capture (1-based): "Tile 4". */
 	position: number;
-	kind: 'failed' | 'empty';
+	kind: 'failed' | 'empty' | 'unread';
+	/** "Tile 4 couldn't be read". */
+	title: string;
+	/** Why it couldn't be read, when that is known. */
+	reason: string | null;
+	photoId: string | null;
 }
 
-/** Tiles Review has to say something about, in tile order. */
-export function tileNotices(record: ShelfSessionRecord): TileNotice[] {
-	return record.tiles.flatMap((tile, i) =>
-		tile.outcome ? [{ tileId: tile.id, position: i + 1, kind: tile.outcome }] : []
-	);
+const OPEN_TILE_TITLES: Record<OpenTileRow['kind'], (position: number) => string> = {
+	failed: (n) => `Tile ${n} couldn't be read`,
+	empty: (n) => `Tile ${n}: nothing found`,
+	unread: (n) => `Tile ${n} hasn't been read yet`,
+};
+
+/** Tiles that gave no items (failed, nothing found, never read), in tile order. */
+export function openTileRows(record: ShelfSessionRecord): OpenTileRow[] {
+	return record.tiles.flatMap((tile, i) => {
+		if (!isOpenTile(tile)) return [];
+		const position = i + 1;
+		const kind = tile.outcome ?? 'unread';
+		return {
+			tileId: tile.id,
+			position,
+			kind,
+			title: OPEN_TILE_TITLES[kind](position),
+			reason: tile.reason ?? null,
+			photoId: tile.photoIds[0] ?? null,
+		};
+	});
 }
 
 /** A tag number as the card sets it: "001-281" is `001` over `281`. */
@@ -82,5 +105,6 @@ export function splitNumber(number: string): { head: string; tail: string } {
 }
 
 export function itemsHeading(count: number): string {
+	if (count === 0) return 'No items yet';
 	return `${count} ${count === 1 ? 'item' : 'items'}`;
 }

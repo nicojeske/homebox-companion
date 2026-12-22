@@ -21,6 +21,11 @@ export function newTile(id: string, photoId: string): ShelfTileRecord {
 	return { id, photoIds: [photoId], kind: 'one', number: null, barcode: null, analysed: false };
 }
 
+function clearOutcome(tile: ShelfTileRecord): void {
+	delete tile.outcome;
+	delete tile.reason;
+}
+
 /** Photos in all, across every tile. */
 export function photoCount(record: ShelfSessionRecord): number {
 	return record.tiles.reduce((n, t) => n + t.photoIds.length, 0);
@@ -61,7 +66,7 @@ export function addPhotoToTile(
 	const tile = record.tiles.find((t) => t.id === tileId);
 	if (!tile || tile.kind !== 'one' || tile.analysed) return false;
 	tile.photoIds.push(photoId);
-	delete tile.outcome; // a failed tile that changed is new to Find items again
+	clearOutcome(tile); // a failed tile that changed is new to Find items again
 	return true;
 }
 
@@ -106,7 +111,7 @@ export function setTileKind(
 	if (kind === tile.kind) return true;
 	if (kind === 'several' && tile.photoIds.length > 1) return false;
 	tile.kind = kind;
-	delete tile.outcome;
+	clearOutcome(tile);
 	if (kind === 'several') {
 		tile.number = null;
 		tile.barcode = null;
@@ -174,6 +179,30 @@ export function pendingTiles(record: ShelfSessionRecord): ShelfTileRecord[] {
 	return record.tiles.filter((t) => !t.analysed);
 }
 
+/**
+ * Tiles that gave no items yet: the read failed, found nothing, or never happened. Each waits on
+ * Review until it is read with success, added by hand or removed; its photos are on no card.
+ */
+export function openTiles(record: ShelfSessionRecord): ShelfTileRecord[] {
+	return record.tiles.filter(isOpenTile);
+}
+
+export function isOpenTile(tile: ShelfTileRecord): boolean {
+	return !!tile.outcome || !tile.analysed;
+}
+
+/**
+ * A tile as its card is built from it: without its tag number when a card took that number in
+ * the meantime (scanned on Review while the tile waited there).
+ */
+export function tileForCard(record: ShelfSessionRecord, tile: ShelfTileRecord): ShelfTileRecord {
+	const cards = [...record.cards, ...record.leftOut.map((e) => e.card)];
+	const taken =
+		tile.number !== null &&
+		cards.some((c) => c.tileId !== tile.id && c.form.fields.assetTag?.value.trim() === tile.number);
+	return { ...tile, ...(taken ? { number: null, moveFrom: null } : {}) };
+}
+
 /** What Capture's bar does: read the unread tiles, or lead back to Review (`items` cards). */
 export type CaptureBar = { kind: 'find'; tiles: number } | { kind: 'back'; items: number };
 
@@ -203,22 +232,27 @@ export function placeCards(
 	record.cards = rest;
 }
 
-/** Records what reading a tile came to: its cards, or none (nothing found) or a failure. */
+/**
+ * Records what reading a tile came to: its cards, none (nothing found), or a failure and why. A
+ * failed tile is unread again, also one that had found nothing before.
+ */
 export function setTileResult(
 	record: ShelfSessionRecord,
 	tileId: string,
-	result: { cards: readonly ShelfCardRecord[] } | { failed: true }
+	result: { cards: readonly ShelfCardRecord[] } | { failed: true; reason?: string }
 ): void {
 	const tile = record.tiles.find((t) => t.id === tileId);
 	if (!tile) return;
+	clearOutcome(tile);
 	if ('failed' in result) {
+		tile.analysed = false;
 		tile.outcome = 'failed';
+		if (result.reason) tile.reason = result.reason;
 		return;
 	}
 	placeCards(record, tileId, result.cards);
 	tile.analysed = true;
 	if (result.cards.length === 0) tile.outcome = 'empty';
-	else delete tile.outcome;
 }
 
 /**
@@ -234,4 +268,26 @@ export function removeTile(record: ShelfSessionRecord, tileId: string): string[]
 	record.leftOut = record.leftOut.filter((e) => e.card.tileId !== tileId);
 	if (record.marks.tile === tileId) markNewestOneThing(record);
 	return unreferenced(record, tile.photoIds);
+}
+
+/** Undo of Remove on a tile without items: it stands where it was, with its photos and codes. */
+export interface RemovedTile {
+	tile: ShelfTileRecord;
+	index: number;
+	/** The tile was the marked one. */
+	marked: boolean;
+}
+
+/** Puts a removed tile back; a tag that went onto another tile since is not put back twice. */
+export function restoreTile(
+	record: ShelfSessionRecord,
+	{ tile, index, marked }: RemovedTile
+): void {
+	if (record.tiles.some((t) => t.id === tile.id)) return;
+	const taken = tile.number !== null && record.tiles.some((t) => t.number === tile.number);
+	record.tiles.splice(index, 0, {
+		...tile,
+		...(taken ? { number: null, moveFrom: null } : {}),
+	});
+	if (marked) record.marks.tile = tile.id;
 }

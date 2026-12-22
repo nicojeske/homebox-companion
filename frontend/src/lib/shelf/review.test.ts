@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newSessionRecord, type ShelfCardRecord } from '$lib/services/shelfSessionStore';
-import { cardRows, itemsHeading, splitNumber, tileNotices } from './review';
+import { cardRows, itemsHeading, openTileRows, splitNumber } from './review';
 import { addTile, setTileResult } from './tiles';
 
 const card = (id: string, over: Record<string, unknown> = {}): ShelfCardRecord => ({
@@ -57,20 +57,33 @@ describe('review', () => {
 		expect(cardRows(r, (id) => (id === 'other' ? 'Attic › Box' : null))[0].pin).toBe('Attic › Box');
 	});
 
-	it('notices name failed and empty tiles by their place on Capture', () => {
+	it('tiles without items are rows with place, photo, what happened and why', () => {
 		const r = newSessionRecord('loc', 'review', 0);
-		const ids = ['a', 'b', 'c', 'd'].map((p) => addTile(r, p).id);
-		setTileResult(r, ids[1], { failed: true });
+		const ids = ['a', 'b', 'c', 'd', 'e'].map((p) => addTile(r, p).id);
+		setTileResult(r, ids[0], { cards: [card('x')] });
+		setTileResult(r, ids[1], { failed: true, reason: 'No connection' });
 		setTileResult(r, ids[3], { cards: [] });
-		expect(tileNotices(r)).toEqual([
-			{ tileId: ids[1], position: 2, kind: 'failed' },
-			{ tileId: ids[3], position: 4, kind: 'empty' },
+		setTileResult(r, ids[4], { failed: true });
+		expect(openTileRows(r)).toMatchObject([
+			{
+				tileId: ids[1],
+				position: 2,
+				kind: 'failed',
+				title: "Tile 2 couldn't be read",
+				reason: 'No connection',
+				photoId: 'b',
+			},
+			{ position: 3, kind: 'unread', title: "Tile 3 hasn't been read yet", reason: null },
+			{ position: 4, kind: 'empty', title: 'Tile 4: nothing found', photoId: 'd' },
+			// Stored before the reason was kept.
+			{ position: 5, kind: 'failed', reason: null },
 		]);
 	});
 
 	it('splits a number and words the heading', () => {
 		expect(splitNumber('001-281')).toEqual({ head: '001', tail: '281' });
 		expect(splitNumber('999')).toEqual({ head: '', tail: '999' });
+		expect(itemsHeading(0)).toBe('No items yet');
 		expect(itemsHeading(1)).toBe('1 item');
 		expect(itemsHeading(3)).toBe('3 items');
 	});

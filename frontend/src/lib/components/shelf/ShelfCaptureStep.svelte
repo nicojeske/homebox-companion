@@ -15,7 +15,13 @@
 	import { addFiles, removeTilePhoto } from '$lib/shelf/capture';
 	import { itemsHeading } from '$lib/shelf/review';
 	import { cardsOfTile } from '$lib/shelf/leftOut';
-	import { captureBar, DEFAULT_LIMITS, photoCount, type CaptureLimits } from '$lib/shelf/tiles';
+	import {
+		captureBar,
+		DEFAULT_LIMITS,
+		markedTile,
+		photoCount,
+		type CaptureLimits,
+	} from '$lib/shelf/tiles';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { shelfCapture } from '$lib/workflows/shelfCapture.svelte';
@@ -64,7 +70,7 @@
 
 	const capture = shelfCapture.scan;
 	const notice = $derived(capture.notice);
-	const markedId = $derived(shelfSession.record?.marks.tile ?? null);
+	const markedId = $derived(shelfSession.record ? markedTile(shelfSession.record)?.id : null);
 
 	async function openHolder(id: string, isLocation: boolean): Promise<void> {
 		if (isLocation) {
@@ -172,10 +178,12 @@
 					</Button>
 				</span>
 			{:else if notice.kind === 'heldInSession'}
-				Already on tile {notice.position}
-				<span class="mt-xs flex flex-wrap gap-sm">
-					<Button variant="line" size="sm" onclick={() => capture.moveHere()}>Move here</Button>
-				</span>
+				Already on {notice.place}
+				{#if notice.canMove}
+					<span class="mt-xs flex flex-wrap gap-sm">
+						<Button variant="line" size="sm" onclick={() => capture.moveHere()}>Move here</Button>
+					</span>
+				{/if}
 			{:else}
 				{notice.message}
 			{/if}

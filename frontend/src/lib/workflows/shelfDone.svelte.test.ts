@@ -26,9 +26,9 @@ function setup() {
 			if (failing.has(id)) throw new Error('offline');
 			return { ...server[id] };
 		}),
-		print: async (targets, onsettled, count) => {
+		print: async (read, onsettled, count) => {
 			settle = () => onsettled([]);
-			printed.push({ targets: [...(await targets)], count });
+			printed.push({ targets: [...(await read())], count });
 		},
 	});
 	return { done, server, failing, printed, settle: () => settle?.() };
@@ -61,6 +61,21 @@ describe('ShelfDone', () => {
 		expect(t.printed).toEqual([
 			{ targets: [{ id: 'a', name: 'Saw', photoId: 'pa', assetId: '000-000' }], count: 1 },
 		]);
+	});
+
+	it('with more than one run can print, prints the first 100 and offers the rest again', async () => {
+		const t = setup();
+		const added = Array.from({ length: 130 }, (_, i) => ({ id: `n${i}`, name: `N${i}` }));
+		for (const { id, name } of added) t.server[id] = { name, assetId: null, thumbnailId: null };
+		const many = { ...summary, added };
+		await t.done.load(many);
+		expect(t.done.nextPrint(many)).toHaveLength(100);
+		await t.done.printTags(many);
+		expect(t.printed[0].count).toBe(100);
+		expect(t.printed[0].targets.at(-1)?.id).toBe('n99');
+		for (const { id } of t.printed[0].targets) t.server[id].assetId = '000-010';
+		await t.done.load(many);
+		expect(t.done.nextPrint(many)).toHaveLength(30);
 	});
 
 	it('re-reads after a print run, so the offer goes away', async () => {

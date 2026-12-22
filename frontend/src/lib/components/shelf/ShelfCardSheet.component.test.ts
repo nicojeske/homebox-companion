@@ -7,12 +7,21 @@ const mocks = vi.hoisted(() => ({
 	correct: vi.fn(),
 	push: vi.fn(),
 	holdersOf: vi.fn(),
+	quickAdd: vi.fn(),
 }));
 
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast, dismissToast: vi.fn() }));
 vi.mock('$lib/api/entities', () => ({
 	entities: { get: vi.fn(), holdersOf: mocks.holdersOf },
 }));
+vi.mock('$lib/api/items', () => ({
+	items: {
+		quickAdd: mocks.quickAdd,
+		uploadAttachment: vi.fn(async () => {}),
+		likelyDuplicatesBatch: vi.fn(async () => ({ cards: [] })),
+	},
+}));
+vi.mock('$lib/services/itemStateChange', () => ({ refreshAfterItemWrite: vi.fn() }));
 // jsdom has no canvas: the crop editor's decode and encode are faked at its browser boundary.
 vi.mock('$lib/components/photo-edit/photoCanvas', () => ({
 	decodePhoto: async () => ({ source: {}, width: 400, height: 300, close: () => {} }),
@@ -22,8 +31,14 @@ vi.mock('$lib/components/photo-edit/photoCanvas', () => ({
 vi.mock('$lib/api/vision', () => ({
 	vision: { detect: mocks.detect, correct: mocks.correct },
 }));
-vi.mock('$app/navigation', () => ({ pushState: mocks.push, goto: vi.fn() }));
-vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('http://x/shelf/review') } }));
+vi.mock('$app/state', () => import('./tests/pageState.svelte'));
+vi.mock('$app/navigation', () => ({
+	pushState: (url: string, state: App.PageState) => {
+		mocks.push(url, state);
+		page.state = state;
+	},
+	goto: vi.fn(),
+}));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
 vi.mock('$lib/stores/device.svelte', () => ({
 	device: { isTouch: false, isMouse: true, isWide: false },
@@ -44,20 +59,25 @@ vi.mock('$lib/components/state-sheets/LocationPickerSheet.svelte', async () => (
 const session = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock('$lib/workflows/shelfSession.svelte', async (orig) => {
 	const mod = await orig<typeof import('$lib/workflows/shelfSession.svelte')>();
-	return {
-		...mod,
-		get shelfSession() {
-			return session.current;
+	// One object for all, whenever it was imported: the session of the running test.
+	const shelfSession = new Proxy({} as ShelfSession, {
+		get: (_, key) => {
+			const current = session.current as Record<PropertyKey, unknown> | null;
+			const value = current?.[key];
+			return typeof value === 'function' ? value.bind(current) : value;
 		},
-	};
+	});
+	return { ...mod, shelfSession };
 });
 
 import { ShelfSession } from '$lib/workflows/shelfSession.svelte';
 import { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
 import { shelfScan } from '$lib/scan/shelfScan.svelte';
+import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
 import { submitState } from '$lib/shelf/submit';
 import { addTile, setTileResult } from '$lib/shelf/tiles';
 import ShelfReviewStep from './ShelfReviewStep.svelte';
+import { page } from './tests/pageState.svelte';
 
 const photos = new Map<string, Blob>();
 const store = () => ({
@@ -71,6 +91,11 @@ const store = () => ({
 });
 
 let s: ShelfSession;
+/** The browser's Back: the sheet's entry goes, and its page state with it. */
+function goBack(): void {
+	page.state = {};
+	window.dispatchEvent(new PopStateEvent('popstate'));
+}
 const back = vi.spyOn(history, 'back').mockImplementation(() => {});
 
 beforeEach(async () => {
@@ -79,6 +104,7 @@ beforeEach(async () => {
 	mocks.push.mockClear();
 	mocks.holdersOf.mockReset().mockResolvedValue({ holders: [] });
 	back.mockClear();
+	page.state = {};
 	URL.createObjectURL = () => 'blob:x';
 	URL.revokeObjectURL = () => {};
 	photos.clear();
@@ -247,10 +273,46 @@ describe('from card to card', () => {
 		await showsCard('Bolt');
 		expect(mocks.push).toHaveBeenCalledTimes(1);
 		await type('Bolt C');
-		window.dispatchEvent(new PopStateEvent('popstate'));
+		goBack();
 		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 		expect(names()[2]).toBe('Bolt C');
 		expect(back).not.toHaveBeenCalled();
+	});
+
+	it('a camera closed over the form leaves the form open, and Back still returns to the list', async () => {
+		await openCard();
+		await type('Hinge A');
+		// The camera's own history entry comes and goes on top of the sheet's.
+		page.state = { ...page.state, scanCamera: true };
+		page.state = { cardForm: true };
+		window.dispatchEvent(new PopStateEvent('popstate'));
+		await new Promise((r) => setTimeout(r, 10));
+		expect(screen.getByLabelText('Name')).toHaveValue('Hinge A');
+		goBack();
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+		expect(back).not.toHaveBeenCalled();
+	});
+
+	it('Submit all waits with the open card and never opens one it is writing', async () => {
+		const made: string[] = [];
+		let finish = () => {};
+		mocks.quickAdd.mockImplementation(async ({ name }: { name: string }) => {
+			made.push(name);
+			if (name === 'Bolt') await new Promise<void>((r) => (finish = r));
+			return { item: { id: name, name, assetId: null }, movedFrom: null };
+		});
+		await openCard();
+		const run = shelfSubmit.run();
+		await waitFor(() => expect(made).toEqual(['Screw', 'Bolt']));
+		expect(button('Next')).toBeDisabled();
+		await type('Hinge A');
+		await fireEvent.click(button('Done'));
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+		expect(screen.queryByRole('button', { name: 'Edit card 3' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Leave out card 3' })).not.toBeInTheDocument();
+		finish();
+		await run;
+		expect(made).toEqual(['Screw', 'Bolt', 'Hinge A']);
 	});
 
 	it('Done takes the one history entry off again', async () => {
@@ -265,7 +327,7 @@ describe('from card to card', () => {
 	it('Back while Next is still storing goes to the list', async () => {
 		await openCard();
 		void fireEvent.click(button('Next'));
-		window.dispatchEvent(new PopStateEvent('popstate'));
+		goBack();
 		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 	});
 

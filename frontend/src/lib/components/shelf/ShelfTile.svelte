@@ -2,6 +2,8 @@
 	import { Barcode, Check, Plus, X } from 'lucide-svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { splitNumber } from '$lib/shelf/review';
+	import { tileTag } from '$lib/shelf/numbers';
+	import { takesScans } from '$lib/shelf/tiles';
 	import type { ShelfTileRecord } from '$lib/services/shelfSessionStore';
 	import { shelfCapture } from '$lib/workflows/shelfCapture.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
@@ -34,11 +36,12 @@
 		{ kind: 'several', label: 'Several things' },
 	] as const;
 
-	const number = $derived(tile.number ? splitNumber(tile.number) : null);
+	const tag = $derived(shelfSession.record ? tileTag(shelfSession.record, tile) : tile);
+	const number = $derived(tag.number ? splitNumber(tag.number) : null);
 </script>
 
 <li
-	class="relative overflow-hidden rounded-card bg-card-stock {marked && tile.kind === 'one'
+	class="relative overflow-hidden rounded-card bg-card-stock {marked
 		? 'border-2 border-brass-ink'
 		: 'border border-card-edge'}"
 >
@@ -138,11 +141,11 @@
 			{/if}
 		</p>
 	{/if}
-	{#if tile.kind === 'one' && marked}
+	{#if marked}
 		<p class="border-t border-ruled-line px-sm py-xs text-caption text-brass-ink">
 			Next scan goes here
 		</p>
-	{:else if tile.kind === 'one' && !tile.analysed}
+	{:else if takesScans(tile)}
 		<button
 			type="button"
 			class="flex w-full items-center justify-center border-t border-ruled-line py-sm text-label text-brass-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
@@ -152,9 +155,9 @@
 			Send scans here
 		</button>
 	{/if}
-	{#if tile.moveFrom}
+	{#if tag.number && tag.moveFrom}
 		<p class="px-sm py-xs text-caption text-ink-faded">
-			{tile.number} · moves from {tile.moveFrom.name} on Submit all
+			{tag.number} · moves from {tag.moveFrom.name} on Submit all
 		</p>
 	{/if}
 	{#if tile.kind === 'one' && !tile.analysed}

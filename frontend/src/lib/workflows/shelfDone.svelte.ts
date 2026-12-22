@@ -3,11 +3,11 @@
  * photo are read from the items themselves, again on every visit and after a print run, so a tag
  * given elsewhere counts. Print tags is the bulk run over the added items that carry no tag: an
  * updated item is never among them, and an item that could not be read is not offered (its number
- * is unknown).
+ * is unknown). One run prints up to `MAX_ITEMS`; the rest is offered again afterwards.
  */
 import { items as itemsApi } from '$lib/api/items';
 import { isTagged } from '$lib/utils/assetId';
-import { bulkPrintTags, type PrintTarget } from './bulkPrintTags.svelte';
+import { bulkPrintTags, MAX_ITEMS, type PrintTarget } from './bulkPrintTags.svelte';
 import type { DoneSummary } from './shelfSubmit.svelte';
 
 export interface ReadItem {
@@ -30,7 +30,7 @@ export interface ShelfDoneDeps {
 	getItem: (id: string) => Promise<ReadItem>;
 	/** The bulk Print tags run: call it from the click (the printer picker needs the gesture). */
 	print: (
-		targets: Promise<PrintTarget[]>,
+		read: () => Promise<PrintTarget[]>,
 		onsettled: (printedIds: string[]) => void,
 		count: number
 	) => Promise<void>;
@@ -46,7 +46,7 @@ export class ShelfDone {
 	constructor(deps?: Partial<ShelfDoneDeps>) {
 		this.#deps = {
 			getItem: (id) => itemsApi.get(id),
-			print: (targets, onsettled, count) => bulkPrintTags.start(targets, onsettled, count),
+			print: (read, onsettled, count) => bulkPrintTags.start(read, onsettled, count),
 			...deps,
 		};
 	}
@@ -90,18 +90,24 @@ export class ShelfDone {
 		return this.rows(done).filter((r) => !r.updated && r.assetId).length;
 	}
 
+	/** The items the next Print tags prints: the untagged ones, at most one run of them. */
+	nextPrint(done: DoneSummary): DoneRow[] {
+		return this.untagged(done).slice(0, MAX_ITEMS);
+	}
+
 	/**
-	 * Tags for the untagged added items. They are read once more while the printer is asked for, so
+	 * Tags for `nextPrint`. The items are read once more while the printer is asked for, so
 	 * an item tagged in the meantime reprints its own number instead of taking a second one.
 	 */
 	async printTags(done: DoneSummary): Promise<void> {
-		const ids = this.untagged(done).map((r) => r.id);
-		const targets = Promise.all(
-			ids.map(async (id) => {
-				const item = await this.#deps.getItem(id);
-				return { id, name: item.name, photoId: item.thumbnailId, assetId: item.assetId };
-			})
-		);
-		await this.#deps.print(targets, () => void this.load(done), ids.length);
+		const ids = this.nextPrint(done).map((r) => r.id);
+		const read = () =>
+			Promise.all(
+				ids.map(async (id) => {
+					const item = await this.#deps.getItem(id);
+					return { id, name: item.name, photoId: item.thumbnailId, assetId: item.assetId };
+				})
+			);
+		await this.#deps.print(read, () => void this.load(done), ids.length);
 	}
 }

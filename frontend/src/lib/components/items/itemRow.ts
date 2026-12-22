@@ -3,6 +3,7 @@
  * the match line naming the field a search matched outside the name and path. Used by Search,
  * Home's Recently added, the item pickers, a barcode's items and an asset ID's holders.
  */
+import { stateOf } from '$lib/utils/itemState';
 import type { ItemPathSegment, ItemState, SearchHit, SnippetPart } from '$lib/types';
 
 /** What a row shows of an item: a search hit carries all of it, other lists the first part. */
@@ -65,6 +66,6 @@ export function rowItemOf(entry: ListedItem): RowItem {
 		quantity: entry.quantity ?? 1,
 		thumbnailId: entry.thumbnailId,
 		path: entry.path,
-		state: entry.state ?? { status: entry.archived ? 'gone' : 'home', loan: null },
+		state: stateOf(entry),
 	};
 }

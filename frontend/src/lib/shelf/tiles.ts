@@ -9,6 +9,9 @@ import type {
 	ShelfSessionRecord,
 	ShelfTileRecord,
 } from '$lib/services/shelfSessionStore';
+import { isOpenTile, numberHolder } from './numbers';
+
+export { isOpenTile };
 
 export interface CaptureLimits {
 	maxImages: number;
@@ -44,9 +47,23 @@ export function checkFile(file: File, count: number, limits: CaptureLimits): str
 	return null;
 }
 
-function markNewestOneThing(record: ShelfSessionRecord): void {
-	const ones = record.tiles.filter((t) => t.kind === 'one');
-	record.marks.tile = ones.length ? ones[ones.length - 1].id : null;
+/** A tile a scan can go on: one thing, and no card was made from it yet. */
+export function takesScans(tile: ShelfTileRecord): boolean {
+	return tile.kind === 'one' && isOpenTile(tile);
+}
+
+/**
+ * The tile the next scan goes on: the marked one, else the newest that can take a scan. A read
+ * tile never can: its number and barcode are its card's now.
+ */
+export function markedTile(record: ShelfSessionRecord): ShelfTileRecord | null {
+	const ones = record.tiles.filter(takesScans);
+	return ones.find((t) => t.id === record.marks.tile) ?? ones.at(-1) ?? null;
+}
+
+/** The marked tile can take no scan any more (removed, several things, read): the mark moves on. */
+function moveMark(record: ShelfSessionRecord): void {
+	record.marks.tile = markedTile(record)?.id ?? null;
 }
 
 /** A new tile with its first photo; it becomes the marked tile. */
@@ -92,7 +109,7 @@ export function removePhoto(record: ShelfSessionRecord, tileId: string, photoId:
 	tile.photoIds = tile.photoIds.filter((p) => p !== photoId);
 	if (tile.photoIds.length === 0) {
 		record.tiles = record.tiles.filter((t) => t.id !== tileId);
-		if (record.marks.tile === tileId) markNewestOneThing(record);
+		if (record.marks.tile === tileId) moveMark(record);
 	}
 	return unreferenced(record, [photoId]);
 }
@@ -116,7 +133,7 @@ export function setTileKind(
 		tile.number = null;
 		tile.barcode = null;
 		tile.moveFrom = null;
-		if (record.marks.tile === tileId) markNewestOneThing(record);
+		if (record.marks.tile === tileId) moveMark(record);
 	}
 	return true;
 }
@@ -138,14 +155,14 @@ export function tileCodes(record: ShelfSessionRecord, tile: ShelfTileRecord): Ti
 
 /**
  * Undo: puts an unread tile back to one thing with its codes. A code scanned on it since stays,
- * and a tag that went onto another tile since is not put back twice.
+ * and a tag that went onto another tile or card since is not put back twice.
  */
 export function restoreCodes(record: ShelfSessionRecord, tileId: string, saved: TileCodes): void {
 	const tile = record.tiles.find((t) => t.id === tileId);
 	if (!tile || tile.analysed) return;
 	if (saved.kind === 'one') tile.kind = 'one';
 	if (tile.kind !== 'one') return;
-	if (!tile.number && !record.tiles.some((t) => t.number === saved.number)) {
+	if (!tile.number && saved.number && !numberHolder(record, saved.number)) {
 		tile.number = saved.number;
 		tile.moveFrom = saved.moveFrom ?? null;
 	}
@@ -153,18 +170,18 @@ export function restoreCodes(record: ShelfSessionRecord, tileId: string, saved: 
 	if (saved.marked) record.marks.tile = tileId;
 }
 
-/** Send scans here: false unless the tile is a one-thing tile. */
+/** Send scans here: false unless the tile can take a scan. */
 export function markTile(record: ShelfSessionRecord, tileId: string): boolean {
 	const tile = record.tiles.find((t) => t.id === tileId);
-	if (!tile || tile.kind !== 'one') return false;
+	if (!tile || !takesScans(tile)) return false;
 	record.marks.tile = tileId;
 	return true;
 }
 
-/** Give a one-thing tile its tag number; false when the tile is gone, several things or numbered. */
+/** Give a tile its tag number; false when it is gone, can take none, or has one. */
 export function setTileNumber(record: ShelfSessionRecord, tileId: string, number: string): boolean {
 	const tile = record.tiles.find((t) => t.id === tileId);
-	if (!tile || tile.kind !== 'one' || tile.number) return false;
+	if (!tile || !takesScans(tile) || tile.number) return false;
 	tile.number = number;
 	return true;
 }
@@ -185,10 +202,6 @@ export function pendingTiles(record: ShelfSessionRecord): ShelfTileRecord[] {
  */
 export function openTiles(record: ShelfSessionRecord): ShelfTileRecord[] {
 	return record.tiles.filter(isOpenTile);
-}
-
-export function isOpenTile(tile: ShelfTileRecord): boolean {
-	return !!tile.outcome || !tile.analysed;
 }
 
 /**
@@ -253,6 +266,7 @@ export function setTileResult(
 	placeCards(record, tileId, result.cards);
 	tile.analysed = true;
 	if (result.cards.length === 0) tile.outcome = 'empty';
+	else if (record.marks.tile === tileId) moveMark(record);
 }
 
 /**
@@ -266,7 +280,7 @@ export function removeTile(record: ShelfSessionRecord, tileId: string): string[]
 	record.tiles = record.tiles.filter((t) => t.id !== tileId);
 	record.cards = record.cards.filter((c) => c.tileId !== tileId);
 	record.leftOut = record.leftOut.filter((e) => e.card.tileId !== tileId);
-	if (record.marks.tile === tileId) markNewestOneThing(record);
+	if (record.marks.tile === tileId) moveMark(record);
 	return unreferenced(record, tile.photoIds);
 }
 
@@ -278,13 +292,13 @@ export interface RemovedTile {
 	marked: boolean;
 }
 
-/** Puts a removed tile back; a tag that went onto another tile since is not put back twice. */
+/** Puts a removed tile back; a tag that went onto another tile or card since is not put back twice. */
 export function restoreTile(
 	record: ShelfSessionRecord,
 	{ tile, index, marked }: RemovedTile
 ): void {
 	if (record.tiles.some((t) => t.id === tile.id)) return;
-	const taken = tile.number !== null && record.tiles.some((t) => t.number === tile.number);
+	const taken = tile.number !== null && numberHolder(record, tile.number) !== null;
 	record.tiles.splice(index, 0, {
 		...tile,
 		...(taken ? { number: null, moveFrom: null } : {}),

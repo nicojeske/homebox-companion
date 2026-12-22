@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
-import { newTile } from '$lib/shelf/tiles';
+import type { ShelfCardRecord, ShelfSessionRecord } from '$lib/services/shelfSessionStore';
+import { newTile, setTileResult } from '$lib/shelf/tiles';
 import { ShelfTilePrintTag, type ShelfTilePrintTagDeps } from './shelfTilePrintTag.svelte';
 import { TagPrintError, type TagPair } from './tagPrint.svelte';
 
@@ -22,6 +22,49 @@ function setup(overrides: Partial<ShelfTilePrintTagDeps> = {}) {
 	};
 	return { record, deps, toasts, fail, tag: new ShelfTilePrintTag(deps) };
 }
+
+describe('a tile that changed while its tag printed', () => {
+	/** Prints for tile b; `meanwhile` happens before the printer is done. */
+	async function printWhile(meanwhile: (record: ShelfSessionRecord) => void) {
+		const t = setup({
+			print: vi.fn(async (pairs) => {
+				const done = await pairs;
+				meanwhile(t.record);
+				return { pairs: done };
+			}),
+		});
+		t.record.cards = [];
+		t.record.leftOut = [];
+		t.record.marks = { tile: null, card: null };
+		return { ...t, printed: await t.tag.print('b') };
+	}
+	const read = (record: ShelfSessionRecord, submit?: ShelfCardRecord['submit']) => {
+		const fields = { assetTag: { value: '', source: null, pills: [] } };
+		const card = { id: 'card-b', tileId: 'b', photoIds: [], form: { fields }, submit };
+		setTileResult(record, 'b', { cards: [card as never] });
+	};
+
+	it('a tile read meanwhile: the number goes on its card', async () => {
+		const { record, toasts, printed } = await printWhile((r) => read(r));
+		expect(printed).toBe(true);
+		expect(record.cards[0].form.fields.assetTag.value).toBe('001-281');
+		expect(toasts[0].message).toBe('Printed 001-281 for card 1 · spare 001-282');
+	});
+
+	it.each([
+		['the tile was removed', (r: ShelfSessionRecord) => void (r.tiles = [])],
+		['its card is an item already', (r: ShelfSessionRecord) => read(r, { item: {} as never })],
+		['the card was left out', (r: ShelfSessionRecord) => (read(r), void (r.cards = []))],
+		[
+			'another tag was scanned on it',
+			(r: ShelfSessionRecord) => void (r.tiles[1].number = '000-001'),
+		],
+	])('%s: says both tags are spares', async (_name, meanwhile) => {
+		const { toasts, printed } = await printWhile(meanwhile);
+		expect(printed).toBe(false);
+		expect(toasts[0].message).toBe('Printed 001-281 and 001-282 · both spare');
+	});
+});
 
 describe('Print tag on a tile', () => {
 	it('numbers tile 2 and names the spare in the toast with Reprint last', async () => {

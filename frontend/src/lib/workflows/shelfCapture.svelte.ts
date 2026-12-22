@@ -21,6 +21,7 @@ import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
 import { shelfSession } from './shelfSession.svelte';
+import { shelfSubmit } from './shelfSubmit.svelte';
 
 function notify(message: string, undo?: () => void): void {
 	showToast(
@@ -103,6 +104,12 @@ export class ShelfCapture {
 
 	/** The tile goes with its cards, and its photos that nothing else holds. */
 	dropTile(tileId: string): void {
+		// Submit all goes on while Capture shows: the item being made still needs its card.
+		const cards = shelfSession.record?.cards.filter((c) => c.tileId === tileId) ?? [];
+		if (cards.some((c) => shelfSubmit.busy(c.id))) {
+			showToast('An item of this tile is being added: try again in a moment', 'warning');
+			return;
+		}
 		let photos: string[] = [];
 		shelfSession.update((r) => {
 			photos = removeTile(r, tileId);

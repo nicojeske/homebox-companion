@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
 	choices: null as object[] | null,
 	handles: [] as readonly string[],
 	filed: vi.fn(),
+	navigated: (_navigation: unknown): void => {},
+	openedFrom: vi.fn(),
 }));
 
 vi.mock('$lib/api/search', () => ({
@@ -50,7 +52,7 @@ vi.mock('$lib/api/search', () => ({
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(),
 	replaceState: h.replaceState,
-	afterNavigate: vi.fn(),
+	afterNavigate: (callback: (navigation: unknown) => void) => (h.navigated = callback),
 	beforeNavigate: vi.fn(),
 }));
 vi.mock('$app/state', () => ({
@@ -96,7 +98,9 @@ vi.mock('$lib/workflows/moveTask.svelte', () => ({
 		async start() {
 			h.events.push('start');
 		}
-		openedFrom() {}
+		openedFrom(from: string) {
+			h.openedFrom(from);
+		}
 		async finish() {
 			h.events.push('finish');
 		}
@@ -217,5 +221,23 @@ describe('moving without a tag', () => {
 		await fireEvent.click(screen.getByRole('button', { name: /Glue A/ }));
 		expect(h.filed).toHaveBeenCalledWith({ itemId: 'a', name: 'Glue A', photoId: 'p' });
 		expect(h.events).toContain('closeChoices');
+	});
+});
+
+describe('where Move was opened from', () => {
+	it('is the page before', () => {
+		render(MovePage);
+		h.navigated({ from: { url: new URL('http://localhost/search?q=drill') } });
+		expect(h.openedFrom).toHaveBeenCalledWith('/search?q=drill');
+	});
+
+	it.each([
+		['no page before', null],
+		['a page before without its address, as after a reload', { url: null }],
+	])('nothing with %s: the page goes on working', (_name, from) => {
+		h.openedFrom.mockClear();
+		render(MovePage);
+		expect(() => h.navigated({ from })).not.toThrow();
+		expect(h.openedFrom).not.toHaveBeenCalled();
 	});
 });

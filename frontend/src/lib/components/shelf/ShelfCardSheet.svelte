@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { ChevronLeft, ChevronRight } from 'lucide-svelte';
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
@@ -60,17 +60,14 @@
 	onMount(() => {
 		pushState('', { ...page.state, cardForm: true });
 		entry = true;
-		// Back took the entry off.
-		const onpop = () => {
-			if (!entry) return;
-			entry = false;
-			void cards.toList();
-		};
-		window.addEventListener('popstate', onpop);
-		return () => {
-			window.removeEventListener('popstate', onpop);
-			cards.dispose();
-		};
+		return () => cards.dispose();
+	});
+
+	// Back took the entry off. The camera's entry over it comes and goes with this one in place.
+	$effect(() => {
+		if (page.state.cardForm || !entry) return;
+		entry = false;
+		untrack(() => void cards.toList());
 	});
 </script>
 

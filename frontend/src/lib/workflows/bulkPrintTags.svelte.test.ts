@@ -50,7 +50,13 @@ function setup(opts: { next?: number; failAt?: number; reason?: string | null } 
 				return lastPrint;
 			},
 		},
-		settings: { reserve, printDisabledReason: opts.reason ?? null },
+		settings: {
+			reserve,
+			printDisabledReason: opts.reason ?? null,
+			loaded: true,
+			loadFailed: false,
+			load: async () => {},
+		},
 		writeAssetId,
 		afterWrites: vi.fn(),
 	});
@@ -263,7 +269,7 @@ describe('Print tags starts before the items are re-read', () => {
 		const { service, print, reserve } = setup();
 		let release!: (targets: PrintTarget[]) => void;
 		const targets = new Promise<PrintTarget[]>((r) => (release = r));
-		const started = service.start(targets, undefined, 2);
+		const started = service.start(() => targets, undefined, 2);
 		expect(print).toHaveBeenCalledOnce();
 		expect(reserve).not.toHaveBeenCalled();
 		// item 1 was tagged since it was ticked: it reprints its own number
@@ -276,8 +282,10 @@ describe('Print tags starts before the items are re-read', () => {
 
 	it('refuses more than 100 by the count, without waiting for the reads', async () => {
 		const { service, print } = setup();
-		await service.start(new Promise(() => {}), undefined, 101);
+		const read = vi.fn(async () => []);
+		await service.start(read, undefined, 101);
 		expect(service.refusal?.message).toBe(TOO_MANY_MESSAGE);
+		expect(read).not.toHaveBeenCalled();
 		expect(print).not.toHaveBeenCalled();
 	});
 });
@@ -328,6 +336,35 @@ describe('Print tags before the printer settings are loaded', () => {
 		expect(print).toHaveBeenCalledTimes(1);
 		expect(service.refusal).toBeNull();
 		expect(onsettled).toHaveBeenCalledWith(['i1', 'i2']);
+	});
+
+	it('reads the items when it prints, not when it was asked: one was tagged elsewhere since', async () => {
+		const { service, settings, print } = unloaded();
+		let onServer = [item(1), item(2)];
+		const read = vi.fn(async () => onServer);
+		await service.start(read, undefined, 2);
+		expect(read).not.toHaveBeenCalled();
+		onServer = [item(1, '001-040'), item(2)];
+		settings.loaded = true;
+		settings.printDisabledReason = null;
+
+		await service.printNow();
+
+		expect(settings.reserve).toHaveBeenCalledWith(1);
+		expect(await print.mock.calls[0][0]).toEqual([[1040, 1281]]);
+	});
+
+	it('a failed read is asked again by the next Print tags', async () => {
+		const { service, settings, print } = unloaded();
+		settings.loaded = true;
+		settings.printDisabledReason = null;
+		const read = vi.fn(async () => [item(1), item(2)]).mockRejectedValueOnce(new Error('offline'));
+		await service.start(read, undefined, 2);
+		expect(service.run?.phase).toBe('failed');
+		service.close();
+		await service.start(read, undefined, 2);
+		expect(service.run?.phase).toBe('done');
+		expect(print).toHaveBeenCalledTimes(2);
 	});
 
 	it('offers Retry when the load failed, and Retry loads again', async () => {

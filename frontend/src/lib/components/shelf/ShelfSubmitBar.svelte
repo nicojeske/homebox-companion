@@ -42,9 +42,9 @@
 
 	/** Call straight from the click (the printer picker needs the gesture). */
 	function printN(): void {
-		const record = shelfSession.record;
-		if (!record) return;
-		void shelfPrintN.start(printTargets(record), () => {
+		// Read when it prints: it may wait for the printer settings while cards get tags.
+		const targets = () => (shelfSession.record ? printTargets(shelfSession.record) : []);
+		const settled = () => {
 			const run = shelfPrintN.run;
 			const sent = run?.entries?.filter((e) => e.row < run.printed) ?? [];
 			const spare = sent.find((e) => e.spare);
@@ -58,7 +58,8 @@
 				);
 			}
 			shelfPrintN.close();
-		});
+		};
+		void shelfPrintN.start(async () => targets(), settled, targets().length);
 	}
 
 	async function go(): Promise<void> {

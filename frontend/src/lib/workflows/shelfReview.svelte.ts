@@ -11,7 +11,9 @@ import { markCard } from '$lib/shelf/cardMark';
 import { ReviewScan } from '$lib/shelf/reviewScan.svelte';
 import { dismissExisting, existingOf, keepSeparate, sameThing } from '$lib/shelf/duplicates';
 import { leaveOut, putBack } from '$lib/shelf/leftOut';
+import { isAdded, rememberNumber, type GiveBack } from '$lib/shelf/numbers';
 import { removeTile, restoreTile, unreferenced, type RemovedTile } from '$lib/shelf/tiles';
+import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
 import { readNextTag } from '$lib/scan/lookup';
@@ -27,6 +29,8 @@ export interface ShelfReviewDeps {
 	session: Pick<ShelfSession, 'record' | 'update' | 'removePhotos'>;
 	toast: (message: string, undo?: () => void) => void;
 	warn: (message: string) => void;
+	/** Submit all is writing this card now. */
+	busy: (cardId: string) => boolean;
 }
 
 function realDeps(): ShelfReviewDeps {
@@ -47,12 +51,12 @@ function realDeps(): ShelfReviewDeps {
 				undo ? { action: { label: 'Undo', run: undo } } : undefined
 			),
 		warn: (message) => tellScan(message, 'warning'),
+		busy: (cardId) => shelfSubmit.busy(cardId),
 	};
 }
 
 export class ShelfReview {
-	/** The "+n more" list of one card's existing candidates is open for this card. */
-	moreFor = $state<string | null>(null);
+	#moreFor = $state<string | null>(null);
 	readonly scan: ReviewScan;
 	readonly #deps: ShelfReviewDeps;
 
@@ -71,17 +75,57 @@ export class ShelfReview {
 			notify: (message, undo) => this.#deps.toast(message, undo),
 			warn: (message) => this.#deps.warn(message),
 			show: (result) => cameraResult.show(result),
-			asking: () => this.moreFor !== null || shelfThisIsIt.open || shelfThisIsIt.loading,
+			asking: () => this.#moreFor !== null || shelfThisIsIt.open || shelfThisIsIt.loading,
+			busy: (cardId) => this.#deps.busy(cardId),
 		});
 	}
 
-	/** Same thing: leaves this card out as "same as card n"; Undo is Put back. */
-	sameThing(cardId: string, earlierId: string): void {
-		let done = false;
+	/** The card whose "+n more" list of existing candidates is open. */
+	get moreFor(): string | null {
+		return this.#moreFor;
+	}
+
+	openExisting(cardId: string): void {
+		this.#moreFor = cardId;
+	}
+
+	closeExisting(): void {
+		this.#moreFor = null;
+	}
+
+	/**
+	 * A card Submit all is writing, or has written, can't change or leave the list any more: the
+	 * item would not have the change, or its photos would never go up. True, with a toast.
+	 */
+	#held(cardId: string): boolean {
+		const record = this.#deps.session.record;
+		const at = record?.cards.findIndex((c) => c.id === cardId) ?? -1;
+		if (!record || at < 0) return false;
+		const added = isAdded(record, cardId);
+		if (!added && !this.#deps.busy(cardId)) return false;
+		this.#deps.warn(`Card ${at + 1} is ${added ? 'added already' : 'being added'}`);
+		return true;
+	}
+
+	/** `leave` takes the card off the list; the Undo puts it back with the tag it held. */
+	#leaveOut(cardId: string, message: string, leave: (r: ShelfSessionRecord) => boolean): void {
+		if (this.#held(cardId)) return;
+		let left = false;
+		let giveBack: GiveBack = () => {};
 		this.#deps.session.update((r) => {
-			done = sameThing(r, cardId, earlierId);
+			giveBack = rememberNumber(r, cardId);
+			left = leave(r);
 		});
-		if (done) this.#deps.toast('Left out as the same thing.', () => this.putBack(cardId));
+		if (!left) return;
+		this.#deps.toast(message, () => {
+			if (this.putBack(cardId)) this.#deps.session.update(giveBack);
+		});
+	}
+
+	/** Same thing: leaves this card out as "same as card n", with Undo. */
+	sameThing(cardId: string, earlierId: string): void {
+		if (this.#held(earlierId)) return;
+		this.#leaveOut(cardId, 'Left out as the same thing.', (r) => sameThing(r, cardId, earlierId));
 	}
 
 	/** Two of them: the pair's warning is cleared. */
@@ -91,7 +135,7 @@ export class ShelfReview {
 
 	/** It's a different item: the warning clears for the items shown; nothing else is stored. */
 	dismissExisting(cardId: string): void {
-		this.moreFor = null;
+		this.closeExisting();
 		this.#deps.session.update((r) => {
 			const found = existingOf(r, shelfDuplicates.results, cardId);
 			if (found)
@@ -105,39 +149,54 @@ export class ShelfReview {
 
 	/** Update this item on a candidate: the checklist opens. */
 	async thisIsIt(cardId: string, candidate: DuplicateCandidate): Promise<void> {
-		this.moreFor = null;
+		this.closeExisting();
+		if (this.#held(cardId)) return;
 		await shelfThisIsIt.begin(cardId, candidate);
 	}
 
 	/** Apply on Submit all: the card goes to Left out; Undo is Put back. */
 	applyThisIsIt(): void {
 		const cardId = shelfThisIsIt.cardId;
+		if (cardId && this.#held(cardId)) return shelfThisIsIt.close();
 		if (!cardId || !shelfThisIsIt.apply()) return;
 		this.#deps.toast('Left out: it will update the item you already have.', () =>
 			this.putBack(cardId)
 		);
 	}
 
-	/** × on a card: it goes to Left out as "removed", with an Undo toast. */
+	/** × on a card: it goes to Left out as "removed", with an Undo toast that also gives it its tag back. */
 	leaveCardOut(cardId: string): void {
-		let left = false;
-		this.#deps.session.update((r) => {
-			left = leaveOut(r, cardId);
-		});
-		if (left) this.#deps.toast('Left out.', () => this.putBack(cardId));
+		this.#leaveOut(cardId, 'Left out.', (r) => leaveOut(r, cardId));
 	}
 
-	putBack(cardId: string): void {
-		this.#deps.session.update((r) => void putBack(r, cardId));
+	/** False when it is not left out any more, or can't come back right now. */
+	putBack(cardId: string): boolean {
+		const reason = this.#deps.session.record?.leftOut.find((e) => e.id === cardId)?.reason;
+		// The card it was merged into is being written with what it got from this one.
+		if (reason?.kind === 'same' && this.#deps.busy(reason.cardId)) {
+			this.#deps.warn('The card it is the same as is being added: try again in a moment');
+			return false;
+		}
+		if (this.#deps.busy(cardId)) {
+			this.#deps.warn('That item is being updated');
+			return false;
+		}
+		let back = false;
+		this.#deps.session.update((r) => {
+			back = putBack(r, cardId);
+		});
+		return back;
 	}
 
 	/** Send scans here: the next scan goes to this card. */
 	markCard(cardId: string): void {
+		if (this.#held(cardId)) return;
 		this.#deps.session.update((r) => void markCard(r, cardId));
 	}
 
 	/** A name typed on a nameless card's row. */
 	setName(cardId: string, name: string): void {
+		if (this.#held(cardId)) return;
 		this.#deps.session.update((r) => {
 			const card = r.cards.find((c) => c.id === cardId);
 			if (card) card.form.fields.name = { value: name, source: null, pills: [] };
@@ -160,13 +219,14 @@ export class ShelfReview {
 			marked: record.marks.tile === tileId,
 		};
 		session.update((r) => void removeTile(r, tileId));
-		toast(`Removed tile ${index + 1}.`, () =>
+		toast(`Removed tile ${index + 1}.`, () => {
+			clearTimeout(dropPhotos);
 			session.update((r) => {
 				// Never into a session started since.
 				if (r.createdAt === createdAt) restoreTile(r, saved);
-			})
-		);
-		setTimeout(() => {
+			});
+		});
+		const dropPhotos = setTimeout(() => {
 			const now = session.record;
 			const { photoIds } = saved.tile;
 			void session.removePhotos(now ? unreferenced(now, photoIds) : photoIds);

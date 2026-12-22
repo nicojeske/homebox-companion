@@ -113,10 +113,12 @@
 					</Button>
 				</span>
 			{:else if notice.kind === 'heldInSession'}
-				Already on card {notice.position}
-				<span class="mt-xs flex flex-wrap gap-sm">
-					<Button variant="line" size="sm" onclick={() => review.moveHere()}>Move here</Button>
-				</span>
+				Already on {notice.place}
+				{#if notice.canMove}
+					<span class="mt-xs flex flex-wrap gap-sm">
+						<Button variant="line" size="sm" onclick={() => review.moveHere()}>Move here</Button>
+					</span>
+				{/if}
 			{:else}
 				{notice.message}
 			{/if}
@@ -134,10 +136,10 @@
 					{existing}
 					onthisisit={() => existing && void shelfReview.thisIsIt(row.id, existing.candidate)}
 					onanother={() => shelfReview.dismissExisting(row.id)}
-					onmore={() => (shelfReview.moreFor = row.id)}
+					onmore={() => shelfReview.openExisting(row.id)}
 					marked={row.id === markedId}
 					onmark={() => shelfReview.markCard(row.id)}
-					adding={shelfSubmit.currentId === row.id}
+					adding={shelfSubmit.busy(row.id)}
 					retryingPhotos={shelfSubmit.retrying.includes(row.id)}
 					onopen={() => cards.open(row.id)}
 					onleaveout={() => shelfReview.leaveCardOut(row.id)}
@@ -222,8 +224,11 @@
 	open={shelfReview.moreFor !== null}
 	candidates={moreCandidates}
 	onanother={() => shelfReview.moreFor && shelfReview.dismissExisting(shelfReview.moreFor)}
-	onjustopen={(c) => void goto(resolve('/items/[id]', { id: c.id }))}
-	onclose={() => (shelfReview.moreFor = null)}
+	onjustopen={(c) => {
+		shelfReview.closeExisting();
+		void goto(resolve('/items/[id]', { id: c.id }));
+	}}
+	onclose={() => shelfReview.closeExisting()}
 >
 	{#snippet action(candidate)}
 		<Button

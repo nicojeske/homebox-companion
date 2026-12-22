@@ -2,12 +2,15 @@
  * Which card's form is open on Review, and the way from one to the next (spec #192, #207).
  * Previous and Next follow the list order, passing over cards Submit all has added. Every way out
  * of a card (Next, Previous, Leave out, the list) first stores it (`finish`) and then stops what
- * still runs for it (`close`), so each card has its own `CardFormSession`. The sheet
+ * still runs for it (`close`), so each card has its own `CardFormSession`. Submit all waits with an
+ * open card (`shelfSubmit.keepOpen`), and the one it is writing doesn't open. The sheet
  * (`ShelfCardSheet`) draws this and owns the one history entry; while `session` is set, Review's
  * scans go to it.
  */
+import type { ShelfCardRecord } from '$lib/services/shelfSessionStore';
 import { cardFormFor, type CardFormSession } from './shelfCardForm.svelte';
 import { shelfSession } from './shelfSession.svelte';
+import { shelfSubmit } from './shelfSubmit.svelte';
 
 export interface ShelfCardPagerDeps {
 	/** Move a card to Left out, with its Undo toast. */
@@ -18,6 +21,8 @@ export class ShelfCardPager {
 	#cardId = $state<string | null>(null);
 	#session = $state.raw<CardFormSession | null>(null);
 	#moving = false;
+	/** Lets Submit all go on with the open card. */
+	#release: (() => void) | null = null;
 	/** The list was asked for while a card was still being stored. */
 	#toList = false;
 
@@ -87,8 +92,12 @@ export class ShelfCardPager {
 		const cards = this.#cards;
 		const from = cards.findIndex((c) => c.id === this.#cardId);
 		if (from < 0) return null;
-		for (let i = from + step; cards[i]; i += step) if (!cards[i].submit?.item) return cards[i].id;
+		for (let i = from + step; cards[i]; i += step) if (this.#editable(cards[i])) return cards[i].id;
 		return null;
+	}
+
+	#editable(card: ShelfCardRecord): boolean {
+		return !card.submit?.item && !shelfSubmit.busy(card.id);
 	}
 
 	/** `leave` runs once the card is stored and says which card shows then. */
@@ -110,9 +119,12 @@ export class ShelfCardPager {
 
 	#show(cardId: string | null): void {
 		this.#session?.close();
-		const session = cardId ? cardFormFor(cardId) : null;
+		this.#release?.();
+		const card = this.#cards.find((c) => c.id === cardId);
+		const session = card && this.#editable(card) ? cardFormFor(card.id) : null;
+		this.#release = session && card ? shelfSubmit.keepOpen(card.id) : null;
 		this.#session = session;
-		this.#cardId = session ? cardId : null;
+		this.#cardId = session && card ? card.id : null;
 		void session?.start();
 	}
 }

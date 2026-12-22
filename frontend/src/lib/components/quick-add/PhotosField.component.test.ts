@@ -11,8 +11,11 @@ const canvas = vi.hoisted(() => ({
 	encodePhoto: vi.fn(),
 }));
 vi.mock('$lib/components/photo-edit/photoCanvas', () => canvas);
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('$lib/stores/ui.svelte', () => ({ showToast: toast }));
 
 import { QuickAddPhotos } from '$lib/workflows/quickAddPhotos.svelte';
+import type { PhotoCrops } from './fieldsSession';
 import PhotosField from './PhotosField.svelte';
 
 const jpeg = (name: string) => new File([name], name, { type: 'image/jpeg' });
@@ -162,5 +165,61 @@ describe('PhotosField wide', () => {
 		setup('a.jpg', 'b.jpg');
 		await fireEvent.click(screen.getByRole('button', { name: /^Make photo 2 \(b.jpg\) primary/ }));
 		expect(photos.primary?.file.name).toBe('b.jpg');
+	});
+});
+
+describe('PhotosField with remembered crops', () => {
+	const edit = {
+		rotation: { quarterTurns: 0, straighten: 0 },
+		crop: { x: 0, y: 0, width: 120, height: 80 },
+	};
+
+	/** `crop.jpg` is a crop of `whole.jpg`; `b.jpg` is an ordinary photo. */
+	function withCrop(over: Partial<PhotoCrops> = {}) {
+		photos = new QuickAddPhotos();
+		photos.add(['crop.jpg', 'b.jpg'].map(jpeg));
+		const crops: PhotoCrops = {
+			isCrop: (photo) => photo.file.name === 'crop.jpg',
+			source: async (photo) =>
+				crops.isCrop(photo) ? { file: jpeg('whole.jpg'), edit } : { file: photo.file, edit: null },
+			save: vi.fn((photo, file) => photos.replace(photo.id, file)),
+			useWhole: async (photo) => photos.replace(photo.id, jpeg('whole.jpg')),
+			...over,
+		};
+		render(PhotosField, { props: { photos, crops } });
+		return crops;
+	}
+
+	it('Crop & rotate opens the whole photo at the last crop and hands the edit back', async () => {
+		const crops = withCrop();
+		await fireEvent.click(screen.getByRole('button', { name: 'Crop & rotate' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+		await waitFor(() => expect(crops.save).toHaveBeenCalledOnce());
+		expect(canvas.decodePhoto.mock.calls[0][0].name).toBe('whole.jpg');
+		expect(canvas.encodePhoto.mock.calls[0][1]).toMatchObject({ width: 120, height: 80 });
+		const [, file, saved] = vi.mocked(crops.save).mock.calls[0];
+		expect(await file.text()).toBe('edited');
+		expect(saved).toEqual(edit);
+	});
+
+	it('Use whole photo shows for the crop only and keeps the photo in view', async () => {
+		withCrop();
+		await fireEvent.click(screen.getByRole('button', { name: /^Show photo 2 \(b.jpg\)/ }));
+		expect(screen.queryByRole('button', { name: 'Use whole photo' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: /^Show photo 1 \(crop.jpg\)/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Use whole photo' }));
+		await waitFor(() => expect(bigPhoto()).toBe('whole.jpg'));
+		expect(screen.queryByRole('button', { name: 'Use whole photo' })).not.toBeInTheDocument();
+	});
+
+	it('says so when the whole photo cannot be read', async () => {
+		withCrop({ source: async () => null, useWhole: async () => null });
+		await fireEvent.click(screen.getByRole('button', { name: 'Crop & rotate' }));
+		await waitFor(() =>
+			expect(toast).toHaveBeenCalledWith("Couldn't open the shelf photo", 'error')
+		);
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Use whole photo' }));
+		await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
 	});
 });

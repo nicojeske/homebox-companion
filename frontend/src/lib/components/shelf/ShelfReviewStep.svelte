@@ -7,7 +7,7 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { markedCardId } from '$lib/shelf/cardMark';
-	import type { CardFormSession } from '$lib/workflows/shelfCardForm.svelte';
+	import { ShelfCardPager } from '$lib/workflows/shelfCardPager.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { cardRows, itemsHeading, openTileRows } from '$lib/shelf/review';
@@ -42,21 +42,14 @@
 		shelfSession.location ? (locationStore.pathOf(shelfSession.location) ?? null) : null
 	);
 
-	/** The card whose form is open (a full-screen sheet over the list). */
-	let openCard = $state<string | null>(null);
-
-	/** The open card form's session: while it is open, scans go to that card. */
-	let formSession: CardFormSession | null = null;
+	/** The card whose form is open (a full-screen sheet over the list): scans go to it. */
+	const cards = new ShelfCardPager({ leaveOut: (id) => shelfReview.leaveCardOut(id) });
 	const markedId = $derived(record ? markedCardId(record) : null);
 
 	const review = shelfReview.scan;
 	const notice = $derived(review.notice);
 
-	onMount(() =>
-		shelfScan.set('review', (code) =>
-			formSession ? formSession.scan.onCode(code) : review.onCode(code)
-		)
-	);
+	onMount(() => shelfScan.set('review', (code) => (cards.session ?? review).onCode(code)));
 
 	async function openHolder(id: string, isLocation: boolean): Promise<void> {
 		if (isLocation) {
@@ -146,7 +139,7 @@
 					onmark={() => shelfReview.markCard(row.id)}
 					adding={shelfSubmit.currentId === row.id}
 					retryingPhotos={shelfSubmit.retrying.includes(row.id)}
-					onopen={() => (openCard = row.id)}
+					onopen={() => cards.open(row.id)}
 					onleaveout={() => shelfReview.leaveCardOut(row.id)}
 					onname={(name) => shelfReview.setName(row.id, name)}
 					onretryphotos={() => void retryPhotos(row.id)}
@@ -243,10 +236,6 @@
 	{/snippet}
 </DuplicateSheet>
 
-{#if openCard}
-	<ShelfCardSheet
-		cardId={openCard}
-		onclose={() => (openCard = null)}
-		onsession={(s) => (formSession = s)}
-	/>
+{#if cards.session}
+	<ShelfCardSheet {cards} />
 {/if}

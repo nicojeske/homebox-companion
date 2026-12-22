@@ -13,12 +13,6 @@ export const CANVAS_COLORS = {
 	/** oak (Night) - editor ground behind the photo */
 	background: '#15120e',
 
-	/** brass-fill (Night) - strokes and highlights */
-	primary: '#d9b46c',
-
-	/** brass-fill with 80% opacity for overlays */
-	primaryOverlay: 'rgba(217, 180, 108, 0.8)',
-
 	/** Black overlay for dimming areas */
 	dimOverlay: 'rgba(0, 0, 0, 0.6)',
 } as const;

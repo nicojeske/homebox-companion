@@ -18,18 +18,16 @@
 	 * the photo column with the AI status, the Lookup card and the ruled field card with its
 	 * More fold. Phone: one column. From 1024px, DESIGN.md's Cabinet panes: photos left, form
 	 * right. What differs between hosts is outside: the save bar, banners and sheets (Quick-add's
-	 * view), or Done (the card sheet). `footer` renders under the field card, `photoActions` under the photos.
+	 * view), or Done (the card sheet). `footer` renders under the field card.
 	 * Tell the AI sits under the AI status once there is a photo; `ontold` hears what it did.
 	 */
 	let {
 		session,
 		footer,
-		photoActions,
 		ontold,
 	}: {
 		session: FieldsSession;
 		footer?: Snippet;
-		photoActions?: Snippet;
 		ontold?: (result: TellResult) => void;
 	} = $props();
 
@@ -60,8 +58,7 @@
 	class="grid grid-cols-1 items-start gap-section lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)]"
 >
 	<div class="flex min-w-0 flex-col gap-sm">
-		<PhotosField photos={session.photos} />
-		{@render photoActions?.()}
+		<PhotosField photos={session.photos} crops={session.crops} />
 		<AiStatus ai={session.ai} onretry={() => void retry()} />
 		{#if session.photos.items.length > 0}
 			<TellAi {session} ontold={told} />

@@ -26,7 +26,10 @@ function original(): ShelfCardRecord {
 		crop: {
 			originalId: 'shelf',
 			photoId: 'crop',
-			transform: { scale: 1, rotation: 0, offsetX: 0, offsetY: 0, sourceImageIndex: 0 },
+			edit: {
+				rotation: { quarterTurns: 0, straighten: 0 },
+				crop: { x: 0, y: 0, width: 10, height: 10 },
+			},
 		},
 	};
 }

@@ -229,7 +229,7 @@ describe('QuickAdd: duplicate check', () => {
 		expect(add.phase).toBe('saved');
 	});
 
-	it("It's another one continues the save without asking again", async () => {
+	it("It's a different item continues the save without asking again", async () => {
 		mocks.likelyDuplicates.mockResolvedValue({ candidates: [candidate] });
 		mocks.quickAdd.mockResolvedValue(created);
 		mocks.problems.mockResolvedValue({ problems: [] });

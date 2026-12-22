@@ -3,6 +3,7 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { clipboardImages } from '$lib/utils/photoUpload';
 	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
+	import { offersOneMore } from '$lib/workflows/quickAddOneMore.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
@@ -51,7 +52,7 @@
 		void goto(resolveNavHref(`/items/${id}`));
 	}
 
-	// This is it and Just open: the workflow decides (`ThisIsIt.choose`, `confirmOpen`); the view
+	// Update this item and Open it: the workflow decides (`ThisIsIt.choose`, `confirmOpen`); the view
 	// only opens the item it names.
 	async function thisIsIt(candidate: DuplicateCandidate): Promise<void> {
 		if ((await add.thisIsIt.choose(candidate)) === 'open') openExisting(candidate.id);
@@ -143,11 +144,21 @@
 	onclose={() => add.dismissDuplicates()}
 >
 	{#snippet action(candidate)}
+		{@const more = offersOneMore(candidate)}
+		{#if more}
+			<Button
+				variant={add.oneMore.drops ? 'line' : 'primary'}
+				size="sm"
+				loading={add.oneMore.busy}
+				onclick={() => void add.oneMore.choose(candidate)}>One more of these</Button
+			>
+		{/if}
 		<Button
-			variant="primary"
+			variant={more && !add.oneMore.drops ? 'line' : 'primary'}
 			size="sm"
 			loading={add.thisIsIt.loading}
-			onclick={() => void thisIsIt(candidate)}>This is it</Button
+			disabled={add.oneMore.busy}
+			onclick={() => void thisIsIt(candidate)}>Update this item</Button
 		>
 	{/snippet}
 </DuplicateSheet>
@@ -163,6 +174,14 @@
 	confirmLabel="Discard draft"
 	onConfirm={confirmJustOpen}
 	onCancel={() => add.thisIsIt.cancelConfirm()}
+/>
+<ConfirmDialog
+	open={add.oneMore.confirming !== null}
+	title="Discard this draft?"
+	message={`${add.oneMore.confirming?.name ?? 'The existing item'} gets one more. The photos and asset tag on your form are dropped.`}
+	confirmLabel="Add one and discard"
+	onConfirm={() => void add.oneMore.confirm()}
+	onCancel={() => add.oneMore.cancel()}
 />
 <ConfirmDialog
 	open={confirmingNew}

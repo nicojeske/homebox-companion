@@ -6,8 +6,9 @@
 - ``POST /items/{id}/state/gone``: the item left the household (sold, given away, thrown away, lost).
 - ``POST /items/{id}/state/not-gone``: Not gone after all.
 - ``POST /items/{id}/state/move``: move to a location; ends a loan, brings a gone item back.
-- ``POST /items/{id}/state/from-draft``: Quick-add's This is it: a draft's values, Asset ID and
+- ``POST /items/{id}/state/from-draft``: Quick-add's Update this item: a draft's values, Asset ID and
   location on an existing item, nothing overwritten (spec #42).
+- ``POST /items/{id}/state/add-quantity``: One more of these, the location and loan kept (spec #192).
 - ``POST /items/{id}/state/add-tag`` / ``remove-tag``: one Tag on or off, the others stay (bulk, spec #44).
 - ``POST /items/{id}/state/relocate``: a new location, the loan or gone state kept (Cleanup's location merge).
 - ``POST /items/{id}/state/merge-tags``: merged Tags off, the survivor on (Cleanup's Tag merge, spec #45).
@@ -27,6 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from homebox_companion import HomeboxClient
 from homebox_companion.search import SearchIndex
 from server.schemas.item_state import (
+    AddQuantityRequest,
     FromDraftRequest,
     GoneRequest,
     LendRequest,
@@ -41,6 +43,7 @@ from server.services.asset_id_reader import AssetIdReader
 from server.services.asset_id_refusal import check_asset_id
 from server.services.borrowers import Borrowers
 from server.services.item_state import (
+    AddQuantity,
     AddTag,
     FromDraft,
     Gone,
@@ -132,6 +135,12 @@ async def relocate_item(item_id: str, request: MoveRequest, ctx: Context) -> Sta
     return await ctx.change(item_id, Relocate(request.location_id))
 
 
+@router.post("/items/{item_id}/state/add-quantity")
+async def add_quantity(item_id: str, request: AddQuantityRequest, ctx: Context) -> StateChangeResponse:
+    """One more of these: adds to the current quantity (409 when the item is gone)."""
+    return await ctx.change(item_id, AddQuantity(request.count))
+
+
 @router.post("/items/{item_id}/state/add-tag")
 async def add_tag(item_id: str, request: TagRequest, ctx: Context) -> StateChangeResponse:
     """Add one Tag, keeping the others (409 when the item carries it already)."""
@@ -157,7 +166,7 @@ async def update_from_draft(
     ctx: Context,
     asset_ids: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
 ) -> StateChangeResponse:
-    """This is it: fill empty fields, put on the Asset ID, move (409 when there is nothing to write).
+    """Update this item: fill empty fields, put on the Asset ID, move (409 when there is nothing to write).
 
     A held or automatic-zone Asset ID is refused (422) like on every Asset ID write, but one the
     item is Tagged with already is simply left out.

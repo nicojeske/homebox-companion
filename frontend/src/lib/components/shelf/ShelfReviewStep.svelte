@@ -269,11 +269,11 @@
 >
 	{#snippet action(candidate)}
 		<Button
-			variant="line"
+			variant="primary"
 			size="sm"
 			onclick={() =>
 				shelfReview.moreFor && void shelfReview.thisIsIt(shelfReview.moreFor, candidate)}
-			>This is it</Button
+			>Update this item</Button
 		>
 	{/snippet}
 </DuplicateSheet>

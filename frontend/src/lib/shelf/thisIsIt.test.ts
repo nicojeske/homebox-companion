@@ -110,7 +110,7 @@ describe('Likely duplicate on a card', () => {
 		);
 	});
 
-	it("It's another one clears the warning, for the shown items only", () => {
+	it("It's a different item clears the warning, for the shown items only", () => {
 		const r = record();
 		dismissExisting(r, 'a', ['old', 'old2']);
 		expect(existingOf(r, results, 'a')).toBeNull();
@@ -120,7 +120,7 @@ describe('Likely duplicate on a card', () => {
 	});
 });
 
-describe('This is it on a card, then Submit all', () => {
+describe('Update this item on a card, then Submit all', () => {
 	function flow(r: ShelfSessionRecord, got: ItemDetail = item()) {
 		return new ShelfThisIsIt({
 			getItem: async () => got,

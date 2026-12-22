@@ -15,9 +15,9 @@ import { undoableToast } from './undoableToast';
 
 /**
  * What the screens re-read after a state-changing write or its Undo (spec #41, Counts): the
- * Lent out / Gone counts, the Cleanup total and an open Search. Every path that writes an item's state calls this:
- * `changeItemState` below, and Quick-add's Update this item (`FromDraft`). Chat approvals have their
- * own (`chatToolRefresh.ts`). It also tells the open item view (`itemWriteSignal`) to read its item again.
+ * Lent out / Gone counts, the Cleanup total and an open Search. Every path that writes an item calls
+ * this, itself or through a helper that does: `changeItemState` below, `tagItem`, `addItemPhotos`.
+ * Chat approvals have their own (`chatToolRefresh.ts`). It also tells the open item view (`itemWriteSignal`) to read its item again.
  */
 export function refreshAfterItemWrite(): void {
 	itemWriteSignal.bump();

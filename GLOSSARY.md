@@ -163,7 +163,7 @@ Whether an item is at home, **Lent out** or **Gone**, with the details that go w
 _Avoid_: Status (unqualified), archived flag
 
 **Item state service**:
-The one place that changes an **Item state** (Lend, **Returned**, **Gone**, **Not gone after all**, Move), and adds or removes one **Tag** (**Bulk actions**' Add tag and Remove tag), the same way for the item page, the chat assistant, the **Move task** and **Bulk actions**. Each change is undoable right after; the **Move task** and a batch Undo force it (they do not check that the item is unchanged since).
+The one place that changes an **Item state** (Lend, **Returned**, **Gone**, **Not gone after all**, Move), and adds or removes one **Tag** (**Bulk actions**' Add tag and Remove tag), and adds to the quantity (**One more of these**), the same way for the item page, the chat assistant, the **Move task** and **Bulk actions**. Each change is undoable right after; the **Move task** and a batch Undo force it (they do not check that the item is unchanged since).
 _Avoid_: Archive logic, state machine
 
 **Move task**:

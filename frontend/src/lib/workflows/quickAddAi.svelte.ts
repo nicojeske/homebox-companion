@@ -381,14 +381,17 @@ export class QuickAddAi {
 			});
 			if (controller.signal.aborted) return;
 			const item = response.items[0];
-			this.photosRead();
 			if (!item) {
+				this.photosRead();
 				this._status = 'nothing';
 				return;
 			}
+			// The Tags first, as in `send`: a Cancel or the next item must find the form untouched.
+			await this.options.onAnswer?.(item, controller.signal);
+			if (controller.signal.aborted) return;
+			this.photosRead();
 			for (const [name, value] of answerFields(item)) this.form.fill(name, value, 'ai');
 			this._status = 'filled';
-			void this.options.onAnswer?.(item, controller.signal);
 		} catch (error) {
 			// A cancelled run is not a failure; the run that cancelled it owns the status.
 			if (controller.signal.aborted) return;

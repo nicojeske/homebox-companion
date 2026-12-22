@@ -21,7 +21,7 @@
  */
 import type { HolderRef } from '$lib/api/entities';
 import type { BarcodeLookup } from '$lib/api/barcode';
-import { droppedLookup, lookupResult } from '$lib/scan/barcodeResult';
+import { droppedLookup, lookupResult, ownedResult } from '$lib/scan/barcodeResult';
 import type { ScanResult, ScanResultCard } from '$lib/scan/camera/cameraResult.svelte';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
 import type { ShelfCodeLookups } from '$lib/scan/shelfCode';
@@ -41,6 +41,8 @@ export interface ReviewScanDeps {
 	pathOf(id: string): string | undefined;
 	/** The cached product lookup for a GTIN. */
 	lookup(gtin: string): Promise<BarcodeLookup>;
+	/** The name of an item in Homebox that has the barcode, null when none has. */
+	owned(gtin: string): Promise<string | null>;
 	notify(message: string, undo?: () => void): void;
 	/** A refusal or block: on the camera's card or as a toast. */
 	warn(message: string): void;
@@ -256,19 +258,20 @@ export class ReviewScan {
 
 	/**
 	 * The cached lookup's answer fills the card's empty fields (Quick-add's merge rule). Resolves
-	 * with what the camera says about it.
+	 * with what the camera says about it: an item already owned comes first (the row then says
+	 * Likely duplicate).
 	 */
 	async #fill(cardId: string, gtin: string, run: number): Promise<ScanResult> {
-		let answer: BarcodeLookup;
-		try {
-			answer = await this.deps.lookup(gtin);
-		} catch {
-			answer = { code: gtin, status: 'error', product: null, cached: false, looked_up_at: null };
-		}
+		const [answer, owned] = await Promise.all([
+			this.deps.lookup(gtin).catch((): BarcodeLookup => {
+				return { code: gtin, status: 'error', product: null, cached: false, looked_up_at: null };
+			}),
+			this.deps.owned(gtin).catch(() => null),
+		]);
 		if (this.#runs[cardId] !== run) return droppedLookup(gtin);
 		const card = this.#cards().find((c) => c.id === cardId);
 		if (!card || card.form.fields.barcode?.value.trim() !== gtin) return droppedLookup(gtin);
 		this.#edit(cardId, (form) => form.applyLookup(answer));
-		return lookupResult(answer);
+		return owned ? ownedResult(owned) : lookupResult(answer);
 	}
 }

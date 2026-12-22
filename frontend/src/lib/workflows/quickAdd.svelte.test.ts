@@ -404,7 +404,7 @@ describe('QuickAdd: ?barcode= (Add as new item)', () => {
 		expect(add.form.field('name').pills).toEqual([{ source: 'lookup', value: 'Stabilo Point 88' }]);
 	});
 
-	it('a barcode that matches an item opens the duplicate sheet at once; It is another one then looks up', async () => {
+	it("a barcode that matches an item opens the duplicate sheet at once; It's a different item then looks up", async () => {
 		mocks.matchItems.mockResolvedValue({
 			code: EAN,
 			items: [
@@ -422,7 +422,7 @@ describe('QuickAdd: ?barcode= (Add as new item)', () => {
 		expect(add.form.field('name').value).toBe('Stabilo Point 88');
 	});
 
-	it('a duplicate found on Save still saves on It is another one', async () => {
+	it("a duplicate found on Save still saves on It's a different item", async () => {
 		mocks.likelyDuplicates.mockResolvedValue({
 			candidates: [
 				{

@@ -36,7 +36,7 @@ import {
 	type BulkRunRecord,
 	type UndoStore,
 } from './undoStore.svelte';
-import { UNDO_TOAST_MS } from './undoableToast';
+import { UNDO_TOAST_MS, undoAction } from './undoableToast';
 
 const log = createLogger({ prefix: 'BulkRunner' });
 const REFRESH_EVERY_MS = 1000;
@@ -268,7 +268,7 @@ export class BulkRunner {
 		if (left > 0) {
 			const also = there > 0 ? ` · ${there} already there` : '';
 			showToast(`${left} ${run.spec.past}${also}`, 'success', UNDO_TOAST_MS, {
-				action: { label: 'Undo', run: () => void this.#reopenAndUndo() },
+				action: undoAction(() => void this.#reopenAndUndo()),
 			});
 		} else if (
 			there > 0 &&

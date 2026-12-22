@@ -39,20 +39,22 @@
 		}
 	}
 
-	function handleKeydown(event: KeyboardEvent) {
+	// Taken before anything under the dialog (a sheet) sees it.
+	function onkeydowncapture(event: KeyboardEvent) {
 		if (open && event.key === 'Escape') {
+			event.stopImmediatePropagation();
 			onCancel();
 		}
 	}
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window {onkeydowncapture} />
 
 {#if open}
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="scrim-in fixed inset-0 z-50 flex items-center justify-center bg-oak/75 p-lg"
+		class="scrim-in fixed inset-0 z-dialog flex items-center justify-center bg-oak/75 p-lg"
 		onclick={handleBackdropClick}
 	>
 		<div

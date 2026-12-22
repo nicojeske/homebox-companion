@@ -337,6 +337,17 @@ describe('LocationPickerSheet', () => {
 			expect(loadRecentPlaces()).toEqual([]);
 		});
 
+		it("leaves out the item's own place unless it can be picked", () => {
+			for (const id of ['w', 'c']) recordPickedPlace(id);
+			const { unmount } = mount({ currentId: 'c' });
+			expect(recentNames()).toHaveLength(1);
+			expect(recentNames()[0]).not.toContain('Cellar');
+			unmount();
+
+			mount({ currentId: 'c', herePickable: true });
+			expect(recentNames()[0]).toBe('Cellar here');
+		});
+
 		it('leaves out places this picker excludes and places that no longer exist', () => {
 			for (const id of ['deleted', 'w', 'c']) recordPickedPlace(id);
 			mount({ excludeId: 'g', currentId: null });

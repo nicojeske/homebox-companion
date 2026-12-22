@@ -11,7 +11,7 @@ describe('toast stack', () => {
 		vi.useRealTimers();
 	});
 
-	const undo = (run = () => {}) => ({ action: { label: 'Undo', run } });
+	const undo = (run = () => {}) => ({ action: { label: 'Undo', run, undoes: true } });
 
 	it('shows one toast at a time: a new one takes the place of the current one at once', () => {
 		uiStore.showToast('one');

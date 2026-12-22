@@ -103,7 +103,7 @@
 	const rows = $derived(pickerRows(locationStore.flatList, query, currentId, excludeId, flagged));
 	// The picked places as they were when the sheet opened; hidden once something is typed.
 	let picked = $state<string[]>([]);
-	const recent = $derived(query.trim() ? [] : recentRows(picked, rows));
+	const recent = $derived(query.trim() ? [] : recentRows(picked, rows, { herePickable }));
 	const recentId = `picker-recent-${Math.random().toString(36).slice(2, 9)}`;
 
 	// The tree is loaded once per session; open the sheet with a reset search.

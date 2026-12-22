@@ -22,7 +22,7 @@ import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
 import type { FieldsSession, PhotoCrops } from '$lib/components/quick-add/fieldsSession';
 import { splitCards, replaceCard } from '$lib/shelf/cardSplit';
 import type { ShelfCardCrop, ShelfCardRecord, ShelfPlace } from '$lib/services/shelfSessionStore';
-import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+import { UNDO_TOAST_MS, undoAction } from '$lib/services/undoableToast';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { dismissToast, showToast } from '$lib/stores/ui.svelte';
@@ -219,7 +219,7 @@ export class CardFormSession implements FieldsSession {
 
 	private notify(message: string, undo?: () => void): void {
 		if (this.closed) return;
-		const action = undo && { label: 'Undo', run: undo };
+		const action = undo && undoAction(undo);
 		const id = showToast(message, 'success', UNDO_TOAST_MS, action && { action });
 		if (action) this.undoToast = id;
 	}

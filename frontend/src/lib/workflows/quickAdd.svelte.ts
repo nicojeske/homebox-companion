@@ -12,7 +12,8 @@ import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
 import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 import { scanRouter } from '$lib/scan/scanRouter.svelte';
 import { idbDraftStore, type DraftStore, type SavedMarker } from '$lib/services/quickAddDraftStore';
-import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+import { refreshAfterItemWrite } from '$lib/services/itemStateChange';
+import { UNDO_TOAST_MS, notify } from '$lib/services/undoableToast';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
 import { errorMessage } from '$lib/utils/errorMessage';
@@ -43,16 +44,6 @@ const TAGS_WAIT_MS = 3000;
 
 /** The save bar's "Draft saved on this device" is real: what the stored draft is doing. */
 export type DraftStatus = 'none' | 'saving' | 'saved' | 'failed';
-
-/** A toast naming what a scan replaced, with Undo when it can be taken back. */
-function notify(message: string, undo?: () => void): void {
-	showToast(
-		message,
-		'success',
-		UNDO_TOAST_MS,
-		undo ? { action: { label: 'Undo', run: undo } } : undefined
-	);
-}
 
 export type { SavedItem };
 
@@ -126,10 +117,14 @@ export class QuickAdd {
 	private _saving = $state(false);
 	private _error = $state<string | null>(null);
 	private _itemRun = 0;
-	/** The open duplicate sheet: its candidates and what asked (a barcode match or Save's check). */
+	/**
+	 * The open duplicate sheet: its candidates, what asked (a barcode match or Save's check) and the
+	 * product barcode the form had then.
+	 */
 	private _duplicates = $state<{
 		candidates: DuplicateCandidate[];
 		origin: 'barcode' | 'save';
+		barcode: string;
 	} | null>(null);
 	private _photoTotal = $state(0);
 	private _draftStatus = $state<DraftStatus>('none');
@@ -160,8 +155,8 @@ export class QuickAdd {
 	}
 	/** The duplicate sheet or a question opened from it waits for an answer (or One more's write). */
 	get asking(): boolean {
-		const { open, loading, confirming } = this.thisIsIt;
-		return this._duplicates !== null || open || loading || confirming !== null || this.oneMore.busy;
+		const { open, loading } = this.thisIsIt;
+		return this._duplicates !== null || open || loading || this.oneMore.busy;
 	}
 
 	/** The likely duplicates the duplicate sheet shows; empty when the sheet is closed. */
@@ -438,7 +433,7 @@ export class QuickAdd {
 
 	/** Open the duplicate sheet. It needs an answer: an open camera closes, so it can be seen. */
 	private askDuplicates(candidates: DuplicateCandidate[], origin: 'barcode' | 'save'): void {
-		this._duplicates = { candidates, origin };
+		this._duplicates = { candidates, origin, barcode: this.form.field('barcode').value };
 		cameraScan.close();
 	}
 
@@ -461,12 +456,17 @@ export class QuickAdd {
 		await this.barcode.run(this.form.field('barcode').value, { skipMatch: true });
 	}
 
-	/** Close the duplicate sheet and keep the draft as it is. */
+	/**
+	 * Close the duplicate sheet and its checklist, and keep the draft as it is (Open it does this
+	 * too). Not while the answer is being written.
+	 */
 	dismissDuplicates(): void {
+		if (this.oneMore.busy || this.thisIsIt.applying) return;
 		this._duplicates = null;
+		this.thisIsIt.close();
 	}
 
-	/** Open it or Discard: drop the draft, stored copy included (the view confirms first). */
+	/** Discard: drop the draft, stored copy included. */
 	discardDraft(): void {
 		this._pending = null;
 		this.newItem();
@@ -484,6 +484,7 @@ export class QuickAdd {
 		this.printTag.cancel();
 		this.ai.cancel();
 		this.oneMore.cancel();
+		this.thisIsIt.close();
 		this.form.reset(options);
 		this.photos.clear();
 		this._photoTotal = 0;
@@ -492,12 +493,20 @@ export class QuickAdd {
 		this.savedCard.clear();
 	}
 
-	/** An Undo that only works while the item it is about is still on the form. */
+	/**
+	 * An Undo that only works while the item it is about is still on the form. One that takes back
+	 * the product barcode the open duplicate sheet is about closes the sheet.
+	 */
 	private onThisItem(undo: () => void): () => void {
 		const itemRun = this._itemRun;
 		return () => {
-			if (itemRun === this._itemRun && this.phase === 'form') undo();
-			else showToast('That item is no longer on the form', 'info');
+			if (itemRun !== this._itemRun || this.phase !== 'form') {
+				showToast('That item is no longer on the form', 'info');
+				return;
+			}
+			undo();
+			const asked = this._duplicates;
+			if (asked && asked.barcode !== this.form.field('barcode').value) this.dismissDuplicates();
 		};
 	}
 
@@ -520,10 +529,13 @@ export class QuickAdd {
 	 * One call creates the item (all or nothing). The stored draft then turns into the item's
 	 * marker plus the photos still to upload, the photos go up (primary first), and the hints
 	 * are read for the confirmation. Photos that fail stay in the draft until Retry or discard.
+	 * When another item was started meanwhile, the form and the draft are that one's: left alone.
 	 */
 	private async write(signal?: AbortSignal): Promise<void> {
 		const location = this.form.location;
 		if (!location) return;
+		const itemRun = this._itemRun;
+		const current = () => itemRun === this._itemRun;
 		try {
 			const result = await items.quickAdd(this.form.request(), signal);
 			saveLastLocation(location.id);
@@ -535,14 +547,19 @@ export class QuickAdd {
 				assetId: result.item.assetId ?? null,
 				problems: [],
 			};
-			this._photoTotal = this.photos.items.length;
-			await this.keepSavedDraft(created);
+			if (current()) {
+				this._photoTotal = this.photos.items.length;
+				await this.keepSavedDraft(created);
+			}
 			// The card's photo: the primary one, else the first that went up.
 			const shown: Pick<SavedItem, 'photo'> = {};
 			await this.uploadPhotos(created.id, signal, (file, primary) => {
 				if (primary || !shown.photo) shown.photo = file;
 			});
+			refreshAfterItemWrite();
+			if (!current()) return;
 			const saved = { ...created, ...shown, ...(await this.readProblems(created.id, signal)) };
+			if (!current()) return;
 			await this.keepSavedDraft(saved);
 			// What still runs was for the form that is saved now.
 			this.barcode.cancel();
@@ -550,6 +567,7 @@ export class QuickAdd {
 			this.printTag.cancel();
 			this.savedCard.show(saved);
 		} catch (err) {
+			if (!current()) return;
 			this._error = errorMessage(err, 'Could not save the item');
 			void this.flushDraft();
 		}
@@ -582,10 +600,13 @@ export class QuickAdd {
 		const { saved } = this;
 		if (!saved || this._saving || this.photos.items.length === 0) return;
 		this._saving = true;
+		let sent = false;
 		try {
 			await this.uploadPhotos(saved.id, signal, (file, primary) => {
+				sent = true;
 				if (primary || !this.saved?.photo) this.savedCard.update(saved.id, { photo: file });
 			});
+			if (sent) refreshAfterItemWrite();
 			await this.savedCard.refreshHints(signal);
 			// The tag may have changed meanwhile: keep what the card says now.
 			if (this.saved?.id === saved.id) await this.keepSavedDraft(this.saved);

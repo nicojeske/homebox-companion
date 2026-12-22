@@ -33,6 +33,7 @@ import { haveEntries, type HaveEntry } from '$lib/shelf/thisIsIt';
 import { errorMessage } from '$lib/utils/errorMessage';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { saveLastLocation } from '$lib/utils/quickAddLocation';
+import { recordRecentTags } from '$lib/utils/recentTags';
 import { QuickAddForm } from './quickAddForm.svelte';
 import { writeLines, type ThisIsItLine } from './quickAddThisIsIt.svelte';
 import { shelfSession, type ShelfSession } from './shelfSession.svelte';
@@ -107,6 +108,7 @@ function createWriter(deps: SubmitDeps): CardWriter {
 		claimPrimary: true,
 		async write(card, ctx) {
 			const result = await deps.quickAdd(cardRequest(card, ctx.shelf), ctx.signal);
+			recordRecentTags(card.form.tags ?? []);
 			return {
 				id: result.item.id,
 				name: result.item.name,

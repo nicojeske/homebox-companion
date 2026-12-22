@@ -9,6 +9,9 @@ import { buildCards } from '$lib/shelf/cards.svelte';
 import { addTile, newTile } from '$lib/shelf/tiles';
 import { ShelfSubmit, type CardWriter, type SubmitDeps } from './shelfSubmit.svelte';
 
+const recent = vi.hoisted(() => ({ recordRecentTags: vi.fn() }));
+vi.mock('$lib/utils/recentTags', () => recent);
+
 function card(
 	id: string,
 	name: string,
@@ -75,6 +78,21 @@ describe('Submit all runner', () => {
 		expect(t.uploads.map((u) => u.primary)).toEqual([true, false, true]);
 		expect(t.deps.refresh).toHaveBeenCalledTimes(1);
 		expect(t.deps.rememberLocation).toHaveBeenCalledWith('shelf');
+	});
+
+	it('counts the Tags of each saved card as recent, not those of a failed one', async () => {
+		recent.recordRecentTags.mockClear();
+		const tagged = (id: string, name: string, tag: string) => {
+			const c = card(id, name);
+			c.form.tags = [{ id: tag, name: tag }];
+			return c;
+		};
+		const t = setup([tagged('a', 'One', 't1'), tagged('b', 'Two', 't2')]);
+		t.failing.create.add('Two');
+
+		await t.submit.run();
+
+		expect(recent.recordRecentTags.mock.calls).toEqual([[[{ id: 't1', name: 't1' }]]]);
 	});
 
 	it('sends Move tag here, the tag number and the AI custom fields in the create call', async () => {

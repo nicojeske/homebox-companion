@@ -87,9 +87,16 @@ describe('resolveTagName', () => {
 
 describe('pickerRows', () => {
 	const none = new Set<string>();
-	it('shows Recent with an empty box, skipping chosen and vanished Tags', () => {
+	it('shows Recent then Most used with an empty box, skipping chosen and vanished Tags', () => {
 		const recent = [tag('2', 'Kitchen'), tag('4', 'Cable'), tag('9', 'Gone')];
-		expect(pickerRows('', TAGS, new Set(['4']), recent)).toEqual([{ kind: 'tag', tag: TAGS[1] }]);
+		const rows = pickerRows('', TAGS, new Set(['4']), recent);
+		expect(rows[0]).toEqual({ kind: 'tag', tag: TAGS[1], group: 'Recent' });
+		expect(rows.slice(1).map((r) => r.kind === 'tag' && r.group)).toEqual(
+			rows.slice(1).map(() => 'Most used')
+		);
+		const ids = rows.map((r) => r.kind === 'tag' && r.tag.id);
+		expect(ids).not.toContain('4');
+		expect(new Set(ids).size).toBe(ids.length);
 	});
 	it('has no Create row when the name normalises to a Tag', () => {
 		const rows = pickerRows('power tools', TAGS, none, []);

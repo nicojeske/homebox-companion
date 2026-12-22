@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FlatLocation } from '$lib/stores/locations.svelte';
-import { pickerRows } from './locationPicker';
+import { pickerRows, recentRows } from './locationPicker';
 
 function flat(path: string, id: string): FlatLocation {
 	const name = path.split(' › ').at(-1)!;
@@ -98,5 +98,24 @@ describe('pickerRows', () => {
 		const rows = pickerRows(LIST, '', null, null, new Set(['w', 'a']));
 		expect(rows.map((r) => r.id)).toEqual(['g', 'c', 'b']);
 		expect(pickerRows(LIST, 'shelf', null, null, new Set(['a'])).map((r) => r.id)).toEqual(['b']);
+	});
+});
+
+describe('recentRows', () => {
+	it('takes the picked places in their own order, with their rows', () => {
+		const rows = recentRows(['b', 'a'], pickerRows(LIST, '', 'a'));
+
+		expect(rows.map((r) => [r.id, r.parentPath, r.here])).toEqual([
+			['b', 'Cellar', false],
+			['a', 'Garage › Workbench', true],
+		]);
+	});
+
+	it('leaves out a place that is gone or that this picker excludes', () => {
+		const rows = recentRows(
+			['nope', 'a', 'b', 'c'],
+			pickerRows(LIST, '', null, 'w', new Set(['c']))
+		);
+		expect(rows.map((r) => r.id)).toEqual(['b']);
 	});
 });

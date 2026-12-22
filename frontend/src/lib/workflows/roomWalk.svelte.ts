@@ -9,13 +9,13 @@ import { cleanup, type ProblemRow } from '$lib/api/cleanup';
 import { entities } from '$lib/api/entities';
 import { items, type ItemProblem } from '$lib/api/items';
 import { locations } from '$lib/api/locations';
-import { printer } from '$lib/api/printer';
 import { WALK_KINDS, type CleanupKind } from '$lib/cleanup/kinds';
 import { classifyWalkCode, type WalkCode } from '$lib/scan/walkCode';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
 import { changeItemState } from '$lib/services/itemStateChange';
 import { moveTag } from '$lib/services/moveTag';
 import { tagWithSpare } from '$lib/services/spareTag';
+import { readNextTag } from '$lib/scan/lookup';
 import { showToast } from '$lib/stores/ui.svelte';
 import { isTagged } from '$lib/utils/assetId';
 import type { ScannedCode } from '$lib/utils/scanCode';
@@ -213,13 +213,7 @@ export const roomWalk = new RoomWalk({
 			{
 				get: entities.get,
 				holdersOf: entities.holdersOf,
-				nextTag: async () => {
-					try {
-						return (await printer.get()).next_tag_number;
-					} catch {
-						return null;
-					}
-				},
+				nextTag: readNextTag,
 			},
 			raw
 		),

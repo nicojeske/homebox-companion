@@ -281,3 +281,77 @@ describe('Print tags starts before the items are re-read', () => {
 		expect(print).not.toHaveBeenCalled();
 	});
 });
+
+describe('Print tags before the printer settings are loaded', () => {
+	/** The settings as they are after a direct open: nothing read yet. */
+	function unloaded() {
+		const settings = {
+			loaded: false,
+			loadFailed: false,
+			printDisabledReason: 'Loading the printer settings…' as string | null,
+			load: vi.fn(async () => {}),
+			reserve: vi.fn(async (n: number) => Array.from({ length: n }, (_, i) => 1281 + i)),
+		};
+		const print = vi.fn(
+			async (pairs: readonly TagPair[] | Promise<readonly TagPair[]>, o?: TagPrintOptions) => {
+				const known = [...(await pairs)];
+				known.forEach((_, row) => o?.onRowPrinted?.(row));
+				return { pairs: known, printerName: 'P' };
+			}
+		);
+		const service = new BulkPrintTagsService({
+			tagPrint: { print, rememberLastPrint: vi.fn(), lastPrint: null },
+			settings,
+			writeAssetId: vi.fn(async () => {}),
+			afterWrites: vi.fn(),
+		});
+		return { service, settings, print };
+	}
+
+	it('loads them, and offers to print once they are there', async () => {
+		const { service, settings, print } = unloaded();
+		const onsettled = vi.fn();
+
+		await service.start([item(1), item(2)], onsettled);
+
+		expect(settings.load).toHaveBeenCalled();
+		expect(print).not.toHaveBeenCalled();
+		expect(service.refusal).toMatchObject({ message: 'Loading the printer settings…' });
+		expect(service.refusal?.ready).toBeFalsy();
+
+		settings.loaded = true;
+		settings.printDisabledReason = null;
+		expect(service.refusal?.ready).toBe(true);
+
+		await service.printNow();
+
+		expect(print).toHaveBeenCalledTimes(1);
+		expect(service.refusal).toBeNull();
+		expect(onsettled).toHaveBeenCalledWith(['i1', 'i2']);
+	});
+
+	it('offers Retry when the load failed, and Retry loads again', async () => {
+		const { service, settings } = unloaded();
+		await service.start([item(1)]);
+		settings.loadFailed = true;
+		settings.printDisabledReason = "The printer settings didn't load: Network down";
+
+		expect(service.refusal).toMatchObject({
+			message: "The printer settings didn't load: Network down",
+			retry: true,
+		});
+
+		service.retryLoad();
+		expect(settings.load).toHaveBeenCalledTimes(2);
+	});
+
+	it('links to Settings when the loaded number turns out to be unset', async () => {
+		const { service, settings } = unloaded();
+		await service.start([item(1)]);
+		settings.loaded = true;
+		settings.printDisabledReason = 'Set the Next tag number in Settings → Printer';
+
+		expect(service.refusal).toMatchObject({ settingsLink: true });
+		expect(service.refusal?.retry).toBeFalsy();
+	});
+});

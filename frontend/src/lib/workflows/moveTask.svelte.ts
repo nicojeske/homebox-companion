@@ -9,8 +9,10 @@
  * (reason, Retry). A no-op scan of an item this visit already filed there leaves no row of its
  * own: the row it has flashes (`#standingRow`). Every settled row is held in the undo store (so the log survives a reload); only
  * an item's newest live row can be undone (`#changedAgain`). Items scanned before a Destination
- * wait in memory (`#waiting`) and are filed once one is set.
+ * wait in memory (`#waiting`) and are filed once one is set. Items come from scans, from Add by
+ * name and from the list of a barcode several items carry (`choices`), all through `fileItem`.
  */
+import type { BarcodeMatch } from '$lib/api/barcode';
 import { ApiError } from '$lib/api/client';
 import { moveSummary, recentLocations, type RecentLocation } from '$lib/move/history';
 import type { ScannedCode } from '$lib/utils/scanCode';
@@ -68,6 +70,13 @@ export interface LogRow {
 	canRetry: boolean;
 }
 
+/** An item as `fileItem` takes it. */
+export interface FiledItem {
+	itemId: string;
+	name: string;
+	photoId: string | null;
+}
+
 /** An item scanned while there is no Destination: nothing is written, nothing is stored. */
 export interface WaitingRow {
 	key: string;
@@ -112,6 +121,8 @@ export class MoveTask {
 	#waiting = $state<WaitingRow[]>([]);
 	/** Locations a tap found deleted: no longer offered. */
 	#deleted = $state<string[]>([]);
+	/** The items of a barcode several carry, while their list is open. */
+	#choices = $state.raw<BarcodeMatch[] | null>(null);
 
 	constructor(deps: MoveTaskDeps) {
 		this.#deps = deps;
@@ -144,6 +155,15 @@ export class MoveTask {
 	/** "Waiting for a destination", newest first like the rest of the log. */
 	get waitingRows(): WaitingRow[] {
 		return this.#waiting;
+	}
+
+	/** The items of the scanned barcode to pick from; null while there is no list. */
+	get choices(): BarcodeMatch[] | null {
+		return this.#choices;
+	}
+
+	closeChoices(): void {
+		this.#choices = null;
 	}
 
 	get waitingCount(): number {
@@ -200,6 +220,7 @@ export class MoveTask {
 		await this.#deps.store.expireDestination();
 		this.#session = [];
 		this.#waiting = [];
+		this.#choices = null;
 		this.#earlierIds = this.#deps.store.moveLog.map((e) => e.id);
 	}
 
@@ -222,10 +243,16 @@ export class MoveTask {
 
 	/** One code from the scan router. Returns what the router does with it. */
 	async handleCode(code: ScannedCode): Promise<boolean | { notForTask: string | null }> {
+		if (this.#choices) {
+			this.#deps.toast('Pick an item from the list first', 'warning');
+			return false;
+		}
 		const found = await this.#deps.classify(code);
 		if ('notForTask' in found) return found;
 		if (found.kind === 'location') return this.setLocation(found.locationId);
-		return this.#fileItem(found);
+		if (found.kind === 'choose') this.#choices = found.items;
+		else this.fileItem(found);
+		return true;
 	}
 
 	/** Make a location the Destination (a scan or the picker); toasts "Destination: Garage". */
@@ -252,6 +279,15 @@ export class MoveTask {
 	async setDestination(destination: Exclude<MoveDestination, LocationDestination>): Promise<void> {
 		await this.#deps.store.setDestination(destination);
 		this.#fileWaiting();
+	}
+
+	/** File an item under the Destination, or keep it waiting while there is none. */
+	fileItem({ itemId, name, photoId }: FiledItem): void {
+		const under = this.destination;
+		if (under) this.#file({ itemId, name, photoId }, under);
+		else if (!this.#waiting.some((w) => w.itemId === itemId)) {
+			this.#waiting = [{ key: `wait-${++this.#seq}`, itemId, name, photoId }, ...this.#waiting];
+		}
 	}
 
 	/** Take a waiting item off the list. Nothing was written, so there is nothing to undo. */
@@ -302,26 +338,6 @@ export class MoveTask {
 		await this.#write(row);
 	}
 
-	#fileItem(item: Extract<MoveCode, { kind: 'item' }>): boolean {
-		const under = this.destination;
-		if (!under) {
-			if (!this.#waiting.some((w) => w.itemId === item.itemId)) {
-				this.#waiting = [
-					{
-						key: `wait-${++this.#seq}`,
-						itemId: item.itemId,
-						name: item.name,
-						photoId: item.photoId,
-					},
-					...this.#waiting,
-				];
-			}
-			return true;
-		}
-		this.#file(item, under);
-		return true;
-	}
-
 	/** The first Destination takes everything waiting, in scan order (oldest first). */
 	#fileWaiting(): void {
 		const under = this.destination;
@@ -331,10 +347,7 @@ export class MoveTask {
 		for (const w of waiting) this.#file(w, under);
 	}
 
-	#file(
-		item: { itemId: string; name: string; photoId: string | null },
-		under: MoveDestination
-	): void {
+	#file(item: FiledItem, under: MoveDestination): void {
 		const row: SessionRow = {
 			key: `row-${++this.#seq}`,
 			itemId: item.itemId,

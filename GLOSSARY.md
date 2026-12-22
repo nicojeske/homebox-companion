@@ -167,7 +167,7 @@ The one place that changes an **Item state** (Lend, **Returned**, **Gone**, **No
 _Avoid_: Archive logic, state machine
 
 **Move task**:
-Scanning items one after another so each goes to the same **Destination**, without leaving the screen.
+Scanning items one after another (or picking them by name) so each goes to the same **Destination**, without leaving the screen.
 _Avoid_: Relocate, move mode
 
 **Destination**:

@@ -4,6 +4,7 @@
  */
 
 import type { EntityHolder } from '$lib/api/entities';
+import { assetIdNumber, formatAssetId } from '$lib/utils/assetId';
 import { classifyEmptyAssetId } from './rule';
 
 export type TagPageView =
@@ -14,7 +15,13 @@ export type TagPageView =
 	/** One thing carries it: its own page opens instead. */
 	| { view: 'holder'; holder: EntityHolder }
 	/** On nothing and not a spare tag: `why` says what the number is. */
-	| { view: 'not-a-tag'; assetId: string; why: string };
+	| {
+			view: 'not-a-tag';
+			assetId: string;
+			why: string;
+			/** It may be a real tag the Next tag number does not cover: link the Printer settings. */
+			checkPrinter?: boolean;
+	  };
 
 export function tagPageView(
 	assetId: string,
@@ -29,16 +36,23 @@ export function tagPageView(
 		case 'automatic':
 			return { view: 'not-a-tag', assetId, why: `${assetId} is an automatic asset ID on nothing.` };
 		case 'unprinted':
-			return { view: 'not-a-tag', assetId, why: `No tag ${assetId} has been printed.` };
-		case 'unknown':
+			// `unprinted` is only said with a known Next tag number.
 			return {
 				view: 'not-a-tag',
 				assetId,
-				why:
-					nextTag === null
-						? `Nothing carries ${assetId}, and the Next tag number is not set, so there is no telling whether the tag was printed.`
-						: `${assetId} is not a tag number.`,
+				why: `No tag ${assetId} has been printed; the next one is ${formatAssetId(nextTag!)}.`,
+				checkPrinter: true,
 			};
+		case 'unknown':
+			// 000-000 is no tag whatever the Next tag number says.
+			return nextTag !== null || assetIdNumber(assetId) < 1
+				? { view: 'not-a-tag', assetId, why: `${assetId} is not a tag number.` }
+				: {
+						view: 'not-a-tag',
+						assetId,
+						why: `Nothing carries ${assetId}, and the Next tag number is not set or can't be read, so there is no telling whether the tag was printed.`,
+						checkPrinter: true,
+					};
 	}
 }
 

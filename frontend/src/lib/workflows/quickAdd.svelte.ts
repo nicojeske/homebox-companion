@@ -19,6 +19,7 @@ import { errorMessage } from '$lib/utils/errorMessage';
 import { defaultLocation, loadLastLocation, saveLastLocation } from '$lib/utils/quickAddLocation';
 import { untrack } from 'svelte';
 import { readNextTag } from '$lib/scan/lookup';
+import { recordRecentTags } from '$lib/utils/recentTags';
 import { printerSettings } from './printerSettings.svelte';
 import { QuickAddAi, offerAiTags, type TellResult } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
@@ -114,6 +115,10 @@ export class QuickAdd {
 		apply: (code) => this.scan.apply(code),
 		say: tellScan,
 		show: (result) => cameraResult.show(result),
+		reserve: (count) => printerSettings.reserve(count),
+		print: (pairs, options) => tagPrint.print(pairs, options),
+		reprintLastAction: () => tagPrint.reprintLastAction(),
+		notify: (message, action) => showToast(message, 'success', UNDO_TOAST_MS, { action }),
 	});
 	/** Who gets a scan: the form, the Saved card, or nobody while a question is open. */
 	private readonly scanTask = new QuickAddScanTask(this, this.scan, this.savedCard, tellScan);
@@ -522,6 +527,7 @@ export class QuickAdd {
 		try {
 			const result = await items.quickAdd(this.form.request(), signal);
 			saveLastLocation(location.id);
+			recordRecentTags(this.form.tags);
 			const created: SavedItem = {
 				id: result.item.id,
 				name: result.item.name,
@@ -531,8 +537,12 @@ export class QuickAdd {
 			};
 			this._photoTotal = this.photos.items.length;
 			await this.keepSavedDraft(created);
-			await this.uploadPhotos(created.id, signal);
-			const saved = { ...created, ...(await this.readProblems(created.id, signal)) };
+			// The card's photo: the primary one, else the first that went up.
+			const shown: Pick<SavedItem, 'photo'> = {};
+			await this.uploadPhotos(created.id, signal, (file, primary) => {
+				if (primary || !shown.photo) shown.photo = file;
+			});
+			const saved = { ...created, ...shown, ...(await this.readProblems(created.id, signal)) };
 			await this.keepSavedDraft(saved);
 			// What still runs was for the form that is saved now.
 			this.barcode.cancel();
@@ -546,10 +556,15 @@ export class QuickAdd {
 	}
 
 	/** Upload the photos still on the form to the saved item (primary first). */
-	private uploadPhotos(itemId: string, signal?: AbortSignal): Promise<number> {
-		return this.photos.uploadTo((file, { primary }) =>
-			items.uploadAttachment(itemId, file, { signal, primary })
-		);
+	private uploadPhotos(
+		itemId: string,
+		signal: AbortSignal | undefined,
+		uploaded: (file: File, primary: boolean) => void
+	): Promise<number> {
+		return this.photos.uploadTo(async (file, { primary }) => {
+			await items.uploadAttachment(itemId, file, { signal, primary });
+			uploaded(file, primary);
+		});
 	}
 
 	private readProblems(
@@ -568,7 +583,9 @@ export class QuickAdd {
 		if (!saved || this._saving || this.photos.items.length === 0) return;
 		this._saving = true;
 		try {
-			await this.uploadPhotos(saved.id, signal);
+			await this.uploadPhotos(saved.id, signal, (file, primary) => {
+				if (primary || !this.saved?.photo) this.savedCard.update(saved.id, { photo: file });
+			});
 			await this.savedCard.refreshHints(signal);
 			// The tag may have changed meanwhile: keep what the card says now.
 			if (this.saved?.id === saved.id) await this.keepSavedDraft(this.saved);

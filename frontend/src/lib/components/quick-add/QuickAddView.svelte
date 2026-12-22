@@ -100,6 +100,8 @@
 		onretry={() => void add.retryPhotos()}
 		onopen={openItem}
 		onadd={() => add.addAnother()}
+		onphotos={(files) => void add.savedCard.addPhotos(files)}
+		onprint={() => void add.savedCard.printTag()}
 	/>
 {:else}
 	{#if add.draftRestored}

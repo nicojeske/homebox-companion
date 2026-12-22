@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { onMount, untrack } from 'svelte';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import ItemView from '$lib/components/item-page/ItemView.svelte';
@@ -8,25 +8,44 @@
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { resolveNavHref } from '$lib/navigation/config';
+	import { itemBackLink, originLocationId } from '$lib/navigation/itemBack';
 	import { afterDelete } from '$lib/navigation/returnTo';
 	import { searchState } from '$lib/search/searchState.svelte';
+	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
+	import { locationStore } from '$lib/stores/locations.svelte';
 
 	/**
-	 * The item page, "Fix-it" (spec #40): Back to Search over the item's content
+	 * The item page, "Fix-it" (spec #40): a back link to where it was opened from over the item's content
 	 * (`ItemView`, shared with Search's desktop detail pane). Phone: one column. Wide (from
 	 * 1024px, DESIGN.md Cabinet panes): the card column left, the ruled form right.
 	 */
 	const itemId = $derived(page.params.id);
 
-	// Where the item page was opened from: a delete goes back there (Home when opened directly).
-	let cameFrom: string | null = null;
-	// Opened from Search: Back to Search steps back in history, so its query and scroll return.
-	let fromSearch = $state(false);
-	afterNavigate(({ from, to }) => {
-		if (from?.url && from.url.pathname !== to?.url.pathname) {
+	// Where the item page was opened from (null when opened directly): the back link names it,
+	// and a delete goes back there (Home when opened directly). Kept on the history entry, so
+	// coming back to this page by Back or Forward does not take that for the origin.
+	let cameFrom = $state<string | null>(null);
+	afterNavigate(({ from, to, type }) => {
+		if (type === 'popstate') {
+			cameFrom = page.state.itemOrigin ?? null;
+		} else if (from?.url && from.url.pathname !== to?.url.pathname) {
 			cameFrom = from.url.pathname + from.url.search;
-			fromSearch = from.url.pathname === resolveNavHref('/search');
+			replaceState('', { ...page.state, itemOrigin: cameFrom });
 		}
+	});
+
+	const originLocation = $derived(originLocationId(cameFrom));
+	const backLink = $derived(
+		itemBackLink(cameFrom, {
+			searchHref: searchState.href,
+			locationName: locationStore.flatList.find((f) => f.location.id === originLocation)?.location
+				.name,
+		})
+	);
+	// The location's name comes from the tree, which may not be loaded yet.
+	$effect(() => {
+		if (originLocation && untrack(() => locationStore.flatList.length === 0))
+			void locationNavigator.loadTree();
 	});
 
 	async function deleted(id: string): Promise<void> {
@@ -50,9 +69,9 @@
 
 <div class="flex flex-col gap-lg pb-section pt-sm font-interface text-ink">
 	<BackLink
-		href={searchState.href}
-		label="Back to Search"
-		onclick={fromSearch ? () => history.back() : undefined}
+		href={backLink.href}
+		label={backLink.label}
+		onclick={backLink.back ? () => history.back() : undefined}
 	/>
 
 	{#if ready && itemId}

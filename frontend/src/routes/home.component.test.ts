@@ -92,7 +92,7 @@ describe('Home Resume draft card', () => {
 		});
 	});
 
-	it('shows the draft under Needs attention, linking to /add', async () => {
+	it('shows the draft, linking to /add', async () => {
 		mocks.draftSummary.mockResolvedValue({
 			name: 'Kabel',
 			photo: null,
@@ -103,7 +103,7 @@ describe('Home Resume draft card', () => {
 		expect(card).toHaveAttribute('href', expect.stringMatching(/\/add$/));
 		expect(card).toHaveTextContent('Kabel');
 		expect(card).toHaveTextContent('5 minutes ago');
-		expect(screen.getByText('Needs attention')).toBeInTheDocument();
+		expect(screen.queryByText('Needs attention')).not.toBeInTheDocument();
 	});
 
 	it('says Unnamed item for a draft without a name', async () => {
@@ -183,33 +183,50 @@ describe('Home section order', () => {
 	const before = (a: Element, b: Element) =>
 		(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
-	it('on the phone puts Recently added right after Search, ahead of Needs attention and Shortcuts', async () => {
+	const texts = () =>
+		['Search the catalogue', 'Resume draft', 'Shortcuts', 'Recently added', 'Needs attention'].map(
+			(t) =>
+				t === 'Search the catalogue'
+					? screen.getByLabelText(t)
+					: t === 'Resume draft'
+						? screen.getByRole('link', { name: /Resume draft/ })
+						: screen.getByText(t)
+		);
+
+	const expectInOrder = (elements: Element[]) =>
+		elements.slice(1).forEach((el, i) => expect(before(elements[i], el)).toBe(true));
+
+	it('on the phone goes Search, Resume, Shortcuts, Recently added, Needs attention', async () => {
+		setDevice('touch');
+		mocks.device.isWide = false;
+		mocks.cleanupOverview.mockResolvedValue(openOverview(12));
+		render(Home);
+		await screen.findByRole('link', { name: /Resume draft/ });
+		await screen.findByText('Needs attention');
+		expectInOrder(texts());
+	});
+
+	it('on the phone has no Needs attention for a draft alone', async () => {
 		setDevice('touch');
 		mocks.device.isWide = false;
 		render(Home);
 		await screen.findByRole('link', { name: /Resume draft/ });
-		const search = screen.getByLabelText('Search the catalogue');
-		const recent = screen.getByText('Recently added');
-		const attention = screen.getByText('Needs attention');
-		const shortcuts = screen.getByText('Shortcuts');
-		expect(before(search, recent)).toBe(true);
-		expect(before(recent, attention)).toBe(true);
-		expect(before(attention, shortcuts)).toBe(true);
+		expect(screen.queryByText('Needs attention')).not.toBeInTheDocument();
 	});
 
-	it('from 1024px keeps Search, Needs attention and Shortcuts on the left and Recently added on the right, in CSS only', async () => {
+	it('from 1024px keeps Needs attention, Resume and Shortcuts left of Recently added', async () => {
 		setDevice('touch');
+		mocks.device.isWide = true;
 		render(Home);
 		await screen.findByRole('link', { name: /Resume draft/ });
+		const [search, resume, shortcuts, recent, attention] = texts();
+		// Tab order: down the left column, then the right one.
+		expectInOrder([search, attention, resume, shortcuts, recent]);
 		// The block (a direct child of the page grid) holding an element.
 		const block = (el: Element) => el.closest('.lg\\:grid > div')!;
-		const right = block(screen.getByText('Recently added'));
-		expect(right).toHaveClass('lg:col-start-2', 'lg:row-start-1', 'lg:row-span-5');
-		for (const el of [
-			screen.getByLabelText('Search the catalogue'),
-			screen.getByText('Needs attention'),
-			screen.getByText('Shortcuts'),
-		])
+		expect(block(recent)).toHaveClass('lg:col-start-2', 'lg:row-start-1', 'lg:row-span-6');
+		for (const el of [search, attention, resume, shortcuts])
 			expect(block(el)).toHaveClass('lg:col-start-1');
+		mocks.device.isWide = false;
 	});
 });

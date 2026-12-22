@@ -23,6 +23,9 @@ import { PrinterDeviceService } from './printerDevice.svelte';
 import { PrinterSettingsService } from './printerSettings.svelte';
 import { TagPrintService, type TagPair } from './tagPrint.svelte';
 
+const recent = vi.hoisted(() => ({ recordRecentTags: vi.fn() }));
+vi.mock('$lib/utils/recentTags', () => recent);
+
 const serverState: PrinterState = {
 	next_tag_number: 1281,
 	is_set: true,
@@ -230,6 +233,22 @@ describe('inline rows', () => {
 		await workflow.load('i1');
 		return workflow;
 	}
+
+	it('counts the Tags put on the item as recent once they are saved', async () => {
+		recent.recordRecentTags.mockClear();
+		vi.mocked(itemsApi.get).mockResolvedValue(
+			detail({ tags: [{ id: 't1', name: 'Tools' }] }) as never
+		);
+		const workflow = new ItemDetailWorkflow();
+		await workflow.load('i1');
+
+		vi.mocked(itemsApi.update).mockRejectedValueOnce(new Error('down'));
+		await workflow.saveTags(['t1', 't2']);
+		expect(recent.recordRecentTags).not.toHaveBeenCalled();
+
+		await workflow.saveTags(['t1', 't2']);
+		expect(recent.recordRecentTags).toHaveBeenCalledWith([{ id: 't2', name: '' }]);
+	});
 
 	it('keeps one row open at a time', async () => {
 		const workflow = await loaded();

@@ -7,7 +7,7 @@
 	import { LogOut } from 'lucide-svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { resetLocationState } from '$lib/stores/locations.svelte';
-	import { scanWorkflow } from '$lib/workflows/scan.svelte';
+	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import { settingsService } from '$lib/workflows/settings.svelte';
 	import { auth } from '$lib/api/auth';
 	import { authLogger as log } from '$lib/utils/logger';
@@ -23,7 +23,7 @@
 			log.warn('Server-side logout failed, proceeding with local cleanup', e);
 		}
 
-		scanWorkflow.reset();
+		void shelfSession.discard();
 		resetLocationState();
 		settingsService.reset();
 		authStore.logout();

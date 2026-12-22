@@ -4,10 +4,9 @@
  * This file contains all shared types organized by domain:
  * - Domain models (Location, Tag, Item)
  * - API types (requests/responses)
- * - Workflow types (scan workflow state)
+ * - Workflow types (the shelf scan's Thumbnail editor transform)
  */
 
-import type { HolderRef } from '$lib/api/entities';
 import type { GoneReason } from '$lib/utils/goneForm';
 
 // =============================================================================
@@ -72,36 +71,8 @@ export interface Item extends ItemCore, ItemExtended {
 }
 
 // =============================================================================
-// WORKFLOW TYPES - Scan Flow
+// WORKFLOW TYPES - Shelf scan
 // =============================================================================
-
-/** Image captured for analysis */
-export interface CapturedImage {
-	file: File;
-	/**
-	 * URL for displaying preview thumbnail in UI.
-	 * This is typically an Object URL (blob:...) for memory efficiency.
-	 * Object URLs are much smaller than base64 data URLs since they
-	 * reference the existing File blob instead of duplicating it.
-	 * Note: This is NOT used for submission - we use compressedDataUrl or originalFile instead.
-	 */
-	dataUrl: string;
-	/** If true, AI should detect multiple items in this image */
-	separateItems: boolean;
-	/** Optional instructions for AI about this image */
-	extraInstructions: string;
-	/** Additional images showing the same item from different angles */
-	additionalFiles?: File[];
-	/** Object URLs for displaying additional image previews in UI */
-	additionalDataUrls?: string[];
-	/** Custom asset ID from pre-printed QR codes */
-	assetId?: string | null;
-	/**
-	 * Move tag here, deferred (spec #39): the item or location that holds `assetId` now and
-	 * gives it up when the item is created. Nothing is written before that.
-	 */
-	assetIdMoveFrom?: HolderRef | null;
-}
 
 /** Thumbnail editor transform state */
 export interface ThumbnailTransform {
@@ -111,134 +82,6 @@ export interface ThumbnailTransform {
 	offsetY: number;
 	sourceImageIndex: number;
 	dataUrl: string | null;
-}
-
-/** Item detected by AI, ready for review */
-export interface ReviewItem extends ItemCore, ItemExtended {
-	/**
-	 * Stable identity for this review item, independent of its position in
-	 * `detectedItems`/`confirmedItems` (both of which get re-indexed by image
-	 * removal, editing a confirmed item, etc.). Optional here because it's
-	 * assigned centrally by `ReviewService.setDetectedItems` (only when
-	 * absent, so recovered items keep their original key) rather than at each
-	 * construction site - by the time an item reaches review it is always set.
-	 * Used to make re-confirming an item (e.g. after navigating Back) an
-	 * update rather than a duplicate append.
-	 */
-	reviewKey?: string;
-	/** Index of the source image in capturedImages array */
-	sourceImageIndex: number;
-	/** Additional images for this specific item */
-	additionalImages?: File[];
-	/** Reference to original file for attachment upload */
-	originalFile?: File;
-	/** Custom cropped thumbnail data URL */
-	customThumbnail?: string;
-	/** Thumbnail editor transform state for restoring edits */
-	thumbnailTransform?: ThumbnailTransform;
-	/** Compressed image data URL for Homebox upload (replaces originalFile after analysis) */
-	compressedDataUrl?: string;
-	/** Compressed additional images for Homebox upload */
-	compressedAdditionalDataUrls?: string[];
-	/** Custom field values extracted by AI (display name → text value) */
-	custom_fields?: Record<string, string> | null;
-	/** Duplicate match info if serial matches an existing item */
-	duplicate_match?: DuplicateMatch | null;
-	/** AI-suggested new tag names (not yet in Homebox) */
-	suggested_tags?: string[] | null;
-	/**
-	 * Baseline of existing-tag IDs the AI actually chose at detection time
-	 * (before any configured default tag or user edits were applied). Used
-	 * to highlight AI-chosen tags distinctly from manually added ones.
-	 */
-	ai_tag_ids?: string[] | null;
-	/**
-	 * Move tag here, deferred (spec #39): the holder `asset_id` is taken from when the item is
-	 * created (the item is created without it, then the number moves onto it).
-	 */
-	asset_id_move_from?: HolderRef | null;
-}
-
-/** Item confirmed by user, ready for submission */
-export interface ConfirmedItem extends ReviewItem {
-	confirmed: true;
-}
-
-/** Status of the scan workflow */
-export type ScanStatus =
-	| 'idle' // No active scan
-	| 'location' // Selecting location
-	| 'capturing' // Adding/configuring images
-	| 'analyzing' // AI processing (async)
-	| 'partial_analysis' // Analysis complete with some failures
-	| 'reviewing' // Editing detected items
-	| 'confirming' // Summary before submit
-	| 'submitting' // Creating items in Homebox
-	| 'complete'; // Success
-
-/** Status of individual item submission */
-export type ItemSubmissionStatus =
-	| 'pending'
-	| 'creating'
-	| 'success'
-	| 'partial_success'
-	| 'failed';
-
-/** Status of individual image analysis */
-export type ImageAnalysisStatus = 'pending' | 'analyzing' | 'success' | 'failed';
-
-/** Progress for async operations */
-export interface Progress {
-	current: number;
-	total: number;
-	message?: string;
-}
-
-/** Result of the last successful submission (for success page display) */
-export interface SubmissionResult {
-	itemCount: number;
-	photoCount: number;
-	tagCount: number;
-	itemNames: string[];
-	locationName: string;
-	locationId: string;
-	/** Created items with ID, name, thumbnail, and tags (for success screen modals) */
-	createdItems: Array<{ id: string; name: string; thumbnail?: string; tag_ids?: string[] }>;
-}
-
-/** Complete scan workflow state */
-export interface ScanState {
-	status: ScanStatus;
-	// Location
-	locationId: string | null;
-	locationName: string | null;
-	locationPath: string | null;
-	// Parent Item (for sub-item relationships)
-	parentItemId: string | null;
-	parentItemName: string | null;
-	// Capture
-	images: CapturedImage[];
-	// Analysis
-	analysisProgress: Progress | null;
-	/** Per-image analysis status for UI feedback */
-	imageStatuses: Record<number, ImageAnalysisStatus>;
-	// Review
-	detectedItems: ReviewItem[];
-	currentReviewIndex: number;
-	/** Whether there's a previous item to navigate back to during review */
-	hasPrevious: boolean;
-	// Confirmation
-	confirmedItems: ConfirmedItem[];
-	// Submission
-	submissionProgress: Progress | null;
-	/** Per-item submission status for UI feedback */
-	itemStatuses: Record<number, ItemSubmissionStatus>;
-	/** Result of last successful submission (preserved for success page) */
-	lastSubmissionResult: SubmissionResult | null;
-	/** Error messages from the last submission attempt (for displaying specific failure reasons) */
-	submissionErrors: string[];
-	// Error handling
-	error: string | null;
 }
 
 // =============================================================================
@@ -262,21 +105,6 @@ export interface LocationUpdateRequest {
 	parent_id?: string | null;
 	/** Flag or unflag the Catch-all location (kept by the app, not in Homebox). */
 	catch_all?: boolean;
-}
-
-/** Request to create items in batch */
-export interface BatchCreateRequest {
-	items: ItemInput[];
-	location_id?: string | null;
-}
-
-/** Item input for creation (with location) */
-export interface ItemInput extends ItemCore, ItemExtended {
-	location_id?: string | null;
-	parent_id?: string | null;
-	insured?: boolean;
-	/** Custom field values (display name → text value) */
-	custom_fields?: Record<string, string> | null;
 }
 
 /** Item for merge operations */
@@ -303,28 +131,8 @@ export interface DetectionResponse {
 export interface DetectedItem extends ItemCore, ItemExtended {
 	/** Custom field values extracted by AI (display name → text value) */
 	custom_fields?: Record<string, string> | null;
-	/** Duplicate match info if serial matches an existing item */
-	duplicate_match?: DuplicateMatch | null;
-}
-
-/** Details of an existing item that matches a detected item's serial number */
-export interface DuplicateMatch {
-	item_id: string;
-	item_name: string;
-	serial_number: string;
-	location_name: string | null;
-}
-
-/** Response from advanced analysis */
-export interface AdvancedItemDetails {
-	name?: string | null;
-	description?: string | null;
-	serial_number?: string | null;
-	model_number?: string | null;
-	manufacturer?: string | null;
-	purchase_price?: number | null;
-	notes?: string | null;
-	tag_ids?: string[] | null;
+	/** New Tag names the AI suggested (not yet in Homebox) */
+	suggested_tags?: string[] | null;
 }
 
 /** Minimal tag reference embedded in an item search result */
@@ -425,53 +233,9 @@ export interface ItemState {
 	gone?: GoneState | null;
 }
 
-/** Response from merge operation */
-export interface MergedItemResponse {
-	name: string;
-	quantity: number;
-	description?: string | null;
-	tag_ids?: string[] | null;
-}
-
 /** Response from correction operation */
 export interface CorrectionResponse {
 	items: DetectedItem[];
-	message: string;
-}
-
-/** Item successfully created in Homebox (returned from backend) */
-export interface CreatedItem {
-	id: string;
-	name: string;
-	quantity: number;
-	description?: string | null;
-	/** Location object with id and name */
-	location?: {
-		id: string;
-		name?: string;
-	} | null;
-	/** Tags array with id and name */
-	tags?: Array<{
-		id: string;
-		name?: string;
-	}>;
-	// Extended fields (may be present after update)
-	manufacturer?: string | null;
-	modelNumber?: string | null;
-	serialNumber?: string | null;
-	purchasePrice?: number | null;
-	purchaseFrom?: string | null;
-	notes?: string | null;
-	insured?: boolean;
-}
-
-/** Response from batch item creation */
-export interface BatchCreateResponse {
-	/** Successfully created items */
-	created: CreatedItem[];
-	/** Error messages for items that failed to create */
-	errors: string[];
-	/** Summary message (e.g., "Created 2 items, 1 failed") */
 	message: string;
 }
 

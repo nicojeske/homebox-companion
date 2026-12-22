@@ -8,8 +8,11 @@
  *
  * Tags (#116) hook in through `onAnswer`, which gets the whole answer (`tag_ids`, `suggested_tags`).
  */
+import type { BarcodeLookup } from '$lib/api/barcode';
 import { vision } from '$lib/api/vision';
+import { tagStore } from '$lib/stores/tags.svelte';
 import type { DetectedItem } from '$lib/types';
+import type { TagLike } from '$lib/utils/tagMatch';
 import { untrack } from 'svelte';
 import type { FieldName, QuickAddForm } from './quickAddForm.svelte';
 import type { QuickAddPhotos } from './quickAddPhotos.svelte';
@@ -22,10 +25,15 @@ export type AiStatus = 'idle' | 'looking' | 'filled' | 'nothing' | 'unavailable'
 export interface QuickAddAiOptions {
 	/** Called with every answer (after the fields were filled): the seam for AI Tags (#116). */
 	onAnswer?: (item: DetectedItem) => void;
+	/**
+	 * More for the AI to go on, joined to the barcode lookup's context (the shelf scan's card
+	 * form names the item a several-things card is about). Read at each run.
+	 */
+	context?: () => string | undefined;
 }
 
-/** The answer's text fields, in the order they are applied. */
-function answerFields(item: DetectedItem): [FieldName, string][] {
+/** The answer's text fields, in the order they are applied (Quick-add's and the shelf cards'). */
+export function answerFields(item: DetectedItem): [FieldName, string][] {
 	const price = item.purchase_price;
 	return [
 		['name', item.name ?? ''],
@@ -35,8 +43,55 @@ function answerFields(item: DetectedItem): [FieldName, string][] {
 		['model', item.model_number ?? ''],
 		['serial', item.serial_number ?? ''],
 		['price', price != null && price > 0 ? String(price) : ''],
+		['purchasedFrom', item.purchase_from ?? ''],
 		['notes', item.notes ?? ''],
 	];
+}
+
+/**
+ * What a barcode lookup found, worded for the AI to confirm or correct from the photos; undefined
+ * without a hit. Quick-add and the shelf scan's per-tile analysis (#170) share it.
+ */
+export function lookupContext(lookup: BarcodeLookup | null): string | undefined {
+	if (lookup?.status !== 'hit' || !lookup.product) return undefined;
+	const { title, brand, model, category } = lookup.product;
+	const known = [
+		['Title', title],
+		['Brand', brand],
+		['Model', model],
+		['Category', category],
+	]
+		.filter(([, v]) => v)
+		.map(([k, v]) => `${k}: ${v}`)
+		.join('; ');
+	return `A barcode lookup found this product: ${known}. Use the photos to confirm or correct it.`;
+}
+
+/** The AI's Tags as names: existing ones by id, new ones as it suggested them. */
+export function aiTagNames(
+	item: DetectedItem & { suggested_tags?: string[] | null },
+	known: readonly TagLike[]
+): string[] {
+	return [
+		...(item.tag_ids ?? []).flatMap((id) => known.find((t) => t.id === id)?.name ?? []),
+		...(item.suggested_tags ?? []),
+	];
+}
+
+/** The AI's Tags (#116): existing ones by id, new ones by name; the form decides chip or offer. */
+export async function offerAiTags(
+	form: QuickAddForm,
+	item: DetectedItem & { suggested_tags?: string[] | null }
+): Promise<void> {
+	const known = await tagStore.fetchTags().catch(() => tagStore.tags);
+	form.offerAiTags(aiTagNames(item, known), known);
+}
+
+/** The answer's custom field values that have text (display name to text). */
+export function filledCustomFields(item: DetectedItem): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(item.custom_fields ?? {}).filter(([, v]) => v && v.trim())
+	);
 }
 
 export class QuickAddAi {
@@ -144,19 +199,8 @@ export class QuickAddAi {
 
 	/** What the barcode lookup found, for the AI to confirm or correct from the photos. */
 	private lookupContext(): string | undefined {
-		const lookup = this.form.lookup;
-		if (lookup?.status !== 'hit' || !lookup.product) return undefined;
-		const { title, brand, model, category } = lookup.product;
-		const known = [
-			['Title', title],
-			['Brand', brand],
-			['Model', model],
-			['Category', category],
-		]
-			.filter(([, v]) => v)
-			.map(([k, v]) => `${k}: ${v}`)
-			.join('; ');
-		return `A barcode lookup found this product: ${known}. Use the photos to confirm or correct it.`;
+		const parts = [lookupContext(this.form.lookup), this.options.context?.()].filter(Boolean);
+		return parts.length > 0 ? parts.join(' ') : undefined;
 	}
 
 	/**

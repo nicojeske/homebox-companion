@@ -3,8 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	isMouse: false,
 	authed: true,
-	status: 'idle',
-	locationId: 'loc-1',
 }));
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -28,36 +26,19 @@ vi.mock('$lib/stores/device.svelte', () => ({
 		},
 	},
 }));
-vi.mock('$lib/workflows/scan.svelte', () => ({
-	scanWorkflow: {
-		state: {
-			get status() {
-				return mocks.status;
-			},
-			get locationId() {
-				return mocks.locationId;
-			},
-		},
-	},
-}));
 
 import { goto } from '$app/navigation';
 import { checkRouteAccess, routeGuards } from './routeGuard';
 
-const gated: Array<[string, () => boolean, string]> = [
-	['/move', routeGuards.move, 'idle'],
-	['/location', routeGuards.location, 'idle'],
-	['/capture', routeGuards.capture, 'capturing'],
-	['/review', routeGuards.review, 'reviewing'],
-	['/summary', routeGuards.summary, 'confirming'],
-	['/success', routeGuards.success, 'complete'],
+const gated: Array<[string, () => boolean]> = [
+	['/move', routeGuards.move],
+	['/shelf', routeGuards.shelf],
 ];
 
 describe('touch-only routes', () => {
 	beforeEach(() => {
 		mocks.isMouse = false;
 		mocks.authed = true;
-		mocks.locationId = 'loc-1';
 		vi.mocked(goto).mockClear();
 	});
 
@@ -77,16 +58,14 @@ describe('touch-only routes', () => {
 		expect(routeGuards.itemDetail()).toBe(true);
 	});
 
-	for (const [path, guard, status] of gated) {
+	for (const [path, guard] of gated) {
 		it(`${path} redirects a mouse device to Home`, () => {
 			mocks.isMouse = true;
-			mocks.status = status;
 			expect(guard()).toBe(false);
 			expect(goto).toHaveBeenCalledWith('/');
 		});
 
 		it(`${path} is unchanged on a touch device`, () => {
-			mocks.status = status;
 			expect(guard()).toBe(true);
 			expect(goto).not.toHaveBeenCalled();
 		});

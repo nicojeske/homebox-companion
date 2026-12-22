@@ -2,16 +2,10 @@
  * Vision AI API endpoints
  */
 
-import { request, requestFormData } from './client';
+import { requestFormData } from './client';
 import { getIsDemoMode, fieldPreferences } from './settings';
 import { apiLogger as log } from '../utils/logger';
-import type {
-	DetectionResponse,
-	AdvancedItemDetails,
-	MergedItemResponse,
-	CorrectionResponse,
-	MergeItem,
-} from '../types';
+import type { DetectionResponse, CorrectionResponse, MergeItem } from '../types';
 
 export interface DetectOptions {
 	singleItem?: boolean;
@@ -20,16 +14,10 @@ export interface DetectOptions {
 	additionalImages?: File[];
 	/** The Quick-add form's call: one item, no duplicate matching, no compressed copies. */
 	quickAdd?: boolean;
+	/** false: the server makes no compressed copies (the caller uploads its own photos). */
+	compressedCopies?: boolean;
 	/** Request timeout in milliseconds (default: the client's). */
 	timeout?: number;
-	signal?: AbortSignal;
-}
-
-export interface AnalyzeOptions {
-	signal?: AbortSignal;
-}
-
-export interface MergeOptions {
 	signal?: AbortSignal;
 }
 
@@ -84,6 +72,9 @@ export const vision = {
 		if (options.quickAdd) {
 			formData.append('quick_add', 'true');
 		}
+		if (options.compressedCopies === false) {
+			formData.append('compress_images', 'false');
+		}
 		if (options.extractExtendedFields !== undefined) {
 			formData.append('extract_extended_fields', String(options.extractExtendedFields));
 		}
@@ -104,58 +95,11 @@ export const vision = {
 	},
 
 	/**
-	 * Analyze multiple images to extract detailed item information
-	 */
-	analyze: async (
-		images: File[],
-		itemName: string,
-		itemDescription?: string,
-		options: AnalyzeOptions = {}
-	): Promise<AdvancedItemDetails> => {
-		log.debug(`Preparing analysis request: item="${itemName}", images=${images.length}`);
-
-		const formData = new FormData();
-		for (const img of images) {
-			formData.append('images', img);
-		}
-		formData.append('item_name', itemName);
-		if (itemDescription) {
-			formData.append('item_description', itemDescription);
-		}
-
-		const headers = await buildVisionHeaders();
-		log.info(`Sending vision/analyze request for "${itemName}" to backend`);
-		return requestFormData<AdvancedItemDetails>('/tools/vision/analyze', formData, {
-			errorMessage: 'Analysis failed',
-			signal: options.signal,
-			headers,
-		});
-	},
-
-	/**
-	 * Merge multiple items into a single consolidated item using AI
-	 */
-	merge: async (
-		itemsToMerge: MergeItem[],
-		options: MergeOptions = {}
-	): Promise<MergedItemResponse> => {
-		log.debug(`Preparing merge request: ${itemsToMerge.length} items`);
-
-		const headers = await buildVisionHeaders();
-		log.info(`Sending vision/merge request for ${itemsToMerge.length} items to backend`);
-		return request<MergedItemResponse>('/tools/vision/merge', {
-			method: 'POST',
-			body: JSON.stringify({ items: itemsToMerge }),
-			signal: options.signal,
-			headers,
-		});
-	},
-
-	/**
-	 * Correct an item based on user feedback
+	 * Correct an item based on user feedback. `image` is every photo of the item (the first is
+	 * the primary one; the rest go as `additional_images`).
 	 */
 	correct: async (
-		image: File,
+		image: File | File[],
 		currentItem: MergeItem,
 		correctionInstructions: string,
 		options: CorrectOptions = {}
@@ -166,7 +110,9 @@ export const vision = {
 		);
 
 		const formData = new FormData();
-		formData.append('image', image);
+		const [first, ...rest] = Array.isArray(image) ? image : [image];
+		formData.append('image', first);
+		for (const extra of rest) formData.append('additional_images', extra);
 		formData.append('current_item', JSON.stringify(currentItem));
 		formData.append('correction_instructions', correctionInstructions);
 

@@ -8,7 +8,7 @@
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import { tagPrint, describeTags } from '$lib/workflows/tagPrint.svelte';
 	import { FIELD_LABELS } from '$lib/workflows/quickAddForm.svelte';
-	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
+	import type { FieldsSession } from './fieldsSession';
 	import SourceChip from './SourceChip.svelte';
 
 	/**
@@ -18,13 +18,15 @@
 	 * one raises the block (Open that item, Move tag here), a refused one says why and the field
 	 * stays as it was.
 	 */
-	let { add }: { add: QuickAdd } = $props();
+	let { add }: { add: Pick<FieldsSession, 'form' | 'assetTag' | 'printTag' | 'writeWord'> } =
+		$props();
 
 	const form = $derived(add.form);
 	const field = $derived(form.field('assetTag'));
 	const notice = $derived(add.assetTag.notice);
 	const moveFrom = $derived(form.moveFrom);
 
+	const printTag = $derived(add.printTag);
 	const canShowPrint = $derived(printerSettings.printingAvailable);
 	const lastPrint = $derived(tagPrint.lastPrint);
 
@@ -75,15 +77,15 @@
 			/>
 			{#if field.source && field.value}<SourceChip source={field.source} />{/if}
 		</div>
-		{#if canShowPrint}
+		{#if canShowPrint && (printTag || lastPrint)}
 			<div class="flex flex-wrap items-center gap-sm">
-				{#if add.printTag.visible}
+				{#if printTag?.visible}
 					<Button
 						variant="text"
 						size="sm"
-						onclick={() => void add.printTag.print()}
+						onclick={() => void printTag.print()}
 						disabled={printerSettings.printDisabledReason !== null}
-						loading={add.printTag.isPrinting}
+						loading={printTag.isPrinting}
 					>
 						<Printer size={16} />
 						Print tag
@@ -99,7 +101,7 @@
 					</Button>
 				{/if}
 			</div>
-			{#if add.printTag.visible && printerSettings.printDisabledReason}
+			{#if printTag?.visible && printerSettings.printDisabledReason}
 				<p class="text-caption text-ink-faded">{printerSettings.printDisabledReason}</p>
 			{/if}
 		{/if}
@@ -108,7 +110,9 @@
 				id="qa-assetTag-note"
 				class="flex flex-wrap items-center gap-sm pb-xs text-label text-ink-faded"
 			>
-				<span>· moves from <span class="font-semibold text-ink">{moveFrom.name}</span> on save</span
+				<span
+					>· moves from <span class="font-semibold text-ink">{moveFrom.name}</span> on {add.writeWord ??
+						'save'}</span
 				>
 				<Button variant="line" size="sm" onclick={() => form.setMoveFrom(null)}>Don't move</Button>
 			</p>

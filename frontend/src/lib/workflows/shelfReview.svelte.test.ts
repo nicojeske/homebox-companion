@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('$lib/api/barcode', () => ({ barcode: {} }));
+vi.mock('$lib/api/entities', () => ({ entities: {} }));
+vi.mock('$lib/stores/locations.svelte', () => ({ locationStore: { pathOf: () => 'Garage' } }));
+vi.mock('$lib/stores/ui.svelte', () => ({ showToast: vi.fn() }));
+
+import { newSessionRecord, type ShelfCardRecord } from '$lib/services/shelfSessionStore';
+import { ShelfReview } from './shelfReview.svelte';
+
+const card = (id: string, name: string): ShelfCardRecord =>
+	({
+		id,
+		tileId: 't',
+		photoIds: ['p'],
+		form: {
+			fields: {
+				name: { value: name, source: null, pills: [] },
+				assetTag: { value: '', source: null, pills: [] },
+			},
+			moveFrom: null,
+		},
+	}) as unknown as ShelfCardRecord;
+
+function setup() {
+	const record = newSessionRecord('shelf', 'review', 0);
+	record.cards = [card('a', 'Saw'), card('b', 'Drill')];
+	const toasts: { message: string; undo?: () => void }[] = [];
+	const warns: string[] = [];
+	const removed: string[][] = [];
+	const review = new ShelfReview({
+		session: {
+			record,
+			update: (change: (r: typeof record) => void) => change(record),
+			removePhotos: async (ids: readonly string[]) => void removed.push([...ids]),
+		},
+		toast: (message, undo) => toasts.push({ message, undo }),
+		warn: (m) => warns.push(m),
+	});
+	return { review, record, toasts, warns, removed };
+}
+
+describe('ShelfReview', () => {
+	it('× leaves a card out with an Undo that puts it back', () => {
+		const { review, record, toasts } = setup();
+		review.leaveCardOut('a');
+		expect(record.cards.map((c) => c.id)).toEqual(['b']);
+		expect(toasts[0].message).toBe('Left out.');
+		toasts[0].undo!();
+		expect(record.cards.map((c) => c.id)).toEqual(['a', 'b']);
+	});
+
+	it('Same thing leaves the later card out as the same thing and Undo restores it', () => {
+		const { review, record, toasts } = setup();
+		review.sameThing('b', 'a');
+		expect(record.cards.map((c) => c.id)).toEqual(['a']);
+		expect(record.leftOut[0].reason).toMatchObject({ kind: 'same', cardId: 'a' });
+		toasts[0].undo!();
+		expect(record.cards.map((c) => c.id)).toEqual(['a', 'b']);
+	});
+
+	it('a typed name goes on the card as typed, not from the AI', () => {
+		const { review, record } = setup();
+		review.setName('a', 'Hand saw');
+		expect(record.cards[0].form.fields.name).toEqual({
+			value: 'Hand saw',
+			source: null,
+			pills: [],
+		});
+	});
+
+	it('Two of them records the pair as different', () => {
+		const { review, record } = setup();
+		review.keepSeparate('b', 'a');
+		expect(record.cards[1].differentFrom).toEqual(['a']);
+	});
+});

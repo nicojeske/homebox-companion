@@ -35,12 +35,21 @@ export const THUMBNAIL_WAIT_MS = 30_000;
 
 export type LineKey = 'photos' | 'tag' | 'fields' | 'move';
 
+/** What a Move line does to the item: the words differ, a later reader (Left out) needs the kind. */
+export type MoveKind = 'bringBack' | 'bringBackAndMove' | 'returnAndMove' | 'move';
+
 export interface ThisIsItLine {
 	key: LineKey;
 	label: string;
 	checked: boolean;
 	/** What the line adds to the write (none for photos). */
 	body: FromDraftBody;
+	/** The Move line's kind. */
+	move?: MoveKind;
+	/** The photos line: how many photos it adds. */
+	count?: number;
+	/** The fields line: the names it fills. */
+	filled?: string[];
 }
 
 const blank = (text: string | number | null | undefined): boolean =>
@@ -73,10 +82,19 @@ function fieldsLine(form: QuickAddForm, item: ItemDetail): ThisIsItLine | null {
 		names.push('Barcode');
 	}
 	if (names.length === 0) return null;
-	return { key: 'fields', label: `Fill ${names.join(', ')}`, checked: true, body };
+	return { key: 'fields', label: `Fill ${names.join(', ')}`, checked: true, body, filled: names };
 }
 
-function moveLine(form: QuickAddForm, item: ItemDetail): ThisIsItLine | null {
+/** How the checklist words its Move line: Quick-add names the path, a shelf card says "here". */
+export interface PlanOptions {
+	here?: boolean;
+}
+
+function moveLine(
+	form: QuickAddForm,
+	item: ItemDetail,
+	options: PlanOptions = {}
+): ThisIsItLine | null {
 	const location = form.location;
 	if (!location) return null;
 	const gone = item.state.status === 'gone';
@@ -84,21 +102,26 @@ function moveLine(form: QuickAddForm, item: ItemDetail): ThisIsItLine | null {
 	const there = item.parent?.id === location.id;
 	const body = { locationId: location.id };
 	if (there) {
-		return gone ? { key: 'move', label: 'Bring it back', checked: true, body } : null;
+		return gone
+			? { key: 'move', label: 'Bring it back', checked: true, body, move: 'bringBack' }
+			: null;
 	}
+	const where = options.here ? 'here' : `to ${location.path}`;
 	const label = gone
-		? `Bring it back and move it to ${location.path}`
+		? `Bring it back and move it ${where}`
 		: lent
-			? `Mark returned and move it to ${location.path}`
-			: `Move it to ${location.path}`;
-	return { key: 'move', label, checked: true, body };
+			? `Mark returned and move it ${where}`
+			: `Move it ${where}`;
+	const move: MoveKind = gone ? 'bringBackAndMove' : lent ? 'returnAndMove' : 'move';
+	return { key: 'move', label, checked: true, body, move };
 }
 
 /** The checklist for a draft and the existing item it may be; empty when the draft has nothing to give. */
 export function planLines(
 	form: QuickAddForm,
 	photoCount: number,
-	item: ItemDetail
+	item: ItemDetail,
+	options: PlanOptions = {}
 ): ThisIsItLine[] {
 	const lines: (ThisIsItLine | null)[] = [
 		photoCount > 0
@@ -107,6 +130,7 @@ export function planLines(
 					label: photoCount === 1 ? 'Add my photo' : `Add my ${photoCount} photos`,
 					checked: true,
 					body: {},
+					count: photoCount,
 				}
 			: null,
 		(() => {
@@ -122,9 +146,36 @@ export function planLines(
 				: null;
 		})(),
 		fieldsLine(form, item),
-		moveLine(form, item),
+		moveLine(form, item, options),
 	];
 	return lines.filter((line): line is ThisIsItLine => line !== null);
+}
+
+/** The ticked lines' one write body, or `null` when none of them writes. */
+export function fromDraftBodyOf(lines: readonly ThisIsItLine[]): FromDraftBody | null {
+	const body: FromDraftBody = {};
+	for (const line of lines) {
+		if (!line.checked) continue;
+		Object.assign(body, line.body, {
+			values: { ...body.values, ...line.body.values },
+		});
+	}
+	if (Object.keys(body.values ?? {}).length === 0) delete body.values;
+	return Object.keys(body).length > 0 ? body : null;
+}
+
+/**
+ * The write part of This is it, without toasts or Undo (Quick-add's `apply` and Submit all's
+ * update path both use it): the ticked lines through the item state service in one call.
+ * Resolves `null` when no line writes; throws what the server refused.
+ */
+export async function writeLines(
+	itemId: string,
+	lines: readonly ThisIsItLine[],
+	signal?: AbortSignal
+): Promise<StateChangeResult | null> {
+	const body = fromDraftBodyOf(lines);
+	return body ? items.fromDraft(itemId, body, signal) : null;
 }
 
 /** The ids in an upload's answer (the whole item) that were not there before. */
@@ -292,19 +343,6 @@ export class ThisIsIt {
 		this._error = null;
 	}
 
-	/** The ticked lines' one write, or `null` when none of them writes. */
-	private writeBody(): FromDraftBody | null {
-		const body: FromDraftBody = {};
-		for (const line of this._lines) {
-			if (!line.checked) continue;
-			Object.assign(body, line.body, {
-				values: { ...body.values, ...line.body.values },
-			});
-		}
-		if (Object.keys(body.values ?? {}).length === 0) delete body.values;
-		return Object.keys(body).length > 0 ? body : null;
-	}
-
 	/**
 	 * Update and open: write the ticked lines, upload the photos, clear the draft and toast with
 	 * an Undo. Returns whether it went through (the caller then opens the item); a refused write
@@ -317,17 +355,14 @@ export class ThisIsIt {
 		this._applying = true;
 		this._error = null;
 		try {
-			const body = this.writeBody();
 			let result: StateChangeResult | null = null;
-			if (body) {
-				try {
-					result = await items.fromDraft(target.id, body, signal);
-				} catch (err) {
-					this._error = errorMessage(err, 'Could not update the item');
-					return false;
-				}
-				refreshAfterItemWrite();
+			try {
+				result = await writeLines(target.id, this._lines, signal);
+			} catch (err) {
+				this._error = errorMessage(err, 'Could not update the item');
+				return false;
 			}
+			if (result) refreshAfterItemWrite();
 			const uploaded: string[] = [];
 			let failed = 0;
 			if (this._lines.find((l) => l.key === 'photos')?.checked) {

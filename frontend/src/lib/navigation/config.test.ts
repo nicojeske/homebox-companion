@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: vi.fn() }));
-vi.mock('$lib/utils/routeGuard', () => ({ STATUS_TO_ROUTE: { idle: '/location' } }));
 
 import {
 	activePhoneSlot,
@@ -19,7 +18,6 @@ const ids = (items: { id: string }[]) => items.map((i) => i.id);
 const touch: NavContext = {
 	deviceKind: 'touch',
 	demo: false,
-	scanShelfHref: '/location',
 	printing: false,
 };
 const mouse: NavContext = { ...touch, deviceKind: 'mouse' };
@@ -73,11 +71,9 @@ describe('phoneNav More sheet', () => {
 		expect(ids(phoneNav(mouse).more)).toEqual(['lent', 'gone', 'locations', 'chat', 'settings']);
 	});
 
-	it('Scan a shelf resumes the onboarding where the scan workflow is', () => {
-		const shelf = phoneNav({ ...touch, scanShelfHref: '/review' }).more.find(
-			(e) => e.id === 'scanShelf'
-		);
-		expect(shelf?.href).toBe('/review');
+	it('Scan a shelf opens the shelf scan', () => {
+		const shelf = phoneNav(touch).more.find((e) => e.id === 'scanShelf');
+		expect(shelf?.href).toBe('/shelf/location');
 	});
 
 	it('Chat is disabled in demo mode, with a reason', () => {
@@ -174,7 +170,7 @@ describe('activePhoneSlot', () => {
 
 	it('More is active on any screen listed in the More sheet', () => {
 		expect(active('/move')).toBe('more');
-		expect(active('/capture')).toBe('more');
+		expect(active('/shelf/capture')).toBe('more');
 		expect(active('/chat')).toBe('more');
 		expect(active('/settings')).toBe('more');
 	});
@@ -190,7 +186,7 @@ describe('headerTitle', () => {
 		expect(headerTitle('/')).toBe('Home');
 		expect(headerTitle('/search')).toBe('Search');
 		expect(headerTitle('/move')).toBe('Move things');
-		expect(headerTitle('/review')).toBe('Scan a shelf');
+		expect(headerTitle('/shelf/review')).toBe('Scan a shelf');
 		expect(headerTitle('/settings')).toBe('Settings');
 	});
 

@@ -5,20 +5,9 @@
 import type { HolderRef } from './entities';
 import { request, requestFormData, requestBlobUrl, type BlobUrlResult } from './client';
 import { apiLogger as log } from '../utils/logger';
-import type {
-	BatchCreateRequest,
-	BatchCreateResponse,
-	GoneReason,
-	ItemDetail,
-	ItemPathSegment,
-	ItemState,
-} from '../types';
+import type { GoneReason, ItemDetail, ItemPathSegment, ItemState } from '../types';
 
 export type { BlobUrlResult };
-
-export interface CreateOptions {
-	signal?: AbortSignal;
-}
 
 export interface UploadOptions {
 	signal?: AbortSignal;
@@ -157,6 +146,8 @@ export interface QuickAddRequest extends DraftValues {
 	assetId?: string;
 	barcode?: string;
 	moveTagFrom?: string;
+	/** Custom field values by display name (the AI's; Submit all sends them). */
+	customFields?: Record<string, string>;
 }
 
 /**
@@ -228,7 +219,33 @@ export interface DuplicateDraft {
 	barcode?: string;
 }
 
+/** One included card as the batch check reads it; `id` is echoed back. */
+export interface DuplicateCardInput extends DuplicateDraft {
+	id: string;
+}
+
+/** An earlier card in the list this card looks like. */
+export interface CardMatch {
+	cardId: string;
+	reasons: DuplicateReason[];
+}
+
+/** One card's answer: existing candidates (best first) and the earlier cards it matches. */
+export interface CardDuplicates {
+	id: string;
+	candidates: DuplicateCandidate[];
+	matches: CardMatch[];
+}
+
 export const items = {
+	/** `POST /items/likely-duplicates/batch`: every included card in list order, one answer each. */
+	likelyDuplicatesBatch: (cards: DuplicateCardInput[], signal?: AbortSignal) =>
+		request<{ cards: CardDuplicates[] }>('/items/likely-duplicates/batch', {
+			method: 'POST',
+			body: JSON.stringify({ cards }),
+			signal,
+		}),
+
 	/** Up to 3 existing items that look like the draft (`POST /items/likely-duplicates`). */
 	likelyDuplicates: (draft: DuplicateDraft, signal?: AbortSignal) =>
 		request<{ candidates: DuplicateCandidate[] }>('/items/likely-duplicates', {
@@ -248,13 +265,6 @@ export const items = {
 	/** An item's open problems ("hints" on Quick-add's confirmation), from the search index. */
 	problems: (itemId: string, signal?: AbortSignal) =>
 		request<ItemProblems>(`/items/${itemId}/problems`, { signal }),
-
-	create: (data: BatchCreateRequest, options: CreateOptions = {}) =>
-		request<BatchCreateResponse>('/items', {
-			method: 'POST',
-			body: JSON.stringify(data),
-			signal: options.signal,
-		}),
 
 	/**
 	 * Update an existing item.

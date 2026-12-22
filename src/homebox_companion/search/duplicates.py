@@ -23,7 +23,7 @@ Bosch") and lets the extra word count (81.5 and 88). ``DEFAULT_NAME_THRESHOLD`` 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations
 from typing import Literal
@@ -37,6 +37,13 @@ from .query import SearchQuery, search
 from .records import IndexedItem
 
 MAX_CANDIDATES = 3
+IN_LIST_NAME_THRESHOLD = 95
+"""Similar name between two cards of one onboarding list. Stricter than Quick-add's 90: the
+doubled-shelf probe (tests/test_batch_duplicates_probe_live.py, synthetic names) found that at 90
+the look-alike cables of one shelf flag each other ("USB-C Cable 1m" / "2m" 93, "Extension Cord
+5m" / "10m" 91); 95 keeps the one-typo and reordered doubles and leaves only AA / AAA (96).
+The value rests on those synthetic names: it has not been re-checked on names the AI wrote from a
+real shelf photographed twice, and it ignores ``HBC_DUPLICATE_NAME_THRESHOLD`` on purpose."""
 NAME_HITS = 200
 """Search hits whose names are compared: name matches rank first, so this reaches far past any
 name that could be similar enough, gone items (ranked last) included."""
@@ -102,6 +109,11 @@ def similar_name_pairs(
                     yield (a, b) if a < b else (b, a)
 
 
+def _reasons(*, barcode: bool, serial: bool, name: bool) -> tuple[Reason, ...]:
+    """The reasons that hold, in the order barcode, serial, name."""
+    return tuple(r for r, holds in zip(_REASON_ORDER, (barcode, serial, name), strict=True) if holds)
+
+
 def _similar_names(index: SearchIndex, name: str, threshold: float) -> set[str]:
     if not name.strip():
         return set()
@@ -118,16 +130,39 @@ def likely_duplicates(
     similar = _similar_names(index, draft.name, threshold)
     found: list[Candidate] = []
     for item in index.items.values():
-        reasons: list[Reason] = []
-        if barcode and item.field(BARCODE_FIELD) == barcode:
-            reasons.append("barcode")
-        if serial and serial_key(item.serial) == serial:
-            reasons.append("serial")
-        if item.id in similar:
-            reasons.append("name")
+        reasons = _reasons(
+            barcode=bool(barcode) and item.field(BARCODE_FIELD) == barcode,
+            serial=bool(serial) and serial_key(item.serial) == serial,
+            name=item.id in similar,
+        )
         if reasons:
-            found.append(Candidate(item, tuple(reasons), name_similarity(draft.name, item.name)))
+            found.append(Candidate(item, reasons, name_similarity(draft.name, item.name)))
     found.sort(
         key=lambda c: (_REASON_ORDER.index(c.reasons[0]), -len(c.reasons), -c.similarity, c.item.gone, c.item.name)
     )
     return found[:MAX_CANDIDATES]
+
+
+def in_list_matches(
+    cards: Sequence[tuple[str, Draft]], *, threshold: float = IN_LIST_NAME_THRESHOLD
+) -> dict[str, list[tuple[str, tuple[Reason, ...]]]]:
+    """The cards of one list that look alike (onboarding's Likely duplicates against another card).
+
+    Same rules as ``likely_duplicates`` (barcode exactly, serial without case, spaces or dashes,
+    name at least ``threshold`` by ``name_similarity``), without the Search gate: both sides are in
+    the list. A pair is reported once, on the later card in list order, as ``(earlier card id,
+    reasons)``; each card's matches come in list order. Cards without a match are left out."""
+    found: dict[str, list[tuple[str, tuple[Reason, ...]]]] = {}
+    for later, (card_id, draft) in enumerate(cards):
+        barcode = draft.barcode.strip()
+        serial = serial_key(draft.serial)
+        for earlier_id, other in cards[:later]:
+            reasons = _reasons(
+                barcode=bool(barcode) and other.barcode.strip() == barcode,
+                serial=bool(serial) and serial_key(other.serial) == serial,
+                name=bool(draft.name.strip() and other.name.strip())
+                and name_similarity(draft.name, other.name) >= threshold,
+            )
+            if reasons:
+                found.setdefault(card_id, []).append((earlier_id, reasons))
+    return found

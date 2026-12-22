@@ -2,22 +2,16 @@
 	import { goto } from '$app/navigation';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { clipboardImages } from '$lib/utils/photoUpload';
-	import { MORE_FIELDS } from '$lib/workflows/quickAddForm.svelte';
 	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import type { DuplicateCandidate } from '$lib/api/items';
-	import LookupCard from './LookupCard.svelte';
-	import AssetTagField from './AssetTagField.svelte';
 	import ConfirmationCard from './ConfirmationCard.svelte';
 	import DuplicateSheet from './DuplicateSheet.svelte';
-	import LocationField from './LocationField.svelte';
-	import PhotosField from './PhotosField.svelte';
-	import QuickField from './QuickField.svelte';
+	import QuickAddFields from './QuickAddFields.svelte';
 	import SaveBar from './SaveBar.svelte';
-	import TagsField from './TagsField.svelte';
 	import ThisIsItSheet from './ThisIsItSheet.svelte';
 
 	/**
@@ -26,8 +20,6 @@
 	 * replaces the form. The page only hosts this; state lives in `QuickAdd` (`lib/workflows`).
 	 */
 	let { add }: { add: QuickAdd } = $props();
-
-	const form = $derived(add.form);
 
 	function save(): void {
 		void add.save();
@@ -95,11 +87,6 @@
 		confirmingNew = false;
 		add.startNew();
 	}
-
-	const NUMERIC: Partial<Record<(typeof MORE_FIELDS)[number], 'numeric' | 'decimal'>> = {
-		price: 'decimal',
-		barcode: 'numeric',
-	};
 </script>
 
 <svelte:window {onkeydown} {onpaste} />
@@ -141,62 +128,11 @@
 			Listening: a spare tag, location tag or product barcode fills this form
 		</p>
 	{/if}
-	<div
-		class="grid grid-cols-1 items-start gap-section lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)]"
-	>
-		<div class="flex min-w-0 flex-col gap-sm">
-			<PhotosField photos={add.photos} />
-			{#if add.ai.statusText}
-				<p
-					role="status"
-					data-testid="ai-status"
-					class="text-label {add.ai.status === 'unavailable' ? 'text-ink-faded' : 'text-ink'}"
-				>
-					{add.ai.statusText}
-				</p>
-			{/if}
-		</div>
-
-		<div class="flex min-w-0 flex-col gap-md">
-			{#if form.lookup}
-				<LookupCard
-					lookup={form.lookup}
-					loading={add.barcode.loading}
-					onagain={() => void add.barcode.again()}
-				/>
-			{/if}
-			<div
-				class="grid grid-cols-1 rounded-card border border-card-edge bg-card-stock px-lg pb-sm lg:grid-cols-2 lg:gap-x-section"
-			>
-				<QuickField {form} name="name" wide />
-				<LocationField {form} />
-				<AssetTagField {add} />
-				<QuickField {form} name="quantity" inputmode="numeric" />
-				<TagsField {form} />
-				<QuickField {form} name="description" multiline wide />
-				<details class="group border-b border-ruled-line py-xs lg:col-span-2">
-					<summary
-						class="flex min-h-touch cursor-pointer list-none items-center text-label font-semibold text-ink-faded"
-						>{form.moreSummary}</summary
-					>
-					<div class="grid grid-cols-1 lg:grid-cols-2 lg:gap-x-section">
-						{#each MORE_FIELDS as name (name)}
-							<QuickField
-								{form}
-								{name}
-								inputmode={NUMERIC[name]}
-								multiline={name === 'notes'}
-								wide={name === 'notes'}
-								oncommit={name === 'barcode' ? () => void add.barcode.commit() : undefined}
-								error={name === 'barcode' ? add.barcode.error : null}
-							/>
-						{/each}
-					</div>
-				</details>
-			</div>
+	<QuickAddFields session={add}>
+		{#snippet footer()}
 			<SaveBar {add} onsave={save} />
-		</div>
-	</div>
+		{/snippet}
+	</QuickAddFields>
 {/if}
 
 <DuplicateSheet

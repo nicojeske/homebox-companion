@@ -24,7 +24,6 @@ from homebox_companion.tools.vision.models import get_custom_fields_dict
 
 from ...dependencies import (
     VisionContext,
-    get_client,
     get_vision_context,
     require_llm_configured,
     validate_file_size,
@@ -37,9 +36,7 @@ from ...schemas.vision import (
     CorrectionResponse,
     DetectedItemResponse,
     DetectionResponse,
-    DuplicateMatchResponse,
 )
-from ...services.duplicate_checker import DuplicateChecker
 
 router = APIRouter()
 
@@ -116,6 +113,7 @@ async def detect_items(
         list[UploadFile] | None, File(description="Additional images for the same item")
     ] = None,
     quick_add: Annotated[bool, Form()] = False,
+    compress_images: Annotated[bool, Form()] = True,
 ) -> DetectionResponse:
     """Analyze an uploaded image and detect items using LLM vision.
 
@@ -128,7 +126,9 @@ async def detect_items(
         extract_extended_fields: If True, also extract extended fields.
         additional_images: Optional additional images for the same item(s).
         quick_add: The Quick-add form's call: one item (``single_item`` is implied), no
-            duplicate matching and no compressed copies (the form uploads its own photos).
+            compressed copies (the form uploads its own photos).
+        compress_images: If False, no compressed copies are made or returned (the caller uploads its
+            own photos); detection is the same either way.
     """
     single_item = single_item or quick_add
     additional_count = len(additional_images) if additional_images else 0
@@ -188,15 +188,16 @@ async def detect_items(
         output_language=ctx.output_language,
         custom_fields=ctx.custom_fields,
     )
-    if quick_add:
-        detected = (await detection_task)[:1]
+    if quick_add or not compress_images:
+        detected = await detection_task
         compressed_images: list[CompressedImage] = []
     else:
         detected, compressed_images = await asyncio.gather(detection_task, compress_all_images())
+    if quick_add:
+        detected = detected[:1]
 
     logger.info(f"Detected {len(detected)} items, compressed {len(compressed_images)} images")
 
-    # Build response items first
     response_items = [
         DetectedItemResponse(
             name=item.name,
@@ -214,36 +215,6 @@ async def detect_items(
         )
         for item in detected
     ]
-
-    # ==========================================================================
-    # DUPLICATE DETECTION: Check items with serial numbers for existing matches
-    # ==========================================================================
-    items_with_serials = [] if quick_add else [item for item in response_items if item.serial_number]
-    if items_with_serials:
-        logger.info(f"Checking {len(items_with_serials)} item(s) with serial numbers for duplicates")
-        client = get_client()
-        checker = DuplicateChecker(client)
-
-        async def check_one(item: DetectedItemResponse) -> None:
-            """Check a single item for duplicates and attach match if found."""
-            try:
-                assert item.serial_number is not None
-                match = await checker.check_serial_number(ctx.token, item.serial_number)
-                if match:
-                    item.duplicate_match = DuplicateMatchResponse(
-                        item_id=match.item_id,
-                        item_name=match.item_name,
-                        serial_number=match.serial_number,
-                        location_name=match.location_name,
-                    )
-                    logger.info(
-                        f"Duplicate found for '{item.name}': matches '{match.item_name}' "
-                        f"(serial: {match.serial_number})"
-                    )
-            except Exception as e:
-                logger.warning(f"Duplicate check failed for serial '{item.serial_number}': {e}")
-
-        await asyncio.gather(*[check_one(item) for item in items_with_serials])
 
     return DetectionResponse(
         items=response_items,
@@ -312,11 +283,15 @@ async def correct_item(
     correction_instructions: Annotated[str, Form(description="User's correction feedback")],
     ctx: Annotated[VisionContext, Depends(get_vision_context)],
     api_key: Annotated[str, Depends(require_llm_configured)],
+    additional_images: Annotated[
+        list[UploadFile] | None, File(description="More photos of the same item (close-ups)")
+    ] = None,
 ) -> CorrectionResponse:
     """Correct an item based on user feedback.
 
     This endpoint allows users to provide feedback about a detected item,
-    and the AI will re-analyze with the feedback.
+    and the AI will re-analyze with the feedback. ``image`` and ``additional_images``
+    are all the photos of the item (a shelf scan's card form sends every photo it has).
     """
     logger.info("Item correction request received")
 
@@ -350,6 +325,11 @@ async def correct_item(
     image_bytes = await validate_file_size(image)
     content_type = image.content_type or "image/jpeg"
     image_data_uri = encode_image_bytes_to_data_uri(image_bytes, content_type)
+    additional_uris = [
+        encode_image_bytes_to_data_uri(add_bytes, add.content_type or "image/jpeg")
+        for add in additional_images or []
+        for add_bytes in [await validate_file_size(add)]
+    ]
 
     logger.debug(f"Loaded {len(ctx.tags)} tags for context")
 
@@ -363,6 +343,7 @@ async def correct_item(
         field_preferences=ctx.field_preferences,
         output_language=ctx.output_language,
         custom_fields=ctx.custom_fields,
+        additional_image_data_uris=additional_uris,
     )
     logger.info(f"Correction resulted in {len(corrected_items)} item(s)")
 
@@ -374,6 +355,7 @@ async def correct_item(
                 quantity=item.quantity,
                 description=item.description,
                 tag_ids=filter_default_tag(item.tag_ids, ctx.default_tag_id),
+                suggested_tags=item.suggested_tags,
                 manufacturer=item.manufacturer,
                 model_number=item.model_number,
                 serial_number=item.serial_number,

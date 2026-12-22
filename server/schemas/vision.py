@@ -24,22 +24,11 @@ class ItemBaseMixin(BaseModel):
     tag_ids: list[str] | None = None
 
 
-class DuplicateMatchResponse(BaseModel):
-    """Details of an existing item that matches a detected item's serial number."""
-
-    item_id: str
-    item_name: str
-    serial_number: str
-    location_name: str | None = None
-
-
 class DetectedItemResponse(ItemBaseMixin, ItemExtendedFieldsMixin):
     """Detected item from image analysis."""
 
     # Custom field values extracted by AI (display name → text value)
     custom_fields: dict[str, str] | None = None
-    # Duplicate detection - populated if serial number matches an existing item
-    duplicate_match: DuplicateMatchResponse | None = None
     # AI-suggested new tag names (not yet in Homebox)
     suggested_tags: list[str] | None = None
 
@@ -77,6 +66,8 @@ class CorrectedItemResponse(ItemBaseMixin, ItemExtendedFieldsMixin):
     """A corrected item from AI analysis."""
 
     custom_fields: dict[str, str] | None = None
+    # AI-suggested new tag names (not yet in Homebox), as in a detection
+    suggested_tags: list[str] | None = None
 
 
 class CorrectionResponse(BaseModel):

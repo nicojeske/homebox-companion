@@ -1,0 +1,182 @@
+/**
+ * The tile model of Capture (spec #46): plain functions over the session record, so every change
+ * goes through `shelfSession.update`. A tile is one thing (default; several photos of it, the
+ * first is primary) or several things (one photo, read into a card per item at Find items).
+ * Number, barcode and the mark are filled by the scan tickets; the analysed flag by Find items.
+ */
+import type {
+	ShelfCardRecord,
+	ShelfSessionRecord,
+	ShelfTileRecord,
+} from '$lib/services/shelfSessionStore';
+
+export interface CaptureLimits {
+	maxImages: number;
+	maxFileSizeMb: number;
+}
+
+export const DEFAULT_LIMITS: CaptureLimits = { maxImages: 30, maxFileSizeMb: 10 };
+
+export function newTile(id: string, photoId: string): ShelfTileRecord {
+	return { id, photoIds: [photoId], kind: 'one', number: null, barcode: null, analysed: false };
+}
+
+/** Photos in all, across every tile. */
+export function photoCount(record: ShelfSessionRecord): number {
+	return record.tiles.reduce((n, t) => n + t.photoIds.length, 0);
+}
+
+/** How many more photos fit. */
+export function roomFor(count: number, limits: CaptureLimits): number {
+	return Math.max(0, limits.maxImages - count);
+}
+
+/** Why a file cannot be added (a message for a toast), or null when it can. */
+export function checkFile(file: File, count: number, limits: CaptureLimits): string | null {
+	if (count >= limits.maxImages) return `Maximum ${limits.maxImages} images allowed`;
+	if (file.size > limits.maxFileSizeMb * 1024 * 1024)
+		return `File ${file.name} is too large (max ${limits.maxFileSizeMb}MB)`;
+	return null;
+}
+
+function markNewestOneThing(record: ShelfSessionRecord): void {
+	const ones = record.tiles.filter((t) => t.kind === 'one');
+	record.marks.tile = ones.length ? ones[ones.length - 1].id : null;
+}
+
+/** A new tile with its first photo; it becomes the marked tile. */
+export function addTile(record: ShelfSessionRecord, photoId: string): ShelfTileRecord {
+	const tile = newTile(crypto.randomUUID(), photoId);
+	record.tiles.push(tile);
+	record.marks.tile = tile.id;
+	return tile;
+}
+
+/** + photo: false when the tile is gone, several things, or already read. */
+export function addPhotoToTile(
+	record: ShelfSessionRecord,
+	tileId: string,
+	photoId: string
+): boolean {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile || tile.kind !== 'one' || tile.analysed) return false;
+	tile.photoIds.push(photoId);
+	return true;
+}
+
+/** Of these photo ids, the ones no tile, card or left-out entry (or crop) holds any more: safe to delete. */
+export function unreferenced(record: ShelfSessionRecord, ids: readonly string[]): string[] {
+	const held = new Set<string>();
+	for (const t of record.tiles) t.photoIds.forEach((id) => held.add(id));
+	const cards = [...record.cards, ...record.leftOut.map((e) => e.card)];
+	for (const c of cards) {
+		c.photoIds.forEach((id) => held.add(id));
+		if (c.crop) {
+			held.add(c.crop.originalId);
+			if (c.crop.photoId) held.add(c.crop.photoId);
+		}
+	}
+	return ids.filter((id) => !held.has(id));
+}
+
+/** Removes a photo; the tile goes with its last one. Returns the photo ids to delete from the store. */
+export function removePhoto(record: ShelfSessionRecord, tileId: string, photoId: string): string[] {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile || !tile.photoIds.includes(photoId)) return [];
+	tile.photoIds = tile.photoIds.filter((p) => p !== photoId);
+	if (tile.photoIds.length === 0) {
+		record.tiles = record.tiles.filter((t) => t.id !== tileId);
+		if (record.marks.tile === tileId) markNewestOneThing(record);
+	}
+	return unreferenced(record, [photoId]);
+}
+
+/** Switches a tile's kind; false when it holds more than one photo (to several) or is analysed. */
+export function setTileKind(
+	record: ShelfSessionRecord,
+	tileId: string,
+	kind: ShelfTileRecord['kind']
+): boolean {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile || tile.analysed) return false;
+	if (kind === tile.kind) return true;
+	if (kind === 'several' && tile.photoIds.length > 1) return false;
+	tile.kind = kind;
+	if (kind === 'several' && record.marks.tile === tileId) markNewestOneThing(record);
+	return true;
+}
+
+/** Send scans here: false unless the tile is a one-thing tile. */
+export function markTile(record: ShelfSessionRecord, tileId: string): boolean {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile || tile.kind !== 'one') return false;
+	record.marks.tile = tileId;
+	return true;
+}
+
+/** Give a one-thing tile its tag number; false when the tile is gone, several things or numbered. */
+export function setTileNumber(record: ShelfSessionRecord, tileId: string, number: string): boolean {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile || tile.kind !== 'one' || tile.number) return false;
+	tile.number = number;
+	return true;
+}
+
+/** Print tag shows on a one-thing tile that holds no number yet. */
+export function canPrintTag(tile: ShelfTileRecord): boolean {
+	return tile.kind === 'one' && !tile.number;
+}
+
+/** The tiles Find items still has to read (never read, or the read failed), in tile order. */
+export function pendingTiles(record: ShelfSessionRecord): ShelfTileRecord[] {
+	return record.tiles.filter((t) => !t.analysed);
+}
+
+/** Puts a tile's cards in the list: tile order, and the AI's order inside a tile. Replaces any it had. */
+export function placeCards(
+	record: ShelfSessionRecord,
+	tileId: string,
+	cards: readonly ShelfCardRecord[]
+): void {
+	const order = (id: string) => record.tiles.findIndex((t) => t.id === id);
+	const own = order(tileId);
+	if (own < 0) return;
+	const rest = record.cards.filter((c) => c.tileId !== tileId);
+	let at = rest.findIndex((c) => order(c.tileId) > own);
+	if (at < 0) at = rest.length;
+	rest.splice(at, 0, ...cards);
+	record.cards = rest;
+}
+
+/** Records what reading a tile came to: its cards, or none (nothing found) or a failure. */
+export function setTileResult(
+	record: ShelfSessionRecord,
+	tileId: string,
+	result: { cards: readonly ShelfCardRecord[] } | { failed: true }
+): void {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile) return;
+	if ('failed' in result) {
+		tile.outcome = 'failed';
+		return;
+	}
+	placeCards(record, tileId, result.cards);
+	tile.analysed = true;
+	if (result.cards.length === 0) tile.outcome = 'empty';
+	else delete tile.outcome;
+}
+
+/**
+ * Remove (a failed or empty tile, or one removed from Review): the tile and its cards go.
+ * Returns the photo ids to delete from the store: not the ones a remaining card still holds
+ * (a "Same thing" merge copies a tile's ids onto the earlier card).
+ */
+export function removeTile(record: ShelfSessionRecord, tileId: string): string[] {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile) return [];
+	record.tiles = record.tiles.filter((t) => t.id !== tileId);
+	record.cards = record.cards.filter((c) => c.tileId !== tileId);
+	record.leftOut = record.leftOut.filter((e) => e.card.tileId !== tileId);
+	if (record.marks.tile === tileId) markNewestOneThing(record);
+	return unreferenced(record, tile.photoIds);
+}

@@ -108,6 +108,17 @@ def test_one_call_creates_the_item_with_every_field_and_the_barcode() -> None:
     assert [(f["name"], f["textValue"]) for f in item["fields"]] == [("Barcode", "4006381333931")]
 
 
+def test_custom_fields_are_written_beside_the_barcode_and_blank_ones_dropped() -> None:
+    stub = _Stub()
+    draft = {**DRAFT, "customFields": {"Colour": "red", "Size": "  "}}
+
+    response = _make(stub).post("/items/quick-add", json=draft)
+
+    assert response.status_code == 200, response.text
+    fields = {f["name"]: f["textValue"] for f in response.json()["item"]["fields"]}
+    assert fields == {"Colour": "red", "Barcode": "4006381333931"}
+
+
 def test_a_held_asset_id_is_refused_without_the_move_option_and_nothing_is_written() -> None:
     stub = _Stub(OLD_HOLDER)
 

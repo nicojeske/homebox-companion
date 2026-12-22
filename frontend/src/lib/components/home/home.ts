@@ -12,6 +12,7 @@ import type { SearchCounts } from '$lib/types';
 import { localDate, shortDate } from '$lib/utils/itemState';
 import { formatAge } from '$lib/utils/formatAge';
 import { idbDraftStore, type DraftSummary } from '$lib/services/quickAddDraftStore';
+import { idbShelfStore, type ShelfSummary } from '$lib/services/shelfSessionStore';
 
 /** The shortcut dividers on Home, in order. Destinations come from the nav config. */
 const SHORTCUT_IDS: readonly NavId[] = ['move', 'scanShelf', 'printTags'];
@@ -103,4 +104,44 @@ export function resumeDraftCard(
 /** The Quick-add draft stored on this device, for the Resume draft card; `null` when there is none. */
 export function loadDraftSummary(): Promise<DraftSummary | null> {
 	return idbDraftStore.summary();
+}
+
+/** What Home's Resume shelf scan card shows (spec #46). */
+export interface ResumeShelf {
+	/** The shelf's path, or "No shelf picked yet". */
+	path: string;
+	/** "5 tiles" before Review, "5 cards" from Review on. */
+	count: string;
+	/** "5 minutes ago": when the session was last touched. */
+	age: string;
+	photo: Blob | null;
+	/** The step the session was on: tapping resumes there. */
+	href: string;
+}
+
+/**
+ * The Resume shelf scan card (Needs attention); `null` (no card) with no session or an empty one. A session that
+ * died mid-analysis is still on Capture, so it shows its tiles and resumes there.
+ */
+export function resumeShelfCard(
+	summary: ShelfSummary | null,
+	pathOf: (id: string) => string | undefined,
+	now: number = Date.now()
+): ResumeShelf | null {
+	// An empty session (only a location) is no session worth resuming.
+	if (!summary || (summary.tiles === 0 && summary.cards === 0)) return null;
+	const n = summary.step === 'review' ? summary.cards : summary.tiles;
+	const noun = summary.step === 'review' ? 'card' : 'tile';
+	return {
+		path: (summary.location && pathOf(summary.location)) || 'No shelf picked yet',
+		count: `${n} ${noun}${n === 1 ? '' : 's'}`,
+		age: formatAge(summary.updatedAt, now),
+		photo: summary.photo,
+		href: `/shelf/${summary.step}`,
+	};
+}
+
+/** The shelf scan session stored on this device, for the Resume shelf scan card. */
+export function loadShelfSummary(): Promise<ShelfSummary | null> {
+	return idbShelfStore.summary();
 }

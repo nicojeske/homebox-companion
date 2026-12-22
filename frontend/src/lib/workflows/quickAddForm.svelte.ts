@@ -328,6 +328,24 @@ export class QuickAddForm {
 		return 'pill';
 	}
 
+	/**
+	 * The AI's answer to "Tell the AI what's wrong" (#174): replaces every field the person did not
+	 * type (empty, or filled by the AI, a lookup, a scan), keeps what was typed and offers the
+	 * answer as a pill on it. An empty answer changes nothing.
+	 */
+	correct(name: FieldName, value: string): FillResult {
+		const incoming = clip(name, value.trim());
+		if (!incoming) return 'ignored';
+		const f = this.fields[name];
+		const untouchedQuantity = name === 'quantity' && !this._quantityTouched && f.source === null;
+		const typed = f.value.trim() !== '' && f.source === null && !untouchedQuantity;
+		if (typed) return this.fill(name, incoming, 'ai');
+		f.value = incoming;
+		f.source = 'ai';
+		f.pills = f.pills.filter((p) => p.source !== 'ai');
+		return 'filled';
+	}
+
 	/** A scan or a print: always sets the field, with its chip. */
 	set(name: FieldName, value: string, source: FieldSource | null): void {
 		const f = this.fields[name];

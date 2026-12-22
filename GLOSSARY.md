@@ -167,7 +167,7 @@ Scanning items one after another so each goes to the same **Destination**, witho
 _Avoid_: Relocate, move mode
 
 **Destination**:
-Where a **Move task** or a **Bulk action** sends items: a location, lent to a **Borrower**, or **Gone** for a given reason.
+Where a **Move task** or a **Bulk action** sends items: a location, lent to a **Borrower**, or **Gone** for a given reason. A **Move task**'s ends with Done; left any other way, only a location is kept, for an hour from when it was set.
 _Avoid_: Target, bin
 
 **Bulk action**:

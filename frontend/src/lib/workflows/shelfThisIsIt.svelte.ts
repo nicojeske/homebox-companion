@@ -1,5 +1,5 @@
 /**
- * This is it on a shelf card (spec #46, #177): the card's answer to "Likely duplicate of an
+ * Update this item on a shelf card (spec #46, #177): the card's answer to "Likely duplicate of an
  * existing item". `begin` reads the candidate and plans Quick-add's checklist over the card
  * (the card wording: "Move it here"); `apply` ("Apply on Submit all") leaves the card out as
  * "already have it · will update: ..." with the ticked lines stored on the entry. Nothing is
@@ -50,7 +50,7 @@ export class ShelfThisIsIt {
 		return this.target !== null;
 	}
 
-	/** This is it on `candidate`: reads the item and opens the checklist (also when nothing is offered). */
+	/** Update this item on `candidate`: reads the item and opens the checklist (also when nothing is offered). */
 	async begin(cardId: string, candidate: DuplicateCandidate): Promise<boolean> {
 		const record = this.#deps.record();
 		const card = record?.cards.find((c) => c.id === cardId);

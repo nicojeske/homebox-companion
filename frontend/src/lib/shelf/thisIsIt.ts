@@ -1,5 +1,5 @@
 /**
- * "This is it" on a shelf card (spec #46, #177), as plain data: the checklist over the card's
+ * "Update this item" on a shelf card (spec #46, #177), as plain data: the checklist over the card's
  * stored form (Quick-add's `planLines` with the card wording), the "will update: ..." text of
  * the Left out entry, and the entries Submit all still has to apply.
  */

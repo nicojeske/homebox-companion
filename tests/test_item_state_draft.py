@@ -1,4 +1,4 @@
-"""The item state service's FromDraft (spec #42, This is it): a Quick-add draft's values on an existing item."""
+"""The item state service's FromDraft (spec #42, Update this item): a Quick-add draft's values on an existing item."""
 
 from __future__ import annotations
 

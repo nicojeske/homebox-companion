@@ -68,7 +68,7 @@ export interface CardExisting {
 	more: number;
 }
 
-/** The existing items this card still looks like (not answered "It's another one"), or null. */
+/** The existing items this card still looks like (not answered "It's a different item"), or null. */
 export function existingOf(
 	record: ShelfSessionRecord,
 	results: DuplicateResults,
@@ -82,7 +82,7 @@ export function existingOf(
 	return { candidate: all[0], all, more: all.length - 1 };
 }
 
-/** It's another one: every candidate shown is answered; nothing is stored beyond the session. */
+/** It's a different item: every candidate shown is answered; nothing is stored beyond the session. */
 export function dismissExisting(
 	record: ShelfSessionRecord,
 	cardId: string,

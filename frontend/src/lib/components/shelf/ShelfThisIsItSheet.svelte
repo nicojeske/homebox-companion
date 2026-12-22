@@ -4,14 +4,14 @@
 	import type { ShelfThisIsIt } from '$lib/workflows/shelfThisIsIt.svelte';
 
 	/**
-	 * This is it on a card (spec #46, #177): Quick-add's checklist of what the card can give the
+	 * Update this item on a card (spec #46, #177): Quick-add's checklist of what the card can give the
 	 * existing item, each line ticked. Apply on Submit all leaves the card out as "already have
 	 * it"; nothing is written until Submit all.
 	 */
 	let { flow, onapply }: { flow: ShelfThisIsIt; onapply: () => void } = $props();
 </script>
 
-<Sheet open={flow.open} title="This is it" onclose={() => flow.close()}>
+<Sheet open={flow.open} title="Update this item" onclose={() => flow.close()}>
 	<div class="flex flex-col gap-md">
 		<p class="text-body text-ink">
 			Add this card to <span class="font-semibold">{flow.target?.name}</span>. Nothing it already

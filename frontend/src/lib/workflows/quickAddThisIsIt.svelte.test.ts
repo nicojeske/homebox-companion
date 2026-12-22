@@ -398,7 +398,7 @@ describe('ThisIsIt: what the view does next', () => {
 		expect(await flow.choose(candidate)).toBe('checklist');
 	});
 
-	it('Just open closes the checklist and asks first, and confirming discards the draft', () => {
+	it('Open it closes the checklist and asks first, and confirming discards the draft', () => {
 		const { form, photos } = draft();
 		const discard = vi.fn();
 		const flow = new ThisIsIt(form, photos, discard);

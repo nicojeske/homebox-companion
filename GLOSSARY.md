@@ -119,7 +119,7 @@ The **Review** action that prints one tag for every card still without a **Tag n
 _Avoid_: Bulk print, print all
 
 **Submit all**:
-The one action that creates the items for every card on **Review** (and applies the **This is it** answers of **Left out** cards), four at a time, with Retry for the ones that failed.
+The one action that creates the items for every card on **Review** (and applies the **Update this item** answers of **Left out** cards), four at a time, with Retry for the ones that failed.
 _Avoid_: Save all, confirm all, import
 
 **Quick-add**:
@@ -192,9 +192,13 @@ _Avoid_: Inbox (unqualified), default location
 Two or more items that look like the same physical thing (same **Product barcode**, very similar name, or same serial number) until the user confirms or rejects it.
 _Avoid_: Duplicate (unqualified), match
 
-**This is it**:
+**Update this item**:
 The user's answer, on a **Likely duplicate** found for a **Draft**, that the existing item is the thing being added: the **Draft**'s photos, **Asset tag** and location go onto that item instead of a new one being made, filling only what is empty there.
-_Avoid_: Merge, link, duplicate resolved
+_Avoid_: This is it, Merge, link, duplicate resolved
+
+**One more of these**:
+The user's answer, on a **Likely duplicate** with the same **Product barcode** as the **Draft**, that they own one more of that item: its quantity goes up by 1 and no new item is made. Its location and state stay, and it is not offered for a **Gone** item.
+_Avoid_: Add quantity, restock, increment
 
 **Hint**:
 A **Data-quality problem** of one item read right after it was saved in **Quick-add** (no photo, not **Tagged**, vague name), shown as a chip on the confirmation and never blocking the save.

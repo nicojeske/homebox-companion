@@ -207,14 +207,22 @@ export class ReviewScan {
 		const id = this.#needMarked();
 		if (!id) return false;
 		const card = this.#cards().find((c) => c.id === id);
-		if (card && cardNumber(card) === assetId) return true;
-		if (this.#keepsTag(id)) return false;
+		const already = !!card && cardNumber(card) === assetId;
+		if (!already && this.#keepsTag(id)) return false;
+		const done: ScanResult = {
+			tone: 'ok',
+			text: `Tag ${assetId} set on card ${this.#position(id)}`,
+		};
+		if (already) {
+			this.deps.show(done);
+			return true;
+		}
 		this.#edit(id, (form) => {
 			form.set('assetTag', assetId, 'scan');
 			form.setMoveFrom(from);
 		});
 		this.deps.update((r) => advanceMark(r, id));
-		this.deps.show({ tone: 'ok', text: `Tag ${assetId} set on card ${this.#position(id)}` });
+		this.deps.show(done);
 		return true;
 	}
 

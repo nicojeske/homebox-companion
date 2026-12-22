@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { vi, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BarcodeLookup } from '$lib/api/barcode';
 import { cameraResult } from '$lib/scan/camera/cameraResult.svelte';
 import {
@@ -150,8 +150,11 @@ describe('ReviewScan', () => {
 
 	it('the marked card scanning its own tag again is a quiet yes', async () => {
 		const { scan, warns } = setup([card('a', { assetTag: '000-001' })]);
+		const show = vi.spyOn(cameraResult, 'show');
 		expect(await scan.onCode(asset('000-001'))).toBe(true);
 		expect(warns).toEqual([]);
+		expect(show).toHaveBeenCalledWith({ tone: 'ok', text: 'Tag 000-001 set on card 1' });
+		show.mockRestore();
 	});
 
 	it('with every card tagged, a barcode and a location code land on the marked card', async () => {

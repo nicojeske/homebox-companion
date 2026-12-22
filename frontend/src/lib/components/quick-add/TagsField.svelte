@@ -1,8 +1,16 @@
 <script lang="ts">
 	import { Plus, Tag as TagIcon, X } from 'lucide-svelte';
-	import { DASHED_CHIP, FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import {
+		DASHED_CHIP,
+		FIELD_LABEL,
+		FIELD_LINE,
+		FOCUS_RING,
+		TOUCH_HIT_AREA,
+	} from '$lib/components/partStyles';
 	import { TagPicker } from '$lib/components/tag-picker';
+	import { tagDirectory } from '$lib/services/tagCreate';
 	import { tagStore } from '$lib/stores/tags.svelte';
+	import { showToast } from '$lib/stores/ui.svelte';
 	import SourceChip from './SourceChip.svelte';
 	import type { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
 
@@ -12,8 +20,8 @@
 	 * keeps the picked Tags on the form, Esc discards what was changed.
 	 *
 	 * AI Tags (#116): one that matched an existing Tag fills as a chip with the AI chip; the
-	 * rest are dashed "+ Tag" chips. Pressing one opens the picker with that name, so accepting
-	 * goes through its Create (near-duplicate flag included); the AI never creates a Tag.
+	 * rest are dashed "+ Tag" chips. One tap adds one (#187), creating the Tag if it is new; a name
+	 * close to an existing Tag opens the picker with it instead.
 	 */
 	let { form }: { form: QuickAddForm } = $props();
 
@@ -21,8 +29,16 @@
 	let offered = $state<string | undefined>(undefined);
 
 	function openPicker(name?: string): void {
+		// The picker starts from the Tags of now and would drop one still being created.
+		if (form.isCreatingTag()) return;
 		offered = name;
 		open = true;
+	}
+
+	async function acceptOffer(name: string): Promise<void> {
+		const result = await form.acceptTagOffer(name, tagDirectory);
+		if (result === 'pick') openPicker(name);
+		if (result === 'failed') showToast(`Could not add the tag "${name}". Try again.`, 'error');
 	}
 
 	// Save waits for the picker to hand its Tags over (a press on Save closes it).
@@ -32,12 +48,8 @@
 	});
 </script>
 
-<div
-	class="grid min-h-touch items-start border-b border-ruled-line py-xs lg:col-span-2 {open
-		? 'grid-cols-1 gap-xs md:grid-cols-[120px_minmax(0,1fr)]'
-		: 'grid-cols-[120px_minmax(0,1fr)]'}"
->
-	<span class="pt-md text-label text-ink-faded">Tags</span>
+<div class="{FIELD_LINE} min-h-touch items-start border-b border-ruled-line py-xs lg:col-span-2">
+	<span class={FIELD_LABEL}>Tags</span>
 	{#if open}
 		<TagPicker
 			selected={form.tags}
@@ -86,7 +98,12 @@
 				<ul class="flex flex-wrap gap-xs" aria-label="Suggested tags">
 					{#each form.tagOffers as name (name)}
 						<li class="inline-flex items-center gap-xs">
-							<button type="button" class={DASHED_CHIP} onclick={() => openPicker(name)}>
+							<button
+								type="button"
+								class={DASHED_CHIP}
+								disabled={form.isCreatingTag(name)}
+								onclick={() => void acceptOffer(name)}
+							>
 								<Plus size={14} />
 								{name}
 							</button>

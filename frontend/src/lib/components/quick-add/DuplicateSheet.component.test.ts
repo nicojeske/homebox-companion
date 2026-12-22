@@ -21,6 +21,7 @@ function candidate(over: Partial<DuplicateCandidate> = {}): DuplicateCandidate {
 		id: 'old',
 		name: 'Bosch Drill',
 		assetId: '000-001',
+		quantity: 1,
 		thumbnailId: null,
 		path: [
 			{ id: 'g', name: 'Garage' },
@@ -58,7 +59,7 @@ describe('DuplicateSheet', () => {
 			candidate({ id: 'a', reasons: ['barcode', 'serial'] }),
 			candidate({ id: 'b', name: 'Other', reasons: ['serial'] }),
 		]);
-		expect(screen.getByText('Same barcode · Same serial')).toBeInTheDocument();
+		expect(screen.getByText('Same barcode · Same serial · 1 pc')).toBeInTheDocument();
 		expect(screen.getByText('Same serial')).toBeInTheDocument();
 	});
 
@@ -78,26 +79,38 @@ describe('DuplicateSheet', () => {
 		expect(screen.getByText('Lent')).toBeInTheDocument();
 	});
 
-	it("Just open and It's another one report their choice", async () => {
+	it('shows the quantity, also a single one of a barcode match', () => {
+		mount([
+			candidate({ id: 'a', quantity: 3 }),
+			candidate({ id: 'b', name: 'Other', reasons: ['barcode'] }),
+		]);
+		expect(screen.getByText('3 pcs')).toBeInTheDocument();
+		expect(screen.getByText('Same barcode · 1 pc')).toBeInTheDocument();
+	});
+
+	it("Open it and It's a different item report their choice, neither filled", async () => {
 		mount([candidate(), candidate({ id: 'b', name: 'Second' })]);
-		const buttons = screen.getAllByRole('button', { name: 'Just open' });
+		const buttons = screen.getAllByRole('button', { name: 'Open it' });
 		expect(buttons).toHaveLength(2);
 		await fireEvent.click(buttons[1]);
 		expect(handlers.onjustopen).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }));
-		await fireEvent.click(screen.getByRole('button', { name: "It's another one" }));
+		const different = screen.getByRole('button', { name: "It's a different item" });
+		expect(different).not.toHaveClass('bg-brass-fill');
+		expect(buttons[0]).not.toHaveClass('bg-brass-fill');
+		await fireEvent.click(different);
 		expect(handlers.onanother).toHaveBeenCalledTimes(1);
 	});
 
-	it('offers a This is it slot next to Just open', () => {
+	it('offers an Update this item slot next to Open it', () => {
 		render(DuplicateSheet, {
 			open: true,
 			candidates: [candidate()],
 			...handlers,
 			action: createRawSnippet((c: () => DuplicateCandidate) => ({
-				render: () => `<button>This is it ${c().id}</button>`,
+				render: () => `<button>Update this item ${c().id}</button>`,
 			})),
 		});
-		expect(screen.getByRole('button', { name: 'This is it old' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Update this item old' })).toBeInTheDocument();
 	});
 
 	it('is a bottom sheet on a phone and a centred dialog when wide', () => {

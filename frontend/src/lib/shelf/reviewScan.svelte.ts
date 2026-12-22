@@ -38,7 +38,7 @@ export interface ReviewScanDeps {
 	lookup(gtin: string): Promise<BarcodeLookup>;
 	notify(message: string, undo?: () => void): void;
 	warn(message: string): void;
-	/** The duplicate sheet or This is it's checklist waits for an answer. */
+	/** The duplicate sheet or Update this item's checklist waits for an answer. */
 	asking(): boolean;
 }
 

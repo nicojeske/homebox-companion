@@ -1,7 +1,7 @@
 /**
  * The Quick-add screen's workflow (spec #42): opening with presets and a location default, the
  * duplicate check, the one-call save with its photo uploads, the confirmation, Add another, the
- * draft kept on this device and This is it. The form's fields live in `QuickAddForm`; its parts
+ * draft kept on this device and Update this item. The form's fields live in `QuickAddForm`; its parts
  * (photos, AI, barcode, scans, asset tag, print) hang on this class; pages call these methods and
  * read the getters. The Saved card is `savedCard` (`quickAddSaved.svelte.ts`); every way to a new
  * item goes through `newItem`, the one reset.
@@ -22,6 +22,7 @@ import { QuickAddAi, offerAiTags, type TellResult } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
+import { QuickAddOneMore } from './quickAddOneMore.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
 import { PRESETS, type AppliedPreset, type PendingPreset } from './quickAddPresets';
 import { QuickAddPrintTag } from './quickAddPrintTag.svelte';
@@ -70,8 +71,14 @@ export class QuickAdd {
 	readonly ai = new QuickAddAi(this.form, this.photos, {
 		onAnswer: (item, signal) => offerAiTags(this.form, item, signal),
 	});
-	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
+	/** "Update this item" on a likely duplicate: the checklist of what the draft gives the existing item. */
 	readonly thisIsIt = new ThisIsIt(this.form, this.photos, () => this.discardDraft());
+	/** "One more of these": adds 1 to an existing item with the scanned product barcode. */
+	readonly oneMore = new QuickAddOneMore({
+		drops: () => this.photos.items.length > 0 || this.form.field('assetTag').value.trim() !== '',
+		itemRun: () => this.itemRun,
+		added: () => this.addAnother(),
+	});
 	/** The Asset tag field's rules: spare, held (Move tag here), refused (#118). */
 	readonly assetTag = new QuickAddAssetTag(this.form, {
 		holdersOf: (id) => entities.holdersOf(id),
@@ -147,10 +154,10 @@ export class QuickAdd {
 	get itemRun(): number {
 		return this._itemRun;
 	}
-	/** The duplicate sheet, This is it's checklist or its Just open question waits for an answer. */
+	/** The duplicate sheet or a question opened from it waits for an answer (or One more's write). */
 	get asking(): boolean {
 		const { open, loading, confirming } = this.thisIsIt;
-		return this._duplicates !== null || open || loading || confirming !== null;
+		return this._duplicates !== null || open || loading || confirming !== null || this.oneMore.busy;
 	}
 
 	/** The likely duplicates the duplicate sheet shows; empty when the sheet is closed. */
@@ -169,6 +176,16 @@ export class QuickAdd {
 	tellAi(): Promise<TellResult> {
 		if (this._saving || this.phase !== 'form') return Promise.resolve('failed');
 		return this.ai.tell();
+	}
+
+	/** A field or a photo: a draft the person is told about. A location alone is kept silently. */
+	get hasContent(): boolean {
+		return this.form.hasContent || this.photos.items.length > 0;
+	}
+
+	/** What is stored as the draft: content, or a picked location. */
+	private get hasSomethingToKeep(): boolean {
+		return this.form.hasSomethingToKeep || this.photos.items.length > 0;
 	}
 
 	/** What the stored draft is doing; "saved" only once it is really on this device. */
@@ -207,12 +224,12 @@ export class QuickAdd {
 	}
 
 	/**
-	 * Load the stored draft into the form and photos. Resolves true when there was one. A draft
-	 * whose item was already created comes back as the confirmation with its failed photos.
+	 * Load the stored draft into the form and photos. Resolves true when there was one; the banner
+	 * shows only when it has content. A draft whose item was already created comes back as the confirmation with its failed photos.
 	 */
 	async restoreDraft(): Promise<boolean> {
 		// A form already filled in this session is newer than anything stored.
-		if (!this.form.isEmpty || this.photos.items.length > 0) return false;
+		if (this.hasSomethingToKeep) return false;
 		const draft = await this.draftStore.load();
 		if (!draft) return false;
 		this.form.restore(draft.form);
@@ -224,14 +241,14 @@ export class QuickAdd {
 			this.savedCard.show({ id, name, path, assetId, problems: [] });
 			void this.savedCard.refreshHints();
 		} else {
-			this._draftRestored = true;
+			this._draftRestored = this.hasContent;
 		}
 		return true;
 	}
 
 	/**
 	 * Keep the stored draft in step with the form and photos: writes after typing pauses,
-	 * removes it when the form is empty again. Start it after `restoreDraft`. Returns the stop function.
+	 * removes it when there is nothing left to keep. Start it after `restoreDraft`. Returns the stop function.
 	 */
 	watchDraft(debounceMs = DRAFT_DEBOUNCE_MS): () => void {
 		let first = true;
@@ -239,8 +256,8 @@ export class QuickAdd {
 			$effect(() => {
 				// Reading the snapshots is what subscribes this effect to every piece of state.
 				this.form.snapshot();
-				const files = this.photos.snapshot();
-				const empty = this.form.isEmpty && files.length === 0;
+				this.photos.snapshot();
+				const empty = !this.hasSomethingToKeep;
 				const showingCard = this.phase === 'saved';
 				// The first look changes nothing: an empty form must not delete a draft that was never
 				// loaded, and a just restored draft is not an edit (its "last edited" time stays).
@@ -273,7 +290,7 @@ export class QuickAdd {
 		clearTimeout(this.draftTimer);
 		// Saving and the confirmation own the stored draft (`keepSavedDraft`).
 		if (this._saving || this.phase === 'saved') return;
-		if (this.form.isEmpty && this.photos.items.length === 0) return;
+		if (!this.hasSomethingToKeep) return;
 		const epoch = this.draftEpoch;
 		const ok = await this.draftStore.save({
 			form: this.form.snapshot(),
@@ -318,8 +335,8 @@ export class QuickAdd {
 
 	/**
 	 * Start with what the way in knows (`?location=<id>`, `?barcode=`, `?tag=`; see
-	 * `quickAddPresets.ts`). On an empty form each preset applies at once; while a draft exists
-	 * the first usable one waits as `pendingPreset` for Add to current draft / Start new. Then
+	 * `quickAddPresets.ts`). Without content (a picked location does not count, and the link's own
+	 * wins) each preset applies at once; while a draft has content the first usable one waits as `pendingPreset` for Add to current draft / Start new. Then
 	 * the Location falls back to the last one used on this device (chip Last used). Call once the
 	 * location tree is loaded, after `restoreDraft`.
 	 */
@@ -329,13 +346,15 @@ export class QuickAdd {
 			const value = params[preset.param];
 			return value && preset.accepts(value, ctx) ? [{ preset, value }] : [];
 		});
-		if (given.length > 0 && !this.form.isEmpty) {
+		if (given.length > 0 && this.hasContent) {
 			this._pending = { param: given[0].preset.param, value: given[0].value };
 		} else {
 			for (const { preset, value } of given) {
 				preset.apply(this.form, value, ctx);
 				this.afterPreset(preset.param);
 			}
+			// A restored draft the preset changed is an edit: watching must write it.
+			if (given.length > 0) this._draftStatus = 'none';
 		}
 		if (this.form.location) return;
 		const found = defaultLocation({ remembered: loadLastLocation(), pathOf: ctx.pathOf });
@@ -377,7 +396,7 @@ export class QuickAdd {
 
 	/** One Save at a time, only with Name and Location; clears the last error first. */
 	private async attempt(task: () => Promise<void>): Promise<void> {
-		if (this._saving || !this.form.canSave || !this.form.location) return;
+		if (this._saving || this.oneMore.busy || !this.form.canSave || !this.form.location) return;
 		this._saving = true;
 		this._error = null;
 		try {
@@ -413,7 +432,7 @@ export class QuickAdd {
 		});
 	}
 
-	/** "It's another one": close the sheet and carry on saving without asking again. */
+	/** "It's a different item": close the sheet and carry on saving without asking again. */
 	saveAnother(signal?: AbortSignal): Promise<void> {
 		return this.attempt(() => {
 			this._duplicates = null;
@@ -422,7 +441,7 @@ export class QuickAdd {
 	}
 
 	/**
-	 * "It's another one" on the duplicate sheet: after a barcode match the lookup goes on (and
+	 * "It's a different item" on the duplicate sheet: after a barcode match the lookup goes on (and
 	 * Save's check will not show those items again for this draft); after Save's check the save does.
 	 */
 	async anotherOne(signal?: AbortSignal): Promise<void> {
@@ -437,7 +456,7 @@ export class QuickAdd {
 		this._duplicates = null;
 	}
 
-	/** Just open or Discard: drop the draft, stored copy included (the view confirms first). */
+	/** Open it or Discard: drop the draft, stored copy included (the view confirms first). */
 	discardDraft(): void {
 		this._pending = null;
 		this.newItem();
@@ -454,6 +473,7 @@ export class QuickAdd {
 		this.assetTag.cancel();
 		this.printTag.cancel();
 		this.ai.cancel();
+		this.oneMore.cancel();
 		this.form.reset(options);
 		this.photos.clear();
 		this._photoTotal = 0;

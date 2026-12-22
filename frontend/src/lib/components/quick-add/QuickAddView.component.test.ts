@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
 	upload: vi.fn(),
 	get: vi.fn(),
 	fromDraft: vi.fn(),
+	addQuantity: vi.fn(),
+	undoState: vi.fn(),
 	goto: vi.fn(),
 	toast: vi.fn(),
 	pathOf: vi.fn(),
@@ -26,6 +28,8 @@ vi.mock('$lib/api/items', () => ({
 		uploadAttachment: mocks.upload,
 		get: mocks.get,
 		fromDraft: mocks.fromDraft,
+		addQuantity: mocks.addQuantity,
+		undoState: mocks.undoState,
 	},
 }));
 vi.mock('$lib/api/vision', () => ({ vision: { detect: mocks.detect, correct: mocks.correct } }));
@@ -123,11 +127,45 @@ beforeEach(() => {
 });
 
 describe('QuickAddView: the form', () => {
-	it('disables Save and says in red what is missing', () => {
+	it('disables Save and says what is missing, red only once something is entered', async () => {
 		setup(false);
 		expect(saveButton()).toBeDisabled();
 		const note = screen.getByText('Name and location needed');
-		expect(note).toHaveClass('text-late-red');
+		expect(note).toHaveClass('text-ink-faded');
+		expect(note).not.toHaveClass('text-late-red');
+		await fireEvent.input(screen.getByLabelText('Description'), { target: { value: 'red' } });
+		expect(screen.getByText('Name and location needed')).toHaveClass('text-late-red');
+	});
+
+	it('shows a placeholder in the empty Name, which is one growing line', () => {
+		setup();
+		const name = screen.getByLabelText('Name');
+		expect(name).toHaveAttribute('placeholder', 'What is it?');
+		expect(name.tagName).toBe('TEXTAREA');
+		expect(name).toHaveAttribute('rows', '1');
+		expect(name).toHaveAttribute('maxlength', '255');
+	});
+
+	it('never takes a line break into the Name', async () => {
+		setup();
+		const name = screen.getByLabelText('Name') as HTMLTextAreaElement;
+		// `fireEvent` answers false when the default action was prevented.
+		expect(await fireEvent.keyDown(name, { key: 'Enter' })).toBe(false);
+		expect(await fireEvent.keyDown(name, { key: 'Enter', shiftKey: true })).toBe(false);
+		await fireEvent.input(name, { target: { value: 'Bosch\nDrill' } });
+		expect(name).toHaveValue('Bosch Drill');
+		// A pasted break over a space leaves the value as it was: the box must still follow.
+		await fireEvent.input(name, { target: { value: 'Bosch\nDrill' } });
+		expect(name).toHaveValue('Bosch Drill');
+	});
+
+	it('saves on Ctrl+Enter from inside the Name', async () => {
+		mocks.quickAdd.mockRejectedValue(new Error('no'));
+		setup();
+		const name = screen.getByLabelText('Name');
+		await fireEvent.input(name, { target: { value: 'Kabel' } });
+		await fireEvent.keyDown(name, { key: 'Enter', ctrlKey: true });
+		await vi.waitFor(() => expect(mocks.quickAdd).toHaveBeenCalledTimes(1));
 	});
 
 	it('enables Save once Name and Location are set, and says the draft is kept', async () => {
@@ -326,6 +364,7 @@ describe('QuickAddView: the duplicate sheet', () => {
 		id: 'old',
 		name: 'Bosch Drill',
 		assetId: null,
+		quantity: 1,
 		thumbnailId: null,
 		path: [{ id: 'g', name: 'Garage' }],
 		state: { status: 'home', loan: null },
@@ -346,21 +385,21 @@ describe('QuickAddView: the duplicate sheet', () => {
 		expect(mocks.quickAdd).not.toHaveBeenCalled();
 	});
 
-	it("It's another one saves the item", async () => {
+	it("It's a different item saves the item", async () => {
 		mocks.quickAdd.mockResolvedValue({
 			item: { id: 'i1', name: 'Bosch drill', assetId: null },
 			movedFrom: null,
 		});
 		mocks.problems.mockResolvedValue({ problems: [] });
 		await saveDrill();
-		await fireEvent.click(screen.getByRole('button', { name: "It's another one" }));
+		await fireEvent.click(screen.getByRole('button', { name: "It's a different item" }));
 		expect(await screen.findByRole('region', { name: 'Item saved' })).toBeInTheDocument();
 		expect(screen.queryByText('You may already have this')).toBeNull();
 	});
 
-	it('Just open asks, then opens the existing item and discards the draft', async () => {
+	it('Open it asks, then opens the existing item and discards the draft', async () => {
 		await saveDrill();
-		await fireEvent.click(screen.getByRole('button', { name: 'Just open' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Open it' }));
 		expect(mocks.goto).not.toHaveBeenCalled();
 		await fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
 		expect(mocks.goto).toHaveBeenCalledWith('/items/old');
@@ -369,14 +408,14 @@ describe('QuickAddView: the duplicate sheet', () => {
 
 	it('cancelling the confirm keeps the draft and the sheet', async () => {
 		await saveDrill();
-		await fireEvent.click(screen.getByRole('button', { name: 'Just open' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Open it' }));
 		await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 		expect(mocks.goto).not.toHaveBeenCalled();
 		expect(add.form.field('name').value).toBe('Bosch drill');
 	});
 });
 
-describe('QuickAddView: This is it', () => {
+describe('QuickAddView: Update this item', () => {
 	const existing = {
 		id: 'old',
 		name: 'Bosch Drill',
@@ -397,6 +436,7 @@ describe('QuickAddView: This is it', () => {
 		id: 'old',
 		name: 'Bosch Drill',
 		assetId: null,
+		quantity: 1,
 		thumbnailId: null,
 		path: [{ id: 'g', name: 'Garage' }],
 		state: { status: 'home', loan: null },
@@ -411,7 +451,7 @@ describe('QuickAddView: This is it', () => {
 		add.form.set('serial', serial, null);
 		await fireEvent.click(saveButton());
 		await screen.findByText('You may already have this');
-		await fireEvent.click(screen.getByRole('button', { name: 'This is it' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Update this item' }));
 	}
 
 	it('shows the ticked checklist and Update and open writes it, opens the item and clears the draft', async () => {
@@ -432,9 +472,9 @@ describe('QuickAddView: This is it', () => {
 		expect(add.form.field('name').value).toBe('');
 	});
 
-	it('Just open in the checklist confirms the discard', async () => {
+	it('Open it in the checklist confirms the discard', async () => {
 		await openChecklist();
-		await fireEvent.click(await screen.findByRole('button', { name: 'Just open' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Open it' }));
 		await fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
 		expect(mocks.goto).toHaveBeenCalledWith('/items/old');
 		expect(mocks.fromDraft).not.toHaveBeenCalled();
@@ -456,9 +496,123 @@ describe('QuickAddView: This is it', () => {
 		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Bosch drill' } });
 		await fireEvent.click(saveButton());
 		await screen.findByText('You may already have this');
-		await fireEvent.click(screen.getByRole('button', { name: 'This is it' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Update this item' }));
 		await fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
 		expect(mocks.goto).toHaveBeenCalledWith('/items/old');
+	});
+});
+
+describe('QuickAddView: One more of these', () => {
+	const pens = {
+		id: 'pens',
+		name: 'Stabilo pens',
+		assetId: null,
+		quantity: 2,
+		thumbnailId: null,
+		path: [{ id: 'g', name: 'Garage' }],
+		state: { status: 'home', loan: null },
+		reasons: ['barcode'],
+	};
+	const oneMore = () => screen.queryByRole('button', { name: 'One more of these' });
+	const update = () => screen.getByRole('button', { name: 'Update this item' });
+
+	/** Save with a filled name: the check answers with `found`. */
+	async function ask(found: Record<string, unknown>, fill: () => unknown = () => {}) {
+		mocks.likelyDuplicates.mockResolvedValue({ candidates: [found] });
+		setup();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Pens' } });
+		await fill();
+		await fireEvent.click(saveButton());
+		await screen.findByText('You may already have this');
+	}
+
+	beforeEach(() => {
+		mocks.addQuantity.mockResolvedValue({
+			message: 'Now 3 of Stabilo pens',
+			undo: { before: {}, after: {} },
+			state: {},
+		});
+	});
+
+	it('is the main button on a barcode match, and one tap adds 1 and clears the form', async () => {
+		await ask(pens);
+		expect(oneMore()).toHaveClass('bg-brass-fill');
+		expect(update()).not.toHaveClass('bg-brass-fill');
+
+		await fireEvent.click(oneMore()!);
+
+		await vi.waitFor(() => expect(add.form.field('name').value).toBe(''));
+		expect(mocks.addQuantity).toHaveBeenCalledExactlyOnceWith('pens', 1);
+		expect(add.form.location?.id).toBe('a');
+		expect(add.duplicates).toEqual([]);
+		expect(mocks.quickAdd).not.toHaveBeenCalled();
+		expect(mocks.goto).not.toHaveBeenCalled();
+		const [message, , , options] = mocks.toast.mock.calls.at(-1)!;
+		expect(message).toBe('Now 3 of Stabilo pens');
+		await options.action.run();
+		expect(mocks.undoState).toHaveBeenCalledWith('pens', { before: {}, after: {} });
+	});
+
+	it('is offered on the barcode lookup match, with its quantity', async () => {
+		mocks.matchItems.mockResolvedValue({
+			code: EAN,
+			items: [{ ...pens, quantity: 4, archived: false }],
+		});
+		setup();
+		await add.barcode.run(EAN);
+		expect(await screen.findByText('4 pcs')).toBeInTheDocument();
+		expect(oneMore()).toBeInTheDocument();
+	});
+
+	it.each([
+		['a name or serial match', { reasons: ['serial', 'name'] }],
+		['a gone item', { state: { status: 'gone', loan: null } }],
+	])('is not offered for %s, where Update this item is filled', async (_, over) => {
+		await ask({ ...pens, ...over });
+		expect(oneMore()).toBeNull();
+		expect(update()).toHaveClass('bg-brass-fill');
+	});
+
+	it.each([
+		['a photo', () => choose([jpeg('a.jpg')])],
+		['an asset tag', () => add.form.set('assetTag', '000-101', null)],
+	])('with %s Update this item is filled and One more asks first', async (_, fill) => {
+		await ask(pens, fill);
+		expect(update()).toHaveClass('bg-brass-fill');
+		expect(oneMore()).not.toHaveClass('bg-brass-fill');
+
+		await fireEvent.click(oneMore()!);
+		expect(mocks.addQuantity).not.toHaveBeenCalled();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+		expect(add.form.field('name').value).toBe('Pens');
+
+		await fireEvent.click(oneMore()!);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Add one and discard' }));
+		await vi.waitFor(() => expect(add.form.field('name').value).toBe(''));
+		expect(mocks.addQuantity).toHaveBeenCalledExactlyOnceWith('pens', 1);
+		expect(add.photos.items).toEqual([]);
+	});
+
+	it('a refused write keeps the draft and the sheet and says why', async () => {
+		mocks.addQuantity.mockRejectedValue(new Error('Stabilo pens is gone'));
+		await ask(pens);
+		await fireEvent.click(oneMore()!);
+		await vi.waitFor(() =>
+			expect(mocks.toast).toHaveBeenCalledWith('Stabilo pens is gone', 'error')
+		);
+		expect(add.form.field('name').value).toBe('Pens');
+		expect(add.duplicates).toHaveLength(1);
+	});
+
+	it('nothing of the draft is saved while the write runs', async () => {
+		let done: (value: unknown) => void = () => {};
+		mocks.addQuantity.mockReturnValue(new Promise((resolve) => (done = resolve)));
+		await ask(pens);
+		await fireEvent.click(oneMore()!);
+		await fireEvent.click(screen.getByRole('button', { name: "It's a different item" }));
+		expect(mocks.quickAdd).not.toHaveBeenCalled();
+		done({ message: 'Now 3 of Stabilo pens', undo: {}, state: {} });
+		await vi.waitFor(() => expect(add.form.field('name').value).toBe(''));
 	});
 });
 

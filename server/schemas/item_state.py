@@ -118,6 +118,14 @@ class MoveRequest(BaseModel):
     location_id: str = Field(alias="locationId")
 
 
+class AddQuantityRequest(BaseModel):
+    """``POST /items/{id}/state/add-quantity``: how many more."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    count: int = Field(ge=1)
+
+
 class TagRequest(BaseModel):
     """``POST /items/{id}/state/add-tag`` and ``remove-tag``: the Tag."""
 
@@ -154,7 +162,7 @@ DRAFT_KEYS = tuple(field.alias or name for name, field in DraftValues.model_fiel
 
 
 class FromDraftRequest(BaseModel):
-    """``POST /items/{id}/state/from-draft``: what This is it applies. Nothing is overwritten:
+    """``POST /items/{id}/state/from-draft``: what Update this item applies. Nothing is overwritten:
     ``values`` and ``barcode`` fill empty fields, ``assetId`` goes on an item that is not Tagged,
     ``locationId`` moves it (a lent item is returned, a gone item comes back)."""
 

@@ -1,5 +1,5 @@
 /**
- * "This is it" (spec #42, ticket #113): the duplicate sheet's answer when the draft is an
+ * "Update this item" (spec #42, ticket #113): the duplicate sheet's answer when the draft is an
  * existing item. `planLines` turns the draft and the existing item into one checklist of what
  * the draft can give it (each line ticked); `ThisIsIt.apply` writes the ticked lines (fields,
  * tag and move in one call through the item state service, then the photo uploads), toasts
@@ -25,7 +25,7 @@ import {
 import type { QuickAddPhotos } from './quickAddPhotos.svelte';
 
 /**
- * Undo deletes the photos This is it uploaded, but only once Homebox has made each one's
+ * Undo deletes the photos Update this item uploaded, but only once Homebox has made each one's
  * thumbnail: deleting a photo before that can lock Homebox up (docs/homebox-api.md, Photos). The
  * item detail says it (`attachments[].hasThumbnail`), so Undo asks every `THUMBNAIL_POLL_MS` and
  * gives up on a photo after `THUMBNAIL_WAIT_MS` (it is then left in place and reported).
@@ -165,7 +165,7 @@ export function fromDraftBodyOf(lines: readonly ThisIsItLine[]): FromDraftBody |
 }
 
 /**
- * The write part of This is it, without toasts or Undo (Quick-add's `apply` and Submit all's
+ * The write part of Update this item, without toasts or Undo (Quick-add's `apply` and Submit all's
  * update path both use it): the ticked lines through the item state service in one call.
  * Resolves `null` when no line writes; throws what the server refused.
  */
@@ -247,7 +247,7 @@ export class ThisIsIt {
 
 	/**
 	 * Whether dropping the draft loses more than presets (the default location, the quantity 1):
-	 * then Just open asks first.
+	 * then Open it asks first.
 	 */
 	get draftHoldsMore(): boolean {
 		const text = FIELD_NAMES.some((name) => {
@@ -260,7 +260,7 @@ export class ThisIsIt {
 	}
 
 	/**
-	 * This is it on `candidate`: read the item and build the checklist. `'sheet'`: lines to tick;
+	 * Update this item on `candidate`: read the item and build the checklist. `'sheet'`: lines to tick;
 	 * `'nothing'`: the draft has nothing to give (just open it); `'failed'`: the item could not be read.
 	 */
 	async begin(
@@ -286,13 +286,13 @@ export class ThisIsIt {
 		}
 	}
 
-	/** The Just open question is up: the existing item that opens once it is answered. */
+	/** The Open it question is up: the existing item that opens once it is answered. */
 	get confirming(): DuplicateCandidate | null {
 		return this._confirming;
 	}
 
 	/**
-	 * What This is it does on `candidate`: `'checklist'` (lines to tick), `'open'` (nothing to
+	 * What Update this item does on `candidate`: `'checklist'` (lines to tick), `'open'` (nothing to
 	 * give and the draft holds only presets: it is dropped, open the item), `'confirm'` (nothing
 	 * to give but the draft holds more: `confirming` asks first) or `'failed'`.
 	 */
@@ -311,7 +311,7 @@ export class ThisIsIt {
 		return 'open';
 	}
 
-	/** Just open (the sheet's or the checklist's button): ask before the draft is dropped. */
+	/** Open it (the sheet's or the checklist's button): ask before the draft is dropped. */
 	justOpen(candidate: DuplicateCandidate): void {
 		this.close();
 		this._confirming = candidate;

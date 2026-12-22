@@ -32,7 +32,7 @@
 		lookalike?: CardLookalike | null;
 		onsame?: () => void;
 		ontwo?: () => void;
-		/** An existing item this card looks like (#177): the line with This is it / It's another one. */
+		/** An existing item this card looks like (#177): the line with Update this item / It's a different item. */
 		existing?: CardExisting | null;
 		onthisisit?: () => void;
 		onanother?: () => void;
@@ -212,11 +212,11 @@
 				· {reasonLine(existing.candidate.reasons)}
 			</p>
 			<DrawerList ariaLabel={existing.candidate.name}>
-				<ItemRow item={{ ...existing.candidate, quantity: 1 }} />
+				<ItemRow item={existing.candidate} />
 			</DrawerList>
 			<div class="flex flex-wrap items-center gap-sm">
-				<Button variant="line" size="sm" onclick={onthisisit}>This is it</Button>
-				<Button variant="line" size="sm" onclick={onanother}>It's another one</Button>
+				<Button variant="line" size="sm" onclick={onthisisit}>Update this item</Button>
+				<Button variant="line" size="sm" onclick={onanother}>It's a different item</Button>
 				{#if existing.more > 0}
 					<Button variant="text" size="sm" onclick={onmore}>+{existing.more} more</Button>
 				{/if}

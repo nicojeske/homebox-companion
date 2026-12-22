@@ -4,8 +4,8 @@
 	import type { ThisIsIt } from '$lib/workflows/quickAddThisIsIt.svelte';
 
 	/**
-	 * This is it (spec #42): one checklist of what the draft can give the existing item, each line
-	 * ticked when it applies. Update and open writes the ticked lines; Just open drops the draft
+	 * Update this item (spec #42): one checklist of what the draft can give the existing item, each line
+	 * ticked when it applies. Update and open writes the ticked lines; Open it drops the draft
 	 * (the parent confirms). Closing keeps the draft and returns to the duplicate sheet.
 	 */
 	let {
@@ -15,7 +15,7 @@
 	}: { flow: ThisIsIt; onupdate: () => void; onjustopen: () => void } = $props();
 </script>
 
-<Sheet open={flow.open} title="This is it" onclose={() => flow.close()}>
+<Sheet open={flow.open} title="Update this item" onclose={() => flow.close()}>
 	<div class="flex flex-col gap-md">
 		<p class="text-body text-ink">
 			Add from your draft to <span class="font-semibold">{flow.target?.name}</span>. Nothing it
@@ -47,7 +47,7 @@
 				disabled={!flow.anyTicked}
 				loading={flow.applying}>Update and open</Button
 			>
-			<Button variant="line" onclick={onjustopen} disabled={flow.applying}>Just open</Button>
+			<Button variant="line" onclick={onjustopen} disabled={flow.applying}>Open it</Button>
 		</div>
 	</div>
 </Sheet>

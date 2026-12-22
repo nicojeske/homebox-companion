@@ -248,10 +248,12 @@ export class QuickAddForm {
 	 * The AI's Tag names (#116). While Tags is empty, a name that matches an existing Tag (the
 	 * picker's normalised match) fills as a chip with the AI mark; everything else, and every
 	 * name once Tags holds anything, becomes a "+ Tag" offer. Nothing is created here, only by
-	 * accepting an offer (`acceptTagOffer`). A name the person dismissed is skipped.
+	 * accepting an offer (`acceptTagOffer`). A name the person dismissed is skipped. Says what it
+	 * did: 'filled' when a Tag joined the form, 'pill' when there are only new offers.
 	 */
-	offerAiTags(names: readonly string[], known: readonly TagLike[]): void {
+	offerAiTags(names: readonly string[], known: readonly TagLike[]): FillResult {
 		const empty = this._tags.length === 0;
+		const before = { tags: this._tags.length, offers: this._tagOffers.length };
 		for (const name of names) {
 			const key = matchKey(name);
 			if (!key || this._dismissedTagOffers.includes(key)) continue;
@@ -265,6 +267,8 @@ export class QuickAddForm {
 				this._tagOffers.some((o) => matchKey(o) === key);
 			if (!taken) this._tagOffers = [...this._tagOffers, name.trim()];
 		}
+		if (this._tags.length > before.tags) return 'filled';
+		return this._tagOffers.length > before.offers ? 'pill' : 'ignored';
 	}
 
 	/** x on a "+ Tag" chip: the offer goes, and a later AI answer does not bring it back. */
@@ -414,7 +418,8 @@ export class QuickAddForm {
 	/**
 	 * The AI's answer to "Tell the AI what's wrong" (#174): replaces every field the person did not
 	 * type (empty, or filled by the AI, a lookup, a scan), keeps what was typed and offers the
-	 * answer as a pill on it. An empty answer changes nothing.
+	 * answer as a pill on it. 'filled' means the value changed: an empty answer, or the value the
+	 * field already has, changes nothing.
 	 */
 	correct(name: FieldName, value: string): FillResult {
 		const incoming = clip(name, value.trim());
@@ -423,9 +428,10 @@ export class QuickAddForm {
 		const untouchedQuantity = name === 'quantity' && !this._quantityTouched && f.source === null;
 		const typed = f.value.trim() !== '' && f.source === null && !untouchedQuantity;
 		if (typed) return this.fill(name, incoming, 'ai');
+		f.pills = f.pills.filter((p) => p.source !== 'ai');
+		if (f.value.trim() === incoming) return 'ignored';
 		f.value = incoming;
 		f.source = 'ai';
-		f.pills = f.pills.filter((p) => p.source !== 'ai');
 		return 'filled';
 	}
 

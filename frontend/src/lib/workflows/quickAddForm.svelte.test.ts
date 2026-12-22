@@ -586,6 +586,17 @@ describe('QuickAddForm.correct (Tell the AI)', () => {
 		expect(form.field('model')).toMatchObject({ value: 'X1', source: 'ai' });
 	});
 
+	it('a value the field already has is no change: chip and value stay, an old AI pill goes', () => {
+		const form = new QuickAddForm();
+		form.set('model', 'X1', 'lookup');
+		form.fill('model', 'X2', 'ai');
+		expect(form.correct('model', ' X1 ')).toBe('ignored');
+		expect(form.field('model')).toMatchObject({ value: 'X1', source: 'lookup', pills: [] });
+		expect(form.correct('quantity', '1')).toBe('ignored');
+		expect(form.field('quantity').source).toBeNull();
+		expect(form.correct('model', 'x1')).toBe('filled');
+	});
+
 	it('takes an untouched quantity of 1 but pills a typed one', () => {
 		const form = new QuickAddForm();
 		expect(form.correct('quantity', '4')).toBe('filled');
@@ -704,5 +715,16 @@ describe('QuickAddForm.aiNote (Tell the AI)', () => {
 		form.setLocation({ id: 'a', path: 'Garage' }, null);
 		form.aiNote = 'secret note';
 		expect(JSON.stringify(form.request())).not.toContain('secret note');
+	});
+});
+
+describe('QuickAddForm.offerAiTags: what it did', () => {
+	const known = [{ id: 't1', name: 'Pens' }];
+
+	it('says whether a Tag was filled, only offered, or nothing was new', () => {
+		const form = new QuickAddForm();
+		expect(form.offerAiTags(['Pens', 'Fineliner'], known)).toBe('filled');
+		expect(form.offerAiTags(['Pens', 'Fineliner'], known)).toBe('ignored');
+		expect(form.offerAiTags(['Office'], known)).toBe('pill');
 	});
 });

@@ -458,6 +458,50 @@ describe('CardFormSession: Tell the AI', () => {
 		expect(await session.finish()).toBe(true);
 	});
 
+	it('names Tags and custom fields among the changes, each only when it changed', async () => {
+		const custom = (value: string) =>
+			answer({ name: null, description: null, custom_fields: { Colour: value, Size: 'M' } });
+		mocks.correct.mockResolvedValueOnce({ items: [custom('Red')], message: '' });
+		const { session, commits } = setup();
+		await session.open();
+		session.form.aiNote = 'x';
+		await session.tellAi();
+		expect(session.ai.statusText).toBe('Changed: Tags, Colour, Size');
+		mocks.correct.mockResolvedValueOnce({ items: [custom('Blue')], message: '' });
+		await session.tellAi();
+		expect(session.ai.statusText).toBe('Changed: Colour');
+		expect(commits.at(-1)).toMatchObject({ customFields: { Colour: 'Blue', Size: 'M' } });
+		mocks.correct.mockResolvedValueOnce({ items: [custom('Blue')], message: '' });
+		await session.tellAi();
+		expect(session.ai.statusText).toBe('Nothing changed');
+	});
+
+	it('Cancel keeps the card as it was, and Retry after a failure sends the note again', async () => {
+		mocks.correct.mockImplementationOnce(
+			(_f, _i, _n, o: { signal: AbortSignal }) =>
+				new Promise((_resolve, reject) =>
+					o.signal.addEventListener('abort', () => reject(new DOMException('x', 'AbortError')))
+				)
+		);
+		const { session, commits } = setup();
+		await session.open();
+		session.form.aiNote = 'x';
+		const telling = session.tellAi();
+		await vi.waitFor(() => expect(mocks.correct).toHaveBeenCalled());
+		session.ai.cancel();
+		expect(await telling).toBe('cancelled');
+		expect(session.form.field('name').value).toBe('Stabilo');
+		expect(commits).toEqual([]);
+		mocks.correct.mockRejectedValueOnce(new Error('down'));
+		await session.tellAi();
+		mocks.correct.mockResolvedValueOnce({
+			items: [answer({ custom_fields: { Colour: 'Red' } })],
+			message: '',
+		});
+		expect(await session.ai.retry()).toBe('applied');
+		expect(commits.at(-1)).toMatchObject({ customFields: { Colour: 'Red' } });
+	});
+
 	it('leaves the form alone when the call fails', async () => {
 		mocks.correct.mockRejectedValue(new Error('down'));
 		const { session, splits } = setup();

@@ -25,6 +25,8 @@ export interface CorrectOptions {
 	signal?: AbortSignal;
 	/** The photos are one item (Quick-add's form): the AI never splits it. */
 	singleItem?: boolean;
+	/** Request timeout in milliseconds (default: the client's). */
+	timeout?: number;
 }
 
 /**
@@ -124,6 +126,7 @@ export const vision = {
 		return requestFormData<CorrectionResponse>('/tools/vision/correct', formData, {
 			errorMessage: 'Correction failed',
 			signal: options.signal,
+			timeout: options.timeout,
 			headers,
 		});
 	},

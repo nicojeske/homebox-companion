@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { Camera, ImageIcon, LoaderCircle, Plus, Star } from 'lucide-svelte';
+	import { ImageIcon, Star } from 'lucide-svelte';
 	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
 	import { STRIP_TILE_PX, stepPhoto, stripOrder } from '$lib/components/gallery';
 	import { FOCUS_RING } from '$lib/components/partStyles';
+	import PhotoAddTiles from '$lib/components/photos/PhotoAddTiles.svelte';
 	import { device } from '$lib/stores/device.svelte';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import { createLogger } from '$lib/utils/logger';
@@ -13,8 +14,8 @@
 
 	/**
 	 * The item card's photo strip (spec #40, Item card; DESIGN.md, Full card): every photo, the
-	 * primary first and starred, ending in a dashed + tile. On touch the + opens the camera; on
-	 * mouse it opens a file picker, and Ctrl+V pastes an image (the card takes a drop). A tile
+	 * primary first and starred, ending in the add tiles: Camera and Gallery on touch, one +
+	 * that opens a file picker on mouse, where Ctrl+V pastes an image (the card takes a drop). A tile
 	 * opens the viewer, where Set as primary and Delete act on the photo shown. Upload errors show
 	 * under the strip. The card calls `openViewer` from its photo and `addPhoto` when it has none.
 	 */
@@ -30,18 +31,11 @@
 	const ids = $derived(photos.map((p) => p.id));
 	const uploading = $derived(itemDetailWorkflow.photosUploading);
 
-	let fileInput = $state<HTMLInputElement | null>(null);
+	let addTiles = $state<PhotoAddTiles | null>(null);
 
 	/** Open the camera (touch) or the file picker (mouse). */
 	export function addPhoto(): void {
-		fileInput?.click();
-	}
-
-	function handleFileSelect(event: Event): void {
-		const input = event.currentTarget as HTMLInputElement;
-		const files = Array.from(input.files ?? []);
-		input.value = ''; // the same file can be chosen again later
-		if (files.length > 0) void itemDetailWorkflow.addPhotos(files);
+		addTiles?.open();
 	}
 
 	function handlePaste(event: ClipboardEvent): void {
@@ -176,22 +170,12 @@
 			</li>
 		{/each}
 		<li class="shrink-0">
-			<button
-				type="button"
-				class="grid place-items-center rounded-tag border border-dashed border-ink-pencil text-ink-faded transition-colors hover:border-ink-faded hover:text-ink disabled:cursor-wait {FOCUS_RING}"
-				style="width: {STRIP_TILE_PX}px; height: {STRIP_TILE_PX}px;"
-				onclick={addPhoto}
-				disabled={uploading}
-				aria-label={uploading ? 'Adding photo…' : device.isTouch ? 'Take a photo' : 'Add a photo'}
-			>
-				{#if uploading}
-					<LoaderCircle size={20} class="animate-spin" aria-hidden="true" />
-				{:else if device.isTouch}
-					<Camera size={20} aria-hidden="true" />
-				{:else}
-					<Plus size={20} aria-hidden="true" />
-				{/if}
-			</button>
+			<PhotoAddTiles
+				bind:this={addTiles}
+				size="strip"
+				busy={uploading}
+				onfiles={(files) => void itemDetailWorkflow.addPhotos(files)}
+			/>
 		</li>
 	</ul>
 	{#if itemDetailWorkflow.photoError}
@@ -199,15 +183,6 @@
 	{:else if device.isMouse && photos.length === 0}
 		<p class="mt-xs text-label text-ink-faded">Choose, drop or paste (Ctrl+V) a photo.</p>
 	{/if}
-	<input
-		bind:this={fileInput}
-		type="file"
-		accept="image/*"
-		capture={device.isTouch ? 'environment' : undefined}
-		multiple={device.isMouse}
-		class="hidden"
-		onchange={handleFileSelect}
-	/>
 </div>
 
 <PhotoViewer

@@ -49,7 +49,7 @@ describe('submit state', () => {
 		);
 		record.cards[1].differentFrom = ['a'];
 		expect(blockerLine(submitState(record, results as never))).toBe(
-			'1 need a look before Submit all (No name)'
+			'1 needs a look before Submit all (No name)'
 		);
 	});
 

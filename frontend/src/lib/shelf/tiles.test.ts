@@ -3,7 +3,9 @@ import { newSessionRecord, type ShelfCardRecord } from '$lib/services/shelfSessi
 import {
 	addPhotoToTile,
 	addTile,
+	captureBar,
 	checkFile,
+	restoreCodes,
 	pendingTiles,
 	photoCount,
 	removePhoto,
@@ -86,7 +88,7 @@ describe('tiles', () => {
 		const ok = new File(['x'], 'ok.jpg');
 		expect(checkFile(ok, 0, limits)).toBeNull();
 		expect(checkFile(ok, 2, limits)).toBe('Maximum 2 images allowed');
-		expect(checkFile(big, 0, limits)).toBe('File big.jpg is too large (max 1MB)');
+		expect(checkFile(big, 0, limits)).toBe('File big.jpg is too large (max 1 MB)');
 		expect(roomFor(1, limits)).toBe(1);
 		expect(roomFor(5, limits)).toBe(0);
 	});
@@ -185,5 +187,89 @@ describe('tile results', () => {
 		setTileResult(r, b.id, { cards: [held] });
 		expect(removePhoto(r, a.id, 'p2')).toEqual([]);
 		expect(removePhoto(r, a.id, 'p1')).toEqual(['p1']);
+	});
+});
+
+describe('a several-things tile holds no code', () => {
+	const scanned = () => {
+		const r = rec();
+		const t = addTile(r, 'p1');
+		t.number = '001-281';
+		t.barcode = '4006381333931';
+		t.moveFrom = { id: 'i1', name: 'Drill', isLocation: false };
+		return { r, t };
+	};
+
+	it('switching drops tag and barcode; restoring brings back kind, codes and mark', () => {
+		const { r, t } = scanned();
+		const saved = { number: t.number, barcode: t.barcode, moveFrom: t.moveFrom };
+		setTileKind(r, t.id, 'several');
+		expect(r.tiles[0]).toMatchObject({ number: null, barcode: null, moveFrom: null });
+		restoreCodes(r, t.id, { ...saved, kind: 'one', marked: true });
+		expect(r.tiles[0]).toMatchObject({ kind: 'one', ...saved });
+		expect(r.marks.tile).toBe(t.id);
+	});
+
+	it('a tag meanwhile on another tile is not put back twice', () => {
+		const { r, t } = scanned();
+		setTileKind(r, t.id, 'several');
+		addTile(r, 'p2').number = '001-281';
+		restoreCodes(r, t.id, {
+			kind: 'one',
+			number: '001-281',
+			barcode: '4006381333931',
+			moveFrom: null,
+			marked: false,
+		});
+		expect(r.tiles[0]).toMatchObject({ number: null, barcode: '4006381333931' });
+	});
+
+	it('a tile read in between stays as it was read', () => {
+		const { r, t } = scanned();
+		setTileKind(r, t.id, 'several');
+		setTileResult(r, t.id, { cards: [] });
+		restoreCodes(r, t.id, {
+			kind: 'one',
+			number: '001-281',
+			barcode: null,
+			moveFrom: null,
+			marked: true,
+		});
+		expect(r.tiles[0]).toMatchObject({ kind: 'several', number: null });
+	});
+});
+
+describe('captureBar', () => {
+	const card = (id: string, tileId: string) =>
+		({ id, tileId, photoIds: ['p'], form: {} }) as unknown as ShelfCardRecord;
+
+	it('counts the unread tiles, and is empty without tiles', () => {
+		const r = rec();
+		expect(captureBar(r)).toEqual({ kind: 'find', tiles: 0 });
+		addTile(r, 'p1');
+		expect(captureBar(r)).toEqual({ kind: 'find', tiles: 1 });
+	});
+
+	it('leads back to the cards when nothing is new, failed tiles included', () => {
+		const r = rec();
+		const a = addTile(r, 'p1');
+		setTileResult(r, a.id, { cards: [card('a1', a.id), card('a2', a.id)] });
+		expect(captureBar(r)).toEqual({ kind: 'back', items: 2 });
+		const b = addTile(r, 'p2');
+		expect(captureBar(r)).toEqual({ kind: 'find', tiles: 1 });
+		setTileResult(r, b.id, { failed: true });
+		expect(captureBar(r)).toEqual({ kind: 'back', items: 2 });
+		// A changed failed tile is new again.
+		addPhotoToTile(r, b.id, 'p3');
+		expect(captureBar(r)).toEqual({ kind: 'find', tiles: 1 });
+	});
+
+	it('leads back to Review when tiles were read and gave nothing; only failures read again', () => {
+		const r = rec();
+		const a = addTile(r, 'p1');
+		setTileResult(r, a.id, { failed: true });
+		expect(captureBar(r)).toEqual({ kind: 'find', tiles: 1 });
+		setTileResult(r, a.id, { cards: [] });
+		expect(captureBar(r)).toEqual({ kind: 'back', items: 0 });
 	});
 });

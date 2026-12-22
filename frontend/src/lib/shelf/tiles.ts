@@ -35,7 +35,7 @@ export function roomFor(count: number, limits: CaptureLimits): number {
 export function checkFile(file: File, count: number, limits: CaptureLimits): string | null {
 	if (count >= limits.maxImages) return `Maximum ${limits.maxImages} images allowed`;
 	if (file.size > limits.maxFileSizeMb * 1024 * 1024)
-		return `File ${file.name} is too large (max ${limits.maxFileSizeMb}MB)`;
+		return `File ${file.name} is too large (max ${limits.maxFileSizeMb} MB)`;
 	return null;
 }
 
@@ -61,6 +61,7 @@ export function addPhotoToTile(
 	const tile = record.tiles.find((t) => t.id === tileId);
 	if (!tile || tile.kind !== 'one' || tile.analysed) return false;
 	tile.photoIds.push(photoId);
+	delete tile.outcome; // a failed tile that changed is new to Find items again
 	return true;
 }
 
@@ -91,7 +92,10 @@ export function removePhoto(record: ShelfSessionRecord, tileId: string, photoId:
 	return unreferenced(record, [photoId]);
 }
 
-/** Switches a tile's kind; false when it holds more than one photo (to several) or is analysed. */
+/**
+ * Switches a tile's kind; false when it holds more than one photo (to several) or is analysed.
+ * A tag or product barcode can't belong to several things: switching to it drops them.
+ */
 export function setTileKind(
 	record: ShelfSessionRecord,
 	tileId: string,
@@ -102,8 +106,46 @@ export function setTileKind(
 	if (kind === tile.kind) return true;
 	if (kind === 'several' && tile.photoIds.length > 1) return false;
 	tile.kind = kind;
-	if (kind === 'several' && record.marks.tile === tileId) markNewestOneThing(record);
+	delete tile.outcome;
+	if (kind === 'several') {
+		tile.number = null;
+		tile.barcode = null;
+		tile.moveFrom = null;
+		if (record.marks.tile === tileId) markNewestOneThing(record);
+	}
 	return true;
+}
+
+/** What a one-thing tile held, for the Undo of a switch or a removal. */
+export interface TileCodes {
+	kind: ShelfTileRecord['kind'];
+	number: string | null;
+	barcode: string | null;
+	moveFrom: ShelfTileRecord['moveFrom'];
+	/** The tile was the marked one. */
+	marked: boolean;
+}
+
+export function tileCodes(record: ShelfSessionRecord, tile: ShelfTileRecord): TileCodes {
+	const { kind, number, barcode, moveFrom } = tile;
+	return { kind, number, barcode, moveFrom, marked: record.marks.tile === tile.id };
+}
+
+/**
+ * Undo: puts an unread tile back to one thing with its codes. A code scanned on it since stays,
+ * and a tag that went onto another tile since is not put back twice.
+ */
+export function restoreCodes(record: ShelfSessionRecord, tileId: string, saved: TileCodes): void {
+	const tile = record.tiles.find((t) => t.id === tileId);
+	if (!tile || tile.analysed) return;
+	if (saved.kind === 'one') tile.kind = 'one';
+	if (tile.kind !== 'one') return;
+	if (!tile.number && !record.tiles.some((t) => t.number === saved.number)) {
+		tile.number = saved.number;
+		tile.moveFrom = saved.moveFrom ?? null;
+	}
+	tile.barcode ??= saved.barcode;
+	if (saved.marked) record.marks.tile = tileId;
 }
 
 /** Send scans here: false unless the tile is a one-thing tile. */
@@ -130,6 +172,19 @@ export function canPrintTag(tile: ShelfTileRecord): boolean {
 /** The tiles Find items still has to read (never read, or the read failed), in tile order. */
 export function pendingTiles(record: ShelfSessionRecord): ShelfTileRecord[] {
 	return record.tiles.filter((t) => !t.analysed);
+}
+
+/** What Capture's bar does: read the unread tiles, or lead back to Review (`items` cards). */
+export type CaptureBar = { kind: 'find'; tiles: number } | { kind: 'back'; items: number };
+
+/** A failed tile is nothing new: Review has its Retry, so with cards the way back wins. */
+export function captureBar(record: ShelfSessionRecord): CaptureBar {
+	const pending = pendingTiles(record);
+	const reviewed =
+		record.cards.length > 0 || record.leftOut.length > 0 || record.tiles.some((t) => t.analysed);
+	return reviewed && pending.every((t) => t.outcome === 'failed')
+		? { kind: 'back', items: record.cards.length }
+		: { kind: 'find', tiles: pending.length };
 }
 
 /** Puts a tile's cards in the list: tile order, and the AI's order inside a tile. Replaces any it had. */

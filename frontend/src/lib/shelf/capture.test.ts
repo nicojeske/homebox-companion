@@ -59,7 +59,7 @@ describe('addFiles', () => {
 		);
 		expect(session.record!.tiles).toHaveLength(3);
 		expect(store.photos.size).toBe(3);
-		expect(notes).toEqual(['File big is too large (max 1MB)', 'Maximum 3 images allowed']);
+		expect(notes).toEqual(['File big is too large (max 1 MB)', 'Maximum 3 images allowed']);
 	});
 
 	it('drops the stored blob when a photo is removed', async () => {

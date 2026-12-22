@@ -102,11 +102,12 @@ export function submitState(
 	};
 }
 
-/** "2 need a look before Submit all (Likely duplicate, No name)", or null when nothing blocks. */
+/** "2 need a look before Submit all (Likely duplicate, No name)", "1 needs …", or null. */
 export function blockerLine(state: SubmitState): string | null {
 	if (state.blocked.length === 0) return null;
 	const kinds = state.blockerKinds.map((k) => BLOCKER_LABELS[k]).join(', ');
-	return `${state.blocked.length} need a look before Submit all (${kinds})`;
+	const count = state.blocked.length;
+	return `${count} ${count === 1 ? 'needs' : 'need'} a look before Submit all (${kinds})`;
 }
 
 /** "1 of 3 photos didn't upload". */

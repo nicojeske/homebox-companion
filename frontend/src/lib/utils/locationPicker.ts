@@ -67,3 +67,12 @@ export function pickerRows(
 		toRow(entry, currentId)
 	);
 }
+
+/**
+ * The picker's Recent group: the picked places in their own order, out of the rows this picker
+ * offers, so a deleted or excluded one drops out.
+ */
+export function recentRows(picked: readonly string[], rows: readonly PickerRow[]): PickerRow[] {
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	return picked.flatMap((id) => byId.get(id) ?? []);
+}

@@ -7,6 +7,7 @@ vi.mock('$lib/stores/ui.svelte', () => ({ showToast: vi.fn() }));
 
 import { newSessionRecord, type ShelfCardRecord } from '$lib/services/shelfSessionStore';
 import { ShelfReview } from './shelfReview.svelte';
+import { shelfThisIsIt } from './shelfThisIsIt.svelte';
 
 const card = (id: string, name: string): ShelfCardRecord =>
 	({
@@ -41,6 +42,19 @@ function setup() {
 }
 
 describe('ShelfReview', () => {
+	it('refuses scans while the list of existing candidates or the checklist is open', async () => {
+		const { review, record, warns } = setup();
+		const code = { kind: 'location', locationId: 'garage' } as const;
+		review.moreFor = 'a';
+		expect(await review.scan.onCode(code)).toBe(false);
+		review.moreFor = null;
+		shelfThisIsIt.target = { id: 'i1', name: 'Saw' } as never;
+		expect(await review.scan.onCode(code)).toBe(false);
+		shelfThisIsIt.close();
+		expect(warns).toEqual(['Answer this first', 'Answer this first']);
+		expect(record.cards[0].form.location).toBeUndefined();
+	});
+
 	it('× leaves a card out with an Undo that puts it back', () => {
 		const { review, record, toasts } = setup();
 		review.leaveCardOut('a');

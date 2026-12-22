@@ -7,6 +7,7 @@
 import type { HolderRef } from '$lib/api/entities';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
 import { classifyShelfCode, type ShelfCodeLookups } from '$lib/scan/shelfCode';
+import { ANSWER_FIRST } from '$lib/scan/task';
 import type { ScannedCode } from '$lib/utils/scanCode';
 
 export type ShelfScanNotice =
@@ -30,6 +31,8 @@ export interface ShelfScanTarget {
 	/** Move here: the number leaves the other tile or card and goes on the marked one. */
 	moveHere(notice: Extract<ShelfScanNotice, { kind: 'heldInSession' }>): void;
 	warn(message: string): void;
+	/** A sheet asks about one of the things a scan would change: scans are refused until it is answered. */
+	asking?(): boolean;
 }
 
 export class ShelfScanDispatch {
@@ -48,10 +51,13 @@ export class ShelfScanDispatch {
 
 	async onCode(code: ScannedCode): Promise<TaskOutcome> {
 		const { target } = this;
+		if (target.asking?.()) return this.#answerFirst();
 		const found = await classifyShelfCode(code, {
 			...target.lookups,
 			heldInSession: (assetId) => target.heldByOther(assetId),
 		});
+		// It may have opened while Homebox was asked.
+		if (target.asking?.()) return this.#answerFirst();
 		if ('notForTask' in found) return found;
 		switch (found.kind) {
 			case 'location':
@@ -76,6 +82,11 @@ export class ShelfScanDispatch {
 				target.warn(found.message);
 				return false;
 		}
+	}
+
+	#answerFirst(): false {
+		this.target.warn(ANSWER_FIRST);
+		return false;
 	}
 
 	/** Move tag here: the blocked tag goes on the marked tile or card; the old holder changes on Submit all. */

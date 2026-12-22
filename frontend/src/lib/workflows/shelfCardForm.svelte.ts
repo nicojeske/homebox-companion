@@ -109,6 +109,7 @@ export class CardFormSession implements FieldsSession {
 		reserve: (count) => printerSettings.reserve(count),
 		print: (pairs, options) => tagPrint.print(pairs, options),
 		reprintLastAction: () => tagPrint.reprintLastAction(),
+		printed: () => this.assetTag.clearNotice(),
 		notify: (message, action) => showToast(message, 'success', UNDO_TOAST_MS, { action }),
 	});
 

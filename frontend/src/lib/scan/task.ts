@@ -5,6 +5,9 @@
 
 import type { ScannedCode } from '$lib/utils/scanCode';
 
+/** Why a scan is refused while a sheet asks about the thing it would change. */
+export const ANSWER_FIRST = 'Answer this first';
+
 /** Unknown text is quoted up to this many characters. */
 const QUOTE_MAX = 32;
 

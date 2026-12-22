@@ -825,17 +825,37 @@ describe('QuickAddView: Tell the AI', () => {
 		});
 	});
 
-	it('shows the box under the AI status only once there is a photo', async () => {
+	it('phone: a "Tell the AI…" line once there is a photo, which opens the box and focuses it', async () => {
+		setup();
+		expect(screen.queryByRole('button', { name: 'Tell the AI…' })).not.toBeInTheDocument();
+		await choose([jpeg('a.jpg')]);
+		expect(noteBox()).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI…' }));
+		expect(noteBox()).toBeInTheDocument();
+		await waitFor(() => expect(noteBox()).toHaveFocus());
+	});
+
+	it('wide: the box shows open under the AI status once there is a photo', async () => {
+		mocks.wide = true;
 		setup();
 		expect(noteBox()).not.toBeInTheDocument();
 		await choose([jpeg('a.jpg')]);
 		expect(noteBox()).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Tell the AI…' })).not.toBeInTheDocument();
+	});
+
+	it('phone: a note brought back with the draft shows the box open', async () => {
+		setup();
+		add.form.aiNote = 'a spare part for the dishwasher';
+		await choose([jpeg('a.jpg')]);
+		expect(noteBox()).toHaveValue('a spare part for the dishwasher');
 	});
 
 	it('asks for one item, fills from the first answer, keeps the note and says so', async () => {
 		setup();
 		await choose([jpeg('a.jpg')]);
 		await waitFor(() => expect(add.form.field('name').value).toBe('Socket'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI…' }));
 		await fireEvent.input(noteBox()!, { target: { value: 'a spare part for the dishwasher' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI' }));
 		await waitFor(() => expect(add.form.field('name').value).toBe('Dishwasher spray arm'));
@@ -853,6 +873,7 @@ describe('QuickAddView: Tell the AI', () => {
 		const { state, store } = memoryStore();
 		setup(true, store);
 		await choose([jpeg('a.jpg')]);
+		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI…' }));
 		await fireEvent.input(noteBox()!, { target: { value: 'it is a 10 mm socket' } });
 		await choose([jpeg('b.jpg')]);
 		await waitFor(() => expect(mocks.detect).toHaveBeenCalledTimes(2));

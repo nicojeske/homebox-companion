@@ -23,6 +23,10 @@ export type WriteOutcome =
 			state: ItemState;
 			name: string;
 			photoId: string | null;
+			/** The place the item was moved out of; absent when it kept its place (or had none). */
+			origin?: string;
+			/** How many things went along inside the moved item. */
+			inside?: number;
 	  }
 	/** Nothing to write (already there): no service call was made. */
 	| { kind: 'noop'; label: string; name: string; photoId: string | null }
@@ -33,7 +37,9 @@ export type Plan =
 	| {
 			label: string;
 			highlight?: boolean;
-			write: () => Promise<{ undo: StateUndo; state: ItemState }>;
+			/** For a move: the name of the place the item leaves. */
+			origin?: string;
+			write: () => Promise<{ undo: StateUndo; state: ItemState; inside?: number }>;
 	  }
 	| { noop: string };
 
@@ -63,6 +69,8 @@ export async function readThenWrite(
 			highlight: step.highlight ?? false,
 			snapshot: result.undo,
 			state: result.state,
+			origin: step.origin,
+			inside: result.inside,
 			...shown,
 		};
 	} catch (error) {

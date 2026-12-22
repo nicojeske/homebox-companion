@@ -113,8 +113,11 @@ describe('CaptureScan', () => {
 		await scan.onCode({ kind: 'barcode', gtin: '111' } as ScannedCode);
 		expect(record.tiles[1].barcode).toBe('111');
 		await scan.onCode({ kind: 'barcode', gtin: '222' } as ScannedCode);
-		expect(notes[0].message).toBe('Tile 2 product barcode: 111 → 222');
-		notes[0].undo!();
+		expect(notes.map((n) => n.message)).toEqual([
+			'Tile 2 product barcode: 111',
+			'Tile 2 product barcode: 111 → 222',
+		]);
+		notes[1].undo!();
 		expect(record.tiles[1].barcode).toBe('111');
 	});
 

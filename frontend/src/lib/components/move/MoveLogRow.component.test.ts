@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { LogRow } from '$lib/workflows/moveTask.svelte';
 import MoveLogRow from './MoveLogRow.svelte';
@@ -9,6 +9,9 @@ const base: LogRow = {
 	name: 'Drill',
 	photoId: null,
 	destination: 'Garage',
+	origin: null,
+	inside: 0,
+	repeat: null,
 	status: 'done',
 	label: 'moved',
 	highlight: false,
@@ -19,11 +22,14 @@ const base: LogRow = {
 	canRetry: false,
 };
 
+/** The line under the name, as read. */
+const subLine = () => screen.getByText(/→/).textContent?.replace(/\s+/g, ' ').trim();
+
 const renderRow = (row: Partial<LogRow>) => {
 	const onundo = vi.fn();
 	const onretry = vi.fn();
-	render(MoveLogRow, { row: { ...base, ...row }, onundo, onretry });
-	return { onundo, onretry };
+	const { rerender } = render(MoveLogRow, { row: { ...base, ...row }, onundo, onretry });
+	return { onundo, onretry, rerender };
 };
 
 describe('MoveLogRow', () => {
@@ -43,6 +49,50 @@ describe('MoveLogRow', () => {
 		expect(screen.getByText('returned from Jonas and moved')).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: /Undo/ }));
 		expect(onundo).toHaveBeenCalled();
+	});
+
+	it('gives the name up to two lines', () => {
+		renderRow({});
+		expect(screen.getByText('Drill')).toHaveClass('line-clamp-2');
+	});
+
+	it('shows where a moved item came from; a row stored without it shows only the target', () => {
+		renderRow({ origin: 'Shed' });
+		expect(subLine()).toBe('Shed → Garage · moved');
+		cleanup();
+		renderRow({});
+		expect(subLine()).toBe('→ Garage · moved');
+	});
+
+	it('says how many things went along inside, while the move stands', () => {
+		renderRow({ origin: 'Shed', inside: 6 });
+		expect(subLine()).toBe('Shed → Garage · moved with 6 things inside');
+		cleanup();
+		renderRow({ inside: 1 });
+		expect(subLine()).toBe('→ Garage · moved with 1 thing inside');
+		cleanup();
+		renderRow({ inside: 6, undone: true, canUndo: false });
+		expect(subLine()).toBe('→ Garage · undone');
+	});
+
+	it('flashes and says "already here" when its item is scanned again, and flashes each time', async () => {
+		const { rerender } = renderRow({ repeat: { label: 'already here', times: 1 } });
+		expect(subLine()).toBe('→ Garage · moved · already here');
+		expect(screen.getByRole('button', { name: /Undo/ })).toBeInTheDocument();
+		const first = screen.getByTestId('row-flash');
+
+		await rerender({ row: { ...base, repeat: { label: 'already here', times: 2 } } });
+		expect(screen.getByTestId('row-flash')).not.toBe(first);
+	});
+
+	it('does not say "already here" twice on a grey row, and has no flash before a repeat', () => {
+		const grey = { status: 'noop', label: 'already here', canUndo: false } as const;
+		renderRow(grey);
+		expect(screen.queryByTestId('row-flash')).not.toBeInTheDocument();
+		cleanup();
+		renderRow({ ...grey, repeat: { label: 'already here', times: 1 } });
+		expect(subLine()).toBe('→ Garage · already here');
+		expect(screen.getByTestId('row-flash')).toBeInTheDocument();
 	});
 
 	it('gives a no-op row no Undo', () => {
@@ -69,9 +119,9 @@ describe('MoveLogRow', () => {
 		expect(screen.queryByRole('button')).not.toBeInTheDocument();
 	});
 
-	it('greys a row changed again below and drops its Undo', () => {
+	it('greys a row changed again above and drops its Undo', () => {
 		renderRow({ changedAgain: true, canUndo: false });
-		expect(screen.getByText('changed again below')).toBeInTheDocument();
+		expect(screen.getByText('changed again above')).toBeInTheDocument();
 		expect(screen.getByText('Drill')).toHaveClass('text-ink-faded');
 		expect(screen.queryByRole('button')).not.toBeInTheDocument();
 	});

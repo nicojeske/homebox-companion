@@ -188,14 +188,14 @@ describe('ShelfReviewStep', () => {
 			setTileResult(r, a.id, { cards: [card(a.id, 'Saw'), b] });
 		});
 		render(ShelfReviewStep);
-		expect(screen.getByText('1 need a look before Submit all (No name)')).toBeInTheDocument();
+		expect(screen.getByText('1 needs a look before Submit all (No name)')).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: /Submit all/ })).toBeDisabled();
 
 		const field = screen.getByPlaceholderText('brass hinge');
 		await fireEvent.input(field, { target: { value: 'Hinge' } });
 
 		await waitFor(() => expect(s.record!.cards[1].form.fields.name.value).toBe('Hinge'));
-		expect(screen.queryByText(/need a look/)).not.toBeInTheDocument();
+		expect(screen.queryByText(/needs? a look/)).not.toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Submit all 2' })).toBeEnabled();
 		// The field stays up while it is typed in.
 		expect(screen.getByPlaceholderText('brass hinge')).toBeInTheDocument();

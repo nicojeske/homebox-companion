@@ -161,7 +161,7 @@
 				<SectionTab label="Waiting for a destination" flush />
 				<ul class="flex flex-col" aria-label="Waiting for a destination">
 					{#each task.waitingRows as row (row.key)}
-						<WaitingRow {row} />
+						<WaitingRow {row} onremove={() => task.removeWaiting(row.key)} />
 					{/each}
 				</ul>
 			</div>

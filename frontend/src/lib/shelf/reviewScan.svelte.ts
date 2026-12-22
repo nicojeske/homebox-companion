@@ -10,6 +10,7 @@
  * - **Product barcode**: stored in the card's Barcode field (the duplicate check sees it at once)
  *   and the cached lookup fills the card's empty fields by Quick-add's merge rule.
  * - **Rescans replace** with a toast naming old to new and Undo.
+ * - **While a duplicate sheet or checklist is open** every scan is refused ("Answer this first").
  *
  * While a card's form is open its own `QuickAddScan` takes the codes instead. `shelfCode.ts`
  * decides what a code is; this applies it to the session record.
@@ -36,6 +37,8 @@ export interface ReviewScanDeps {
 	lookup(gtin: string): Promise<BarcodeLookup>;
 	notify(message: string, undo?: () => void): void;
 	warn(message: string): void;
+	/** The duplicate sheet or This is it's checklist waits for an answer. */
+	asking(): boolean;
 }
 
 type Saved = { cardId: string; form: ShelfCardRecord['form']; mark: string | null };
@@ -56,6 +59,7 @@ export class ReviewScan {
 			number: (assetId, from) => this.#number(assetId, from),
 			moveHere: (notice) => this.#moveHere(notice),
 			warn: (message) => deps.warn(message),
+			asking: () => deps.asking(),
 		});
 	}
 

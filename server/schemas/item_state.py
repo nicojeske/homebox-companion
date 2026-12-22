@@ -78,6 +78,14 @@ class StateChangeResponse(BaseModel):
     state: ItemState
 
 
+class MoveResponse(StateChangeResponse):
+    """Move's answer: also what went along."""
+
+    inside: int = 0
+    """How many items are nested in the moved one, at any depth. 0 when that can't be said for sure
+    (``move_with_contents`` in ``server/services/item_state.py``)."""
+
+
 class LendRequest(BaseModel):
     """``POST /items/{id}/state/lend``. Omitted ``lentSince``: kept for the same borrower, else today."""
 

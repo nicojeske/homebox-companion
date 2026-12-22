@@ -99,7 +99,7 @@
 				onclick={printN}
 			>
 				<Printer size={18} aria-hidden="true" />
-				{untagged === 0 ? 'All tagged' : `Print ${untagged}`}
+				<span class="whitespace-nowrap">{untagged === 0 ? 'All tagged' : `Print ${untagged}`}</span>
 			</Button>
 			<Button
 				variant="primary"

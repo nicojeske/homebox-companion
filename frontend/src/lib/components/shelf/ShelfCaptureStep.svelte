@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { Camera, Check, Ellipsis, Images, MapPin, Plus, Search, X } from 'lucide-svelte';
 	import { getConfig } from '$lib/api/settings';
+	import BottomBar from '$lib/components/BottomBar.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
@@ -26,7 +27,7 @@
 	 * Capture (spec #46): "Photograph what's here", the shelf's location row and a grid of tiles.
 	 * A tile is one thing by default (first photo, count, + photo, each photo removable) or
 	 * several things (a mark, no + photo). The Take photo tile starts a new tile from the camera
-	 * or the gallery. The sticky Find items button reads the tiles not yet read (#170).
+	 * or the gallery. The Find items button in the bottom bar reads the tiles not yet read (#170).
 	 */
 	interface Props {
 		/** Find items in the tiles not yet read. Unset: the button stays disabled. */
@@ -335,9 +336,7 @@
 		onchange={(e) => void onFiles(e, photosTile)}
 	/>
 
-	<div
-		class="bottom-nav-offset sticky z-30 -mx-gutter border-t border-card-edge bg-oak-raised px-gutter py-sm lg:bottom-0 lg:mx-0 lg:rounded-card lg:border"
-	>
+	<BottomBar>
 		<Button
 			variant="primary"
 			full
@@ -356,7 +355,7 @@
 		{#if finding && oncancel}
 			<Button variant="text" size="sm" full onclick={oncancel}>Cancel</Button>
 		{/if}
-	</div>
+	</BottomBar>
 </div>
 
 <LocationPickerSheet

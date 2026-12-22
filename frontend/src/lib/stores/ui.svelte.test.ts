@@ -11,14 +11,52 @@ describe('toast stack', () => {
 		vi.useRealTimers();
 	});
 
-	it('keeps two toasts on screen: a third pushes the oldest off', () => {
-		vi.useFakeTimers();
-		for (const message of ['one', 'two', 'three']) {
-			uiStore.showToast(message);
-			vi.advanceTimersByTime(60);
-		}
+	const undo = (run = () => {}) => ({ action: { label: 'Undo', run } });
 
-		expect(shown()).toEqual(['two', 'three']);
+	it('shows one toast at a time: a new one takes the place of the current one at once', () => {
+		uiStore.showToast('one');
+		uiStore.showToast('two');
+
+		expect(uiStore.toasts.map((t) => t.message)).toEqual(['two']);
+	});
+
+	it('replaces a toast whose button is not Undo', () => {
+		uiStore.showToast('Printed', 'success', 10_000, {
+			action: { label: 'Reprint last', run: () => {} },
+		});
+		uiStore.showToast('Saved');
+
+		expect(shown()).toEqual(['Saved']);
+	});
+
+	it('keeps an Undo toast for its full time beside the toasts that come after it', () => {
+		vi.useFakeTimers();
+		uiStore.showToast('Tile removed', 'success', 10_000, undo());
+		uiStore.showToast('one');
+		uiStore.showToast('two');
+		expect(shown()).toEqual(['Tile removed', 'two']);
+
+		vi.advanceTimersByTime(9_000);
+		expect(shown()).toEqual(['Tile removed']);
+		vi.advanceTimersByTime(1_500);
+		expect(shown()).toEqual([]);
+	});
+
+	it('never stacks more than two: of several Undo toasts the newest stays', () => {
+		uiStore.showToast('first', 'success', 10_000, undo());
+		uiStore.showToast('second', 'success', 10_000, undo());
+		expect(shown()).toEqual(['first', 'second']);
+
+		uiStore.showToast('Saved');
+		expect(shown()).toEqual(['second', 'Saved']);
+	});
+
+	it('leaves a persistent toast (an update) alone', () => {
+		uiStore.showToast('Update available', 'update', 0, { persistent: true });
+		uiStore.showToast('one');
+		uiStore.showToast('two');
+
+		expect(shown()).toEqual(['Update available', 'two']);
 	});
 
 	it('shows every toast of a group (a burst of scans), and they take one place in the stack', () => {

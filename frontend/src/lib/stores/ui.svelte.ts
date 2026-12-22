@@ -17,8 +17,8 @@ export interface Toast {
 	persistent?: boolean;
 	action?: ToastAction;
 	/**
-	 * Toasts of one group (a burst of scans) are all shown, newest last, and take one place
-	 * in the stack together, so other toasts don't push them off and they don't push others.
+	 * Toasts of one group (a burst of scans) are all shown, newest last: other toasts don't
+	 * replace them and they don't replace others.
 	 */
 	group?: string;
 }
@@ -30,8 +30,6 @@ export type ToastAction = { label: string; href: string } | { label: string; run
 // CONSTANTS
 // =============================================================================
 
-const MAX_VISIBLE_TOASTS = 2;
-
 /** Options of `showToast`. */
 export interface ToastOptions {
 	persistent?: boolean;
@@ -41,6 +39,11 @@ export interface ToastOptions {
 
 /** Default toast display duration in milliseconds */
 export const TOAST_DURATION_MS = 4000;
+
+/** The toast offers to take something back: it outlasts the toasts that come after it. */
+function isRunningUndo(toast: Toast): boolean {
+	return !toast.exiting && toast.action?.label === 'Undo';
+}
 
 // =============================================================================
 // UI STORE CLASS
@@ -188,7 +191,21 @@ class UIStore {
 		this.registerTimer(id, animationTimer);
 	}
 
-	/** Show a toast notification */
+	/**
+	 * Make room for a new toast: it takes the place of the current one at once (no exit animation,
+	 * which would stack the two). The newest running Undo toast stays beside it, and so do
+	 * groups and persistent toasts.
+	 */
+	private replaceCurrentToast(): void {
+		const undoId = this._toasts.findLast(isRunningUndo)?.id;
+		this._toasts = this._toasts.filter((toast) => {
+			if (toast.persistent || toast.group || toast.id === undoId) return true;
+			this.clearToastTimers(toast.id);
+			return false;
+		});
+	}
+
+	/** Show a toast notification: one at a time, plus a running Undo toast */
 	showToast(
 		message: string,
 		type: Toast['type'] = 'info',
@@ -196,6 +213,8 @@ class UIStore {
 		options?: ToastOptions
 	): number {
 		const id = ++this.toastIdCounter;
+
+		if (!options?.persistent && !options?.group) this.replaceCurrentToast();
 
 		this._toasts = [
 			...this._toasts,
@@ -208,18 +227,6 @@ class UIStore {
 				group: options?.group,
 			},
 		];
-
-		// If we exceed max, mark the oldest non-exiting, non-persistent toast for removal.
-		// A group takes one place and is never pushed off by the stack.
-		const visibleToasts = this._toasts.filter((toast) => !toast.exiting && !toast.persistent);
-		const places = new Set(visibleToasts.map((toast) => toast.group ?? `#${toast.id}`));
-		const oldest = visibleToasts.find((toast) => !toast.group);
-		if (places.size > MAX_VISIBLE_TOASTS && oldest) {
-			const oldestId = oldest.id;
-			// Schedule removal of oldest toast
-			const overflowTimer = setTimeout(() => this.removeToast(oldestId), 50);
-			this.registerTimer(oldestId, overflowTimer);
-		}
 
 		// Only auto-dismiss if not persistent and duration is positive
 		if (!options?.persistent && duration > 0) {

@@ -6,7 +6,12 @@
  */
 import { existingOf, lookalikeOf, type DuplicateResults } from '$lib/shelf/duplicates';
 import { haveEntries, type HaveEntry } from '$lib/shelf/thisIsIt';
-import type { ShelfCardRecord, ShelfSessionRecord } from '$lib/services/shelfSessionStore';
+import { openTiles } from '$lib/shelf/tiles';
+import type {
+	ShelfCardRecord,
+	ShelfSessionRecord,
+	ShelfTileRecord,
+} from '$lib/services/shelfSessionStore';
 
 /** Why a card cannot be submitted yet; the order is the order the bar lists them in. */
 export type BlockerKind = 'duplicate' | 'sameCard' | 'noName';
@@ -59,9 +64,16 @@ export interface SubmitState {
 	/** Cards with a blocker, and the kinds among them. */
 	blocked: ShelfCardRecord[];
 	blockerKinds: BlockerKind[];
+	/** Tiles that gave no items yet: their photos are on no card, so nothing goes before them. */
+	openTiles: ShelfTileRecord[];
+	/** How many cards and tiles need a look. */
+	needLook: number;
 	/** Every included card has its item. */
 	allAdded: boolean;
-	/** Done opens: every item exists and no card (included or "already have it") owes photos. */
+	/**
+	 * Done opens (and the session with its photos goes): every item exists, no card (included or
+	 * "already have it") owes photos and no tile waits.
+	 */
 	finished: boolean;
 }
 
@@ -87,6 +99,7 @@ export function submitState(
 		waiting.length === 0 &&
 		have.every((e) => e.card.submit?.item);
 	const kinds = new Set(blocked.flatMap(blockersOf));
+	const tiles = openTiles(record);
 	return {
 		included,
 		waiting,
@@ -97,17 +110,23 @@ export function submitState(
 		havePhotoIssues,
 		blocked,
 		blockerKinds: BLOCKER_ORDER.filter((k) => kinds.has(k)),
+		openTiles: tiles,
+		needLook: blocked.length + tiles.length,
 		allAdded,
-		finished: allAdded && photoIssues.length === 0 && havePhotoIssues.length === 0,
+		finished:
+			allAdded && photoIssues.length === 0 && havePhotoIssues.length === 0 && tiles.length === 0,
 	};
 }
 
-/** "2 need a look before Submit all (Likely duplicate, No name)", "1 needs …", or null. */
+/** "2 need a look before Submit all (No name, Tile without items)", "1 needs …", or null. */
 export function blockerLine(state: SubmitState): string | null {
-	if (state.blocked.length === 0) return null;
-	const kinds = state.blockerKinds.map((k) => BLOCKER_LABELS[k]).join(', ');
-	const count = state.blocked.length;
-	return `${count} ${count === 1 ? 'needs' : 'need'} a look before Submit all (${kinds})`;
+	const count = state.needLook;
+	if (count === 0) return null;
+	const kinds = state.blockerKinds.map((k) => BLOCKER_LABELS[k]);
+	if (state.openTiles.length > 0) kinds.push('Tile without items');
+	// With every item made, a tile that still waits holds Done back.
+	const next = state.allAdded ? 'Done' : 'Submit all';
+	return `${count} ${count === 1 ? 'needs' : 'need'} a look before ${next} (${kinds.join(', ')})`;
 }
 
 /** "1 of 3 photos didn't upload". */

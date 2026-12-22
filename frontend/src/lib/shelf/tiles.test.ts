@@ -6,6 +6,7 @@ import {
 	captureBar,
 	checkFile,
 	restoreCodes,
+	openTiles,
 	pendingTiles,
 	photoCount,
 	removePhoto,
@@ -13,6 +14,8 @@ import {
 	roomFor,
 	setTileKind,
 	setTileResult,
+	restoreTile,
+	tileForCard,
 } from './tiles';
 
 const rec = () => newSessionRecord('loc', 'capture', 0);
@@ -271,5 +274,58 @@ describe('captureBar', () => {
 		expect(captureBar(r)).toEqual({ kind: 'find', tiles: 1 });
 		setTileResult(r, a.id, { cards: [] });
 		expect(captureBar(r)).toEqual({ kind: 'back', items: 0 });
+	});
+});
+
+describe('tiles without items', () => {
+	it('a failure after nothing was found makes the tile unread again, with its reason', () => {
+		const r = rec();
+		const t = addTile(r, 'p1');
+		setTileResult(r, t.id, { cards: [] });
+		setTileResult(r, t.id, { failed: true, reason: 'No connection' });
+		expect(r.tiles[0]).toMatchObject({
+			analysed: false,
+			outcome: 'failed',
+			reason: 'No connection',
+		});
+		expect(pendingTiles(r)).toHaveLength(1);
+		setTileResult(r, t.id, { failed: true });
+		expect(r.tiles[0].reason).toBeUndefined();
+		addPhotoToTile(r, t.id, 'p2');
+		expect(r.tiles[0].outcome).toBeUndefined();
+		expect(openTiles(r)).toHaveLength(1);
+	});
+
+	it('a removed tile goes back where it was, without a tag another tile took since', () => {
+		const r = rec();
+		addTile(r, 'p1');
+		const b = addTile(r, 'p2');
+		b.number = '001-281';
+		b.barcode = '4006381333931';
+		const tile = structuredClone(b);
+		addTile(r, 'p3');
+		removeTile(r, b.id);
+		restoreTile(r, { tile, index: 1, marked: true });
+		expect(r.tiles.map((t) => t.photoIds[0])).toEqual(['p1', 'p2', 'p3']);
+		expect(r.tiles[1]).toEqual(tile);
+		expect(r.marks.tile).toBe(tile.id);
+		removeTile(r, tile.id);
+		r.tiles[0].number = '001-281';
+		restoreTile(r, { tile, index: 1, marked: false });
+		expect(r.tiles[1]).toMatchObject({ number: null, barcode: '4006381333931' });
+	});
+
+	it('builds a card without a tag that another card took while the tile waited', () => {
+		const r = rec();
+		const t = addTile(r, 'p1');
+		t.number = '001-281';
+		expect(tileForCard(r, t).number).toBe('001-281');
+		r.cards.push({
+			id: 'c',
+			tileId: 'other',
+			photoIds: [],
+			form: { fields: { assetTag: { value: '001-281' } } },
+		} as unknown as ShelfCardRecord);
+		expect(tileForCard(r, t).number).toBeNull();
 	});
 });

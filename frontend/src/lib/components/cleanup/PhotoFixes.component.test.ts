@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const photo = { id: 'p1', type: 'photo', primary: true };
@@ -110,6 +110,14 @@ describe('Vague name', () => {
 			target: { files: [file] },
 		});
 		expect(mocks.addPhotos).toHaveBeenCalledWith([file], { photoFix: true });
+	});
+
+	it('touch without photos: names Fix from a photo above its Camera and Gallery tiles', async () => {
+		setup({ problems: ['vague_name'], touch: true });
+		const group = await screen.findByRole('group', { name: 'Fix from a photo' });
+		expect(within(group).getByText('Fix from a photo')).toBeVisible();
+		expect(within(group).getByRole('button', { name: 'Camera' })).toBeTruthy();
+		expect(within(group).getByRole('button', { name: 'Gallery' })).toBeTruthy();
 	});
 
 	it('says why when no model is set up', async () => {

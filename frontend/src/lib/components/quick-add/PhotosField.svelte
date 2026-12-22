@@ -57,21 +57,8 @@
 		if (id && wasViewed) viewedId = id;
 	}
 
-	/**
-	 * Esc closes the editor only: a sheet underneath (the shelf card's panel) listens on the window
-	 * too, so the key stops here, before it reaches either.
-	 */
-	function onkeydowncapture(event: KeyboardEvent): void {
-		if (!editing || event.key !== 'Escape') return;
-		event.preventDefault();
-		event.stopImmediatePropagation();
-		editing = null;
-	}
-
 	const name = (photo: QuickAddPhoto, index: number) => `photo ${index + 1} (${photo.file.name})`;
 </script>
-
-<svelte:window {onkeydowncapture} />
 
 {#snippet primaryBadge()}
 	<span

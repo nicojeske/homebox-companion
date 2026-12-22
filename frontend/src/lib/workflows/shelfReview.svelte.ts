@@ -89,7 +89,7 @@ export class ShelfReview {
 		this.#deps.session.update((r) => keepSeparate(r, cardId, earlierId));
 	}
 
-	/** It's another one: the warning clears for the items shown; nothing else is stored. */
+	/** It's a different item: the warning clears for the items shown; nothing else is stored. */
 	dismissExisting(cardId: string): void {
 		this.moreFor = null;
 		this.#deps.session.update((r) => {
@@ -103,7 +103,7 @@ export class ShelfReview {
 		});
 	}
 
-	/** This is it on a candidate: the checklist opens. */
+	/** Update this item on a candidate: the checklist opens. */
 	async thisIsIt(cardId: string, candidate: DuplicateCandidate): Promise<void> {
 		this.moreFor = null;
 		await shelfThisIsIt.begin(cardId, candidate);

@@ -86,7 +86,7 @@ export interface ShelfCardRecord {
 	submit?: ShelfCardSubmit;
 	/** Earlier cards the person answered "Two of them" to (#178): the pair's warning stays cleared. */
 	differentFrom?: string[];
-	/** Existing items the person answered "It's another one" to (#177): their warning stays cleared. */
+	/** Existing items the person answered "It's a different item" to (#177): their warning stays cleared. */
 	notDuplicateOf?: string[];
 }
 

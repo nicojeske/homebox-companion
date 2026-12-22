@@ -45,7 +45,7 @@ export interface ReviewScanDeps {
 	warn(message: string): void;
 	/** The open camera's card: what the scan did. Null when no camera shows it. */
 	show: ScanResultCard['show'];
-	/** The duplicate sheet or This is it's checklist waits for an answer. */
+	/** The duplicate sheet or Update this item's checklist waits for an answer. */
 	asking(): boolean;
 }
 

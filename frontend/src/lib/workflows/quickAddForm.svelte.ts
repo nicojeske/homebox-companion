@@ -76,8 +76,8 @@ export const MORE_FIELDS: readonly FieldName[] = [
 ];
 
 /**
- * The form fields whose text can fill an existing item's empty field (This is it) and goes in the
- * one-call save, with the server's key for each; the order is the order This is it names them.
+ * The form fields whose text can fill an existing item's empty field (Update this item) and goes in the
+ * one-call save, with the server's key for each; the order is the order Update this item names them.
  */
 export const DRAFT_VALUE_FIELDS: readonly { name: FieldName; key: keyof DraftValues }[] = [
 	{ name: 'description', key: 'description' },
@@ -138,7 +138,7 @@ export interface FormSnapshot {
 	moveFrom?: HolderRef | null;
 	/** Quantity was typed or set by a scan (not just its untouched default 1). */
 	quantityTouched?: boolean;
-	/** Items the person turned down with "It's another one" on the barcode sheet. */
+	/** Items the person turned down with "It's a different item" on the barcode sheet. */
 	rejectedDuplicates?: string[];
 	/** Tell the AI's note: goes with every AI run on this form; never saved to the item. */
 	aiNote?: string;
@@ -204,7 +204,7 @@ export class QuickAddForm {
 		return this._tags;
 	}
 
-	/** Existing items the person said this draft is not ("It's another one"): Save's check skips them. */
+	/** Existing items the person said this draft is not ("It's a different item"): Save's check skips them. */
 	get rejectedDuplicates(): readonly string[] {
 		return this._rejectedDuplicates;
 	}

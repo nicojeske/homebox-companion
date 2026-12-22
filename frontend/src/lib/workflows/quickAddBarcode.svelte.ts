@@ -3,7 +3,7 @@
  * barcode (`commit`, on Enter or leaving the field) or from a preset or a scan (`run`). Then:
  *
  * 1. the exact match on `Barcode` (archived included); a match goes to the duplicate sheet at
- *    once and the lookup waits for "It's another one" (`run(code, { skipMatch: true })`);
+ *    once and the lookup waits for "It's a different item" (`run(code, { skipMatch: true })`);
  * 2. the cached UPCitemdb lookup, whose answer `QuickAddForm.applyLookup` merges into the form.
  *
  * A failing match call is ignored and a failing lookup becomes an `error` answer: the barcode
@@ -20,6 +20,7 @@ function candidateOf(match: BarcodeMatch): DuplicateCandidate {
 		id: match.id,
 		name: match.name,
 		assetId: match.assetId,
+		quantity: match.quantity ?? 1,
 		thumbnailId: match.thumbnailId,
 		path: match.path,
 		state: match.state ?? { status: 'home', loan: null },

@@ -3,7 +3,7 @@
  * through the server's item state service, then toast its words ("Returned", "Lent to Jonas")
  * with an Undo that writes the change's snapshot back (`POST /items/{id}/state/undo`). Lend,
  * Gone, Not gone after all and Move call this with their own API call; the item page passes
- * `onChanged` to reload once an Undo went through. Quick-add's This is it (`FromDraft`, which
+ * `onChanged` to reload once an Undo went through. Quick-add's Update this item (`FromDraft`, which
  * also uploads photos and so toasts on its own) shares `refreshAfterItemWrite`.
  */
 import { cleanupCounts } from '$lib/cleanup/counts.svelte';
@@ -16,7 +16,7 @@ import { undoableToast } from './undoableToast';
 /**
  * What the screens re-read after a state-changing write or its Undo (spec #41, Counts): the
  * Lent out / Gone counts, the Cleanup total and an open Search. Every path that writes an item's state calls this:
- * `changeItemState` below, and Quick-add's This is it (`FromDraft`). Chat approvals have their
+ * `changeItemState` below, and Quick-add's Update this item (`FromDraft`). Chat approvals have their
  * own (`chatToolRefresh.ts`). It also tells the open item view (`itemWriteSignal`) to read its item again.
  */
 export function refreshAfterItemWrite(): void {

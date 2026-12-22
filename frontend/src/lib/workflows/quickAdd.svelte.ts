@@ -1,7 +1,7 @@
 /**
  * The Quick-add screen's workflow (spec #42): opening with presets and a location default, the
  * duplicate check, the one-call save with its photo uploads, the confirmation, Add another, the
- * draft kept on this device and This is it. The form's fields live in `QuickAddForm`; its parts
+ * draft kept on this device and Update this item. The form's fields live in `QuickAddForm`; its parts
  * (photos, AI, barcode, scans, asset tag, print) hang on this class; pages call these methods and
  * read the getters. The Saved card is `savedCard` (`quickAddSaved.svelte.ts`); every way to a new
  * item goes through `newItem`, the one reset.
@@ -24,6 +24,7 @@ import { QuickAddAi, offerAiTags, type TellResult } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
+import { QuickAddOneMore } from './quickAddOneMore.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
 import { PRESETS, type AppliedPreset, type PendingPreset } from './quickAddPresets';
 import { QuickAddPrintTag } from './quickAddPrintTag.svelte';
@@ -72,8 +73,14 @@ export class QuickAdd {
 	readonly ai = new QuickAddAi(this.form, this.photos, {
 		onAnswer: (item, signal) => offerAiTags(this.form, item, signal),
 	});
-	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
+	/** "Update this item" on a likely duplicate: the checklist of what the draft gives the existing item. */
 	readonly thisIsIt = new ThisIsIt(this.form, this.photos, () => this.discardDraft());
+	/** "One more of these": adds 1 to an existing item with the scanned product barcode. */
+	readonly oneMore = new QuickAddOneMore({
+		drops: () => this.photos.items.length > 0 || this.form.field('assetTag').value.trim() !== '',
+		itemRun: () => this.itemRun,
+		added: () => this.addAnother(),
+	});
 	/** The Asset tag field's rules: spare, held (Move tag here), refused (#118). */
 	readonly assetTag = new QuickAddAssetTag(this.form, {
 		holdersOf: (id) => entities.holdersOf(id),
@@ -146,10 +153,10 @@ export class QuickAdd {
 	get itemRun(): number {
 		return this._itemRun;
 	}
-	/** The duplicate sheet, This is it's checklist or its Just open question waits for an answer. */
+	/** The duplicate sheet or a question opened from it waits for an answer (or One more's write). */
 	get asking(): boolean {
 		const { open, loading, confirming } = this.thisIsIt;
-		return this._duplicates !== null || open || loading || confirming !== null;
+		return this._duplicates !== null || open || loading || confirming !== null || this.oneMore.busy;
 	}
 
 	/** The likely duplicates the duplicate sheet shows; empty when the sheet is closed. */
@@ -388,7 +395,7 @@ export class QuickAdd {
 
 	/** One Save at a time, only with Name and Location; clears the last error first. */
 	private async attempt(task: () => Promise<void>): Promise<void> {
-		if (this._saving || !this.form.canSave || !this.form.location) return;
+		if (this._saving || this.oneMore.busy || !this.form.canSave || !this.form.location) return;
 		this._saving = true;
 		this._error = null;
 		try {
@@ -430,7 +437,7 @@ export class QuickAdd {
 		cameraScan.close();
 	}
 
-	/** "It's another one": close the sheet and carry on saving without asking again. */
+	/** "It's a different item": close the sheet and carry on saving without asking again. */
 	saveAnother(signal?: AbortSignal): Promise<void> {
 		return this.attempt(() => {
 			this._duplicates = null;
@@ -439,7 +446,7 @@ export class QuickAdd {
 	}
 
 	/**
-	 * "It's another one" on the duplicate sheet: after a barcode match the lookup goes on (and
+	 * "It's a different item" on the duplicate sheet: after a barcode match the lookup goes on (and
 	 * Save's check will not show those items again for this draft); after Save's check the save does.
 	 */
 	async anotherOne(signal?: AbortSignal): Promise<void> {
@@ -454,7 +461,7 @@ export class QuickAdd {
 		this._duplicates = null;
 	}
 
-	/** Just open or Discard: drop the draft, stored copy included (the view confirms first). */
+	/** Open it or Discard: drop the draft, stored copy included (the view confirms first). */
 	discardDraft(): void {
 		this._pending = null;
 		this.newItem();
@@ -471,6 +478,7 @@ export class QuickAdd {
 		this.assetTag.cancel();
 		this.printTag.cancel();
 		this.ai.cancel();
+		this.oneMore.cancel();
 		this.form.reset(options);
 		this.photos.clear();
 		this._photoTotal = 0;

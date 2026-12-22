@@ -17,7 +17,7 @@ keeps it gone; ``Relocate`` (Merge locations) moves any item and keeps its loan 
 ``Gone reason`` / ``Gone date`` on an item that isn't archived are ignored and
 dropped by its next change (``_plan``).
 
-``FromDraft`` (Quick-add's This is it, spec #42) is the one change that writes more than state: a
+``FromDraft`` (Quick-add's Update this item, spec #42) is the one change that writes more than state: a
 draft's empty-field fills, Asset ID and ``Barcode`` plus an optional ``Move``, in one write, with
 the same Undo (``DRAFT_KEYS``, ``assetId`` and ``Barcode`` are undoable for it).
 
@@ -75,9 +75,21 @@ if TYPE_CHECKING:
 UNDOABLE_FIELDS = frozenset({*STATE_FIELDS, BARCODE_FIELD})
 """Custom fields an Undo may write back: the ones state changes touch, and ``Barcode`` (FromDraft)."""
 UNDOABLE_ENTITY_KEYS = frozenset(
-    {"archived", "soldDate", "soldTo", "soldPrice", "soldNotes", "notes", "parentId", "assetId", "tagIds", *DRAFT_KEYS}
+    {
+        "archived",
+        "soldDate",
+        "soldTo",
+        "soldPrice",
+        "soldNotes",
+        "notes",
+        "parentId",
+        "assetId",
+        "tagIds",
+        "quantity",
+        *DRAFT_KEYS,
+    }
 )
-"""``EntityUpdate`` keys an Undo may write back (the state changes and the tag change use them)."""
+"""``EntityUpdate`` keys an Undo may write back (the state, tag and quantity changes use them)."""
 
 
 @dataclass(frozen=True)
@@ -169,7 +181,7 @@ class Relocate:
 
 @dataclass(frozen=True)
 class FromDraft:
-    """Quick-add's "This is it" (spec #42): a draft's values on an existing item, in one write.
+    """Quick-add's "Update this item" (spec #42): a draft's values on an existing item, in one write.
 
     Nothing is overwritten: ``values`` (keys in ``DRAFT_KEYS``) and ``barcode`` fill only what is
     empty on the item, ``asset_id`` goes on only while the item is not Tagged. ``location_id`` moves
@@ -183,6 +195,14 @@ class FromDraft:
     barcode: str | None = None
     location_id: str | None = None
     location_name: str = ""
+
+
+@dataclass(frozen=True)
+class AddQuantity:
+    """One more of these (spec #192): ``count`` more on the quantity read for this write, so a change
+    made elsewhere isn't lost. Location and loan stay. 409 for a gone item."""
+
+    count: int
 
 
 @dataclass(frozen=True)
@@ -238,6 +258,7 @@ type StateChange = (
     | MoveGone
     | Relocate
     | FromDraft
+    | AddQuantity
     | AddTag
     | RemoveTag
     | MergeTags
@@ -483,6 +504,13 @@ def _from_draft(item: dict[str, Any], change: FromDraft) -> tuple[StateWrite, st
     return StateWrite(fields=fields, entity=entity), "Updated from your draft"
 
 
+def _add_quantity(item: dict[str, Any], change: AddQuantity) -> tuple[StateWrite, str]:
+    if item.get("archived"):
+        raise HTTPException(status_code=409, detail=f"{_name(item)} is gone")
+    total = entity_update_payload(item)["quantity"] + change.count
+    return StateWrite(entity={"quantity": total}), f"Now {total:g} of {_name(item)}"
+
+
 def _tag_ids(item: dict[str, Any]) -> list[str]:
     return list(entity_update_payload(item)["tagIds"])
 
@@ -554,6 +582,8 @@ def _plan(item: dict[str, Any], change: StateChange, today: date) -> tuple[State
             write, message = _relocate(item, change)
         case FromDraft():
             write, message = _from_draft(item, change)
+        case AddQuantity():
+            write, message = _add_quantity(item, change)
         case AddTag():
             write, message = _add_tag(item, change)
         case RemoveTag():

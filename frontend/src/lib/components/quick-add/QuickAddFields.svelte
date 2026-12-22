@@ -79,7 +79,7 @@
 		<div
 			class="grid grid-cols-1 rounded-card border border-card-edge bg-card-stock px-lg pb-sm lg:grid-cols-2 lg:gap-x-section"
 		>
-			<QuickField {form} name="name" wide />
+			<QuickField {form} name="name" grow placeholder="What is it?" wide />
 			<LocationField {form} />
 			<AssetTagField add={session} />
 			<QuickField {form} name="quantity" inputmode="numeric" />

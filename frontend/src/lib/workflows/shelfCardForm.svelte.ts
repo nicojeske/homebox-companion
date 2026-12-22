@@ -268,11 +268,16 @@ export class CardFormSession implements FieldsSession {
 
 	/**
 	 * Keep the crop record in step with the photos: it learns the cropped photo's id once the
-	 * session stored it, and goes when that photo was removed. Returns the change to commit.
+	 * session stored it, follows it through Crop & rotate (the edited copy is still the crop, so
+	 * Use whole photo still restores the shelf photo) and goes when that photo was removed.
+	 * Returns the change to commit.
 	 */
 	private settleCrop(files: File[]): { value: ShelfCardCrop | null } | null {
 		const crop = this._crop;
 		if (!crop) return null;
+		const from = this.cropFile;
+		if (from && !files.includes(from))
+			this.cropFile = files.find((f) => this.photos.isReplacementOf(f, from)) ?? null;
 		if (!this.cropFile || !files.includes(this.cropFile)) {
 			this._crop = null;
 			this.cropFile = null;

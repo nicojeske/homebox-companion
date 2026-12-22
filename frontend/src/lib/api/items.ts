@@ -3,7 +3,13 @@
  */
 
 import type { HolderRef } from './entities';
-import { request, requestFormData, requestBlobUrl, type BlobUrlResult } from './client';
+import {
+	request,
+	requestBlob,
+	requestFormData,
+	requestBlobUrl,
+	type BlobUrlResult,
+} from './client';
 import { apiLogger as log } from '../utils/logger';
 import type { GoneReason, ItemDetail, ItemPathSegment, ItemState } from '../types';
 
@@ -442,6 +448,13 @@ export const items = {
 		const query = options?.width ? `?w=${options.width}` : '';
 		return requestBlobUrl(`/items/${itemId}/attachments/${attachmentId}${query}`, options?.signal);
 	},
+
+	/**
+	 * Fetch an attachment's original file (no downscaled rendition) as a Blob: the Crop & rotate
+	 * editor edits the photo itself.
+	 */
+	getAttachmentBlob: (itemId: string, attachmentId: string, signal?: AbortSignal): Promise<Blob> =>
+		requestBlob(`/items/${itemId}/attachments/${attachmentId}`, signal),
 
 	/**
 	 * Fetch a single item by its Homebox asset ID.

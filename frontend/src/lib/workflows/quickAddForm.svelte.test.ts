@@ -1,5 +1,5 @@
 import type { BarcodeLookup } from '$lib/api/barcode';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { QuickAddForm } from './quickAddForm.svelte';
 
 describe('QuickAddForm: what is missing', () => {
@@ -388,6 +388,45 @@ describe('QuickAddForm: AI Tags (#116)', () => {
 		expect(form.tagOffers).toEqual([]);
 	});
 
+	it('a dismissed offer stays away when the AI answers again, also after a draft restore', () => {
+		const form = new QuickAddForm();
+		form.offerAiTags(['Fineliner', 'Office'], []);
+		form.dismissTagOffer('Fineliner');
+		form.offerAiTags(['fine-liner', 'Desk'], known);
+		expect(form.tagOffers).toEqual(['Office', 'Desk']);
+		const restored = new QuickAddForm();
+		restored.restore(form.snapshot());
+		restored.offerAiTags(['Fineliner'], known);
+		expect(restored.tagOffers).toEqual(['Office', 'Desk']);
+		restored.reset();
+		restored.offerAiTags(['Fineliner'], known);
+		expect(restored.tagOffers).toEqual(['Fineliner']);
+	});
+
+	it('a dismissed name the AI matches to an existing Tag is not filled either', () => {
+		const form = new QuickAddForm();
+		form.setTags([{ id: 't2', name: 'Office' }]);
+		form.offerAiTags(['Pens'], known);
+		form.dismissTagOffer('Pens');
+		form.setTags([]);
+		form.offerAiTags(['Pens'], known);
+		expect(form.tags).toEqual([]);
+		expect(form.tagOffers).toEqual([]);
+	});
+
+	it('an offer added with one tap is not remembered as dismissed', async () => {
+		const form = new QuickAddForm();
+		form.offerAiTags(['Fineliner'], []);
+		const directory = {
+			fetch: async () => [],
+			create: async (name: string) => ({ id: 'n1', name }),
+		};
+		expect(await form.acceptTagOffer('Fineliner', directory)).toBe('added');
+		form.setTags([]);
+		form.offerAiTags(['Fineliner'], []);
+		expect(form.tagOffers).toEqual(['Fineliner']);
+	});
+
 	it('setTags drops the AI mark of a Tag taken out and offers that are now Tags', () => {
 		const form = new QuickAddForm();
 		form.offerAiTags(['Pens', 'Fineliner'], known);
@@ -503,6 +542,23 @@ describe('QuickAddForm: the open tag picker', () => {
 		expect(form.tags).toEqual([{ id: 't1', name: 'Tools' }]);
 	});
 
+	it("takes the picker's Tags and keeps one a tapped offer added while it was open", () => {
+		const form = new QuickAddForm();
+		form.setTags([
+			{ id: 't1', name: 'Tools' },
+			{ id: 't2', name: 'Garage' },
+		]);
+		form.setTagsEditing(true);
+		form.offerAiTags(['Drills'], []);
+		form.setTags([...form.tags, { id: 'n1', name: 'Drills' }]);
+		form.takePickedTags([
+			{ id: 't1', name: 'Tools' },
+			{ id: 't3', name: 'Shed' },
+		]);
+		form.setTagsEditing(false);
+		expect(form.tags.map((t) => t.id)).toEqual(['t1', 't3', 'n1']);
+	});
+
 	it('gives up when the picker stays open', async () => {
 		const form = new QuickAddForm();
 		form.setTagsEditing(true);
@@ -536,5 +592,89 @@ describe('QuickAddForm.correct (Tell the AI)', () => {
 		form.type('quantity', '2');
 		expect(form.correct('quantity', '3')).toBe('pill');
 		expect(form.field('quantity').value).toBe('2');
+	});
+});
+
+describe('QuickAddForm.acceptTagOffer (#187)', () => {
+	const KNOWN = [
+		{ id: 't1', name: 'Pens' },
+		{ id: 't2', name: 'Office' },
+	];
+	const tags = () => ({
+		fetch: vi.fn(async () => KNOWN),
+		create: vi.fn(async (name: string) => ({ id: 'n1', name })),
+	});
+	const offering = (name: string) => {
+		const form = new QuickAddForm();
+		form.setTags([{ id: 'x', name: 'Tools' }]);
+		form.offerAiTags([name], KNOWN);
+		return form;
+	};
+
+	it('adds a matching Tag at once with the AI mark, creating nothing', async () => {
+		const form = offering('pens');
+		const dir = tags();
+		expect(await form.acceptTagOffer('pens', dir)).toBe('added');
+		expect(form.tags.map((t) => t.name)).toEqual(['Tools', 'Pens']);
+		expect(form.isAiTag('t1')).toBe(true);
+		expect(form.tagOffers).toEqual([]);
+		expect(dir.create).not.toHaveBeenCalled();
+	});
+
+	it('creates a new name with no close Tag and adds it with the AI mark', async () => {
+		const form = offering('Notenbuch');
+		const dir = tags();
+		expect(await form.acceptTagOffer('Notenbuch', dir)).toBe('added');
+		expect(dir.create).toHaveBeenCalledWith('Notenbuch');
+		expect(form.tags).toContainEqual({ id: 'n1', name: 'Notenbuch' });
+		expect(form.isAiTag('n1')).toBe(true);
+		expect(form.tagOffers).toEqual([]);
+	});
+
+	it('asks for the picker when the name is close to an existing Tag', async () => {
+		const form = offering('Pen');
+		const dir = tags();
+		expect(await form.acceptTagOffer('Pen', dir)).toBe('pick');
+		expect(dir.create).not.toHaveBeenCalled();
+		expect(form.tagOffers).toEqual(['Pen']);
+	});
+
+	it('keeps the offer when the create fails, and can be tried again', async () => {
+		const form = offering('Notenbuch');
+		const dir = tags();
+		dir.create.mockRejectedValueOnce(new Error('down'));
+		expect(await form.acceptTagOffer('Notenbuch', dir)).toBe('failed');
+		expect(form.tagOffers).toEqual(['Notenbuch']);
+		expect(form.tags.map((t) => t.name)).toEqual(['Tools']);
+		expect(await form.acceptTagOffer('Notenbuch', dir)).toBe('added');
+	});
+
+	it('creates nothing when the Tags cannot be read', async () => {
+		const form = offering('Notenbuch');
+		const dir = tags();
+		dir.fetch.mockRejectedValueOnce(new Error('down'));
+		expect(await form.acceptTagOffer('Notenbuch', dir)).toBe('failed');
+		expect(dir.create).not.toHaveBeenCalled();
+	});
+
+	it('does nothing on a second tap while creating, and Save waits for the Tag', async () => {
+		const form = offering('Notenbuch');
+		const dir = tags();
+		const first = form.acceptTagOffer('Notenbuch', dir);
+		expect(form.isCreatingTag('Notenbuch')).toBe(true);
+		expect(await form.acceptTagOffer('Notenbuch', dir)).toBe('ignored');
+		const settled = form.whenTagsSettled(1000).then(() => form.tags.length);
+		expect(await first).toBe('added');
+		expect(await settled).toBe(2);
+		expect(dir.create).toHaveBeenCalledTimes(1);
+		expect(form.isCreatingTag('Notenbuch')).toBe(false);
+	});
+
+	it('leaves a form that was reset meanwhile alone', async () => {
+		const form = offering('Notenbuch');
+		const first = form.acceptTagOffer('Notenbuch', tags());
+		form.reset();
+		expect(await first).toBe('ignored');
+		expect(form.tags).toEqual([]);
 	});
 });

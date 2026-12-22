@@ -2,6 +2,8 @@
 	/**
 	 * Home (spec #37): a search field, the shortcut dividers and Recently added. Two
 	 * columns from 1024px: search and shortcuts on the left, Recently added on the right.
+	 * On the phone Recently added comes right after Search (spec #183 section 7). The switch is
+	 * CSS only: one DOM, so nothing remounts when the window crosses 1024px.
 	 */
 	import { onMount } from 'svelte';
 	import { Inbox } from 'lucide-svelte';
@@ -160,98 +162,116 @@
 
 <h1 class="sr-only">Home</h1>
 
-<div class="grid grid-cols-1 gap-x-section lg:grid-cols-2 lg:items-start">
-	<div>
-		<SearchField bind:value={query} hint={device.isMouse} />
+{#snippet searchBlock()}
+	<SearchField bind:value={query} hint={device.isMouse} />
+{/snippet}
 
-		{#if lent || cleanup || resume || resumeShelf}
-			<SectionTab label="Needs attention" />
-			{#if lent || cleanup}
-				<div class="grid grid-cols-2 gap-pair">
-					{#if lent}
-						<AttentionCard
-							title="Lent out"
-							count={lent.count}
-							of={lent.of}
-							late={lent.late}
-							breakdown={lent.breakdown}
-							href={resolveNavHref('/search?state=lent')}
-						/>
-					{/if}
-					{#if cleanup}
-						<CleanupCard card={cleanup} />
-					{/if}
-				</div>
-			{/if}
-			{#if resumeShelf}
-				<div class={lent || cleanup ? 'mt-pair' : ''}>
-					<ResumeShelfCard
-						card={resumeShelf}
-						href={resolveNavHref(resumeShelf.href)}
-						ondiscard={() => void discardShelf()}
+{#snippet attentionBlock()}
+	{#if lent || cleanup || resume || resumeShelf}
+		<SectionTab label="Needs attention" />
+		{#if lent || cleanup}
+			<div class="grid grid-cols-2 gap-pair">
+				{#if lent}
+					<AttentionCard
+						title="Lent out"
+						count={lent.count}
+						of={lent.of}
+						late={lent.late}
+						breakdown={lent.breakdown}
+						href={resolveNavHref('/search?state=lent')}
 					/>
-				</div>
-			{/if}
-			{#if resume}
-				<div class={lent || cleanup || resumeShelf ? 'mt-pair' : ''}>
-					<ResumeDraftCard card={resume} href={resolveNavHref('/add')} />
-				</div>
-			{/if}
-		{/if}
-
-		{#if recentPlaces.length > 0}
-			<section aria-label="Recent places">
-				<SectionTab label="Recent places" />
-				<ul class="grid grid-cols-2 gap-sm">
-					{#each recentPlaces as place (place.id)}
-						<li class="flex flex-col">
-							<RecentPlaceCard {place} href={resolveNavHref(`/locations/${place.id}`)} />
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
-
-		{#if shortcuts.length > 0}
-			<SectionTab label="Shortcuts" />
-			<div class="grid grid-cols-3 gap-sm">
-				{#each shortcuts as s (s.id)}
-					<ShortcutDivider
-						tab={s.tabLabel}
-						detail={details[s.id]}
-						look={looks[s.id]}
-						icon={s.icon}
-						label={s.label}
-						href={resolveNavHref(s.href)}
-					/>
-				{/each}
+				{/if}
+				{#if cleanup}
+					<CleanupCard card={cleanup} />
+				{/if}
 			</div>
 		{/if}
-	</div>
-
-	<div>
-		<SectionTab label="Recently added" guideWords={words} />
-		{#if entries === null}
-			<DrawerSkeleton label="Loading recently added items" />
-		{:else if entries.length === 0}
-			<EmptyDrawer icon={Inbox}>
-				{#if status?.building}
-					<IndexingNote {status} class="text-body text-ink" />
-				{:else}
-					<p class="text-body text-ink">
-						{failed ? 'Could not load recently added items.' : 'Nothing added yet.'}
-					</p>
-					{#if !failed}
-						<p class="text-label text-ink-faded">Items you add to Homebox show up here.</p>
-					{/if}
-				{/if}
-			</EmptyDrawer>
-		{:else}
-			<DrawerList ariaLabel="Recently added items">
-				{#each entries as item (item.id)}
-					<ItemRow {item} href={resolveNavHref(`/items/${item.id}`)} />
-				{/each}
-			</DrawerList>
+		{#if resumeShelf}
+			<div class={lent || cleanup ? 'mt-pair' : ''}>
+				<ResumeShelfCard
+					card={resumeShelf}
+					href={resolveNavHref(resumeShelf.href)}
+					ondiscard={() => void discardShelf()}
+				/>
+			</div>
 		{/if}
-	</div>
+		{#if resume}
+			<div class={lent || cleanup || resumeShelf ? 'mt-pair' : ''}>
+				<ResumeDraftCard card={resume} href={resolveNavHref('/add')} />
+			</div>
+		{/if}
+	{/if}
+{/snippet}
+
+{#snippet placesBlock()}
+	{#if recentPlaces.length > 0}
+		<section aria-label="Recent places">
+			<SectionTab label="Recent places" />
+			<ul class="grid grid-cols-2 gap-sm">
+				{#each recentPlaces as place (place.id)}
+					<li class="flex flex-col">
+						<RecentPlaceCard {place} href={resolveNavHref(`/locations/${place.id}`)} />
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+{/snippet}
+
+{#snippet shortcutsBlock()}
+	{#if shortcuts.length > 0}
+		<SectionTab label="Shortcuts" />
+		<div class="grid grid-cols-3 gap-sm">
+			{#each shortcuts as s (s.id)}
+				<ShortcutDivider
+					tab={s.tabLabel}
+					detail={details[s.id]}
+					look={looks[s.id]}
+					icon={s.icon}
+					label={s.label}
+					href={resolveNavHref(s.href)}
+				/>
+			{/each}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet recentBlock()}
+	<SectionTab label="Recently added" guideWords={words} />
+	{#if entries === null}
+		<DrawerSkeleton label="Loading recently added items" />
+	{:else if entries.length === 0}
+		<EmptyDrawer icon={Inbox}>
+			{#if status?.building}
+				<IndexingNote {status} class="text-body text-ink" />
+			{:else}
+				<p class="text-body text-ink">
+					{failed ? 'Could not load recently added items.' : 'Nothing added yet.'}
+				</p>
+				{#if !failed}
+					<p class="text-label text-ink-faded">Items you add to Homebox show up here.</p>
+				{/if}
+			{/if}
+		</EmptyDrawer>
+	{:else}
+		<DrawerList ariaLabel="Recently added items">
+			{#each entries as item (item.id)}
+				<ItemRow {item} href={resolveNavHref(`/items/${item.id}`)} />
+			{/each}
+		</DrawerList>
+	{/if}
+{/snippet}
+
+<!-- One DOM for every width, in the phone's visual and tab order (Search, Recently added, Needs
+	attention, Recent places, Shortcuts); nothing remounts at 1024px, so Search keeps its focus and
+	text. From 1024px a grid puts Recently added in the right column across every row, the rest
+	stacked on the left (the last row takes the slack, so the left blocks stay together). -->
+<div
+	class="lg:grid lg:grid-cols-2 lg:grid-rows-[repeat(4,auto)_1fr] lg:items-start lg:gap-x-section"
+>
+	<div class="lg:col-start-1 lg:row-start-1">{@render searchBlock()}</div>
+	<div class="lg:col-start-2 lg:row-span-5 lg:row-start-1">{@render recentBlock()}</div>
+	<div class="lg:col-start-1 lg:row-start-2">{@render attentionBlock()}</div>
+	<div class="lg:col-start-1 lg:row-start-3">{@render placesBlock()}</div>
+	<div class="lg:col-start-1 lg:row-start-4">{@render shortcutsBlock()}</div>
 </div>

@@ -7,11 +7,17 @@ const mocks = vi.hoisted(() => ({
 	setPrimaryAttachment: vi.fn(),
 	deleteAttachment: vi.fn(),
 	getThumbnail: vi.fn(),
+	device: { isTouch: false, isMouse: true },
+	getAttachmentBlob: vi.fn(),
 }));
 vi.mock('$lib/api/items', () => ({ items: mocks }));
 vi.mock('$lib/api', () => ({ items: mocks }));
 vi.mock('$lib/api/settings', () => ({ customFields: { list: vi.fn().mockResolvedValue([]) } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/stores/device.svelte', () => ({ device: mocks.device }));
+vi.mock('$lib/components/photo-edit/CropRotateEditor.svelte', async () => ({
+	default: (await import('./tests/CropRotateEditorStub.svelte')).default,
+}));
 
 import { ApiError } from '$lib/api/client';
 import { locationStore } from '$lib/stores/locations.svelte';
@@ -68,7 +74,8 @@ function strip() {
 describe('the photo strip on the item card', () => {
 	beforeEach(() => {
 		itemDetailWorkflow.reset();
-		for (const mock of Object.values(mocks)) mock.mockReset();
+		for (const mock of Object.values(mocks)) if ('mockReset' in mock) mock.mockReset();
+		Object.assign(mocks.device, { isTouch: false, isMouse: true });
 		mocks.getThumbnail.mockImplementation(async (_item: string, id: string) => ({
 			url: `blob:${id}`,
 			revoke: () => {},
@@ -76,6 +83,7 @@ describe('the photo strip on the item card', () => {
 		mocks.uploadAttachment.mockResolvedValue({});
 		mocks.setPrimaryAttachment.mockResolvedValue({});
 		mocks.deleteAttachment.mockResolvedValue({});
+		mocks.getAttachmentBlob.mockResolvedValue(new Blob(['raw'], { type: 'image/jpeg' }));
 	});
 
 	it('shows every photo with the primary first and marked, then the + tile', async () => {
@@ -103,6 +111,13 @@ describe('the photo strip on the item card', () => {
 		await rerender({ item: itemDetailWorkflow.item!, photoUrl: null });
 		expect(within(strip()).getAllByRole('button')).toHaveLength(3);
 		expect(mocks.uploadAttachment).toHaveBeenCalledWith('i1', expect.any(File));
+	});
+
+	it('offers Camera and Gallery in the strip on touch', async () => {
+		Object.assign(mocks.device, { isTouch: true, isMouse: false });
+		await renderCard([photo('p1', true)]);
+		expect(within(strip()).getByRole('button', { name: 'Camera' })).toBeInTheDocument();
+		expect(within(strip()).getByRole('button', { name: 'Gallery' })).toBeInTheDocument();
 	});
 
 	it('adds a photo dropped on the card', async () => {
@@ -152,6 +167,128 @@ describe('the photo strip on the item card', () => {
 
 		await fireEvent.click(within(viewer).getByRole('button', { name: 'Delete photo' }));
 		await waitFor(() => expect(mocks.deleteAttachment).toHaveBeenCalledWith('i1', 'p2'));
+	});
+});
+
+describe('the empty card photo', () => {
+	beforeEach(() => {
+		itemDetailWorkflow.reset();
+		mocks.uploadAttachment.mockReset().mockResolvedValue({});
+	});
+
+	it('offers Camera and Gallery on touch', async () => {
+		Object.assign(mocks.device, { isTouch: true, isMouse: false });
+		await renderCard([]);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Add a photo' }));
+
+		const sheet = screen.getByRole('dialog', { name: 'Add a photo' });
+		expect(within(sheet).getByRole('button', { name: 'Camera' })).toBeInTheDocument();
+		expect(within(sheet).getByRole('button', { name: 'Gallery' })).toBeInTheDocument();
+		const gallery = sheet.parentElement!.querySelector<HTMLInputElement>('input[multiple]')!;
+		await fireEvent.change(gallery, { target: { files: [jpeg('shelf.jpg')] } });
+
+		await waitFor(() => expect(mocks.uploadAttachment).toHaveBeenCalledTimes(1));
+		expect(screen.queryByRole('dialog', { name: 'Add a photo' })).toBeNull();
+	});
+
+	it('opens the file picker straight away on mouse', async () => {
+		Object.assign(mocks.device, { isTouch: false, isMouse: true });
+		const { container } = await renderCard([]);
+		const picker = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+		const click = vi.spyOn(picker, 'click').mockImplementation(() => {});
+
+		// The card photo comes before the strip's own + tile.
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Add a photo' })[0]);
+
+		expect(click).toHaveBeenCalled();
+		expect(screen.queryByRole('dialog', { name: 'Add a photo' })).toBeNull();
+	});
+});
+
+describe('Crop & rotate in the photo viewer', () => {
+	beforeEach(() => {
+		itemDetailWorkflow.reset();
+		Object.assign(mocks.device, { isTouch: true, isMouse: false });
+		mocks.getThumbnail.mockImplementation(async (_item: string, id: string) => ({
+			url: `blob:${id}`,
+			revoke: () => {},
+		}));
+		mocks.getAttachmentBlob
+			.mockReset()
+			.mockResolvedValue(new Blob(['raw'], { type: 'image/jpeg' }));
+		mocks.uploadAttachment.mockReset().mockImplementation(async () => {
+			mocks.get.mockResolvedValue(item([photo('p1', true), photo('p2'), photo('p9')]));
+			return {};
+		});
+		mocks.setPrimaryAttachment.mockReset().mockResolvedValue({});
+		mocks.deleteAttachment.mockReset().mockImplementation(async () => {
+			mocks.get.mockResolvedValue(item([photo('p9', true), photo('p2')]));
+			return {};
+		});
+	});
+
+	it('opens the editor on the viewed photo and Save swaps it for the edited copy', async () => {
+		const { rerender } = await renderCard([photo('p1', true), photo('p2')]);
+		await fireEvent.click(screen.getByRole('button', { name: 'View photo 1 of 2 (primary)' }));
+		const viewer = screen.getByRole('dialog', { name: 'Photo 1 of 2' });
+
+		await fireEvent.click(within(viewer).getByRole('button', { name: 'Crop & rotate' }));
+
+		const editor = await screen.findByRole('dialog', { name: 'Crop & rotate editor' });
+		expect(mocks.getAttachmentBlob).toHaveBeenCalledWith('i1', 'p1');
+		expect(editor).toHaveAttribute('data-file', 'p1.jpg');
+
+		await fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+
+		await waitFor(() => expect(mocks.deleteAttachment).toHaveBeenCalledWith('i1', 'p1'));
+		expect(mocks.uploadAttachment).toHaveBeenCalledWith('i1', expect.any(File));
+		expect(await mocks.uploadAttachment.mock.calls[0][1].text()).toBe('edited');
+		expect(mocks.setPrimaryAttachment).toHaveBeenCalledWith('i1', 'p9', true);
+		expect(screen.queryByRole('dialog', { name: 'Crop & rotate editor' })).toBeNull();
+
+		// The viewer goes on with the copy.
+		await waitFor(() => expect(itemDetailWorkflow.photoReplacing).toBe(false));
+		await rerender({ item: itemDetailWorkflow.item!, photoUrl: null });
+		expect(screen.getByRole('dialog', { name: 'Photo 1 of 2' })).toBeInTheDocument();
+		expect(screen.getByRole('img', { name: 'p9.jpg' })).toBeInTheDocument();
+	});
+
+	it('shows the viewer busy while the copy is saved, with no second edit', async () => {
+		let finish: () => void = () => {};
+		mocks.uploadAttachment.mockImplementationOnce(
+			() =>
+				new Promise<unknown>((resolve) => {
+					finish = () => resolve({});
+				})
+		);
+		await renderCard([photo('p1', true), photo('p2')]);
+		await fireEvent.click(screen.getByRole('button', { name: 'View photo 2 of 2' }));
+		const viewer = screen.getByRole('dialog', { name: 'Photo 2 of 2' });
+		await fireEvent.click(within(viewer).getByRole('button', { name: 'Crop & rotate' }));
+		const editor = await screen.findByRole('dialog', { name: 'Crop & rotate editor' });
+		await fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+
+		expect(await within(viewer).findByText('Saving the edited photo…')).toBeInTheDocument();
+		const crop = within(viewer).getByRole('button', { name: 'Crop & rotate' });
+		expect(crop).toBeDisabled();
+		expect(crop).toHaveAttribute('aria-busy', 'true');
+
+		finish();
+		await waitFor(() => expect(itemDetailWorkflow.photoReplacing).toBe(false));
+	});
+
+	it('Cancel leaves the photo as it is', async () => {
+		await renderCard([photo('p1', true)]);
+		await fireEvent.click(screen.getByRole('button', { name: 'View photo 1 of 1 (primary)' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Crop & rotate' }));
+		const editor = await screen.findByRole('dialog', { name: 'Crop & rotate editor' });
+
+		await fireEvent.click(within(editor).getByRole('button', { name: 'Cancel' }));
+
+		expect(screen.queryByRole('dialog', { name: 'Crop & rotate editor' })).toBeNull();
+		expect(screen.getByRole('dialog', { name: 'Photo 1 of 1' })).toBeInTheDocument();
+		expect(mocks.uploadAttachment).not.toHaveBeenCalled();
 	});
 });
 

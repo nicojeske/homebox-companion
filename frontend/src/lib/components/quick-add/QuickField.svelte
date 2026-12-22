@@ -1,5 +1,6 @@
 <script lang="ts">
 	import FillPill from '$lib/components/item-page/FillPill.svelte';
+	import { FIELD_LABEL, FIELD_ROW } from '$lib/components/partStyles';
 	import {
 		FIELD_LABELS,
 		FIELD_MAX_LENGTH,
@@ -9,8 +10,8 @@
 	import SourceChip from './SourceChip.svelte';
 
 	/**
-	 * One ruled line of the Quick-add form (spec #42): label column, the typed value, its source
-	 * chip when something else filled it, and the dashed pills other sources offered.
+	 * One ruled line of the Quick-add form (spec #42): label (above the value below 1024px,
+	 * a column from 1024px), the typed value, its source chip when something else filled it, and the dashed pills other sources offered.
 	 */
 	interface Props {
 		form: QuickAddForm;
@@ -41,17 +42,13 @@
 	const field = $derived(form.field(name));
 	const label = $derived(FIELD_LABELS[name]);
 	const inputClass =
-		'input min-w-0 flex-1 border-none bg-transparent px-0 font-record text-typed-entry focus:ring-0';
+		'input w-full min-w-0 lg:flex-1 border-none bg-transparent px-0 font-record text-typed-entry focus:ring-0';
 </script>
 
-<div
-	class="grid min-h-touch grid-cols-[120px_minmax(0,1fr)] items-start border-b border-ruled-line py-xs {wide
-		? 'lg:col-span-2'
-		: ''}"
->
-	<label for="qa-{name}" class="pt-md text-label text-ink-faded">{label}</label>
+<div class="{FIELD_ROW} py-xs {wide ? 'lg:col-span-2' : ''}">
+	<label for="qa-{name}" class={FIELD_LABEL}>{label}</label>
 	<div class="flex min-w-0 flex-col gap-xs">
-		<div class="flex items-center gap-sm">
+		<div class="flex flex-col items-start gap-xs lg:flex-row lg:items-center lg:gap-sm">
 			{#if multiline}
 				<textarea
 					id="qa-{name}"

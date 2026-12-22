@@ -3,7 +3,7 @@
 	import { Check, Plus, Tag as TagIcon, X } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { DASHED_CHIP, FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
-	import { tags as tagsApi } from '$lib/api/tags';
+	import { createTag } from '$lib/services/tagCreate';
 	import { tagStore } from '$lib/stores/tags.svelte';
 	import { loadRecentTags, recordRecentTags } from '$lib/utils/recentTags';
 	import { pickerRows, resolveTagName, type TagLike } from '$lib/utils/tagMatch';
@@ -143,9 +143,7 @@
 	async function createNewTags(): Promise<boolean> {
 		for (const pending of chosen.filter(isNew)) {
 			try {
-				const made = await tagsApi.create({ name: pending.name });
-				tagStore.addTag(made);
-				const tag = { id: made.id, name: made.name };
+				const tag = await createTag(pending.name);
 				chosen = chosen.map((t) => (t.id === pending.id ? tag : t));
 				picked = picked.map((t) => (t.id === pending.id ? tag : t));
 			} catch {

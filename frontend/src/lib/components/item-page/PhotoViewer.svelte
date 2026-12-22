@@ -1,16 +1,20 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { ChevronLeft, ChevronRight, Star, Trash2, X } from 'lucide-svelte';
+	import { ChevronLeft, ChevronRight, Crop, LoaderCircle, Star, Trash2, X } from 'lucide-svelte';
 	import { items as itemsApi, type BlobUrlResult } from '$lib/api';
 	import Loader from '$lib/components/Loader.svelte';
 	import { stepPhoto } from '$lib/components/gallery';
 	import { createLogger } from '$lib/utils/logger';
 	import type { ItemAttachmentRef } from '$lib/types';
+	import type { CropStatus } from '$lib/workflows/item-detail.svelte';
 
 	/**
 	 * One photo at a time, full screen on a dark ground (the photo is never tinted), opened from
 	 * the photo strip or the card photo. Set as primary and Delete act on the photo shown (as the
 	 * gallery's buttons did); the arrows and ←/→ step through the strip's order, Esc closes.
+	 * Crop & rotate (spec #183) asks the owner to edit the photo shown; `cropStatus` says how far
+	 * that got: while it runs no second edit starts. The editor, open over the viewer, keeps its
+	 * keys to itself.
 	 */
 	interface Props {
 		itemId: string;
@@ -26,6 +30,10 @@
 		onstep: (id: string) => void;
 		onsetprimary: (id: string) => void;
 		ondelete: (id: string) => void;
+		/** Crop & rotate on the photo shown; without it the action isn't offered. */
+		oncrop?: (id: string) => void;
+		/** Crop & rotate: fetching the photo, the editor open, or the edited copy being saved. */
+		cropStatus?: CropStatus;
 	}
 
 	let {
@@ -38,6 +46,8 @@
 		onstep,
 		onsetprimary,
 		ondelete,
+		oncrop,
+		cropStatus = 'idle',
 	}: Props = $props();
 
 	const log = createLogger({ prefix: 'PhotoViewer' });
@@ -45,6 +55,9 @@
 	const ids = $derived(photos.map((p) => p.id));
 	const index = $derived(viewingId ? ids.indexOf(viewingId) : -1);
 	const viewing = $derived(index === -1 ? null : photos[index]);
+	const cropBusy = $derived(cropStatus === 'loading' || cropStatus === 'saving');
+	/** Photos only: the editor can't draw a PDF. An unknown type is tried. */
+	const croppable = $derived(!viewing?.mimeType || viewing.mimeType.startsWith('image/'));
 
 	let closeButton = $state<HTMLButtonElement | null>(null);
 	let viewUrl = $state<string | null>(null);
@@ -102,7 +115,11 @@
 	>
 		<div class="pt-safe flex items-center justify-between gap-md border-b border-card-edge px-lg">
 			<p class="min-h-touch truncate py-md text-label tabular-nums text-ink-faded">
-				Photo {index + 1} of {photos.length}{viewing.primary ? ' · primary' : ''}
+				{#if cropStatus === 'saving'}
+					Saving the edited photo…
+				{:else}
+					Photo {index + 1} of {photos.length}{viewing.primary ? ' · primary' : ''}
+				{/if}
 			</p>
 			<button
 				bind:this={closeButton}
@@ -148,6 +165,25 @@
 					title="Set as primary photo"
 				>
 					<Star size={20} />
+				</button>
+			{/if}
+			{#if oncrop && croppable}
+				<button
+					type="button"
+					class="btn-icon-touch disabled:opacity-50 {cropBusy
+						? 'disabled:cursor-wait'
+						: 'disabled:cursor-not-allowed'}"
+					onclick={() => oncrop(viewing.id)}
+					disabled={cropStatus !== 'idle' || pendingId === viewing.id}
+					aria-label="Crop & rotate"
+					aria-busy={cropBusy}
+					title="Crop & rotate"
+				>
+					{#if cropBusy}
+						<LoaderCircle size={20} class="animate-spin" aria-hidden="true" />
+					{:else}
+						<Crop size={20} aria-hidden="true" />
+					{/if}
 				</button>
 			{/if}
 			<button

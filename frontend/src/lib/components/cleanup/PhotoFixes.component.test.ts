@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const photo = { id: 'p1', type: 'photo', primary: true };
@@ -79,11 +79,17 @@ describe('No photo', () => {
 		expect(mocks.addPhotos).toHaveBeenCalledWith([file], { photoFix: true });
 	});
 
-	it('touch: Take photo opens the camera', async () => {
+	it('touch: offers Camera and Gallery, and hands either choice to the workflow', async () => {
 		const { container } = setup({ problems: ['no_photo'], touch: true });
-		await screen.findByRole('button', { name: 'Take photo' });
-		const input = container.querySelector('input[type=file]') as HTMLInputElement;
-		expect(input.getAttribute('capture')).toBe('environment');
+		await screen.findByRole('button', { name: 'Camera' });
+		expect(screen.getByRole('button', { name: 'Gallery' })).toBeTruthy();
+
+		for (const input of container.querySelectorAll('input[type=file]')) {
+			const file = png();
+			await fireEvent.change(input, { target: { files: [file] } });
+			expect(mocks.addPhotos).toHaveBeenLastCalledWith([file], { photoFix: true });
+		}
+		expect(mocks.addPhotos).toHaveBeenCalledTimes(2);
 	});
 });
 
@@ -104,6 +110,14 @@ describe('Vague name', () => {
 			target: { files: [file] },
 		});
 		expect(mocks.addPhotos).toHaveBeenCalledWith([file], { photoFix: true });
+	});
+
+	it('touch without photos: names Fix from a photo above its Camera and Gallery tiles', async () => {
+		setup({ problems: ['vague_name'], touch: true });
+		const group = await screen.findByRole('group', { name: 'Fix from a photo' });
+		expect(within(group).getByText('Fix from a photo')).toBeVisible();
+		expect(within(group).getByRole('button', { name: 'Camera' })).toBeTruthy();
+		expect(within(group).getByRole('button', { name: 'Gallery' })).toBeTruthy();
 	});
 
 	it('says why when no model is set up', async () => {

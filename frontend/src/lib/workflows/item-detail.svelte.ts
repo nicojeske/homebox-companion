@@ -58,6 +58,12 @@ export const TAGS_ROW = 'tags';
 /** "Suggest from photos": idle, the AI reading, done (suggestions may be empty), failed. */
 export type FillStatus = 'idle' | 'running' | 'done' | 'failed';
 
+/**
+ * Crop & rotate on the item page (spec #183): fetching the photo, the editor open over the
+ * viewer, or the edited copy being saved.
+ */
+export type CropStatus = 'idle' | 'loading' | 'editing' | 'saving';
+
 /** Why the Fill link is disabled when the server has no LLM key. */
 export const AI_UNAVAILABLE_REASON = 'AI is not set up. Add a model in Settings.';
 
@@ -722,6 +728,127 @@ export class ItemDetailWorkflow {
 		}
 	}
 
+	private _photoReplacing = $state(false);
+
+	/** A photo is being replaced by its edited copy (Crop & rotate's Save). */
+	get photoReplacing(): boolean {
+		return this._photoReplacing;
+	}
+
+	/**
+	 * Crop & rotate's Save (spec #183): upload the edited copy, make it primary when the original
+	 * was, then delete the original, and re-read the item. A failed upload leaves the original
+	 * (error toast); a failure after it leaves both photos and the toast says so. One at a time.
+	 * Returns the copy's ID (also when the original could not be removed), null when nothing was
+	 * added.
+	 */
+	async replacePhoto(attachmentId: string, file: File): Promise<string | null> {
+		const item = this._item;
+		const original = item?.attachments.find((a) => a.id === attachmentId);
+		if (!item || !original || this._photoReplacing || this._photosUploading) return null;
+		const before = item.attachments.map((a) => a.id);
+		this._photoReplacing = true;
+		try {
+			try {
+				await itemsApi.uploadAttachment(item.id, file);
+			} catch (error) {
+				log.error('Failed to upload the edited photo', error);
+				showToast("Couldn't save the edited photo. The original is unchanged.", 'error');
+				return null;
+			}
+			let copyId: string | null = null;
+			/** What the toast names when a step after the upload fails. */
+			let step = 'remove the original';
+			try {
+				// Homebox's upload answer doesn't name the new attachment: it is the one not there before.
+				const uploaded = await itemsApi.get(item.id);
+				copyId = uploaded.attachments.find((a) => !before.includes(a.id))?.id ?? null;
+				if (!copyId) throw new Error('The edited copy is not on the item');
+				if (original.primary) {
+					step = 'make it the primary photo';
+					await itemsApi.setPrimaryAttachment(item.id, copyId, true);
+					step = 'remove the original';
+				}
+				await itemsApi.deleteAttachment(item.id, attachmentId);
+			} catch (error) {
+				log.error(`Failed to ${step} after saving the edited photo`, error);
+				showToast(
+					`Saved the edited photo, but couldn't ${step}. Both are on the item now.`,
+					'error'
+				);
+			}
+			await this.reloadIf(item.id);
+			refreshAfterItemWrite();
+			return copyId;
+		} finally {
+			this._photoReplacing = false;
+		}
+	}
+
+	// =========================================================================
+	// CROP & ROTATE
+	// =========================================================================
+
+	/** The photo in Crop & rotate; its original file once fetched (the editor is open). */
+	private _crop = $state.raw<{ id: string; file: File | null } | null>(null);
+
+	/** How far Crop & rotate got: fetching the photo, the editor open, or the copy saving. */
+	get cropStatus(): CropStatus {
+		if (this._photoReplacing) return 'saving';
+		if (!this._crop) return 'idle';
+		return this._crop.file ? 'editing' : 'loading';
+	}
+
+	/** The photo being fetched for, or open in, the editor. */
+	get cropPhotoId(): string | null {
+		return this._crop?.id ?? null;
+	}
+
+	/** The photo's original file for the editor; null until fetched. */
+	get cropFile(): File | null {
+		return this._crop?.file ?? null;
+	}
+
+	/**
+	 * Open Crop & rotate on a photo: fetch its original file (not the viewer's downscaled
+	 * rendition), named by its title. One at a time; a failed fetch says so and leaves it.
+	 */
+	async startCrop(attachmentId: string): Promise<void> {
+		const item = this._item;
+		const photo = item?.attachments.find((a) => a.id === attachmentId);
+		if (!item || !photo || this.cropStatus !== 'idle') return;
+		const crop = { id: attachmentId, file: null };
+		this._crop = crop;
+		try {
+			const blob = await itemsApi.getAttachmentBlob(item.id, attachmentId);
+			if (this._crop !== crop) return; // cancelled meanwhile
+			const file = new File([blob], photo.title || 'photo.jpg', {
+				type: blob.type || photo.mimeType || 'image/jpeg',
+			});
+			this._crop = { id: attachmentId, file };
+		} catch (error) {
+			if (this._crop !== crop) return;
+			log.error(`Failed to fetch photo ${attachmentId} for Crop & rotate`, error);
+			this._crop = null;
+			showToast("Couldn't open the photo. Try again.", 'error');
+		}
+	}
+
+	/** Leave Crop & rotate (Cancel, Esc, or stepping away while the photo is still coming). */
+	cancelCrop(): void {
+		this._crop = null;
+	}
+
+	/**
+	 * The editor's Save: it closes and the copy replaces the photo (`replacePhoto`; meanwhile
+	 * `cropStatus` is saving). Returns the copy's ID, null when nothing was added.
+	 */
+	async saveCrop(file: File): Promise<string | null> {
+		const id = this._crop?.file ? this._crop.id : null;
+		this._crop = null;
+		return id ? this.replacePhoto(id, file) : null;
+	}
+
 	async setPrimaryAttachment(attachmentId: string): Promise<boolean> {
 		if (!this._item) return false;
 		try {
@@ -771,6 +898,7 @@ export class ItemDetailWorkflow {
 		this._rowError = null;
 		this._rowSaving = false;
 		this._photoError = null;
+		this._crop = null;
 		this._isLoading = false;
 		this._isSaving = false;
 		this._stateChanging = false;

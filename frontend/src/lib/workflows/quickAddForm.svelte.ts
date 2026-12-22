@@ -11,9 +11,11 @@
  *
  * Pages stay thin views: they call these methods and read the getters.
  */
+import { untrack } from 'svelte';
 import type { BarcodeLookup } from '$lib/api/barcode';
 import type { HolderRef } from '$lib/api/entities';
 import type { DraftValues, QuickAddRequest } from '$lib/api/items';
+import type { TagDirectory } from '$lib/services/tagCreate';
 import { matchKey, resolveTagName, type TagLike } from '$lib/utils/tagMatch';
 
 export type FieldSource = 'lookup' | 'ai' | 'scan' | 'printed' | 'lastUsed' | 'locationPage';
@@ -96,6 +98,12 @@ export interface FormLocation {
 
 export type FillResult = 'filled' | 'pill' | 'ignored';
 
+/**
+ * What a tap on a "+ Tag" offer did. `pick`: an existing Tag is close, so the person chooses in
+ * the Tag picker. `failed`: the offer stays.
+ */
+export type TagOfferResult = 'added' | 'pick' | 'failed' | 'ignored';
+
 const DEFAULT_QUANTITY = '1';
 
 /** The longest value the server's one-call save takes (`server/schemas/quick_add.py`). */
@@ -119,6 +127,8 @@ export interface FormSnapshot {
 	/** Ids in `tags` the AI filled (they carry the AI chip) and the "+ Tag" names it offered (#116). */
 	aiTagIds?: string[];
 	tagOffers?: string[];
+	/** `matchKey`s of the "+ Tag" offers the person dismissed: the AI does not offer them again. */
+	dismissedTagOffers?: string[];
 	/** Who the Asset tag moves from on save (#118); absent in drafts from before. */
 	moveFrom?: HolderRef | null;
 	/** Quantity was typed or set by a scan (not just its untouched default 1). */
@@ -142,11 +152,18 @@ export class QuickAddForm {
 	private _lookup = $state<BarcodeLookup | null>(null);
 	private _aiTagIds = $state<string[]>([]);
 	private _tagOffers = $state<string[]>([]);
+	private _dismissedTagOffers = $state<string[]>([]);
 	private _moveFrom = $state<HolderRef | null>(null);
 	private _quantityTouched = $state(false);
 	private _rejectedDuplicates = $state<string[]>([]);
 	private _tagsEditing = $state(false);
+	/** The Tag ids when the picker opened: what a tapped offer added since is not the picker's to drop. */
+	private tagsEditBase: string[] = [];
 	private tagWaiters: (() => void)[] = [];
+	/** `matchKey`s of the offers being accepted. */
+	private _creatingTags = $state<string[]>([]);
+	/** Bumped when the form becomes another item: a late answer then adds nothing. */
+	private generation = 0;
 
 	field(name: FieldName): FieldState {
 		return this.fields[name];
@@ -178,17 +195,29 @@ export class QuickAddForm {
 	}
 
 	setTagsEditing(editing: boolean): void {
+		if (editing && !untrack(() => this._tagsEditing))
+			this.tagsEditBase = untrack(() => this._tags.map((t) => t.id));
 		this._tagsEditing = editing;
-		if (editing) return;
+		// Called from an effect: reading what was just written would make it run itself again.
+		untrack(() => this.releaseTagWaiters());
+	}
+
+	private get tagsPending(): boolean {
+		return this._tagsEditing || this._creatingTags.length > 0;
+	}
+
+	private releaseTagWaiters(): void {
+		if (this.tagsPending) return;
 		this.tagWaiters.splice(0).forEach((resolve) => resolve());
 	}
 
 	/**
 	 * Resolves true once the tag picker is closed (a press on Save closes it, and it hands its
-	 * Tags over first); false when it is still open after `timeoutMs`.
+	 * Tags over first) and no tapped offer is still being added; false when that takes longer
+	 * than `timeoutMs`.
 	 */
 	whenTagsSettled(timeoutMs: number): Promise<boolean> {
-		if (!this._tagsEditing) return Promise.resolve(true);
+		if (!this.tagsPending) return Promise.resolve(true);
 		return new Promise((resolve) => {
 			const timer = setTimeout(() => resolve(false), timeoutMs);
 			this.tagWaiters.push(() => {
@@ -211,21 +240,17 @@ export class QuickAddForm {
 	/**
 	 * The AI's Tag names (#116). While Tags is empty, a name that matches an existing Tag (the
 	 * picker's normalised match) fills as a chip with the AI mark; everything else, and every
-	 * name once Tags holds anything, becomes a "+ Tag" offer. Nothing is created here: accepting
-	 * an offer goes through the picker's Create.
+	 * name once Tags holds anything, becomes a "+ Tag" offer. Nothing is created here, only by
+	 * accepting an offer (`acceptTagOffer`). A name the person dismissed is skipped.
 	 */
 	offerAiTags(names: readonly string[], known: readonly TagLike[]): void {
 		const empty = this._tags.length === 0;
 		for (const name of names) {
 			const key = matchKey(name);
-			if (!key) continue;
+			if (!key || this._dismissedTagOffers.includes(key)) continue;
 			const resolved = resolveTagName(name, known);
 			if (empty && resolved.kind === 'existing') {
-				const tag = resolved.tag;
-				if (!this._tags.some((t) => t.id === tag.id)) {
-					this._tags = [...this._tags, { id: tag.id, name: tag.name }];
-					this._aiTagIds = [...this._aiTagIds, tag.id];
-				}
+				this.addAiTag(resolved.tag);
 				continue;
 			}
 			const taken =
@@ -235,9 +260,60 @@ export class QuickAddForm {
 		}
 	}
 
-	/** x on a "+ Tag" chip. */
+	/** x on a "+ Tag" chip: the offer goes, and a later AI answer does not bring it back. */
 	dismissTagOffer(name: string): void {
+		this.dropTagOffer(name);
+		const key = matchKey(name);
+		if (key && !this._dismissedTagOffers.includes(key))
+			this._dismissedTagOffers = [...this._dismissedTagOffers, key];
+	}
+
+	private dropTagOffer(name: string): void {
 		this._tagOffers = this._tagOffers.filter((o) => o !== name);
+	}
+
+	/** A tapped offer is being added; with no name, any of them. */
+	isCreatingTag(name?: string): boolean {
+		return name === undefined
+			? this._creatingTags.length > 0
+			: this._creatingTags.includes(matchKey(name));
+	}
+
+	/**
+	 * A tap on a "+ Tag" offer (#187): an existing Tag is added at once, a new name close to no
+	 * existing Tag is created and added, both with the AI mark. A second tap while that runs does
+	 * nothing.
+	 */
+	async acceptTagOffer(name: string, directory: TagDirectory): Promise<TagOfferResult> {
+		const key = matchKey(name);
+		if (!key || this._creatingTags.includes(key)) return 'ignored';
+		const generation = this.generation;
+		// Dismissed, or the form moved on, while we were waiting.
+		const stale = () => generation !== this.generation || !this._tagOffers.includes(name);
+		this._creatingTags = [...this._creatingTags, key];
+		try {
+			const resolved = resolveTagName(name, await directory.fetch());
+			if (stale() || resolved.kind === 'empty') return 'ignored';
+			if (resolved.kind === 'create' && resolved.nearDuplicates.length > 0) return 'pick';
+			const tag =
+				resolved.kind === 'existing' ? resolved.tag : await directory.create(resolved.name);
+			if (stale()) return 'ignored';
+			this.addAiTag(tag);
+			this.dropTagOffer(name);
+			return 'added';
+		} catch {
+			return 'failed';
+		} finally {
+			this._creatingTags = this._creatingTags.filter((k) => k !== key);
+			this.releaseTagWaiters();
+		}
+	}
+
+	/** Add an AI Tag as a chip with the AI mark; a Tag already chosen stays as it is. */
+	private addAiTag(tag: TagLike): void {
+		if (this._tags.some((t) => t.id === tag.id)) return;
+		this._tags = [...this._tags, { id: tag.id, name: tag.name }];
+		this._aiTagIds = [...this._aiTagIds, tag.id];
 	}
 
 	/** The product barcode lookup the Lookup card shows; null until one ran. */
@@ -375,6 +451,17 @@ export class QuickAddForm {
 		this._location = { id: location.id, path: location.path, source };
 	}
 
+	/**
+	 * The open picker's answer. The picker started from the Tags of when it opened, so a Tag a
+	 * tapped offer added meanwhile (#187) stays, after the picked ones.
+	 */
+	takePickedTags(picked: readonly TagLike[]): void {
+		const gained = this._tags.filter(
+			(t) => !this.tagsEditBase.includes(t.id) && !picked.some((p) => p.id === t.id)
+		);
+		this.setTags([...picked, ...gained]);
+	}
+
 	setTags(tags: readonly TagLike[]): void {
 		this._tags = tags.map(({ id, name }) => ({ id, name }));
 		const keys = this._tags.map((t) => matchKey(t.name));
@@ -452,6 +539,7 @@ export class QuickAddForm {
 			lookup: this._lookup,
 			aiTagIds: this._aiTagIds,
 			tagOffers: this._tagOffers,
+			dismissedTagOffers: this._dismissedTagOffers,
 			moveFrom: this._moveFrom,
 			quantityTouched: this._quantityTouched,
 			rejectedDuplicates: this._rejectedDuplicates,
@@ -463,6 +551,7 @@ export class QuickAddForm {
 	 * defaults, so a draft survives the form growing a field.
 	 */
 	restore(snapshot: Partial<FormSnapshot>): void {
+		this.generation++;
 		for (const name of FIELD_NAMES) {
 			const stored = snapshot.fields?.[name];
 			this.fields[name] = stored
@@ -474,6 +563,7 @@ export class QuickAddForm {
 		this._lookup = snapshot.lookup ? { ...snapshot.lookup } : null;
 		this._aiTagIds = [...(snapshot.aiTagIds ?? [])];
 		this._tagOffers = [...(snapshot.tagOffers ?? [])];
+		this._dismissedTagOffers = [...(snapshot.dismissedTagOffers ?? [])];
 		this._moveFrom = snapshot.moveFrom ? { ...snapshot.moveFrom } : null;
 		this._rejectedDuplicates = [...(snapshot.rejectedDuplicates ?? [])];
 		// Drafts from before the flag: a quantity other than the default was surely set.
@@ -503,10 +593,12 @@ export class QuickAddForm {
 
 	/** Back to a blank form; Add another keeps the location as "Last used". */
 	reset(options: { keepLocation?: boolean } = {}): void {
+		this.generation++;
 		for (const name of FIELD_NAMES) this.fields[name] = emptyField(name);
 		this._tags = [];
 		this._aiTagIds = [];
 		this._tagOffers = [];
+		this._dismissedTagOffers = [];
 		this._lookup = null;
 		this._moveFrom = null;
 		this._quantityTouched = false;

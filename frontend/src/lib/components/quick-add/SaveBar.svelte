@@ -6,7 +6,8 @@
 
 	/**
 	 * The save bar (spec #42), in the shared `BottomBar`: the draft's real state ("Saving draft…", "Draft saved on this
-	 * device", or that it could not be kept) and Save. While Name or Location is missing, Save is disabled and the bar names what in red; a
+	 * device", or that it could not be kept) and Save. While Name or Location is missing, Save is disabled and the bar names what, in red
+	 * once something was entered; a
 	 * failed save shows its error here (the form stays as it was).
 	 */
 	let { add, onsave }: { add: QuickAdd; onsave: () => void } = $props();
@@ -17,7 +18,9 @@
 		{#if add.error}
 			<p role="alert" class="text-late-red">{add.error}</p>
 		{:else if !add.form.canSave}
-			<p role="status" class="text-late-red">{add.form.missingText}</p>
+			<p role="status" class={add.hasContent ? 'text-late-red' : 'text-ink-faded'}>
+				{add.form.missingText}
+			</p>
 		{:else if add.draftStatus === 'saved'}
 			<p role="status" class="text-ink-faded">Draft saved on this device</p>
 		{:else if add.draftStatus === 'saving'}

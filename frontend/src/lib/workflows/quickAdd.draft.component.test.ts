@@ -188,7 +188,7 @@ describe('QuickAdd draft: restoring', () => {
 		add.discardDraft();
 		expect(state.draft).toBeNull();
 		expect(add.draftRestored).toBe(false);
-		expect(add.form.isEmpty).toBe(true);
+		expect(add.form.hasSomethingToKeep).toBe(false);
 		expect(add.photos.items).toEqual([]);
 	});
 
@@ -265,5 +265,69 @@ describe('QuickAdd draft: a preset way in while a draft exists', () => {
 		const { add } = await withDraft();
 		add.open({ location: 'gone' });
 		expect(add.pendingPreset).toBeNull();
+	});
+});
+
+describe('QuickAdd draft: only a location', () => {
+	/** A draft where nothing but a location was picked. */
+	async function locationOnly() {
+		const { store, state } = memoryStore();
+		const first = new QuickAdd(store);
+		const stop = first.watchDraft();
+		first.form.setLocation({ id: 'b', path: paths.b }, null);
+		await settle();
+		stop();
+		return { store, state };
+	}
+
+	it('is stored and filled in next time, without the banner', async () => {
+		const { store, state } = await locationOnly();
+		expect(state.draft?.form.location?.id).toBe('b');
+		const add = new QuickAdd(store);
+		await add.restoreDraft();
+		add.open({});
+		expect(add.form.location?.id).toBe('b');
+		expect(add.draftRestored).toBe(false);
+		expect(add.hasContent).toBe(false);
+	});
+
+	it('is left alone by a restore when picked in this session', async () => {
+		const { store } = await locationOnly();
+		const add = new QuickAdd(store);
+		add.form.setLocation({ id: 'a', path: paths.a }, null);
+		expect(await add.restoreDraft()).toBe(false);
+		expect(add.form.location?.id).toBe('a');
+	});
+
+	it("lets a link's location win without asking, and stores it", async () => {
+		const { store, state } = await locationOnly();
+		const add = new QuickAdd(store);
+		await add.restoreDraft();
+		add.open({ location: 'a' });
+		expect(add.pendingPreset).toBeNull();
+		expect(add.form.location?.id).toBe('a');
+		const stop = add.watchDraft();
+		await settle();
+		expect(state.draft?.form.location?.id).toBe('a');
+		stop();
+	});
+
+	it('takes a scanned tag from a link without asking', async () => {
+		const { store } = await locationOnly();
+		const add = new QuickAdd(store);
+		await add.restoreDraft();
+		add.open({ tag: '001-312' });
+		expect(add.pendingPreset).toBeNull();
+		expect(add.form.field('assetTag').value).toBe('001-312');
+		expect(add.form.location?.id).toBe('b');
+	});
+
+	it('asks as before once a photo is on it', async () => {
+		const { store } = await locationOnly();
+		const add = new QuickAdd(store);
+		await add.restoreDraft();
+		add.photos.add([photo('1.jpg')]);
+		add.open({ location: 'a' });
+		expect(add.pendingPreset).toEqual({ param: 'location', value: 'a' });
 	});
 });

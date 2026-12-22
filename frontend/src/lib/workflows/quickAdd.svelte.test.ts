@@ -77,11 +77,14 @@ describe('QuickAdd: opening', () => {
 		expect(add.form.location).toBeNull();
 	});
 
-	it('does not replace a location already on the form', () => {
+	it('keeps a picked location over the last used one, but a link with its own wins', () => {
+		mocks.loadLast.mockReturnValue('a');
 		const add = new QuickAdd();
 		add.form.setLocation({ id: 'b', path: 'Attic' }, null);
-		add.open({ location: 'a' });
+		add.open({ location: null });
 		expect(add.form.location?.id).toBe('b');
+		add.open({ location: 'a' });
+		expect(add.form.location?.id).toBe('a');
 	});
 });
 

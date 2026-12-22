@@ -171,6 +171,16 @@ export class QuickAdd {
 		return this.ai.tell();
 	}
 
+	/** A field or a photo: a draft the person is told about. A location alone is kept silently. */
+	get hasContent(): boolean {
+		return this.form.hasContent || this.photos.items.length > 0;
+	}
+
+	/** What is stored as the draft: content, or a picked location. */
+	private get hasSomethingToKeep(): boolean {
+		return this.form.hasSomethingToKeep || this.photos.items.length > 0;
+	}
+
 	/** What the stored draft is doing; "saved" only once it is really on this device. */
 	get draftStatus(): DraftStatus {
 		return this._draftStatus;
@@ -207,12 +217,12 @@ export class QuickAdd {
 	}
 
 	/**
-	 * Load the stored draft into the form and photos. Resolves true when there was one. A draft
-	 * whose item was already created comes back as the confirmation with its failed photos.
+	 * Load the stored draft into the form and photos. Resolves true when there was one; the banner
+	 * shows only when it has content. A draft whose item was already created comes back as the confirmation with its failed photos.
 	 */
 	async restoreDraft(): Promise<boolean> {
 		// A form already filled in this session is newer than anything stored.
-		if (!this.form.isEmpty || this.photos.items.length > 0) return false;
+		if (this.hasSomethingToKeep) return false;
 		const draft = await this.draftStore.load();
 		if (!draft) return false;
 		this.form.restore(draft.form);
@@ -224,14 +234,14 @@ export class QuickAdd {
 			this.savedCard.show({ id, name, path, assetId, problems: [] });
 			void this.savedCard.refreshHints();
 		} else {
-			this._draftRestored = true;
+			this._draftRestored = this.hasContent;
 		}
 		return true;
 	}
 
 	/**
 	 * Keep the stored draft in step with the form and photos: writes after typing pauses,
-	 * removes it when the form is empty again. Start it after `restoreDraft`. Returns the stop function.
+	 * removes it when there is nothing left to keep. Start it after `restoreDraft`. Returns the stop function.
 	 */
 	watchDraft(debounceMs = DRAFT_DEBOUNCE_MS): () => void {
 		let first = true;
@@ -239,8 +249,8 @@ export class QuickAdd {
 			$effect(() => {
 				// Reading the snapshots is what subscribes this effect to every piece of state.
 				this.form.snapshot();
-				const files = this.photos.snapshot();
-				const empty = this.form.isEmpty && files.length === 0;
+				this.photos.snapshot();
+				const empty = !this.hasSomethingToKeep;
 				const showingCard = this.phase === 'saved';
 				// The first look changes nothing: an empty form must not delete a draft that was never
 				// loaded, and a just restored draft is not an edit (its "last edited" time stays).
@@ -273,7 +283,7 @@ export class QuickAdd {
 		clearTimeout(this.draftTimer);
 		// Saving and the confirmation own the stored draft (`keepSavedDraft`).
 		if (this._saving || this.phase === 'saved') return;
-		if (this.form.isEmpty && this.photos.items.length === 0) return;
+		if (!this.hasSomethingToKeep) return;
 		const epoch = this.draftEpoch;
 		const ok = await this.draftStore.save({
 			form: this.form.snapshot(),
@@ -318,8 +328,8 @@ export class QuickAdd {
 
 	/**
 	 * Start with what the way in knows (`?location=<id>`, `?barcode=`, `?tag=`; see
-	 * `quickAddPresets.ts`). On an empty form each preset applies at once; while a draft exists
-	 * the first usable one waits as `pendingPreset` for Add to current draft / Start new. Then
+	 * `quickAddPresets.ts`). Without content (a picked location does not count, and the link's own
+	 * wins) each preset applies at once; while a draft has content the first usable one waits as `pendingPreset` for Add to current draft / Start new. Then
 	 * the Location falls back to the last one used on this device (chip Last used). Call once the
 	 * location tree is loaded, after `restoreDraft`.
 	 */
@@ -329,13 +339,15 @@ export class QuickAdd {
 			const value = params[preset.param];
 			return value && preset.accepts(value, ctx) ? [{ preset, value }] : [];
 		});
-		if (given.length > 0 && !this.form.isEmpty) {
+		if (given.length > 0 && this.hasContent) {
 			this._pending = { param: given[0].preset.param, value: given[0].value };
 		} else {
 			for (const { preset, value } of given) {
 				preset.apply(this.form, value, ctx);
 				this.afterPreset(preset.param);
 			}
+			// A restored draft the preset changed is an edit: watching must write it.
+			if (given.length > 0) this._draftStatus = 'none';
 		}
 		if (this.form.location) return;
 		const found = defaultLocation({ remembered: loadLastLocation(), pathOf: ctx.pathOf });

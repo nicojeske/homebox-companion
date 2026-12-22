@@ -123,11 +123,45 @@ beforeEach(() => {
 });
 
 describe('QuickAddView: the form', () => {
-	it('disables Save and says in red what is missing', () => {
+	it('disables Save and says what is missing, red only once something is entered', async () => {
 		setup(false);
 		expect(saveButton()).toBeDisabled();
 		const note = screen.getByText('Name and location needed');
-		expect(note).toHaveClass('text-late-red');
+		expect(note).toHaveClass('text-ink-faded');
+		expect(note).not.toHaveClass('text-late-red');
+		await fireEvent.input(screen.getByLabelText('Description'), { target: { value: 'red' } });
+		expect(screen.getByText('Name and location needed')).toHaveClass('text-late-red');
+	});
+
+	it('shows a placeholder in the empty Name, which is one growing line', () => {
+		setup();
+		const name = screen.getByLabelText('Name');
+		expect(name).toHaveAttribute('placeholder', 'What is it?');
+		expect(name.tagName).toBe('TEXTAREA');
+		expect(name).toHaveAttribute('rows', '1');
+		expect(name).toHaveAttribute('maxlength', '255');
+	});
+
+	it('never takes a line break into the Name', async () => {
+		setup();
+		const name = screen.getByLabelText('Name') as HTMLTextAreaElement;
+		// `fireEvent` answers false when the default action was prevented.
+		expect(await fireEvent.keyDown(name, { key: 'Enter' })).toBe(false);
+		expect(await fireEvent.keyDown(name, { key: 'Enter', shiftKey: true })).toBe(false);
+		await fireEvent.input(name, { target: { value: 'Bosch\nDrill' } });
+		expect(name).toHaveValue('Bosch Drill');
+		// A pasted break over a space leaves the value as it was: the box must still follow.
+		await fireEvent.input(name, { target: { value: 'Bosch\nDrill' } });
+		expect(name).toHaveValue('Bosch Drill');
+	});
+
+	it('saves on Ctrl+Enter from inside the Name', async () => {
+		mocks.quickAdd.mockRejectedValue(new Error('no'));
+		setup();
+		const name = screen.getByLabelText('Name');
+		await fireEvent.input(name, { target: { value: 'Kabel' } });
+		await fireEvent.keyDown(name, { key: 'Enter', ctrlKey: true });
+		await vi.waitFor(() => expect(mocks.quickAdd).toHaveBeenCalledTimes(1));
 	});
 
 	it('enables Save once Name and Location are set, and says the draft is kept', async () => {

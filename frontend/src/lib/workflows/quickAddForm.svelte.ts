@@ -112,7 +112,12 @@ export const FIELD_MAX_LENGTH: Partial<Record<FieldName, number>> = {
 	description: 1000,
 };
 
-const clip = (name: FieldName, text: string): string => text.slice(0, FIELD_MAX_LENGTH[name]);
+/** The name is one line: a pasted or sent line break becomes a space. */
+const oneLine = (name: FieldName, text: string): string =>
+	name === 'name' ? text.replace(/\r\n|\r|\n/g, ' ') : text;
+
+const clip = (name: FieldName, text: string): string =>
+	oneLine(name, text).slice(0, FIELD_MAX_LENGTH[name]);
 
 /**
  * Everything the form holds, as plain data: what the draft stores (#111). Later pieces of form
@@ -141,6 +146,21 @@ export interface FormSnapshot {
 
 function emptyField(name: FieldName): FieldState {
 	return { value: name === 'quantity' ? DEFAULT_QUANTITY : '', source: null, pills: [] };
+}
+
+/**
+ * Something was typed, scanned or filled: what the person is told about (a restored draft's
+ * banner, Home's card, the preset question, the red missing text). A location alone is not, and
+ * neither is the AI note. Photos are beside the form: callers add them.
+ */
+export function formHasContent(
+	form: Partial<Pick<FormSnapshot, 'fields' | 'tags' | 'tagOffers' | 'lookup'>>
+): boolean {
+	const typed = FIELD_NAMES.some((n) => {
+		const f = form.fields?.[n];
+		return f !== undefined && (f.value !== emptyField(n).value || f.pills.length > 0);
+	});
+	return typed || !!form.tags?.length || !!form.tagOffers?.length || (form.lookup ?? null) !== null;
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -391,7 +411,7 @@ export class QuickAddForm {
 	/** The user typing: sets the value and drops the chip. */
 	type(name: FieldName, value: string): void {
 		const f = this.fields[name];
-		f.value = value;
+		f.value = oneLine(name, value);
 		f.source = null;
 		if (name === 'assetTag') this._moveFrom = null;
 		if (name === 'quantity') this._quantityTouched = true;
@@ -438,7 +458,7 @@ export class QuickAddForm {
 	/** A scan or a print: always sets the field, with its chip. */
 	set(name: FieldName, value: string, source: FieldSource | null): void {
 		const f = this.fields[name];
-		f.value = value;
+		f.value = oneLine(name, value);
 		f.source = source;
 		if (name === 'assetTag') this._moveFrom = null;
 		if (name === 'quantity') this._quantityTouched = true;
@@ -587,23 +607,23 @@ export class QuickAddForm {
 			(snapshot.fields?.quantity?.value ?? DEFAULT_QUANTITY) !== DEFAULT_QUANTITY;
 	}
 
-	/**
-	 * Nothing typed, picked or filled yet. The Last used location is only a default, so it does
-	 * not count; a location from a way in or a pick does. The AI note alone does not count either.
-	 */
-	get isEmpty(): boolean {
-		const untouched = FIELD_NAMES.every((n) => {
-			const f = this.fields[n];
-			return f.value === emptyField(n).value && f.pills.length === 0;
+	/** Anything to tell the person about (`formHasContent`). */
+	get hasContent(): boolean {
+		return formHasContent({
+			fields: this.fields,
+			tags: this._tags,
+			tagOffers: this._tagOffers,
+			lookup: this._lookup,
 		});
-		const location = this._location === null || this._location.source === 'lastUsed';
-		return (
-			untouched &&
-			location &&
-			this._tags.length === 0 &&
-			this._tagOffers.length === 0 &&
-			this._lookup === null
-		);
+	}
+
+	/**
+	 * Anything worth keeping for next time: content, or a location from a way in or a pick. The
+	 * Last used location is only a default, so it does not count.
+	 */
+	get hasSomethingToKeep(): boolean {
+		const picked = this._location !== null && this._location.source !== 'lastUsed';
+		return picked || this.hasContent;
 	}
 
 	/** Back to a blank form; Add another keeps the location as "Last used". */

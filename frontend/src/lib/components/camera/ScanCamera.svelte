@@ -10,6 +10,10 @@
 	 * to `cameraScan.read`: in single mode the first code closes the camera, in continuous mode
 	 * each new code goes on (`RepeatGate` holds back a code that stays in view).
 	 *
+	 * In continuous mode a card at the bottom edge says what became of each read
+	 * (`$lib/scan/camera/cameraResult`): it pulls up for a new read and changes in place when an
+	 * answer comes later. Toasts stay above it.
+	 *
 	 * Without a camera (no HTTPS, permission denied, none found) it offers a photo instead.
 	 */
 	import { onDestroy, onMount, tick } from 'svelte';
@@ -21,18 +25,24 @@
 		BluetoothOff,
 		BluetoothSearching,
 		Camera,
+		CircleCheck,
 		Flashlight,
 		FlashlightOff,
+		Info,
+		LoaderCircle,
 		TriangleAlert,
 		X,
 	} from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
+	import TagNumberText from '$lib/components/TagNumberText.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { bleScanner } from '$lib/services/bleScanner.svelte';
+	import { cameraResult } from '$lib/scan/camera/cameraResult.svelte';
 	import { cameraScan, type CameraMode } from '$lib/scan/camera/cameraScan.svelte';
 	import { CameraSession, cameraErrorKind } from '$lib/scan/camera/cameraSession.svelte';
 	import { loadCodeReader } from '$lib/scan/camera/codeReader';
 	import { createLogger } from '$lib/utils/logger';
+	import { publishHeight } from '$lib/utils/publishHeight';
 
 	interface Props {
 		mode: CameraMode;
@@ -48,6 +58,7 @@
 	let finder = $state<HTMLDivElement>();
 	let closeButton = $state<HTMLButtonElement>();
 	let fileInput = $state<HTMLInputElement>();
+	let foot = $state<HTMLDivElement>();
 
 	/** Why there is no camera picture (or why the photo failed); the page then offers a photo. */
 	let photoFailure = $state<string | null>(null);
@@ -64,6 +75,11 @@
 	/** No HTTPS: retrying the camera can't help, only a photo. */
 	const insecure = $derived(session.failure?.kind === 'insecure');
 	const failure = $derived(photoFailure ?? cameraFailureText());
+	const result = $derived(cameraResult.current);
+	const RESULT_ICONS = { ok: CircleCheck, info: Info, wait: LoaderCircle, fail: TriangleAlert };
+
+	$effect(() => (foot ? publishHeight(foot, '--camera-foot-height') : undefined));
+
 	const opener = typeof document !== 'undefined' ? document.activeElement : null;
 
 	/** The BLE scanner's state, read only (the header pill and Settings connect it). */
@@ -146,7 +162,7 @@
 	 */
 	let ownsHistoryEntry = false;
 
-	/** Take the camera's history entry off (✕, Escape, a single read); resolves once gone. */
+	/** Take the camera's history entry off (however it closes, but for Back); resolves once gone. */
 	function leaveHistory(): Promise<void> {
 		if (!ownsHistoryEntry) return Promise.resolve();
 		ownsHistoryEntry = false;
@@ -197,6 +213,9 @@
 				photoFailure = 'No code found in the photo. Try again, closer and sharper.';
 				return;
 			}
+			photoFailure = null;
+			// As in `handleCode`: what the code opens takes the camera's place in the history.
+			if (mode === 'single') await leaveHistory();
 			cameraScan.read(codes[0]);
 		} catch (err) {
 			log.warn('Photo not read:', err);
@@ -223,6 +242,8 @@
 
 	onDestroy(() => {
 		session.destroy();
+		// Closed from outside (a question needs an answer): its entry is still there.
+		void leaveHistory();
 		clearTimeout(hintTimer);
 		if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
 	});
@@ -305,61 +326,97 @@
 	{/if}
 
 	<!-- Top: scanner status, torch, close -->
-	<div class="pt-safe absolute inset-x-0 top-0 flex items-center gap-sm bg-oak/75 px-md py-sm">
-		{#if ble}
-			<span
-				class="flex min-h-touch items-center gap-xs text-label {ble.tone}"
-				data-testid="camera-ble"
-			>
-				<ble.icon
-					size={18}
-					aria-hidden="true"
-					class={bleScanner.connecting ? 'motion-safe:animate-pulse' : ''}
-				/>
-				{ble.text}
-			</span>
-		{/if}
-		<span class="flex-1"></span>
-		{#if session.torchAvailable && !failure}
+	<div class="pt-safe absolute inset-x-0 top-0 bg-oak/75">
+		<div class="flex items-center gap-sm px-md py-sm">
+			{#if ble}
+				<span
+					class="flex min-h-touch items-center gap-xs text-label {ble.tone}"
+					data-testid="camera-ble"
+				>
+					<ble.icon
+						size={18}
+						aria-hidden="true"
+						class={bleScanner.connecting ? 'motion-safe:animate-pulse' : ''}
+					/>
+					{ble.text}
+				</span>
+			{/if}
+			<span class="flex-1"></span>
+			{#if session.torchAvailable && !failure}
+				<button
+					type="button"
+					onclick={() => void session.toggleTorch()}
+					aria-label={session.torchOn ? 'Torch off' : 'Torch on'}
+					aria-pressed={session.torchOn}
+					class="grid min-h-touch min-w-touch place-items-center rounded-control {session.torchOn
+						? 'text-brass-ink'
+						: 'text-ink-faded'} {FOCUS_RING}"
+				>
+					{#if session.torchOn}<Flashlight size={22} />{:else}<FlashlightOff size={22} />{/if}
+				</button>
+			{/if}
 			<button
+				bind:this={closeButton}
 				type="button"
-				onclick={() => void session.toggleTorch()}
-				aria-label={session.torchOn ? 'Torch off' : 'Torch on'}
-				aria-pressed={session.torchOn}
-				class="grid min-h-touch min-w-touch place-items-center rounded-control {session.torchOn
-					? 'text-brass-ink'
-					: 'text-ink-faded'} {FOCUS_RING}"
+				onclick={close}
+				aria-label="Close camera"
+				class="grid min-h-touch min-w-touch place-items-center rounded-control text-ink {FOCUS_RING}"
 			>
-				{#if session.torchOn}<Flashlight size={22} />{:else}<FlashlightOff size={22} />{/if}
+				<X size={24} />
 			</button>
-		{/if}
-		<button
-			bind:this={closeButton}
-			type="button"
-			onclick={close}
-			aria-label="Close camera"
-			class="grid min-h-touch min-w-touch place-items-center rounded-control text-ink {FOCUS_RING}"
-		>
-			<X size={24} />
-		</button>
+		</div>
 	</div>
 
-	<!-- Bottom: what to point at, or how to hold it -->
-	{#if !failure}
-		<div class="pb-safe absolute inset-x-0 bottom-0 bg-oak/75 px-lg py-md text-center">
-			{#if showHint}
-				<p class="text-body font-semibold text-late-red" role="status">
-					Hold steady, a hand's width away.
-				</p>
-			{:else}
-				<p class="text-label text-ink-faded">
-					{mode === 'single'
-						? 'Point at an asset tag, a Homebox QR code or a product barcode.'
-						: 'Keeps reading until you close it.'}
-				</p>
+	<!-- Bottom: what became of the last read, and what to point at or how to hold it -->
+	<div bind:this={foot} class="absolute inset-x-0 bottom-0 {failure ? 'pb-safe' : ''}">
+		<div role="status" class="mx-auto max-w-xl px-md">
+			{#if result}
+				{@const ResultIcon = RESULT_ICONS[result.tone]}
+				{#key result.read}
+					<div
+						data-testid="camera-result"
+						class="mb-md flex items-center gap-md rounded-card border border-card-edge bg-card-stock px-gutter py-md shadow-card-lift animate-card-pull"
+					>
+						<ResultIcon
+							size={20}
+							aria-hidden="true"
+							class="shrink-0 {result.tone === 'fail'
+								? 'text-late-red'
+								: 'text-ink-faded'} {result.tone === 'wait' ? 'motion-safe:animate-spin' : ''}"
+						/>
+						<p
+							class="min-w-0 flex-1 break-words text-typed-entry {result.tone === 'fail'
+								? 'text-late-red'
+								: 'text-ink'}"
+						>
+							<TagNumberText text={result.text} />
+						</p>
+						{#if result.action}
+							{@const { label, run } = result.action}
+							<Button variant="line" size="sm" onclick={() => void run()}>{label}</Button>
+						{/if}
+					</div>
+				{/key}
 			{/if}
 		</div>
-	{/if}
+		{#if !failure}
+			<div class="pb-safe relative bg-oak/75">
+				<div class="px-lg py-md text-center">
+					{#if showHint}
+						<p class="text-body font-semibold text-late-red" role="status">
+							Hold steady, a hand's width away.
+						</p>
+					{:else}
+						<p class="text-label text-ink-faded">
+							{mode === 'single'
+								? 'Point at an asset tag, a Homebox QR code or a product barcode.'
+								: 'Keeps reading until you close it.'}
+						</p>
+					{/if}
+				</div>
+			</div>
+		{/if}
+	</div>
 </div>
 
 <style>

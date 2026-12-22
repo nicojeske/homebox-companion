@@ -17,6 +17,8 @@
  *   confirmed with `feedback(true)`, or `feedback(false)` when the task returns `false`. A
  *   task may turn a handled code down (`{ notForTask }`): it then gets the same warning.
  *   `activeTask` (reactive) is what the task strip shows.
+ * - **The camera's card** (`card`): while the full-screen camera reads for a task, each code
+ *   starts a result there and the task's warnings go on it instead of a toast.
  *
  * The class knows nothing of Homebox or SvelteKit: its collaborators come in as
  * `ScanRouterDeps` (wired for the app in `scanRouter.svelte.ts`), so it is tested
@@ -25,7 +27,8 @@
 
 import { parseScannedCode, type ScannedCode } from '$lib/utils/scanCode';
 import { decideScan, scanSucceeded, type ScanDecision, type ScanLookup } from './rule';
-import { foreignCodeMessage, type TaskTarget } from './task';
+import type { ScanResultCard } from './camera/cameraResult.svelte';
+import { foreignCodeMessage, lookingUpText, usedCodeMessage, type TaskTarget } from './task';
 
 /** A toast's button: Open on the foreign-code warning. */
 export interface ToastAction {
@@ -49,6 +52,8 @@ export interface ScanRouterDeps {
 		action?: ToastAction,
 		group?: string
 	): void;
+	/** Where the open camera shows what a task did with a code (`cameraResult`). */
+	card?: ScanResultCard;
 	/**
 	 * Outside a task, how long a looked-up code waits for a later one before it navigates
 	 * (default 0). The window ends as soon as another code arrives. See `SCAN_SETTLE_MS`.
@@ -206,13 +211,14 @@ export class ScanRouter {
 	}
 
 	private async handle({ raw, rule }: Queued): Promise<void> {
+		let task: ScanTask | undefined;
 		try {
 			// Open on a warning is the user's choice: it is never superseded.
 			const ruleOnly = rule || !this.activeTask;
 			if (!rule && ruleOnly && this.superseded(parseScannedCode(raw), raw)) return;
 
 			const code = await this.deps.resolve(raw);
-			const task = rule ? undefined : this.activeTask;
+			task = rule ? undefined : this.activeTask;
 			if (task) {
 				await this.giveToTask(task, code, raw);
 				return;
@@ -231,12 +237,15 @@ export class ScanRouter {
 			this.deps.feedback(scanSucceeded(decision));
 			await this.deps.open(decision);
 		} catch (err) {
-			this.deps.toast(`Scan error: ${errorMessage(err)}`, 'error');
+			const message = `Scan error: ${errorMessage(err)}`;
+			const shown = task && this.deps.card?.show({ tone: 'fail', text: message });
+			if (!shown) this.deps.toast(message, 'error');
 			this.deps.feedback(false);
 		}
 	}
 
 	private async giveToTask(task: ScanTask, code: ScannedCode, raw: string): Promise<void> {
+		const sayUnlessSaid = this.deps.card?.start({ tone: 'wait', text: lookingUpText(code) });
 		if (!task.handles.includes(code.kind)) {
 			this.warnForeign(foreignCodeMessage(code, raw, task.label), raw);
 			return;
@@ -246,12 +255,22 @@ export class ScanRouter {
 			this.warnForeign(outcome.notForTask ?? foreignCodeMessage(code, raw, task.label), raw);
 			return;
 		}
-		this.deps.feedback(outcome !== false);
+		const used = outcome !== false;
+		// Does nothing when the task said something itself: that took the first result's place.
+		sayUnlessSaid?.(
+			used
+				? { tone: 'ok', text: usedCodeMessage(code, raw, task.label) }
+				: { tone: 'fail', text: foreignCodeMessage(code, raw, task.label) }
+		);
+		this.deps.feedback(used);
 	}
 
 	/** A code the task does not use: the warning with Open (the rule, past the task) and a fail. */
 	private warnForeign(message: string, raw: string): void {
-		this.deps.toast(message, 'warning', { label: 'Open', run: () => this.openPastTask(raw) });
+		const action = { label: 'Open', run: () => this.openPastTask(raw) };
+		if (!this.deps.card?.show({ tone: 'fail', text: message, action })) {
+			this.deps.toast(message, 'warning', action);
+		}
 		this.deps.feedback(false);
 	}
 }

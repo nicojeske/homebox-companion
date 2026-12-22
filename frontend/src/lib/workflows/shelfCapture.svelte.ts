@@ -5,6 +5,7 @@
  * the session record is only changed through `shelfSession.update`.
  */
 import { entities } from '$lib/api/entities';
+import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
 import { readNextTag } from '$lib/scan/lookup';
 import { CaptureScan } from '$lib/shelf/captureScan.svelte';
 import {
@@ -43,7 +44,8 @@ export class ShelfCapture {
 		location: () => shelfSession.location,
 		pathOf: (id) => locationStore.pathOf(id),
 		notify,
-		warn: (message) => showToast(message, 'warning'),
+		warn: (message) => tellScan(message, 'warning'),
+		show: (result) => cameraResult.show(result),
 	});
 
 	/**

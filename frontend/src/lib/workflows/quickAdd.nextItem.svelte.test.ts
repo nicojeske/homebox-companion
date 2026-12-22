@@ -39,6 +39,7 @@ vi.mock('$lib/api/items', () => ({
 vi.mock('$lib/api/entities', () => ({
 	entities: { holdersOf: mocks.holdersOf, get: mocks.getEntity },
 }));
+vi.mock('$lib/stores/device.svelte', () => ({ device: { isTouch: true } }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
 vi.mock('$lib/services/itemStateChange', () => ({ refreshAfterItemWrite: mocks.refresh }));
 vi.mock('$lib/scan/lookup', () => ({ readNextTag: mocks.readNextTag, lookupScan: vi.fn() }));
@@ -59,6 +60,8 @@ vi.mock('./tagPrint.svelte', async (original) => ({
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
 
+import { cameraResult } from '$lib/scan/camera/cameraResult.svelte';
+import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 import { scanRouter } from '$lib/scan/scanRouter.svelte';
 import type { DraftStore, StoredDraft } from '$lib/services/quickAddDraftStore';
 import { QuickAdd } from './quickAdd.svelte';
@@ -544,5 +547,116 @@ describe('a scan while saving', () => {
 		await settle();
 		expect(add.phase).toBe('form');
 		expect(add.form.field('barcode').value).toBe(EAN_A);
+	});
+});
+
+describe('what the open camera says about a scan', () => {
+	const card = () => cameraResult.current;
+	const holder = { id: 'i2', name: 'Drill', isLocation: false };
+
+	beforeEach(() => cameraScan.open());
+	afterEach(() => cameraScan.close());
+
+	it('a spare tag is set', async () => {
+		await scan('001-044');
+		expect(card()).toMatchObject({ tone: 'ok', text: 'Tag 001-044 set' });
+	});
+
+	it('a location is set', async () => {
+		await scan(LOCATION_B);
+		expect(card()).toMatchObject({ tone: 'ok', text: 'Location: Attic' });
+	});
+
+	it('a known barcode: looking up, then the product', async () => {
+		const answer = later<unknown>();
+		mocks.lookup.mockReturnValue(answer.promise);
+		await scan(EAN_A);
+		expect(card()).toMatchObject({ tone: 'wait', text: `Looking up ${EAN_A}…` });
+		answer.resolve(hit(EAN_A, 'Bosch drill'));
+		await settle();
+		expect(card()).toMatchObject({ tone: 'ok', text: 'Bosch drill found' });
+	});
+
+	it('an unknown barcode', async () => {
+		mocks.lookup.mockResolvedValue({ code: EAN_A, status: 'miss', product: null });
+		await scan(EAN_A);
+		expect(card()).toMatchObject({
+			tone: 'info',
+			text: `Lookup found nothing. Barcode ${EAN_A} is set`,
+		});
+	});
+
+	it('the barcode already on the form says what is known about it', async () => {
+		mocks.lookup.mockResolvedValue(hit(EAN_A, 'Bosch drill'));
+		await scan(EAN_A);
+		await scan('001-044');
+		await scan(EAN_A);
+		expect(mocks.lookup).toHaveBeenCalledTimes(1);
+		expect(card()).toMatchObject({ tone: 'ok', text: 'Bosch drill found' });
+	});
+
+	it.each([
+		['held by an item', '001-050', 'Tag 001-050 is already on Drill'],
+		['never printed', '002-500', 'No tag 002-500 has been printed'],
+	])('a tag %s is refused with the reason', async (_name, tag, text) => {
+		if (tag === '001-050') mocks.holdersOf.mockResolvedValue({ holders: [holder] });
+		await scan(tag);
+		expect(card()).toMatchObject({ tone: 'fail', text });
+		expect(mocks.toast).not.toHaveBeenCalled();
+	});
+
+	it('a lookup that answers late leaves the result of a newer scan', async () => {
+		const answer = later<unknown>();
+		mocks.lookup.mockReturnValue(answer.promise);
+		await scan(EAN_A);
+		await scan('001-044');
+		answer.resolve(hit(EAN_A, 'Bosch drill'));
+		await settle();
+		expect(add.form.lookup?.product?.title).toBe('Bosch drill');
+		expect(card()).toMatchObject({ text: 'Tag 001-044 set' });
+	});
+
+	it('a lookup dropped by Undo does not keep saying Looking up', async () => {
+		await scan(EAN_A);
+		// Like fetch: a dropped request rejects.
+		mocks.lookup.mockImplementation(
+			(_code: string, { signal }: { signal: AbortSignal }) =>
+				new Promise((_, reject) =>
+					signal.addEventListener('abort', () => reject(new Error('aborted')))
+				)
+		);
+		await scan(EAN_B);
+		await tapUndo();
+		expect(card()).toMatchObject({ tone: 'info', text: `Barcode ${EAN_B} was taken off again` });
+	});
+
+	it('a possible duplicate closes the camera, so the sheet can be answered', async () => {
+		mocks.matchItems.mockResolvedValue({
+			code: EAN_A,
+			items: [{ id: 'i2', name: 'Drill', assetId: null, thumbnailId: null, path: [] }],
+		});
+		expect(cameraScan.mode).toBe('continuous');
+		await scan(EAN_A);
+		expect(add.duplicates).toHaveLength(1);
+		expect(cameraScan.mode).toBeNull();
+	});
+
+	it("Save's own duplicate question closes the camera too", async () => {
+		mocks.likelyDuplicates.mockResolvedValue({ candidates: [{ id: 'i2', name: 'Pen' }] });
+		await add.save();
+		expect(add.asking).toBe(true);
+		expect(cameraScan.mode).toBeNull();
+	});
+
+	it('on the Saved card: the tag went on the saved item; a refused write says why', async () => {
+		await add.save();
+		mocks.putAssetId.mockRejectedValueOnce(new Error('Asset ID 001-043 is already on item Saw'));
+		await scan('001-043');
+		expect(card()).toMatchObject({
+			tone: 'fail',
+			text: 'Asset ID 001-043 is already on item Saw',
+		});
+		await scan('001-044');
+		expect(card()).toMatchObject({ tone: 'ok', text: 'Tag 001-044 set on Pen' });
 	});
 });

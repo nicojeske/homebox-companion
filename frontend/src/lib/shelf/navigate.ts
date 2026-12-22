@@ -52,8 +52,14 @@ export async function openDone(): Promise<void> {
 	await shelfSession.discard();
 }
 
-/** Scan another shelf: a new session at the same location, on Capture with an empty grid. */
-export async function scanAnotherShelf(locationId: string): Promise<void> {
+/** Scan another shelf: the finished shelf is done with, and the Location step asks for the next. */
+export async function scanAnotherShelf(): Promise<void> {
+	shelfSubmit.clearDone();
+	await goToStep('location', { replace: true });
+}
+
+/** More in this location: a new session at the same location, on Capture with an empty grid. */
+export async function scanMoreHere(locationId: string): Promise<void> {
 	shelfSubmit.clearDone();
 	await shelfSession.start(locationId, 'capture');
 	await goToStep('capture', { replace: true });

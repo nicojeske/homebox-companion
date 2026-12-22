@@ -47,7 +47,7 @@ describe('submit state', () => {
 		expect(blockerLine(state)).toBe(
 			'2 need a look before Submit all (Looks like another card, No name)'
 		);
-		record.cards[1].notSame = ['a'];
+		record.cards[1].differentFrom = ['a'];
 		expect(blockerLine(submitState(record, results as never))).toBe(
 			'1 need a look before Submit all (No name)'
 		);
@@ -71,5 +71,20 @@ describe('submit state', () => {
 		expect(state.allAdded).toBe(false);
 		expect(photoIssueText(record.cards[1])).toBe("1 of 3 photos didn't upload");
 		expect(photoIssueText(record.cards[2])).toBeNull();
+	});
+
+	it('Done is open only when every item exists and no card still owes photos', () => {
+		const a = make('a', 'Hinge');
+		a.submit = {
+			item: { id: 'i', name: 'Hinge', assetId: null },
+			photosLeft: ['p'],
+			photoTotal: 1,
+		};
+		const record = { ...newSessionRecord('l', 'review', 0), cards: [a] };
+		const owed = submitState(record);
+		expect(owed.allAdded).toBe(true);
+		expect(owed.finished).toBe(false);
+		a.submit.photosLeft = [];
+		expect(submitState(record).finished).toBe(true);
 	});
 });

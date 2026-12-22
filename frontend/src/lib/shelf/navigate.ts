@@ -24,6 +24,22 @@ export async function pickShelfLocation(locationId: string): Promise<void> {
 }
 
 /**
+ * Start new (the choice above a step when a way in names a location and a session is open): the
+ * old session and its photos go. With a preset and not on the Location step, the new session
+ * starts at that location on Capture; otherwise the Location step is where it goes on.
+ */
+export async function startNewSession(
+	preset: string | null,
+	onLocationStep: boolean
+): Promise<void> {
+	await shelfSession.discard();
+	if (preset && !onLocationStep) {
+		await shelfSession.start(preset, 'capture');
+		await goToStep('capture', { replace: true });
+	}
+}
+
+/**
  * Submit all finished: Done opens with what was added, then the session is cleared (the summary
  * lives in `shelfSubmit.done`, so Done needs nothing from the session).
  */

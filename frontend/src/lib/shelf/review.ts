@@ -1,7 +1,7 @@
 /**
  * What Review's card list shows (spec #46, #170), as plain data over the session record: the
  * rows (tile order, the AI's order inside a tile) and the notices for tiles that failed or found
- * nothing. The components only draw these; #171 to #179 add their fields (blockers, marks) here.
+ * nothing. The components only draw these.
  */
 import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import { cardBlockers, photoIssueText, type BlockerKind } from './submit';

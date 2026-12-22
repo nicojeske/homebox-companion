@@ -17,4 +17,6 @@ export interface FieldsSession {
 	readonly barcode: QuickAddBarcode;
 	readonly assetTag: QuickAddAssetTag;
 	readonly printTag: QuickAddPrintTag | null;
+	/** What writes the form, in the words the fields use: Quick-add 'save' (the default), a card 'Submit all'. */
+	readonly writeWord?: string;
 }

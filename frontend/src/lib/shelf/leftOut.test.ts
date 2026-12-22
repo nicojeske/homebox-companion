@@ -103,4 +103,25 @@ describe('left out', () => {
 		expect(r.leftOut).toEqual([]);
 		expect(names(r)).toEqual(['B1']);
 	});
+
+	it('a card left out keeps no tag number: it is a spare again, and Put back does not restore it', () => {
+		const { r } = setup();
+		const tagged = r.cards.find((c) => c.id === 'c-A2')!;
+		tagged.form.fields.assetTag = { value: '001-007', source: null, pills: [] };
+		tagged.form.moveFrom = { id: 'i', name: 'Old', isLocation: false };
+		leaveOut(r, 'c-A2');
+		const entry = r.leftOut[0].card;
+		expect(entry.form.fields.assetTag.value).toBe('');
+		expect(entry.form.moveFrom).toBeNull();
+		putBack(r, 'c-A2');
+		expect(r.cards.find((c) => c.id === 'c-A2')!.form.fields.assetTag.value).toBe('');
+	});
+
+	it('an "already have it" entry keeps its number: Submit all moves the tag onto the item', () => {
+		const { r } = setup();
+		const tagged = r.cards.find((c) => c.id === 'c-A2')!;
+		tagged.form.fields.assetTag = { value: '001-007', source: null, pills: [] };
+		leaveOut(r, 'c-A2', { kind: 'have', itemId: 'x', itemName: 'X', will: '+1 photo' });
+		expect(r.leftOut[0].card.form.fields.assetTag.value).toBe('001-007');
+	});
 });

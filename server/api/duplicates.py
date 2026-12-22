@@ -17,7 +17,6 @@ from homebox_companion import HomeboxClient
 from homebox_companion.core import config
 from homebox_companion.search import SearchIndex
 from homebox_companion.search.duplicates import (
-    IN_LIST_NAME_THRESHOLD,
     Candidate,
     Draft,
     in_list_matches,
@@ -90,7 +89,7 @@ async def find_likely_duplicates_batch(
     index.ensure_fresh(client, token)
     threshold = config.settings.duplicate_name_threshold
     drafts = [(card.id, _draft(card)) for card in request.cards]
-    matches = in_list_matches(drafts, threshold=IN_LIST_NAME_THRESHOLD)
+    matches = in_list_matches(drafts)
     return BatchDuplicatesResponse(
         cards=[
             CardDuplicates(

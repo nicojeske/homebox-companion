@@ -15,14 +15,12 @@
  */
 import type { HolderRef } from '$lib/api/entities';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
-import { classifyShelfCode, type ShelfCodeLookups } from '$lib/scan/shelfCode';
+import type { ShelfCodeLookups } from '$lib/scan/shelfCode';
 import type { ShelfSessionRecord, ShelfTileRecord } from '$lib/services/shelfSessionStore';
 import type { ScannedCode } from '$lib/utils/scanCode';
+import { ShelfScanDispatch, type ShelfScanNotice } from './scanDispatch.svelte';
 
-export type CaptureNotice =
-	| { kind: 'held'; assetId: string; holder: HolderRef }
-	| { kind: 'heldInSession'; assetId: string; holderId: string; position: number }
-	| { kind: 'refused'; message: string };
+export type CaptureNotice = ShelfScanNotice;
 
 export interface CaptureScanDeps {
 	lookups: Omit<ShelfCodeLookups, 'heldInSession'>;
@@ -43,63 +41,46 @@ export interface CaptureScanDeps {
 type TileScanFields = Pick<ShelfTileRecord, 'id' | 'number' | 'barcode' | 'moveFrom'>;
 
 export class CaptureScan {
-	#notice = $state<CaptureNotice | null>(null);
+	readonly #dispatch: ShelfScanDispatch;
 
-	constructor(private readonly deps: CaptureScanDeps) {}
+	constructor(private readonly deps: CaptureScanDeps) {
+		this.#dispatch = new ShelfScanDispatch({
+			noun: 'tile',
+			lookups: deps.lookups,
+			heldByOther: (assetId) => this.#heldByOther(assetId),
+			position: (id) => this.#position(id),
+			location: (id) => this.#location(id),
+			barcode: (gtin) => this.#barcode(gtin),
+			number: (assetId, from) => this.#number(assetId, from),
+			moveHere: (notice) => this.#moveHere(notice),
+			warn: (message) => deps.warn(message),
+		});
+	}
 
 	/** Why the last tag did not go on: the block (with its buttons) or the refusal. */
 	get notice(): CaptureNotice | null {
-		return this.#notice;
+		return this.#dispatch.notice;
 	}
 
 	clearNotice(): void {
-		this.#notice = null;
+		this.#dispatch.clearNotice();
 	}
 
-	async onCode(code: ScannedCode): Promise<TaskOutcome> {
-		const found = await classifyShelfCode(code, {
-			...this.deps.lookups,
-			heldInSession: (assetId) => this.#heldByOther(assetId),
-		});
-		if ('notForTask' in found) return found;
-		switch (found.kind) {
-			case 'location':
-				return this.#location(found.locationId);
-			case 'barcode':
-				return this.#barcode(found.gtin);
-			case 'spare':
-				this.#notice = null;
-				return this.#number(found.assetId);
-			case 'held':
-				this.#notice = { kind: 'held', assetId: found.assetId, holder: found.holder };
-				this.deps.warn(`Already on ${found.holder.name}`);
-				return false;
-			case 'heldInSession': {
-				const position = this.#position(found.holderId);
-				this.#notice = { ...found, position };
-				this.deps.warn(`Already on tile ${position}`);
-				return false;
-			}
-			case 'refused':
-				this.#notice = { kind: 'refused', message: found.message };
-				this.deps.warn(found.message);
-				return false;
-		}
+	onCode(code: ScannedCode): Promise<TaskOutcome> {
+		return this.#dispatch.onCode(code);
 	}
 
 	/** Move tag here: the blocked tag goes on the marked tile; the old holder changes on Submit all. */
 	moveTagHere(): void {
-		const notice = this.#notice;
-		if (notice?.kind !== 'held') return;
-		this.#notice = null;
-		this.#number(notice.assetId, notice.holder);
+		this.#dispatch.moveTagHere();
 	}
 
 	/** Move here: the tag leaves the other tile and goes on the marked one. */
 	moveHere(): void {
-		const notice = this.#notice;
-		if (notice?.kind !== 'heldInSession') return;
-		this.#notice = null;
+		this.#dispatch.moveHere();
+	}
+
+	#moveHere(notice: Extract<CaptureNotice, { kind: 'heldInSession' }>): void {
 		const marked = this.#marked();
 		if (!marked) return;
 		const snapshot = this.#snapshot();
@@ -209,7 +190,7 @@ export class CaptureScan {
 			if (tile) tile.barcode = gtin;
 		});
 		if (before) {
-			this.deps.notify(`Tile ${this.#position(id)} barcode: ${before} → ${gtin}`, () =>
+			this.deps.notify(`Tile ${this.#position(id)} product barcode: ${before} → ${gtin}`, () =>
 				this.#restore(snapshot)
 			);
 		}

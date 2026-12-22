@@ -6,10 +6,10 @@
  * on the original's location and its non-AI Tags (the default Tag stays). The original's tag
  * number, Product barcode and Move tag here stay with the first card: a number names one thing.
  */
-import { offerAiTags } from '$lib/workflows/quickAddAi.svelte';
+import { answerFields, filledCustomFields, offerAiTags } from '$lib/workflows/quickAddAi.svelte';
 import { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
 import type { ShelfCardRecord, ShelfSessionRecord } from '$lib/services/shelfSessionStore';
-import { answerFields, type DetectedWithTags } from './cards.svelte';
+import type { DetectedWithTags } from './cards.svelte';
 
 /** The cards an answer of several items makes out of `original`, in the answer's order. */
 export async function splitCards(
@@ -25,11 +25,11 @@ export async function splitCards(
 		for (const [name, value] of answerFields(item)) form.fill(name, value, 'ai');
 		await offerAiTags(form, item);
 		if (index === 0) keepIdentity(form, original);
-		const customFields = Object.fromEntries(
-			Object.entries(item.custom_fields ?? {}).filter(([, v]) => v && v.trim())
-		);
+		const customFields = filledCustomFields(item);
 		cards.push({
 			id: crypto.randomUUID(),
+			// Deliberately split: never "Looks like card n" against its own siblings.
+			...(index > 0 ? { differentFrom: cards.map((c) => c.id) } : {}),
 			tileId: original.tileId,
 			form: form.snapshot(),
 			photoIds: [...original.photoIds],

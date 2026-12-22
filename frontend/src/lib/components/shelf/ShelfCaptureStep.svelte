@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Camera, Check, Ellipsis, Images, MapPin, Plus, Sparkles, X } from 'lucide-svelte';
-	import { entities } from '$lib/api/entities';
+	import { Camera, Check, Ellipsis, Images, MapPin, Plus, Search, X } from 'lucide-svelte';
 	import { getConfig } from '$lib/api/settings';
 	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
@@ -13,21 +12,12 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { addFiles, removeTilePhoto } from '$lib/shelf/capture';
+	import { splitNumber } from '$lib/shelf/review';
 	import { cardsOfTile } from '$lib/shelf/leftOut';
-	import { CaptureScan } from '$lib/shelf/captureScan.svelte';
-	import {
-		DEFAULT_LIMITS,
-		markTile,
-		pendingTiles,
-		photoCount,
-		removeTile,
-		setTileKind,
-		type CaptureLimits,
-	} from '$lib/shelf/tiles';
-	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
+	import { DEFAULT_LIMITS, pendingTiles, photoCount, type CaptureLimits } from '$lib/shelf/tiles';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
-	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+	import { shelfCapture } from '$lib/workflows/shelfCapture.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import TilePhoto from './TilePhoto.svelte';
 	import TilePrintTag from './TilePrintTag.svelte';
@@ -57,6 +47,8 @@
 	let photosOpen = $state(false);
 	let cameraInput = $state<HTMLInputElement | null>(null);
 	let galleryInput = $state<HTMLInputElement | null>(null);
+	/** Several gallery files into the open tile (its photos sheet). */
+	let tileGalleryInput = $state<HTMLInputElement | null>(null);
 	/** The tile a camera shot goes onto; null = a new tile. */
 	let target: string | null = null;
 
@@ -68,29 +60,7 @@
 	const menuFor = $derived(tiles.find((t) => t.id === menuTile) ?? null);
 	const photosFor = $derived(tiles.find((t) => t.id === photosTile) ?? null);
 
-	const capture = new CaptureScan({
-		lookups: {
-			get: (id) => entities.get(id),
-			holdersOf: (id) => entities.holdersOf(id),
-			nextTag: async () => {
-				await printerSettings.ensureLoaded();
-				return printerSettings.state?.next_tag_number ?? null;
-			},
-		},
-		record: () => shelfSession.record,
-		update: (change) => shelfSession.update(change),
-		setLocation: (id) => shelfSession.setLocation(id),
-		location: () => shelfSession.location,
-		pathOf: (id) => locationStore.pathOf(id),
-		notify: (message, undo) =>
-			showToast(
-				message,
-				'success',
-				UNDO_TOAST_MS,
-				undo ? { action: { label: 'Undo', run: undo } } : {}
-			),
-		warn: (message) => showToast(message, 'warning'),
-	});
+	const capture = shelfCapture.scan;
 	const notice = $derived(capture.notice);
 	const markedId = $derived(shelfSession.record?.marks.tile ?? null);
 
@@ -130,11 +100,7 @@
 	}
 
 	function toggleKind(id: string, kind: 'one' | 'several'): void {
-		let ok = true;
-		shelfSession.update((r) => {
-			ok = setTileKind(r, id, kind);
-		});
-		if (!ok) showToast('Remove the extra photos first: several things takes one photo.', 'warning');
+		shelfCapture.setKind(id, kind);
 		menuOpen = false;
 	}
 
@@ -146,6 +112,8 @@
 		photoId: string
 	) {
 		if (tile.analysed && shelfSession.record) {
+			// The photos sheet would sit over the question: close it first.
+			photosOpen = false;
 			dropAsk = { tileId: tile.id, cards: cardsOfTile(shelfSession.record, tile.id) };
 			return;
 		}
@@ -155,11 +123,7 @@
 	}
 
 	function dropTile(tileId: string): void {
-		let photos: string[] = [];
-		shelfSession.update((r) => {
-			photos = removeTile(r, tileId);
-		});
-		void shelfSession.removePhotos(photos);
+		shelfCapture.dropTile(tileId);
 		dropAsk = null;
 		photosOpen = false;
 	}
@@ -242,23 +206,33 @@
 							<Check size={14} aria-hidden="true" />
 						</span>
 					{/if}
-					{#if tile.number}
+					{#if tile.number || tile.photoIds.length > 1}
+						{@const number = tile.number ? splitNumber(tile.number) : null}
 						<span
-							class="absolute inset-x-0 bottom-0 bg-card-stock/90 px-sm py-xs text-center font-record text-call-number-lg text-ink"
-							>{tile.number}</span
+							class="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-xs"
 						>
+							{#if number}
+								<span
+									class="min-w-0 flex-1 bg-card-stock/90 px-sm py-xs text-center font-record text-ink"
+								>
+									{#if number.head}<span class="block text-caption text-ink-faded"
+											>{number.head}</span
+										>{/if}
+									<span class="block text-call-number-lg underline">{number.tail}</span>
+								</span>
+							{/if}
+							{#if tile.photoIds.length > 1}
+								<span class="m-xs ml-auto shrink-0 rounded-tag bg-oak-raised/90 px-sm text-caption"
+									>{tile.photoIds.length} photos</span
+								>
+							{/if}
+						</span>
 					{/if}
 				</button>
 				<span
 					class="pointer-events-none absolute left-xs top-xs rounded-tag bg-oak-raised/90 px-sm text-caption"
 					>{i + 1}</span
 				>
-				{#if tile.photoIds.length > 1}
-					<span
-						class="pointer-events-none absolute bottom-xs right-xs rounded-tag bg-oak-raised/90 px-sm text-caption"
-						>{tile.photoIds.length} photos</span
-					>
-				{/if}
 				{#if tile.kind === 'several'}
 					<span
 						class="pointer-events-none absolute left-xs top-1/2 rounded-tag bg-brass-wash px-sm text-caption text-brass-ink"
@@ -283,7 +257,7 @@
 						type="button"
 						class="flex w-full items-center justify-center border-t border-ruled-line py-sm text-label text-brass-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
 						aria-label="Send scans to tile {i + 1}"
-						onclick={() => shelfSession.update((r) => void markTile(r, tile.id))}
+						onclick={() => shelfCapture.markTile(tile.id)}
 					>
 						Send scans here
 					</button>
@@ -352,6 +326,14 @@
 		bind:this={galleryInput}
 		onchange={(e) => void onFiles(e, null)}
 	/>
+	<input
+		type="file"
+		accept={ACCEPT}
+		multiple
+		class="hidden"
+		bind:this={tileGalleryInput}
+		onchange={(e) => void onFiles(e, photosTile)}
+	/>
 
 	<div
 		class="bottom-nav-offset sticky z-30 -mx-gutter border-t border-card-edge bg-oak-raised px-gutter py-sm lg:bottom-0 lg:mx-0 lg:rounded-card lg:border"
@@ -363,7 +345,7 @@
 			loading={finding !== null}
 			onclick={onfind}
 		>
-			<Sparkles size={18} aria-hidden="true" />
+			<Search size={18} aria-hidden="true" />
 			{#if finding}
 				Reading tile {Math.min(finding.done + 1, finding.total)} of {finding.total}…
 			{:else}
@@ -385,7 +367,7 @@
 	taskLabel="Scanning a shelf"
 	currentId={shelfSession.location}
 	onpick={async (id) => {
-		await shelfSession.setLocation(id);
+		await shelfCapture.setLocation(id);
 		return true;
 	}}
 />
@@ -409,7 +391,12 @@
 
 <Sheet bind:open={photosOpen} title="Photos on this tile">
 	{#if photosFor}
-		<ul class="grid grid-cols-3 gap-sm">
+		{#if photosFor.kind === 'one' && !photosFor.analysed}
+			<Button variant="line" full disabled={full} onclick={() => tileGalleryInput?.click()}>
+				<Images size={14} aria-hidden="true" /> Add from gallery
+			</Button>
+		{/if}
+		<ul class="mt-sm grid grid-cols-3 gap-sm">
 			{#each photosFor.photoIds as photoId, j (photoId)}
 				<li class="relative aspect-square overflow-hidden rounded-card bg-oak-raised">
 					<TilePhoto load={() => shelfSession.photoBlob(photoId)} />

@@ -106,15 +106,13 @@ describe('ReviewScan', () => {
 		expect(notes).toEqual([]);
 	});
 
-	it('a rescan on the last card replaces with a toast old to new, and Undo puts it back', async () => {
-		const { scan, record, notes } = setup([card('a', { assetTag: '000-001' }), card('b')]);
+	it('with every card tagged a spare scan says so and changes nothing', async () => {
+		const { scan, record, notes, warns } = setup([card('a', { assetTag: '000-001' }), card('b')]);
 		await scan.onCode(asset('000-044'));
-		await scan.onCode(asset('000-045'));
-		expect(tagOf(record.cards[1]!)).toBe('000-045');
-		expect(notes[0]!.message).toBe('Card 2 tag: 000-044 → 000-045');
-		notes[0]!.undo!();
+		expect(await scan.onCode(asset('000-045'))).toBe(false);
 		expect(tagOf(record.cards[1]!)).toBe('000-044');
-		expect(record.marks.card).toBe('b');
+		expect(warns).toEqual(['All cards have a tag: open a card to change its tag']);
+		expect(notes).toEqual([]);
 	});
 
 	it('refuses zone numbers and numbers at or above the Next tag number', async () => {
@@ -175,7 +173,7 @@ describe('ReviewScan', () => {
 		await scan.onCode(gtin('4006381333931'));
 		await new Promise((r) => setTimeout(r));
 		await scan.onCode(gtin('5449000000996'));
-		expect(notes[0]!.message).toBe('Card 1 barcode: 4006381333931 → 5449000000996');
+		expect(notes[0]!.message).toBe('Card 1 product barcode: 4006381333931 → 5449000000996');
 		notes[0]!.undo!();
 		await new Promise((r) => setTimeout(r));
 		expect(record.cards[0]!.form.fields.barcode!.value).toBe('4006381333931');

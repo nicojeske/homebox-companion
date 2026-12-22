@@ -2,7 +2,7 @@
  * What Submit all reads off the session record (spec #46, #171), as plain data: which cards go
  * (all but the left-out ones), what blocks them, where each stands (waiting, added, failed, added
  * with photos left) and the words for the sticky bar. The runner (`shelfSubmit.svelte.ts`) acts
- * on these; the components only draw them. #177 and #178 add their blockers to `cardBlockers`.
+ * on these; the components only draw them.
  */
 import { existingOf, lookalikeOf, type DuplicateResults } from '$lib/shelf/duplicates';
 import { haveEntries, type HaveEntry } from '$lib/shelf/thisIsIt';
@@ -61,6 +61,8 @@ export interface SubmitState {
 	blockerKinds: BlockerKind[];
 	/** Every included card has its item. */
 	allAdded: boolean;
+	/** Done opens: every item exists and no card (included or "already have it") owes photos. */
+	finished: boolean;
 }
 
 /** `duplicates` is the lookalike answer (#178): a card that still looks like an earlier one blocks. */
@@ -78,21 +80,25 @@ export function submitState(
 		);
 	const have = haveEntries(record);
 	const blocked = waiting.filter((c) => blockersOf(c).length > 0);
+	const photoIssues = included.filter((c) => (c.submit?.photosLeft?.length ?? 0) > 0);
+	const havePhotoIssues = have.filter((e) => (e.card.submit?.photosLeft?.length ?? 0) > 0);
+	const allAdded =
+		included.length + have.length > 0 &&
+		waiting.length === 0 &&
+		have.every((e) => e.card.submit?.item);
 	const kinds = new Set(blocked.flatMap(blockersOf));
 	return {
 		included,
 		waiting,
 		failed: waiting.filter((c) => c.submit?.error),
-		photoIssues: included.filter((c) => (c.submit?.photosLeft?.length ?? 0) > 0),
+		photoIssues,
 		haveWaiting: have.filter((e) => !e.card.submit?.item),
 		haveFailed: have.filter((e) => !e.card.submit?.item && e.card.submit?.error),
-		havePhotoIssues: have.filter((e) => (e.card.submit?.photosLeft?.length ?? 0) > 0),
+		havePhotoIssues,
 		blocked,
 		blockerKinds: BLOCKER_ORDER.filter((k) => kinds.has(k)),
-		allAdded:
-			included.length + have.length > 0 &&
-			waiting.length === 0 &&
-			have.every((e) => e.card.submit?.item),
+		allAdded,
+		finished: allAdded && photoIssues.length === 0 && havePhotoIssues.length === 0,
 	};
 }
 

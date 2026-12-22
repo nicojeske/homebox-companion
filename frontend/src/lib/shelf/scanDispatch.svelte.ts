@@ -1,0 +1,95 @@
+/**
+ * What both shelf steps do with a scanned code, once (spec #46): Capture's tiles and Review's
+ * cards differ only in what a location, a number or a barcode lands on. This classifies the code
+ * (`shelfCode.ts`), keeps the block the last scan left (a tag held by an item, by another tile or
+ * card, or refused) with its Move buttons, and hands everything else to the step's `target`.
+ */
+import type { HolderRef } from '$lib/api/entities';
+import type { TaskOutcome } from '$lib/scan/router.svelte';
+import { classifyShelfCode, type ShelfCodeLookups } from '$lib/scan/shelfCode';
+import type { ScannedCode } from '$lib/utils/scanCode';
+
+export type ShelfScanNotice =
+	| { kind: 'held'; assetId: string; holder: HolderRef }
+	| { kind: 'heldInSession'; assetId: string; holderId: string; position: number }
+	| { kind: 'refused'; message: string };
+
+/** What a step puts a scanned code on: its tiles or its cards. */
+export interface ShelfScanTarget {
+	/** Words the blocks: "Already on tile 4" or "Already on card 4". */
+	noun: 'tile' | 'card';
+	lookups: Omit<ShelfCodeLookups, 'heldInSession'>;
+	/** The id of the tile or card, other than the marked one, that holds the number. */
+	heldByOther(assetId: string): string | null;
+	/** The 1-based place of a tile or card in its list. */
+	position(id: string): number;
+	location(locationId: string): TaskOutcome | Promise<TaskOutcome>;
+	barcode(gtin: string): TaskOutcome;
+	/** The number goes on the marked tile or card; `from` is the item it moves from (Move tag here). */
+	number(assetId: string, from: HolderRef | null): TaskOutcome;
+	/** Move here: the number leaves the other tile or card and goes on the marked one. */
+	moveHere(notice: Extract<ShelfScanNotice, { kind: 'heldInSession' }>): void;
+	warn(message: string): void;
+}
+
+export class ShelfScanDispatch {
+	#notice = $state<ShelfScanNotice | null>(null);
+
+	constructor(private readonly target: ShelfScanTarget) {}
+
+	/** Why the last tag did not go on: the block (with its buttons) or the refusal. */
+	get notice(): ShelfScanNotice | null {
+		return this.#notice;
+	}
+
+	clearNotice(): void {
+		this.#notice = null;
+	}
+
+	async onCode(code: ScannedCode): Promise<TaskOutcome> {
+		const { target } = this;
+		const found = await classifyShelfCode(code, {
+			...target.lookups,
+			heldInSession: (assetId) => target.heldByOther(assetId),
+		});
+		if ('notForTask' in found) return found;
+		switch (found.kind) {
+			case 'location':
+				return target.location(found.locationId);
+			case 'barcode':
+				return target.barcode(found.gtin);
+			case 'spare':
+				this.#notice = null;
+				return target.number(found.assetId, null);
+			case 'held':
+				this.#notice = { kind: 'held', assetId: found.assetId, holder: found.holder };
+				target.warn(`Already on ${found.holder.name}`);
+				return false;
+			case 'heldInSession': {
+				const position = target.position(found.holderId);
+				this.#notice = { ...found, position };
+				target.warn(`Already on ${target.noun} ${position}`);
+				return false;
+			}
+			case 'refused':
+				this.#notice = { kind: 'refused', message: found.message };
+				target.warn(found.message);
+				return false;
+		}
+	}
+
+	/** Move tag here: the blocked tag goes on the marked tile or card; the old holder changes on Submit all. */
+	moveTagHere(): void {
+		const notice = this.#notice;
+		if (notice?.kind !== 'held') return;
+		this.#notice = null;
+		this.target.number(notice.assetId, notice.holder);
+	}
+
+	moveHere(): void {
+		const notice = this.#notice;
+		if (notice?.kind !== 'heldInSession') return;
+		this.#notice = null;
+		this.target.moveHere(notice);
+	}
+}

@@ -160,6 +160,8 @@ export class ShelfAnalysis {
 			const answer = await this.deps.detect(files, {
 				singleItem: one,
 				quickAdd: one,
+				// Submit all uploads the tile's own photos: compressed copies would be thrown away.
+				compressedCopies: false,
 				extraInstructions: lookupContext(lookup),
 				signal,
 				timeout: AI_TIMEOUT_MS,

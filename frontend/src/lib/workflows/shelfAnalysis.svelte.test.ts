@@ -66,6 +66,7 @@ describe('ShelfAnalysis', () => {
 		expect(calls.find(([, o]) => !o.singleItem)?.[1]).toMatchObject({
 			singleItem: false,
 			quickAdd: false,
+			compressedCopies: false,
 		});
 	});
 

@@ -18,7 +18,8 @@
 	 * one raises the block (Open that item, Move tag here), a refused one says why and the field
 	 * stays as it was.
 	 */
-	let { add }: { add: Pick<FieldsSession, 'form' | 'assetTag' | 'printTag'> } = $props();
+	let { add }: { add: Pick<FieldsSession, 'form' | 'assetTag' | 'printTag' | 'writeWord'> } =
+		$props();
 
 	const form = $derived(add.form);
 	const field = $derived(form.field('assetTag'));
@@ -109,7 +110,9 @@
 				id="qa-assetTag-note"
 				class="flex flex-wrap items-center gap-sm pb-xs text-label text-ink-faded"
 			>
-				<span>· moves from <span class="font-semibold text-ink">{moveFrom.name}</span> on save</span
+				<span
+					>· moves from <span class="font-semibold text-ink">{moveFrom.name}</span> on {add.writeWord ??
+						'save'}</span
 				>
 				<Button variant="line" size="sm" onclick={() => form.setMoveFrom(null)}>Don't move</Button>
 			</p>

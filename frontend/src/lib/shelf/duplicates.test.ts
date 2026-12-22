@@ -11,7 +11,7 @@ import {
 	lookalikeOf,
 	reasonLine,
 	sameThing,
-	twoOfThem,
+	keepSeparate,
 } from './duplicates';
 import { leftOutRows, putBack } from './leftOut';
 import { addTile, setTileResult } from './tiles';
@@ -75,13 +75,13 @@ describe('lookalikeOf', () => {
 			reasons: ['name'],
 		});
 		expect(lookalikeCount(r, res)).toBe(1);
-		expect(reasonLine(['barcode', 'name'])).toBe('same barcode · similar name');
+		expect(reasonLine(['barcode', 'name'])).toBe('same product barcode · similar name');
 	});
 
 	it('is gone when the earlier card left the list or the pair was answered', () => {
 		const r = setup([['a'], ['b']]);
 		const res = { b: answer('b', 'a') };
-		twoOfThem(r, 'b', 'a');
+		keepSeparate(r, 'b', 'a');
 		expect(lookalikeOf(r, res, 'b')).toBeNull();
 		expect(lookalikeCount(r, res)).toBe(0);
 		const r2 = setup([['a'], ['b']]);
@@ -107,14 +107,14 @@ describe('same thing', () => {
 		expect(leftOutRows(r)[0].reason).toBe('same as card 1');
 	});
 
-	it('keeps the earlier card tag; the later tag stays with the left-out card (a spare)', () => {
+	it("keeps the earlier card tag; the later card's tag becomes a spare (the left-out card keeps none)", () => {
 		const r = setup([
 			['a', { assetTag: '001-001' }],
 			['b', { assetTag: '001-002' }],
 		]);
 		sameThing(r, 'b', 'a');
 		expect(r.cards[0].form.fields.assetTag.value).toBe('001-001');
-		expect(r.leftOut[0].card.form.fields.assetTag.value).toBe('001-002');
+		expect(r.leftOut[0].card.form.fields.assetTag.value).toBe('');
 	});
 
 	it('moves Move tag here with the number', () => {

@@ -69,4 +69,18 @@ describe('ShelfDuplicates', () => {
 		dup.watch([]);
 		expect(dup.results).toEqual({});
 	});
+
+	it('a failed check says so, and Retry asks again for the same cards', async () => {
+		const { check, dup } = make();
+		check.mockRejectedValueOnce(new Error('offline'));
+		dup.watch([card('a', 'Drill')]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(dup.failed).toBe(true);
+		dup.retry();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(check).toHaveBeenCalledTimes(2);
+		expect(check.mock.calls[1][0]).toEqual([card('a', 'Drill')]);
+		expect(dup.failed).toBe(false);
+		expect(Object.keys(dup.results)).toEqual(['a']);
+	});
 });

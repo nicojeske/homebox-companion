@@ -10,7 +10,7 @@
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { decideEntry, previousStep, shelfPath, stepOfPath } from '$lib/shelf/entry';
-	import { goToStep } from '$lib/shelf/navigate';
+	import { goToStep, startNewSession } from '$lib/shelf/navigate';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { locationStore } from '$lib/stores/locations.svelte';
@@ -30,7 +30,6 @@
 	let ready = $state(false);
 	/** The preset a way in named while a session was open: answered by Continue or Start new. */
 	let choicePreset = $state<string | null>(null);
-	let unregister: (() => void) | null = null;
 	let destroyed = false;
 
 	const routeStep = $derived(stepOfPath(page.url.pathname));
@@ -45,20 +44,12 @@
 			if (destroyed) return;
 			await enter();
 			if (destroyed) return;
-			// Never register after the page closed: a task left registered swallows every later scan.
-			unregister = scanRouter.registerTask({
-				label: 'Scanning a shelf',
-				handles: ['location', 'entity', 'asset', 'barcode'],
-				// The camera: omitted `openCamera` is the continuous full-screen camera.
-				onCode: (code, raw) => shelfScan.handle(stepOfPath(page.url.pathname), code, raw),
-			});
 			ready = true;
 		})();
 	});
 
 	onDestroy(() => {
 		destroyed = true;
-		unregister?.();
 		void shelfSession.flush();
 	});
 
@@ -68,7 +59,8 @@
 		const decision = decideEntry({
 			routeStep: step,
 			preset,
-			session: shelfSession.exists ? { step: shelfSession.step ?? 'location' } : null,
+			// A session with nothing in it (only a shelf) is no session: no choice, nothing to resume.
+			session: shelfSession.hasWork ? { step: shelfSession.step ?? 'location' } : null,
 		});
 		switch (decision.kind) {
 			case 'start':
@@ -89,6 +81,23 @@
 					await goToStep('location', { replace: true });
 		}
 	}
+
+	// The one scan task of the three steps. Done is no step: scans there are the app's own again.
+	// The effect's teardown unregisters, also when the page closes (a task left registered would
+	// swallow every later scan).
+	const onDone = $derived(/\/shelf\/done\/?$/.test(page.url.pathname));
+	$effect(() => {
+		if (!ready || onDone) return;
+		// Registering writes the router's task list: untracked, or this effect would depend on it.
+		return untrack(() =>
+			scanRouter.registerTask({
+				label: 'Scanning a shelf',
+				handles: ['location', 'entity', 'asset', 'barcode'],
+				// The camera: omitted `openCamera` is the continuous full-screen camera.
+				onCode: (code, raw) => shelfScan.handle(stepOfPath(page.url.pathname), code, raw),
+			})
+		);
+	});
 
 	// The URL leads when the browser's Back or a link moves it: the session follows. Not while the
 	// choice is open (the session's own step must survive until it is answered).
@@ -111,12 +120,10 @@
 
 	async function startNew(): Promise<void> {
 		const preset = choicePreset;
+		// The choice stays up until the new session stands: with it gone, the URL effect above
+		// would see no session and send the page back to Location.
+		await startNewSession(preset, routeStep === 'location');
 		choicePreset = null;
-		await shelfSession.discard();
-		if (preset && routeStep !== 'location') {
-			await shelfSession.start(preset, 'capture');
-			await goToStep('capture', { replace: true });
-		}
 	}
 
 	async function back(): Promise<void> {

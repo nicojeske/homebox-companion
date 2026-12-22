@@ -50,6 +50,11 @@ describe('splitCards', () => {
 		expect(cards[0].id).not.toBe('c2');
 	});
 
+	it('records the pieces as different things, so they are not flagged as lookalikes of each other', () => {
+		expect(cards[0].differentFrom).toBeUndefined();
+		expect(cards[1].differentFrom).toEqual([cards[0].id]);
+	});
+
 	it('keeps the tag number and barcode on the first card only, and the non-AI Tags on all', () => {
 		expect(cards[0].form.fields.assetTag.value).toBe('001-100');
 		expect(cards[0].form.fields.barcode.value).toBe('4006381333931');

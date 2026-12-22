@@ -11,23 +11,23 @@
  * photos and fields; one answer fills or replaces the fields not typed, several split the card)
  * work on `photos` and `form` (#174).
  *
- * Seams for later tickets: `scan` (#175 registers it as the task while the form is open),
- * `printTag` (#179), `barcode`'s match callback (#177 makes the card a likely duplicate).
+ * `scan` is what Review hands the codes to while the form is open; `printTag` reserves a number
+ * that shows on the card and is written at Submit all.
  */
 import { entities } from '$lib/api/entities';
 import { vision } from '$lib/api/vision';
 import type { FieldsSession } from '$lib/components/quick-add/fieldsSession';
 import { splitCards, replaceCard } from '$lib/shelf/cardSplit';
-import { answerFields } from '$lib/shelf/cards.svelte';
-import type { ShelfCardCrop, ShelfCardRecord } from '$lib/services/shelfSessionStore';
+import type { ShelfCardCrop, ShelfCardRecord, ShelfPlace } from '$lib/services/shelfSessionStore';
 import type { DetectedItem, MergeItem, ThumbnailTransform } from '$lib/types';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
+import { createLogger } from '$lib/utils/logger';
 import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { printerSettings } from './printerSettings.svelte';
-import { QuickAddAi, offerAiTags } from './quickAddAi.svelte';
+import { QuickAddAi, answerFields, filledCustomFields, offerAiTags } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm, type FieldName, type FormSnapshot } from './quickAddForm.svelte';
@@ -36,6 +36,8 @@ import { QuickAddPrintTag } from './quickAddPrintTag.svelte';
 import { QuickAddScan } from './quickAddScan.svelte';
 import { shelfSession, type ShelfSession } from './shelfSession.svelte';
 import { tagPrint } from './tagPrint.svelte';
+
+const log = createLogger({ prefix: 'ShelfCardForm' });
 
 /** How long Done waits for the open tag picker to hand over its Tags. */
 const TAGS_WAIT_MS = 3000;
@@ -46,7 +48,7 @@ export interface CardFormDeps {
 	/** What the card is about: a several-things card's AI runs get its name as context. */
 	kind: 'one' | 'several';
 	/** The shelf location: where a card whose Location was cleared goes back to. */
-	shelf(): { id: string; path: string } | null;
+	shelf(): ShelfPlace | null;
 	photos: {
 		load(id: string): Promise<Blob | null>;
 		add(blob: Blob): Promise<string>;
@@ -112,6 +114,9 @@ export class CardFormSession implements FieldsSession {
 		reprintLastAction: () => tagPrint.reprintLastAction(),
 		notify: (message, action) => showToast(message, 'success', UNDO_TOAST_MS, { action }),
 	});
+
+	/** The word the fields use for what writes the card: "moves from Drill on Submit all". */
+	readonly writeWord = 'Submit all';
 
 	private _ready = $state(false);
 	/** The session id of each File on the form. */
@@ -235,7 +240,13 @@ export class CardFormSession implements FieldsSession {
 	/** Store the photos the card now holds (new files into the blob store) and drop what it let go. */
 	private syncPhotos(): Promise<void> {
 		const run = ++this.syncRun;
-		this.syncing = this.syncing.then(() => this.runSync(run));
+		// One failed link must not wedge the chain: tell the person and let the next change run.
+		this.syncing = this.syncing
+			.then(() => this.runSync(run))
+			.catch((error) => {
+				log.error('Storing the card photos failed', error);
+				showToast("Couldn't save the photos on this device", 'error');
+			});
 		return this.syncing;
 	}
 
@@ -410,9 +421,7 @@ export class CardFormSession implements FieldsSession {
 	private async applyAnswer(item: DetectedItem & { suggested_tags?: string[] | null }) {
 		for (const [name, value] of answerFields(item)) this.form.correct(name, value);
 		await offerAiTags(this.form, item);
-		const custom = Object.fromEntries(
-			Object.entries(item.custom_fields ?? {}).filter(([, v]) => v && v.trim())
-		);
+		const custom = filledCustomFields(item);
 		if (Object.keys(custom).length > 0) {
 			this.deps.commit({ customFields: { ...this.deps.card.customFields, ...custom } });
 		}
@@ -423,11 +432,18 @@ export class CardFormSession implements FieldsSession {
 		if (known) return Promise.resolve(known);
 		let pending = this.adding.get(file);
 		if (!pending) {
-			pending = this.deps.photos.add(file).then((id) => {
-				this.ids.set(file, id);
-				this.adding.delete(file);
-				return id;
-			});
+			pending = this.deps.photos.add(file).then(
+				(id) => {
+					this.ids.set(file, id);
+					this.adding.delete(file);
+					return id;
+				},
+				(error) => {
+					// No id was made: a later change tries the file again.
+					this.adding.delete(file);
+					throw error;
+				}
+			);
 			this.adding.set(file, pending);
 		}
 		return pending;

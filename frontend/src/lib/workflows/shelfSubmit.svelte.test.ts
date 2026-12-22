@@ -153,6 +153,31 @@ describe('Submit all runner', () => {
 		expect(t.calls).toEqual([]);
 	});
 
+	it('an aborted run stops: the card it was on and the ones after it stay unmarked', async () => {
+		const t = setup([card('a', 'One'), card('b', 'Two'), card('c', 'Three')]);
+		const controller = new AbortController();
+		const quickAdd = t.deps.quickAdd;
+		const submit = new ShelfSubmit({
+			...t.deps,
+			quickAdd: async (body, signal) => {
+				if (body.name === 'Two') {
+					controller.abort();
+					throw new DOMException('aborted', 'AbortError');
+				}
+				return quickAdd(body, signal);
+			},
+		});
+
+		await expect(submit.run(controller.signal)).resolves.toBe('stopped');
+
+		expect(t.calls).toEqual(['create One']);
+		expect(t.record.cards.map((c) => c.submit?.item?.name ?? c.submit?.error ?? null)).toEqual([
+			'One',
+			null,
+			null,
+		]);
+	});
+
 	it('reports progress while it runs', async () => {
 		const t = setup([card('a', 'One'), card('b', 'Two')]);
 		const seen: (string | null)[] = [];

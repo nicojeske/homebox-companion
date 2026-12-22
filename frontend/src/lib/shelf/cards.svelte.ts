@@ -9,15 +9,16 @@
  * chip), the rest are "+ Tag" offers; the default Tag from field preferences is added last.
  */
 import type { BarcodeLookup } from '$lib/api/barcode';
-import type { ShelfCardRecord, ShelfTileRecord } from '$lib/services/shelfSessionStore';
+import type { ShelfCardRecord, ShelfPlace, ShelfTileRecord } from '$lib/services/shelfSessionStore';
 import type { DetectedItem } from '$lib/types';
 import type { TagLike } from '$lib/utils/tagMatch';
-import { QuickAddForm, type FieldName } from '$lib/workflows/quickAddForm.svelte';
+import { aiTagNames, answerFields, filledCustomFields } from '$lib/workflows/quickAddAi.svelte';
+import { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
 
 export interface CardContext {
 	tile: ShelfTileRecord;
 	/** The shelf the cards go to. */
-	location: { id: string; path: string };
+	location: ShelfPlace;
 	/** The tile barcode's lookup, when there was one (a hit also went to the AI as context). */
 	lookup: BarcodeLookup | null;
 	/** The Tags that exist in Homebox. */
@@ -28,22 +29,6 @@ export interface CardContext {
 
 export type DetectedWithTags = DetectedItem & { suggested_tags?: string[] | null };
 
-/** The answer's text fields, in the order they are applied (as Quick-add's AI does). */
-export function answerFields(item: DetectedItem): [FieldName, string][] {
-	const price = item.purchase_price;
-	return [
-		['name', item.name ?? ''],
-		['description', item.description ?? ''],
-		['quantity', item.quantity != null ? String(item.quantity) : ''],
-		['manufacturer', item.manufacturer ?? ''],
-		['model', item.model_number ?? ''],
-		['serial', item.serial_number ?? ''],
-		['price', price != null && price > 0 ? String(price) : ''],
-		['purchasedFrom', item.purchase_from ?? ''],
-		['notes', item.notes ?? ''],
-	];
-}
-
 export function buildCard(
 	item: DetectedWithTags,
 	{ tile, location, lookup, knownTags, defaultTag }: CardContext,
@@ -52,11 +37,7 @@ export function buildCard(
 	const form = new QuickAddForm();
 	form.setLocation(location, null);
 	for (const [name, value] of answerFields(item)) form.fill(name, value, 'ai');
-	const tagNames = [
-		...(item.tag_ids ?? []).flatMap((id) => knownTags.find((t) => t.id === id)?.name ?? []),
-		...(item.suggested_tags ?? []),
-	];
-	form.offerAiTags(tagNames, knownTags);
+	form.offerAiTags(aiTagNames(item, knownTags), knownTags);
 	if (defaultTag && !form.tags.some((t) => t.id === defaultTag.id)) {
 		form.setTags([...form.tags, defaultTag]);
 	}
@@ -64,9 +45,7 @@ export function buildCard(
 	if (lookup) form.applyLookup(lookup);
 	if (tile.number) form.set('assetTag', tile.number, null);
 	if (tile.moveFrom) form.setMoveFrom(tile.moveFrom);
-	const customFields = Object.fromEntries(
-		Object.entries(item.custom_fields ?? {}).filter(([, v]) => v && v.trim())
-	);
+	const customFields = filledCustomFields(item);
 	return {
 		id: crypto.randomUUID(),
 		tileId: tile.id,

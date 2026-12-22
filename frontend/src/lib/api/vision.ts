@@ -14,6 +14,8 @@ export interface DetectOptions {
 	additionalImages?: File[];
 	/** The Quick-add form's call: one item, no duplicate matching, no compressed copies. */
 	quickAdd?: boolean;
+	/** false: the server makes no compressed copies (the caller uploads its own photos). */
+	compressedCopies?: boolean;
 	/** Request timeout in milliseconds (default: the client's). */
 	timeout?: number;
 	signal?: AbortSignal;
@@ -69,6 +71,9 @@ export const vision = {
 		}
 		if (options.quickAdd) {
 			formData.append('quick_add', 'true');
+		}
+		if (options.compressedCopies === false) {
+			formData.append('compress_images', 'false');
 		}
 		if (options.extractExtendedFields !== undefined) {
 			formData.append('extract_extended_fields', String(options.extractExtendedFields));

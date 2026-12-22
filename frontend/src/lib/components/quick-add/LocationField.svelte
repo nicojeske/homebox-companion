@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ChevronRight, MapPin } from 'lucide-svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
-	import { FIELD_LABEL, FIELD_LINE, FOCUS_RING } from '$lib/components/partStyles';
+	import { FIELD_LABEL, FIELD_ROW, FOCUS_RING } from '$lib/components/partStyles';
 	import { device } from '$lib/stores/device.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import type { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
@@ -25,9 +25,7 @@
 	}
 </script>
 
-<div
-	class="{FIELD_LINE} min-h-touch content-start items-start border-b border-ruled-line py-xs lg:col-span-2"
->
+<div class="{FIELD_ROW} py-xs lg:col-span-2">
 	<span class={FIELD_LABEL}>Location</span>
 	<div class="flex min-w-0 flex-col">
 		<button

@@ -16,6 +16,8 @@ export interface QuickAddPhoto {
 export class QuickAddPhotos {
 	private _items = $state<QuickAddPhoto[]>([]);
 	private nextId = 0;
+	/** Each file `replace` put in, to the file it took the place of. */
+	private readonly replaced = new WeakMap<File, File>();
 	/** The draft's primary photo has not gone up yet (it failed, or nothing was uploaded). */
 	private _primaryPending = true;
 
@@ -64,8 +66,16 @@ export class QuickAddPhotos {
 		if (at < 0) return null;
 		revokeObjectUrl(this._items[at].file);
 		const photo = { id: `p${this.nextId++}`, file, failed: false };
+		this.replaced.set(file, this._items[at].file);
 		this._items[at] = photo;
 		return photo.id;
+	}
+
+	/** `file` took the place of `original`, by one `replace` or several in a row. */
+	isReplacementOf(file: File, original: File): boolean {
+		for (let from = this.replaced.get(file); from; from = this.replaced.get(from))
+			if (from === original) return true;
+		return false;
 	}
 
 	remove(id: string): void {

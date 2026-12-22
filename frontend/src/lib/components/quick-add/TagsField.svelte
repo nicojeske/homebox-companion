@@ -3,7 +3,7 @@
 	import {
 		DASHED_CHIP,
 		FIELD_LABEL,
-		FIELD_LINE,
+		FIELD_ROW,
 		FOCUS_RING,
 		TOUCH_HIT_AREA,
 	} from '$lib/components/partStyles';
@@ -28,9 +28,8 @@
 	let open = $state(false);
 	let offered = $state<string | undefined>(undefined);
 
+	/** A Tag a tapped offer is still creating joins the form after the picker answers (`takePickedTags`). */
 	function openPicker(name?: string): void {
-		// The picker starts from the Tags of now and would drop one still being created.
-		if (form.isCreatingTag()) return;
 		offered = name;
 		open = true;
 	}
@@ -48,7 +47,7 @@
 	});
 </script>
 
-<div class="{FIELD_LINE} min-h-touch items-start border-b border-ruled-line py-xs lg:col-span-2">
+<div class="{FIELD_ROW} py-xs lg:col-span-2">
 	<span class={FIELD_LABEL}>Tags</span>
 	{#if open}
 		<TagPicker
@@ -58,7 +57,7 @@
 			onsave={(ids) => {
 				// The picker made any new Tag in Homebox before it answered: the store knows its name.
 				const known = [...form.tags, ...tagStore.tags];
-				form.setTags(
+				form.takePickedTags(
 					ids.flatMap((id) => {
 						const tag = known.find((t) => t.id === id);
 						return tag ? [{ id, name: tag.name }] : [];
@@ -69,7 +68,7 @@
 			oncancel={() => (open = false)}
 		/>
 	{:else}
-		<div class="flex flex-col gap-xs">
+		<div class="flex min-w-0 flex-col gap-xs">
 			<button
 				type="button"
 				class="flex min-h-touch w-full min-w-0 items-center gap-sm rounded-tag text-left {FOCUS_RING}"
@@ -79,13 +78,13 @@
 				onclick={() => openPicker()}
 			>
 				{#if form.tags.length > 0}
-					<ul class="flex flex-wrap gap-xs" aria-label="Tags">
+					<ul class="flex min-w-0 flex-wrap gap-xs" aria-label="Tags">
 						{#each form.tags as tag (tag.id)}
 							<li
-								class="inline-flex items-center gap-xs rounded-tag border border-card-edge bg-oak-raised px-sm py-hairline text-label text-ink"
+								class="inline-flex min-w-0 max-w-full items-center gap-xs rounded-tag border border-card-edge bg-oak-raised px-sm py-hairline text-label text-ink"
 							>
-								<TagIcon size={12} class="text-ink-faded" />
-								{tag.name}
+								<TagIcon size={12} class="shrink-0 text-ink-faded" />
+								<span class="truncate">{tag.name}</span>
 								{#if form.isAiTag(tag.id)}<SourceChip source="ai" />{/if}
 							</li>
 						{/each}
@@ -95,21 +94,22 @@
 				{/if}
 			</button>
 			{#if form.tagOffers.length > 0}
-				<ul class="flex flex-wrap gap-xs" aria-label="Suggested tags">
+				<ul class="flex min-w-0 flex-wrap gap-xs" aria-label="Suggested tags">
 					{#each form.tagOffers as name (name)}
-						<li class="inline-flex items-center gap-xs">
+						<li class="inline-flex min-w-0 max-w-full items-center gap-xs">
 							<button
 								type="button"
-								class={DASHED_CHIP}
+								class="{DASHED_CHIP} min-w-0 max-w-full"
 								disabled={form.isCreatingTag(name)}
 								onclick={() => void acceptOffer(name)}
+								title={name}
 							>
-								<Plus size={14} />
-								{name}
+								<Plus size={14} class="shrink-0" />
+								<span class="truncate">{name}</span>
 							</button>
 							<button
 								type="button"
-								class="relative rounded-tag p-xs text-ink-pencil hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+								class="relative shrink-0 rounded-tag p-xs text-ink-pencil hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
 								onclick={() => form.dismissTagOffer(name)}
 								aria-label="Dismiss suggested tag {name}"
 							>

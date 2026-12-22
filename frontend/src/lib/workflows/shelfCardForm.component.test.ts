@@ -335,6 +335,51 @@ describe('CardFormSession: Crop', () => {
 		expect(session.cropped).toBe(false);
 		stop();
 	});
+
+	it('Crop & rotate on the crop keeps it a crop: Use whole photo still puts the shelf photo back', async () => {
+		const removed: string[][] = [];
+		const card = makeCard('Hinge', ['crop1', 'close']);
+		card.crop = {
+			originalId: 'shelf',
+			photoId: 'crop1',
+			transform: { scale: 1, rotation: 0, offsetX: 0, offsetY: 0, sourceImageIndex: 0 },
+		};
+		const { session, commits } = setup(
+			{
+				kind: 'several',
+				shelfPhotoId: 'shelf',
+				photos: {
+					load: async () => blob(),
+					add: async () => 'edited1',
+					remove: async (ids) => void removed.push(ids),
+					owns: (id) => id !== 'shelf' && id !== 'close',
+				},
+			},
+			card
+		);
+		await session.open();
+		const stop = session.watch();
+		// What PhotosField does when the Crop & rotate editor saves.
+		session.photos.replace(session.photos.items[0].id, file('crop-edited.jpg'));
+		flushSync();
+		await tick();
+		await tick();
+		expect(commits.findLast((c) => c.photoIds)?.photoIds).toEqual(['edited1', 'close']);
+		expect(commits.some((c) => c.crop === null)).toBe(false);
+		expect(commits.findLast((c) => c.crop)?.crop).toMatchObject({
+			originalId: 'shelf',
+			photoId: 'edited1',
+		});
+		expect(session.cropped).toBe(true);
+		await session.useWholePhoto();
+		flushSync();
+		await tick();
+		await tick();
+		expect(commits.findLast((c) => c.photoIds)?.photoIds).toEqual(['shelf', 'close']);
+		expect(session.cropped).toBe(false);
+		expect(removed.flat()).toEqual(['crop1', 'edited1']);
+		stop();
+	});
 });
 
 describe('CardFormSession: Tell the AI', () => {

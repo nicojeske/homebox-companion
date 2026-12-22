@@ -388,6 +388,45 @@ describe('QuickAddForm: AI Tags (#116)', () => {
 		expect(form.tagOffers).toEqual([]);
 	});
 
+	it('a dismissed offer stays away when the AI answers again, also after a draft restore', () => {
+		const form = new QuickAddForm();
+		form.offerAiTags(['Fineliner', 'Office'], []);
+		form.dismissTagOffer('Fineliner');
+		form.offerAiTags(['fine-liner', 'Desk'], known);
+		expect(form.tagOffers).toEqual(['Office', 'Desk']);
+		const restored = new QuickAddForm();
+		restored.restore(form.snapshot());
+		restored.offerAiTags(['Fineliner'], known);
+		expect(restored.tagOffers).toEqual(['Office', 'Desk']);
+		restored.reset();
+		restored.offerAiTags(['Fineliner'], known);
+		expect(restored.tagOffers).toEqual(['Fineliner']);
+	});
+
+	it('a dismissed name the AI matches to an existing Tag is not filled either', () => {
+		const form = new QuickAddForm();
+		form.setTags([{ id: 't2', name: 'Office' }]);
+		form.offerAiTags(['Pens'], known);
+		form.dismissTagOffer('Pens');
+		form.setTags([]);
+		form.offerAiTags(['Pens'], known);
+		expect(form.tags).toEqual([]);
+		expect(form.tagOffers).toEqual([]);
+	});
+
+	it('an offer added with one tap is not remembered as dismissed', async () => {
+		const form = new QuickAddForm();
+		form.offerAiTags(['Fineliner'], []);
+		const directory = {
+			fetch: async () => [],
+			create: async (name: string) => ({ id: 'n1', name }),
+		};
+		expect(await form.acceptTagOffer('Fineliner', directory)).toBe('added');
+		form.setTags([]);
+		form.offerAiTags(['Fineliner'], []);
+		expect(form.tagOffers).toEqual(['Fineliner']);
+	});
+
 	it('setTags drops the AI mark of a Tag taken out and offers that are now Tags', () => {
 		const form = new QuickAddForm();
 		form.offerAiTags(['Pens', 'Fineliner'], known);
@@ -501,6 +540,23 @@ describe('QuickAddForm: the open tag picker', () => {
 		form.setTagsEditing(false);
 		expect(await settled).toBe(true);
 		expect(form.tags).toEqual([{ id: 't1', name: 'Tools' }]);
+	});
+
+	it("takes the picker's Tags and keeps one a tapped offer added while it was open", () => {
+		const form = new QuickAddForm();
+		form.setTags([
+			{ id: 't1', name: 'Tools' },
+			{ id: 't2', name: 'Garage' },
+		]);
+		form.setTagsEditing(true);
+		form.offerAiTags(['Drills'], []);
+		form.setTags([...form.tags, { id: 'n1', name: 'Drills' }]);
+		form.takePickedTags([
+			{ id: 't1', name: 'Tools' },
+			{ id: 't3', name: 'Shed' },
+		]);
+		form.setTagsEditing(false);
+		expect(form.tags.map((t) => t.id)).toEqual(['t1', 't3', 'n1']);
 	});
 
 	it('gives up when the picker stays open', async () => {

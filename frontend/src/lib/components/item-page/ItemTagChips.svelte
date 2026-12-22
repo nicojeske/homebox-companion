@@ -3,7 +3,7 @@
 	import {
 		DASHED_CHIP,
 		FIELD_LABEL,
-		FIELD_LINE,
+		FIELD_ROW,
 		FOCUS_RING,
 		TOUCH_HIT_AREA,
 	} from '$lib/components/partStyles';
@@ -39,7 +39,7 @@
 	}
 </script>
 
-<div class="{FIELD_LINE} min-h-touch content-start items-start border-b border-ruled-line py-sm">
+<div class="{FIELD_ROW} py-sm">
 	<span class={FIELD_LABEL}>Tags</span>
 	{#if open}
 		<TagPicker
@@ -52,7 +52,7 @@
 			oncancel={() => itemDetailWorkflow.closeRow()}
 		/>
 	{:else}
-		<div class="flex flex-col gap-xs">
+		<div class="flex min-w-0 flex-col gap-xs">
 			<button
 				type="button"
 				class="group flex min-h-touch w-full min-w-0 items-center justify-between gap-sm rounded-tag text-left {FOCUS_RING}"
@@ -60,13 +60,13 @@
 				aria-label="Edit Tags: {tags.length > 0 ? tags.map((t) => t.name).join(', ') : 'none'}"
 			>
 				{#if tags.length > 0}
-					<ul class="flex flex-wrap gap-xs" aria-label="Tags">
+					<ul class="flex min-w-0 flex-wrap gap-xs" aria-label="Tags">
 						{#each tags as tag (tag.id)}
 							<li
-								class="inline-flex items-center gap-xs rounded-tag border border-card-edge bg-oak-raised px-sm py-hairline text-label text-ink"
+								class="inline-flex min-w-0 max-w-full items-center gap-xs rounded-tag border border-card-edge bg-oak-raised px-sm py-hairline text-label text-ink"
 							>
-								<TagIcon size={12} class="text-ink-faded" />
-								{tag.name}
+								<TagIcon size={12} class="shrink-0 text-ink-faded" />
+								<span class="truncate">{tag.name}</span>
 							</li>
 						{/each}
 					</ul>
@@ -76,17 +76,22 @@
 				<EditPencil />
 			</button>
 			{#if suggestions.length > 0}
-				<ul class="flex flex-wrap gap-xs" aria-label="Suggested tags">
+				<ul class="flex min-w-0 flex-wrap gap-xs" aria-label="Suggested tags">
 					{#each suggestions as name (name)}
-						<li class="inline-flex items-center gap-xs">
-							<button type="button" class={DASHED_CHIP} onclick={() => openPicker(name)}>
-								<Plus size={14} />
-								{name}
+						<li class="inline-flex min-w-0 max-w-full items-center gap-xs">
+							<button
+								type="button"
+								class="{DASHED_CHIP} min-w-0 max-w-full"
+								onclick={() => openPicker(name)}
+								title={name}
+							>
+								<Plus size={14} class="shrink-0" />
+								<span class="truncate">{name}</span>
 							</button>
 							{#if ondismiss}
 								<button
 									type="button"
-									class="relative rounded-tag p-xs text-ink-pencil hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+									class="relative shrink-0 rounded-tag p-xs text-ink-pencil hover:text-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
 									onclick={() => ondismiss(name)}
 									aria-label="Dismiss suggested tag {name}"
 								>

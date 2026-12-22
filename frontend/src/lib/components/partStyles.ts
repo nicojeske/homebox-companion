@@ -33,5 +33,10 @@ export type PartIcon = typeof import('lucide-svelte').Package;
  * column from 1024px. Used by the Quick-add form and the item page Details.
  */
 export const FIELD_LINE = 'grid grid-cols-1 lg:grid-cols-[120px_minmax(0,1fr)] lg:gap-x-0';
+/**
+ * A FIELD_LINE as a ruled row (Quick-add fields, the item page Details and Tags): at least 44px,
+ * label and value top-aligned, a rule below. The caller adds its vertical padding and column span.
+ */
+export const FIELD_ROW = `${FIELD_LINE} min-h-touch content-start items-start border-b border-ruled-line`;
 /** The label of a FIELD_LINE: tight above the value on the phone, aligned to the input from 1024px. */
 export const FIELD_LABEL = 'pt-xs text-label text-ink-faded lg:pt-md';

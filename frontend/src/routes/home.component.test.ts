@@ -197,19 +197,19 @@ describe('Home section order', () => {
 		expect(before(attention, shortcuts)).toBe(true);
 	});
 
-	it('from 1024px keeps Search, Needs attention and Shortcuts on the left and Recently added on the right', async () => {
+	it('from 1024px keeps Search, Needs attention and Shortcuts on the left and Recently added on the right, in CSS only', async () => {
 		setDevice('touch');
-		mocks.device.isWide = true;
-		const { container } = render(Home);
+		render(Home);
 		await screen.findByRole('link', { name: /Resume draft/ });
-		const [left, right] = Array.from(container.querySelectorAll(':scope > div > div'));
-		expect(left).toBeDefined();
-		expect(right).toBeDefined();
-		expect(left.contains(screen.getByLabelText('Search the catalogue'))).toBe(true);
-		expect(left.contains(screen.getByText('Needs attention'))).toBe(true);
-		expect(left.contains(screen.getByText('Shortcuts'))).toBe(true);
-		expect(right.contains(screen.getByText('Recently added'))).toBe(true);
-		expect(right.contains(screen.getByText('Needs attention'))).toBe(false);
-		mocks.device.isWide = false;
+		// The block (a direct child of the page grid) holding an element.
+		const block = (el: Element) => el.closest('.lg\\:grid > div')!;
+		const right = block(screen.getByText('Recently added'));
+		expect(right).toHaveClass('lg:col-start-2', 'lg:row-start-1', 'lg:row-span-5');
+		for (const el of [
+			screen.getByLabelText('Search the catalogue'),
+			screen.getByText('Needs attention'),
+			screen.getByText('Shortcuts'),
+		])
+			expect(block(el)).toHaveClass('lg:col-start-1');
 	});
 });

@@ -5,6 +5,7 @@
  */
 import type { LocationOverviewEntry } from '$lib/api/locations';
 import { browserStorage } from '$lib/utils/browserStorage';
+import { loadIds, recordId } from './idList';
 
 export const RECENT_PLACES_KEY = 'hbc.recentPlaces';
 export const RECENT_PLACES_MAX = 6;
@@ -20,13 +21,7 @@ export interface RecentPlace {
 }
 
 export function loadRecentPlaces(storage: Storage | null = browserStorage()): string[] {
-	try {
-		const parsed: unknown = JSON.parse(storage?.getItem(RECENT_PLACES_KEY) ?? '[]');
-		if (!Array.isArray(parsed)) return [];
-		return parsed.filter((id): id is string => typeof id === 'string').slice(0, RECENT_PLACES_MAX);
-	} catch {
-		return [];
-	}
+	return loadIds(RECENT_PLACES_KEY, RECENT_PLACES_MAX, storage);
 }
 
 /** Record that a location page was opened: it goes to the front, once. */
@@ -34,16 +29,7 @@ export function recordRecentPlace(
 	id: string,
 	storage: Storage | null = browserStorage()
 ): string[] {
-	const next = [id, ...loadRecentPlaces(storage).filter((x) => x !== id)].slice(
-		0,
-		RECENT_PLACES_MAX
-	);
-	try {
-		storage?.setItem(RECENT_PLACES_KEY, JSON.stringify(next));
-	} catch {
-		// Storage full or blocked: Recent places is a convenience.
-	}
-	return next;
+	return recordId(RECENT_PLACES_KEY, RECENT_PLACES_MAX, id, storage);
 }
 
 /** The stored ids as cards, in visit order, leaving out ids the overview does not have. */

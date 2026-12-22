@@ -53,7 +53,7 @@ A Homebox category name put on items to group them across locations (Electronics
 _Avoid_: Label, category, Homebox tag
 
 **Tag picker**:
-The one control for choosing an item's **Tags**: type to find an existing **Tag**, create a new one (with a warning when it nearly matches one), or pick a recent one.
+The one control for choosing an item's **Tags**: type to find an existing **Tag**, create a new one (with a warning when it nearly matches one), or pick a recent or most used one.
 _Avoid_: Tag selector, label picker
 
 **Room**:
@@ -107,7 +107,7 @@ One thing found on **Review**: a **Quick-add**-shaped form (name, fields, **Tags
 _Avoid_: Row, result, draft item
 
 **Marked tile / marked card**:
-The tile (on **Capture**) or card (on **Review**) the next scanned code goes to, drawn with a brass mark; **Print n** and scans move it on.
+The tile (on **Capture**) or card (on **Review**) the next scanned code goes to, drawn with a brass mark; **Print n** and scans move it on. Any card can be marked, tagged or not; a scanned tag never replaces a card's own.
 _Avoid_: Selected, active
 
 **Left out**:

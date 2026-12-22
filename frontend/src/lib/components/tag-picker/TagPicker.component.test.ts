@@ -93,11 +93,11 @@ describe('TagPicker', () => {
 		expect(onsave).not.toHaveBeenCalled();
 	});
 
-	it('with every recent Tag already a chip, does not claim there are none', async () => {
+	it('with every recent Tag already a chip, offers the others', async () => {
 		localStorage.setItem(RECENT_TAGS_KEY, JSON.stringify([EXISTING[1]]));
 		await open();
 		expect(screen.queryByText(/No recent tags yet/)).not.toBeInTheDocument();
-		expect(screen.getByText('Every recent tag is on. Type to search.')).toBeInTheDocument();
+		expect(screen.getByRole('option', { name: 'Power-Tools' })).toBeInTheDocument();
 	});
 
 	it('shows Recent Tags with an empty box, and records the picked ones on save', async () => {
@@ -108,6 +108,72 @@ describe('TagPicker', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Save tags' }));
 		expect(onsave).toHaveBeenCalledWith(['t1']);
 		expect(JSON.parse(localStorage.getItem(RECENT_TAGS_KEY)!)).toEqual([EXISTING[0]]);
+	});
+
+	it('on a new device shows Most used, by number of items', async () => {
+		mocks.list.mockResolvedValue([
+			{ id: 't1', name: 'Power-Tools', itemCount: 2 },
+			{ id: 't2', name: 'Kitchen', itemCount: 9 },
+			{ id: 't3', name: 'Garden', itemCount: 5 },
+		]);
+		await open([]);
+		expect(screen.getByText('Most used')).toBeInTheDocument();
+		expect(screen.queryByText('Recent')).not.toBeInTheDocument();
+		expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual([
+			'Kitchen',
+			'Garden',
+			'Power-Tools',
+		]);
+	});
+
+	it('fills Recent up to 8 with Most used, no Tag twice and no chosen one', async () => {
+		const all = Array.from({ length: 12 }, (_, i) => ({
+			id: `t${i}`,
+			name: `Tag ${String(i).padStart(2, '0')}`,
+			itemCount: 100 - i,
+		}));
+		mocks.list.mockResolvedValue(all);
+		localStorage.setItem(RECENT_TAGS_KEY, JSON.stringify([all[5], all[1]]));
+		await open([all[0]]);
+		expect(screen.getByText('Recent')).toBeInTheDocument();
+		expect(screen.getByText('Most used')).toBeInTheDocument();
+		expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual([
+			'Tag 05',
+			'Tag 01',
+			'Tag 02',
+			'Tag 03',
+			'Tag 04',
+			'Tag 06',
+			'Tag 07',
+			'Tag 08',
+		]);
+	});
+
+	it('shows a recent Tag under its current name', async () => {
+		localStorage.setItem(RECENT_TAGS_KEY, JSON.stringify([{ id: 't1', name: 'Old name' }]));
+		await open([]);
+		expect(screen.getByRole('option', { name: 'Power-Tools' })).toBeInTheDocument();
+	});
+
+	it('says there are no recent tags only when there are no tags at all', async () => {
+		mocks.list.mockResolvedValue([]);
+		await open([]);
+		expect(screen.getByText('No recent tags yet. Type to search.')).toBeInTheDocument();
+	});
+
+	it('says so when every tag is already chosen', async () => {
+		await open(EXISTING);
+		expect(screen.queryByText(/No recent tags yet/)).not.toBeInTheDocument();
+		expect(screen.getByText('Every tag is on. Type to search.')).toBeInTheDocument();
+	});
+
+	it('shows the keyboard hint only on a mouse device', async () => {
+		await open();
+		expect(screen.queryByText(/Esc cancels/)).not.toBeInTheDocument();
+		device.isMouse = true;
+		render(TagPicker, { selected: [], onsave: vi.fn(), oncancel: vi.fn() });
+		expect(screen.getByText('Enter adds · Backspace removes · Esc cancels')).toBeInTheDocument();
+		device.isMouse = false;
 	});
 
 	it('removes the last chip with Backspace in an empty box', async () => {

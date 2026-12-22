@@ -7,6 +7,8 @@
 export interface TagLike {
 	id: string;
 	name: string;
+	/** Items carrying it, from the tag list. */
+	itemCount?: number;
 }
 
 /** Longest Edit distance that still counts as "close" and the shortest name it applies to. */
@@ -91,14 +93,39 @@ export function resolveTagName(typed: string, tags: readonly TagLike[]): TagReso
 
 /** One row of the picker's list. */
 export type TagRow =
-	| { kind: 'tag'; tag: TagLike }
+	/** `group`: the heading it stands under while the box is empty. */
+	| { kind: 'tag'; tag: TagLike; group?: 'Recent' | 'Most used' }
 	| { kind: 'create'; name: string; nearDuplicates: TagLike[] };
+
+/** How many Tags an empty box offers. */
+const EMPTY_BOX_ROWS = 8;
+
+/** Recent first, then the Tags on the most items, up to 8 in all; no Tag twice. */
+function emptyBoxRows(
+	tags: readonly TagLike[],
+	available: readonly TagLike[],
+	recent: readonly TagLike[]
+): TagRow[] {
+	const byId = new Map(available.map((tag) => [tag.id, tag]));
+	const rows: TagRow[] = [];
+	const add = (tag: TagLike, group: 'Recent' | 'Most used') => {
+		if (rows.length < EMPTY_BOX_ROWS && byId.delete(tag.id)) rows.push({ kind: 'tag', tag, group });
+	};
+	for (const { id } of recent) {
+		const tag = tags.find((t) => t.id === id);
+		if (tag) add(tag, 'Recent');
+	}
+	[...available]
+		.sort((x, y) => (y.itemCount ?? 0) - (x.itemCount ?? 0) || x.name.localeCompare(y.name))
+		.forEach((tag) => add(tag, 'Most used'));
+	return rows;
+}
 
 /**
  * The rows for what is typed, top row first (Enter picks it). Tags already chosen are left out.
  * A normalised match comes first; then Tags whose name contains the text (case-insensitive) or is
  * close to it; the Create row last, only when nothing matched by normalising. With an empty box
- * the rows are `recent`.
+ * the rows are `recent`, then the most used Tags.
  */
 export function pickerRows(
 	typed: string,
@@ -107,11 +134,7 @@ export function pickerRows(
 	recent: readonly TagLike[]
 ): TagRow[] {
 	const available = tags.filter((tag) => !selectedIds.has(tag.id));
-	if (!typed.trim()) {
-		return recent
-			.filter((tag) => !selectedIds.has(tag.id) && tags.some((t) => t.id === tag.id))
-			.map((tag) => ({ kind: 'tag', tag }));
-	}
+	if (!typed.trim()) return emptyBoxRows(tags, available, recent);
 	const resolution = resolveTagName(typed, tags);
 	const rows: TagRow[] = [];
 	const seen = new Set<string>();

@@ -42,6 +42,8 @@ export interface Tag {
 	name: string;
 	description?: string;
 	color?: string;
+	/** Items carrying it (`GET /tags`; absent on a Tag just created). */
+	itemCount?: number;
 }
 
 /** Core item fields shared across all item types */

@@ -1,5 +1,6 @@
 """Tags API routes."""
 
+from collections import Counter
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,13 +19,18 @@ router = APIRouter()
 async def get_tags(
     token: Annotated[str, Depends(get_token)],
     client: Annotated[HomeboxClient, Depends(get_client)],
+    index: Annotated[SearchIndex, Depends(get_search_index)],
 ) -> list[dict[str, Any]]:
-    """Fetch all available tags.
+    """Fetch all available tags, each with ``itemCount``: the items carrying the Tag itself, Gone
+    ones too, from the search index (0 for all of them before its first build).
 
     Exceptions (HomeboxAuthError, RuntimeError) are handled by
     the centralized domain_error_handler in app.py.
     """
-    return await client.list_tags(token)
+    index.ensure_fresh(client, token)
+    tags = await client.list_tags(token)
+    counts = Counter(tag_id for item in index.items.values() for tag_id in item.tag_ids)
+    return [{**tag, "itemCount": counts[tag["id"]]} for tag in tags]
 
 
 @router.post("/tags")

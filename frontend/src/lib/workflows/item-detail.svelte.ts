@@ -23,6 +23,8 @@ import {
 } from '$lib/api/settings';
 import { dismissToast, showToast } from '$lib/stores/ui.svelte';
 import { changeItemState, refreshAfterItemWrite } from '$lib/services/itemStateChange';
+import { recordRecentTags } from '$lib/utils/recentTags';
+import { tagStore } from '$lib/stores/tags.svelte';
 import { createLogger } from '$lib/utils/logger';
 import { itemRow, rowChange } from '$lib/utils/itemRows';
 import {
@@ -324,6 +326,8 @@ export class ItemDetailWorkflow {
 			this._rowError = null;
 			try {
 				await itemsApi.update(item.id, { tagIds: ids });
+				const added = ids.filter((id) => !before.includes(id));
+				recordRecentTags(added.map((id) => ({ id, name: tagStore.getTagName(id) ?? '' })));
 			} catch (error) {
 				log.error('Failed to save tags', error);
 				this._rowError = 'Could not save. Try again.';

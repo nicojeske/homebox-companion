@@ -1,6 +1,7 @@
 /**
- * The Tags last picked on this device (spec #40, Tag picker: "Recent"), newest first, at most 8,
- * kept in localStorage.
+ * The Tags last saved on an item or picked on this device (spec #40, Tag picker: "Recent"), newest
+ * first, at most 8, kept in localStorage. Every path that saves an item's Tags records them here
+ * (`recordRecentTags`). The picker shows each under its current name, so only the id has to be right.
  */
 import { browserStorage } from './browserStorage';
 import type { TagLike } from './tagMatch';
@@ -33,7 +34,7 @@ export function loadRecentTags(storage: Storage | null = browserStorage()): TagL
 	}
 }
 
-/** Record Tags just picked (in pick order: the last one is the newest). */
+/** Record Tags just saved or picked (in pick order: the last one is the newest). */
 export function recordRecentTags(
 	picked: readonly TagLike[],
 	storage: Storage | null = browserStorage()

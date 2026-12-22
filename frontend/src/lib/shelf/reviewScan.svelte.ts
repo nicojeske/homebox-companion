@@ -3,7 +3,8 @@
  * the task table says. The target is the marked card ("Next scan goes here", `cardMark.ts`):
  *
  * - **Location code**: sets the card's location (toast with Undo).
- * - **Spare asset tag**: sets the card's number and moves the mark to the next untagged card.
+ * - **Spare asset tag**: sets the card's number and moves the mark to the next untagged card. A
+ *   marked card that has a tag keeps it (change it in the card's form).
  * - **Tag held by an item**: blocked (`notice`: Open that item, Move tag here; the old holder
  *   changes on Submit all). **Held by another card**: "Already on card 4 · Move here".
  * - **Refused tags**: Scanning everywhere's words.
@@ -27,7 +28,7 @@ import type { ShelfCodeLookups } from '$lib/scan/shelfCode';
 import type { ShelfCardRecord, ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
 import type { ScannedCode } from '$lib/utils/scanCode';
-import { advanceMark, markedCardId } from './cardMark';
+import { advanceMark, cardNumber, markedCardId } from './cardMark';
 import { ShelfScanDispatch, type ShelfScanNotice } from './scanDispatch.svelte';
 
 export type ReviewNotice = ShelfScanNotice;
@@ -95,7 +96,7 @@ export class ReviewScan {
 
 	#moveHere(notice: Extract<ReviewNotice, { kind: 'heldInSession' }>): void {
 		const marked = this.#markedId();
-		if (!marked) return;
+		if (!marked || this.#keepsTag(marked)) return;
 		const saved = [this.#save(marked), this.#save(notice.holderId)];
 		const from = this.#position(notice.holderId);
 		let moveFrom: HolderRef | null = null;
@@ -168,10 +169,21 @@ export class ReviewScan {
 		});
 	}
 
+	/** A scan never replaces a card's tag: true, with a toast, when the card has one. */
+	#keepsTag(cardId: string): boolean {
+		const card = this.#cards().find((c) => c.id === cardId);
+		if (!card || !cardNumber(card)) return false;
+		this.deps.warn(`Card ${this.#position(cardId)} already has a tag: open the card to change it`);
+		return true;
+	}
+
 	/** The marked card, or a toast and a failed scan when there is none. */
 	#needMarked(): string | null {
 		const marked = this.#markedId();
-		if (!marked) this.deps.warn('Nothing to scan onto: the list has no cards');
+		if (!marked) {
+			const why = this.#cards().length ? 'every card is added' : 'the list has no cards';
+			this.deps.warn(`Nothing to scan onto: ${why}`);
+		}
 		return marked;
 	}
 
@@ -194,20 +206,23 @@ export class ReviewScan {
 	#number(assetId: string, from: HolderRef | null = null): TaskOutcome {
 		const id = this.#needMarked();
 		if (!id) return false;
-		const before = this.#cards()
-			.find((c) => c.id === id)
-			?.form.fields.assetTag.value.trim();
-		// A marked card that already has a tag means every card has one: no silent replace.
-		if (before) {
-			this.deps.warn('All cards have a tag: open a card to change its tag');
-			return false;
+		const card = this.#cards().find((c) => c.id === id);
+		const already = !!card && cardNumber(card) === assetId;
+		if (!already && this.#keepsTag(id)) return false;
+		const done: ScanResult = {
+			tone: 'ok',
+			text: `Tag ${assetId} set on card ${this.#position(id)}`,
+		};
+		if (already) {
+			this.deps.show(done);
+			return true;
 		}
 		this.#edit(id, (form) => {
 			form.set('assetTag', assetId, 'scan');
 			form.setMoveFrom(from);
 		});
 		this.deps.update((r) => advanceMark(r, id));
-		this.deps.show({ tone: 'ok', text: `Tag ${assetId} set on card ${this.#position(id)}` });
+		this.deps.show(done);
 		return true;
 	}
 

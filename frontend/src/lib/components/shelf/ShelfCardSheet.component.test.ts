@@ -119,7 +119,9 @@ describe('the card form sheet', () => {
 
 	it('runs the photo AI when a photo is added and stores the close-up in the session', async () => {
 		await openCard();
-		const input = screen.getByTestId('photo-input');
+		const input = screen
+			.getByTestId('photo-column')
+			.querySelector<HTMLInputElement>('input[type=file][multiple]')!;
 		await fireEvent.change(input, {
 			target: { files: [new File(['z'], 'close.jpg', { type: 'image/jpeg' })] },
 		});

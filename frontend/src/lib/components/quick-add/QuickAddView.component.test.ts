@@ -463,8 +463,10 @@ describe('QuickAddView: This is it', () => {
 
 const jpeg = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
 
+/** Choose files with the photo column's add control (Gallery on touch, the file picker on mouse). */
 async function choose(files: File[]) {
-	await fireEvent.change(screen.getByTestId('photo-input'), { target: { files } });
+	const input = screen.getByTestId('photo-column').querySelector('input[type=file][multiple]')!;
+	await fireEvent.change(input, { target: { files } });
 }
 
 function saveOk() {
@@ -476,20 +478,26 @@ function saveOk() {
 }
 
 describe('QuickAddView: photos', () => {
-	it('phone: shows chosen photos with the first primary, ending in a Photo tile', async () => {
+	it('phone: shows chosen photos big, the first primary, the strip ending in the add tile', async () => {
 		setup();
-		expect(screen.getByRole('button', { name: /Photo/ })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Add a photo' })).toBeInTheDocument();
 		await choose([jpeg('a.jpg'), jpeg('b.jpg')]);
-		expect(screen.getByRole('button', { name: /^Primary photo 1/ })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: /^Make photo 2/ })).toBeInTheDocument();
+		expect(screen.getByRole('img', { name: 'Photo 1 (a.jpg)' })).toBeInTheDocument();
+		expect(
+			screen.getByRole('button', { name: 'Show photo 1 (a.jpg), primary' })
+		).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Show photo 2 (b.jpg)' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Add a photo' })).toBeInTheDocument();
 	});
 
-	it('tapping a thumbnail makes it primary; the remove button removes it', async () => {
+	it('tapping a thumbnail shows it big; Make primary and Remove act on it', async () => {
 		setup();
 		await choose([jpeg('a.jpg'), jpeg('b.jpg')]);
-		await fireEvent.click(screen.getByRole('button', { name: /^Make photo 2 \(b.jpg\)/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Show photo 2 (b.jpg)' }));
+		expect(add.photos.primary?.file.name).toBe('a.jpg');
+		await fireEvent.click(screen.getByRole('button', { name: 'Make primary' }));
 		expect(add.photos.primary?.file.name).toBe('b.jpg');
-		await fireEvent.click(screen.getByRole('button', { name: /^Remove photo 1 \(b.jpg\)/ }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove photo 1 (b.jpg)' }));
 		expect(add.photos.items.map((p) => p.file.name)).toEqual(['a.jpg']);
 	});
 

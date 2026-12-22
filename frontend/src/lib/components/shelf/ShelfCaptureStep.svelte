@@ -112,6 +112,8 @@
 		photoId: string
 	) {
 		if (tile.analysed && shelfSession.record) {
+			// The photos sheet would sit over the question: close it first.
+			photosOpen = false;
 			dropAsk = { tileId: tile.id, cards: cardsOfTile(shelfSession.record, tile.id) };
 			return;
 		}

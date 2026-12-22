@@ -88,12 +88,15 @@
 	const onDone = $derived(/\/shelf\/done\/?$/.test(page.url.pathname));
 	$effect(() => {
 		if (!ready || onDone) return;
-		return scanRouter.registerTask({
-			label: 'Scanning a shelf',
-			handles: ['location', 'entity', 'asset', 'barcode'],
-			// The camera: omitted `openCamera` is the continuous full-screen camera.
-			onCode: (code, raw) => shelfScan.handle(stepOfPath(page.url.pathname), code, raw),
-		});
+		// Registering writes the router's task list: untracked, or this effect would depend on it.
+		return untrack(() =>
+			scanRouter.registerTask({
+				label: 'Scanning a shelf',
+				handles: ['location', 'entity', 'asset', 'barcode'],
+				// The camera: omitted `openCamera` is the continuous full-screen camera.
+				onCode: (code, raw) => shelfScan.handle(stepOfPath(page.url.pathname), code, raw),
+			})
+		);
 	});
 
 	// The URL leads when the browser's Back or a link moves it: the session follows. Not while the

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { BarcodeLookup } from '$lib/api/barcode';
-	import { canLookUpAgain } from '$lib/scan/barcodeResult';
+	import { canLookUpAgain, noProductLine } from '$lib/scan/barcodeResult';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 
 	/**
@@ -18,13 +18,6 @@
 	let { lookup, loading = false, onagain }: Props = $props();
 
 	const product = $derived(lookup.status === 'hit' ? lookup.product : null);
-	const words = $derived(
-		lookup.status === 'limit_reached'
-			? 'Lookup limit reached for today'
-			: lookup.status === 'error'
-				? 'Lookup is not available right now'
-				: 'Lookup found nothing'
-	);
 </script>
 
 <section
@@ -50,7 +43,7 @@
 			<p class="m-0 text-slip font-semibold">{product.title}</p>
 			{#if product.brand}<p class="m-0 text-label text-ink-faded">{product.brand}</p>{/if}
 		{:else}
-			<p class="m-0 text-label">{words}</p>
+			<p class="m-0 text-label">{noProductLine(lookup)}</p>
 		{/if}
 		{#if loading}
 			<p class="m-0 text-label text-ink-faded">Looking up…</p>

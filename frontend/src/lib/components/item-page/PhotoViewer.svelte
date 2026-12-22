@@ -142,70 +142,70 @@
 				<Loader message="Loading photo…" />
 			{/if}
 		</div>
-		<div
-			class="pb-safe flex items-center justify-center gap-section border-t border-card-edge p-sm"
-		>
-			{#if photos.length > 1}
+		<div class="pb-safe border-t border-card-edge">
+			<div class="flex items-center justify-center gap-section p-sm">
+				{#if photos.length > 1}
+					<button
+						type="button"
+						class="btn-icon-touch"
+						onclick={() => step(-1)}
+						aria-label="Previous photo"
+					>
+						<ChevronLeft size={22} />
+					</button>
+				{/if}
+				{#if !viewing.primary}
+					<button
+						type="button"
+						class="btn-icon-touch disabled:cursor-not-allowed disabled:opacity-50"
+						onclick={() => onsetprimary(viewing.id)}
+						disabled={pendingId === viewing.id}
+						aria-label="Set as primary photo"
+						title="Set as primary photo"
+					>
+						<Star size={20} />
+					</button>
+				{/if}
+				{#if oncrop && croppable}
+					<button
+						type="button"
+						class="btn-icon-touch disabled:opacity-50 {cropBusy
+							? 'disabled:cursor-wait'
+							: 'disabled:cursor-not-allowed'}"
+						onclick={() => oncrop(viewing.id)}
+						disabled={cropStatus !== 'idle' || pendingId === viewing.id}
+						aria-label="Crop & rotate"
+						aria-busy={cropBusy}
+						title="Crop & rotate"
+					>
+						{#if cropBusy}
+							<LoaderCircle size={20} class="animate-spin" aria-hidden="true" />
+						{:else}
+							<Crop size={20} aria-hidden="true" />
+						{/if}
+					</button>
+				{/if}
 				<button
 					type="button"
-					class="btn-icon-touch"
-					onclick={() => step(-1)}
-					aria-label="Previous photo"
-				>
-					<ChevronLeft size={22} />
-				</button>
-			{/if}
-			{#if !viewing.primary}
-				<button
-					type="button"
-					class="btn-icon-touch disabled:cursor-not-allowed disabled:opacity-50"
-					onclick={() => onsetprimary(viewing.id)}
+					class="btn-icon-touch hover:text-late-red disabled:cursor-not-allowed disabled:opacity-50"
+					onclick={() => ondelete(viewing.id)}
 					disabled={pendingId === viewing.id}
-					aria-label="Set as primary photo"
-					title="Set as primary photo"
+					aria-label="Delete photo"
+					title="Delete photo"
 				>
-					<Star size={20} />
+					<Trash2 size={20} />
 				</button>
-			{/if}
-			{#if oncrop && croppable}
-				<button
-					type="button"
-					class="btn-icon-touch disabled:opacity-50 {cropBusy
-						? 'disabled:cursor-wait'
-						: 'disabled:cursor-not-allowed'}"
-					onclick={() => oncrop(viewing.id)}
-					disabled={cropStatus !== 'idle' || pendingId === viewing.id}
-					aria-label="Crop & rotate"
-					aria-busy={cropBusy}
-					title="Crop & rotate"
-				>
-					{#if cropBusy}
-						<LoaderCircle size={20} class="animate-spin" aria-hidden="true" />
-					{:else}
-						<Crop size={20} aria-hidden="true" />
-					{/if}
-				</button>
-			{/if}
-			<button
-				type="button"
-				class="btn-icon-touch hover:text-late-red disabled:cursor-not-allowed disabled:opacity-50"
-				onclick={() => ondelete(viewing.id)}
-				disabled={pendingId === viewing.id}
-				aria-label="Delete photo"
-				title="Delete photo"
-			>
-				<Trash2 size={20} />
-			</button>
-			{#if photos.length > 1}
-				<button
-					type="button"
-					class="btn-icon-touch"
-					onclick={() => step(1)}
-					aria-label="Next photo"
-				>
-					<ChevronRight size={22} />
-				</button>
-			{/if}
+				{#if photos.length > 1}
+					<button
+						type="button"
+						class="btn-icon-touch"
+						onclick={() => step(1)}
+						aria-label="Next photo"
+					>
+						<ChevronRight size={22} />
+					</button>
+				{/if}
+			</div>
 		</div>
 	</div>
 {/if}

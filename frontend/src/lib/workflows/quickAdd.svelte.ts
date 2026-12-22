@@ -8,6 +8,8 @@
  */
 import { entities } from '$lib/api/entities';
 import { items, type DuplicateCandidate } from '$lib/api/items';
+import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
+import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 import { scanRouter } from '$lib/scan/scanRouter.svelte';
 import { idbDraftStore, type DraftStore, type SavedMarker } from '$lib/services/quickAddDraftStore';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
@@ -60,7 +62,7 @@ export class QuickAdd {
 		(found) => {
 			// Save's own check covers the barcode, and an open question keeps its candidates.
 			if (this._saving || this.asking) return;
-			this._duplicates = { candidates: found, origin: 'barcode' };
+			this.askDuplicates(found, 'barcode');
 		},
 		(message, undo) => this.notify(message, undo)
 	);
@@ -92,6 +94,7 @@ export class QuickAdd {
 		lookups: { get: (id) => entities.get(id), holdersOf: (id) => entities.holdersOf(id) },
 		pathOf: (id) => locationStore.pathOf(id),
 		notify: (message, undo) => this.notify(message, undo),
+		show: (result) => cameraResult.show(result),
 	});
 	/** The Saved card: the item just saved, its tag and hints, and the way to the next item. */
 	readonly savedCard = new QuickAddSaved({
@@ -102,15 +105,11 @@ export class QuickAdd {
 		failedPhotos: () => this.photos.items.length,
 		startNext: () => this.addAnother(),
 		apply: (code) => this.scan.apply(code),
-		say: (message, type) => showToast(message, type),
+		say: tellScan,
+		show: (result) => cameraResult.show(result),
 	});
 	/** Who gets a scan: the form, the Saved card, or nobody while a question is open. */
-	private readonly scanTask = new QuickAddScanTask(
-		this,
-		this.scan,
-		this.savedCard,
-		(message, type) => showToast(message, type)
-	);
+	private readonly scanTask = new QuickAddScanTask(this, this.scan, this.savedCard, tellScan);
 	private _scanning = $state(false);
 	private _saving = $state(false);
 	private _error = $state<string | null>(null);
@@ -406,11 +405,17 @@ export class QuickAdd {
 			}
 			const found = await this.findDuplicates(signal);
 			if (found.length > 0) {
-				this._duplicates = { candidates: found, origin: 'save' };
+				this.askDuplicates(found, 'save');
 				return;
 			}
 			await this.write(signal);
 		});
+	}
+
+	/** Open the duplicate sheet. It needs an answer: an open camera closes, so it can be seen. */
+	private askDuplicates(candidates: DuplicateCandidate[], origin: 'barcode' | 'save'): void {
+		this._duplicates = { candidates, origin };
+		cameraScan.close();
 	}
 
 	/** "It's another one": close the sheet and carry on saving without asking again. */

@@ -32,6 +32,8 @@
 		--tab-bar-clear: var(--tab-bar-height);
 		/* Set by BottomBar.svelte while a screen's bar is up */
 		--bottom-bar-height: 0px;
+		/* Set by ScanCamera.svelte while it is open: its result card and hint, safe area included */
+		--camera-foot-height: 0px;
 		/* What fixed bottom things must clear on a screen with a BottomBar */
 		--bottom-clear: max(
 			var(--tab-bar-clear),
@@ -370,7 +372,8 @@
 	 * The previous implementation was blocking button clicks on touch devices.
 	 */
 
-	/* iOS safe area padding for bottom navigation */
+	/* iOS safe area padding for bottom navigation. It sets the padding outright (0 without a safe
+	   area): the element's own padding goes on an inner element. The same for pt-safe. */
 	.pb-safe {
 		padding-bottom: env(safe-area-inset-bottom, 0px);
 	}
@@ -384,9 +387,13 @@
 	 * Position above the phone tab bar (lib/components/shell/TabBar.svelte), safe area included.
 	 * Toasts, banners and the chat input use it. On touch it also clears the scan disc raised out
 	 * of the bar, so the disc never covers a button, and on a screen with a BottomBar that bar.
+	 * Over the open camera a toast clears its result card.
 	 */
 	.bottom-nav-offset {
-		bottom: calc(var(--bottom-clear) + env(safe-area-inset-bottom, 0px));
+		bottom: max(
+			calc(var(--bottom-clear) + env(safe-area-inset-bottom, 0px)),
+			var(--camera-foot-height)
+		);
 		/* Ensure proper stacking and prevent layout shifts on iOS Safari */
 		transform: translateZ(0);
 		-webkit-transform: translateZ(0);
@@ -406,7 +413,7 @@
 	/* The wide layout (device.isWide, 1024px) has no tab bar, so reset to bottom: 0 */
 	@screen lg {
 		.bottom-nav-offset {
-			bottom: 0;
+			bottom: var(--camera-foot-height);
 		}
 	}
 

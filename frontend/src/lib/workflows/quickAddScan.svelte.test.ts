@@ -39,6 +39,7 @@ function setup() {
 		lookups,
 		pathOf: (id) => PATHS[id],
 		notify: (message, undo) => notes.push({ message, undo }),
+		show: () => null,
 	});
 	const send = (text: string) =>
 		scan.onCode(

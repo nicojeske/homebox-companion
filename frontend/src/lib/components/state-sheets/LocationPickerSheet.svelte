@@ -8,6 +8,7 @@
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { loadPickedPlaces, recordPickedPlace } from '$lib/locations/pickedPlaces';
+	import { tellScan } from '$lib/scan/camera/cameraResult.svelte';
 	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { locationFromCode } from '$lib/scan/locationTask';
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
@@ -183,11 +184,11 @@
 					if ('notForTask' in found) return found;
 					if (busy) return false;
 					if (flagged.has(found.locationId)) {
-						showToast('That is a catch-all location. Pick another.', 'warning');
+						tellScan('That is a catch-all location. Pick another.', 'warning');
 						return false;
 					}
 					if (found.locationId === currentId && !herePickable) {
-						showToast(`${itemName} is already there`, 'warning');
+						tellScan(`${itemName} is already there`, 'warning');
 						return false;
 					}
 					return choose(found.locationId);

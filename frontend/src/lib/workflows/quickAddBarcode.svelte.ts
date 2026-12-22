@@ -27,6 +27,9 @@ function candidateOf(match: BarcodeMatch): DuplicateCandidate {
 	};
 }
 
+/** What a code turned out to be; null when the match or lookup was dropped (`cancel`, a newer code). */
+export type BarcodeOutcome = { matches: DuplicateCandidate[] } | { answer: BarcodeLookup } | null;
+
 export class QuickAddBarcode {
 	private _loading = $state(false);
 	private controller: AbortController | null = null;
@@ -93,7 +96,7 @@ export class QuickAddBarcode {
 		gtin: string,
 		source: 'scan' | null,
 		old = this.form.field('barcode').value.trim()
-	): Promise<void> {
+	): Promise<BarcodeOutcome> {
 		const snapshot = this.form.snapshot();
 		// Typing already overwrote the field: Undo must bring the old code back.
 		if (old) snapshot.fields.barcode = { value: old, source: null, pills: [] };
@@ -117,16 +120,16 @@ export class QuickAddBarcode {
 	}
 
 	/** Look the code up again: skip the server's cache once. */
-	again(): Promise<void> {
+	async again(): Promise<void> {
 		const code = this.form.lookup?.code ?? this.form.field('barcode').value;
-		return this.run(code, { skipMatch: true, refresh: true });
+		await this.run(code, { skipMatch: true, refresh: true });
 	}
 
 	/** Match, then look up. `code` is a GTIN-13 or EAN-8 (as the parser gives it). */
 	async run(
 		code: string,
 		{ skipMatch = false, refresh = false }: { skipMatch?: boolean; refresh?: boolean } = {}
-	): Promise<void> {
+	): Promise<BarcodeOutcome> {
 		this.controller?.abort();
 		const controller = (this.controller = new AbortController());
 		const { signal } = controller;
@@ -134,21 +137,23 @@ export class QuickAddBarcode {
 		try {
 			if (!skipMatch) {
 				const matches = await barcodeApi.items(code, signal).catch(() => null);
-				if (signal.aborted) return;
+				if (signal.aborted) return null;
 				if (matches && matches.items.length > 0) {
-					this.onMatches(matches.items.map(candidateOf));
-					return;
+					const candidates = matches.items.map(candidateOf);
+					this.onMatches(candidates);
+					return { matches: candidates };
 				}
 			}
 			let answer: BarcodeLookup;
 			try {
 				answer = await barcodeApi.lookup(code, { refresh, signal });
 			} catch {
-				if (signal.aborted) return;
+				if (signal.aborted) return null;
 				answer = { code, status: 'error', product: null, cached: false, looked_up_at: null };
 			}
-			if (signal.aborted) return;
+			if (signal.aborted) return null;
 			this.form.applyLookup(answer);
+			return { answer };
 		} finally {
 			if (this.controller === controller) {
 				this._loading = false;

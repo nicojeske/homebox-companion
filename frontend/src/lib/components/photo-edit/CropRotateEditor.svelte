@@ -329,43 +329,45 @@
 	</div>
 
 	{#if load.status === 'ready'}
-		<div class="pb-safe shrink-0 border-t border-card-edge px-lg py-sm">
-			<div class="flex items-center justify-between gap-md">
-				<label for="crop-rotate-straighten" class="text-label text-ink-faded">
-					Straighten
-					<span class="font-record tabular-nums text-ink">{rotation.straighten}°</span>
-				</label>
-				<Button variant="text" onclick={reset}>Reset</Button>
-			</div>
-			<div class="flex items-center gap-sm">
-				<button
-					type="button"
-					class="btn-icon-touch shrink-0"
-					onclick={() => rotate(-1)}
-					aria-label="Rotate left"
-					title="Rotate left"
-				>
-					<RotateCcw size={22} />
-				</button>
-				<input
-					id="crop-rotate-straighten"
-					type="range"
-					min={-MAX_STRAIGHTEN}
-					max={MAX_STRAIGHTEN}
-					step="0.5"
-					value={rotation.straighten}
-					oninput={straighten}
-					class="slider-primary min-w-0 flex-1 cursor-pointer"
-				/>
-				<button
-					type="button"
-					class="btn-icon-touch shrink-0"
-					onclick={() => rotate(1)}
-					aria-label="Rotate right"
-					title="Rotate right"
-				>
-					<RotateCw size={22} />
-				</button>
+		<div class="pb-safe shrink-0 border-t border-card-edge">
+			<div class="px-lg py-sm">
+				<div class="flex items-center justify-between gap-md">
+					<label for="crop-rotate-straighten" class="text-label text-ink-faded">
+						Straighten
+						<span class="font-record tabular-nums text-ink">{rotation.straighten}°</span>
+					</label>
+					<Button variant="text" onclick={reset}>Reset</Button>
+				</div>
+				<div class="flex items-center gap-sm">
+					<button
+						type="button"
+						class="btn-icon-touch shrink-0"
+						onclick={() => rotate(-1)}
+						aria-label="Rotate left"
+						title="Rotate left"
+					>
+						<RotateCcw size={22} />
+					</button>
+					<input
+						id="crop-rotate-straighten"
+						type="range"
+						min={-MAX_STRAIGHTEN}
+						max={MAX_STRAIGHTEN}
+						step="0.5"
+						value={rotation.straighten}
+						oninput={straighten}
+						class="slider-primary min-w-0 flex-1 cursor-pointer"
+					/>
+					<button
+						type="button"
+						class="btn-icon-touch shrink-0"
+						onclick={() => rotate(1)}
+						aria-label="Rotate right"
+						title="Rotate right"
+					>
+						<RotateCw size={22} />
+					</button>
+				</div>
 			</div>
 		</div>
 	{/if}

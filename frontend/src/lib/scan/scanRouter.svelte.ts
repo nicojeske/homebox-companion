@@ -12,6 +12,7 @@ import { resolveScannedCode } from '$lib/services/scanResolver';
 import { showToast } from '$lib/stores/ui.svelte';
 import { resolveNavHref } from '$lib/navigation/config';
 import { searchHref } from '$lib/search/params';
+import { cameraResult } from './camera/cameraResult.svelte';
 import { scanFeedback } from './feedback.svelte';
 import { lookupScan } from './lookup';
 import { ScanRouter } from './router.svelte';
@@ -59,6 +60,7 @@ export const scanRouter = new ScanRouter({
 	lookup: lookupScan,
 	open: openDecision,
 	feedback: (ok) => scanFeedback.signal(ok),
+	card: cameraResult,
 	settleMs: SCAN_SETTLE_MS,
 	toast: (message, type, action, group) =>
 		void (action

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BarcodeLookup } from '$lib/api/barcode';
+import { cameraResult } from '$lib/scan/camera/cameraResult.svelte';
 import {
 	newSessionRecord,
 	type ShelfCardRecord,
@@ -35,7 +36,13 @@ const hit = (code: string): BarcodeLookup => ({
 
 function setup(
 	cards: ShelfCardRecord[],
-	opts: { holders?: unknown[]; marked?: string | null; asking?: () => boolean } = {}
+	opts: {
+		holders?: unknown[];
+		marked?: string | null;
+		asking?: () => boolean;
+		/** The lookup answers once this resolves. */
+		answer?: Promise<void>;
+	} = {}
 ) {
 	const record: ShelfSessionRecord = newSessionRecord('L1', 'review', 0);
 	record.cards = cards;
@@ -57,10 +64,12 @@ function setup(
 		pathOf: (id) => ({ L1: 'Garage', L2: 'Shed' })[id],
 		lookup: async (gtin) => {
 			looked.push(gtin);
+			await opts.answer;
 			return hit(gtin);
 		},
 		notify: (message, undo) => notes.push({ message, undo }),
 		warn: (m) => warns.push(m),
+		show: (result) => cameraResult.show(result),
 	});
 	return { scan, record, notes, warns, looked };
 }
@@ -197,5 +206,56 @@ describe('ReviewScan', () => {
 		const { scan, warns } = setup([]);
 		expect(await scan.onCode(asset('000-044'))).toBe(false);
 		expect(warns).toHaveLength(1);
+	});
+});
+
+describe('what Review says in the open camera', () => {
+	const said = () => cameraResult.current;
+	const answered = () => new Promise((r) => setTimeout(r));
+	beforeEach(() => cameraResult.open());
+	afterEach(() => cameraResult.close());
+
+	it('a tag and a location name the card they went on', async () => {
+		const { scan } = setup([card('a'), card('b')]);
+		await scan.onCode(asset('000-044'));
+		expect(said()).toMatchObject({ tone: 'ok', text: 'Tag 000-044 set on card 1' });
+		await scan.onCode(loc('L2'));
+		expect(said()).toMatchObject({ tone: 'ok', text: 'Location of card 2: Shed' });
+		await scan.onCode(loc('L2'));
+		expect(said()).toMatchObject({ tone: 'ok', text: 'Location of card 2: Shed' });
+	});
+
+	it('a barcode: looking up, then the product', async () => {
+		const { scan } = setup([card('a')]);
+		await scan.onCode(gtin('4006381333931'));
+		expect(said()).toMatchObject({ tone: 'wait', text: 'Looking up 4006381333931…' });
+		await answered();
+		expect(said()).toMatchObject({ tone: 'ok', text: 'Hinge found' });
+		await scan.onCode(gtin('4006381333931'));
+		expect(said()).toMatchObject({ text: 'Barcode 4006381333931 set on card 1' });
+	});
+
+	it('a lookup that answers late leaves the result of a newer scan', async () => {
+		const { scan, record } = setup([card('a')]);
+		await scan.onCode(gtin('4006381333931'));
+		cameraResult.start({ tone: 'ok', text: 'Newer' });
+		await answered();
+		expect(record.cards[0]!.form.fields.manufacturer.value).toBe('Acme');
+		expect(said()).toMatchObject({ text: 'Newer' });
+	});
+
+	it('a lookup dropped by Undo does not keep saying Looking up', async () => {
+		let answer = () => {};
+		const { scan, notes } = setup([card('a', { barcode: '4006381333931' })], {
+			answer: new Promise((done) => (answer = done)),
+		});
+		await scan.onCode(gtin('5449000000996'));
+		notes[0]!.undo!();
+		answer();
+		await answered();
+		expect(said()).toMatchObject({
+			tone: 'info',
+			text: 'Barcode 5449000000996 was taken off again',
+		});
 	});
 });

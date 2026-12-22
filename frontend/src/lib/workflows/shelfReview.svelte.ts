@@ -13,6 +13,7 @@ import { dismissExisting, existingOf, keepSeparate, sameThing } from '$lib/shelf
 import { leaveOut, putBack } from '$lib/shelf/leftOut';
 import { removeTile } from '$lib/shelf/tiles';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
 import { readNextTag } from '$lib/scan/lookup';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
@@ -45,7 +46,7 @@ function realDeps(): ShelfReviewDeps {
 				UNDO_TOAST_MS,
 				undo ? { action: { label: 'Undo', run: undo } } : undefined
 			),
-		warn: (message) => showToast(message, 'warning'),
+		warn: (message) => tellScan(message, 'warning'),
 	};
 }
 
@@ -69,6 +70,7 @@ export class ShelfReview {
 			lookup: (gtin) => barcodeApi.lookup(gtin),
 			notify: (message, undo) => this.#deps.toast(message, undo),
 			warn: (message) => this.#deps.warn(message),
+			show: (result) => cameraResult.show(result),
 			asking: () => this.moreFor !== null || shelfThisIsIt.open || shelfThisIsIt.loading,
 		});
 	}

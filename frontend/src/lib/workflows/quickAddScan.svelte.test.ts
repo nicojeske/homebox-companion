@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BarcodeLookup } from '$lib/api/barcode';
-import { parseScannedCode } from '$lib/utils/scanCode';
+import { parseScannedCode, type ScannedCode } from '$lib/utils/scanCode';
 
 const mocks = vi.hoisted(() => ({ items: vi.fn(), lookup: vi.fn() }));
 vi.mock('$lib/api/barcode', () => ({ barcode: { items: mocks.items, lookup: mocks.lookup } }));
@@ -41,13 +41,14 @@ function setup() {
 		notify: (message, undo) => notes.push({ message, undo }),
 		show: () => null,
 	});
+	const take = async (code: ScannedCode) => scan.apply(await scan.classify(code));
 	const send = (text: string) =>
-		scan.onCode(
+		take(
 			text.startsWith('@')
 				? { kind: 'location', locationId: text.slice(1) }
 				: parseScannedCode(text)
 		);
-	return { form, barcode, scan, assetTag, notes, lookups, send };
+	return { form, barcode, take, assetTag, notes, lookups, send };
 }
 
 /** Let the un-awaited lookup finish. */
@@ -98,7 +99,7 @@ describe('QuickAddScan: a location code', () => {
 	});
 
 	it('turns down an item label with the item named, so the router warns with Open', async () => {
-		const { lookups, form, scan } = setup();
+		const { lookups, form, take } = setup();
 		lookups.get.mockResolvedValueOnce({
 			id: 'i1',
 			name: 'Drill',
@@ -108,7 +109,7 @@ describe('QuickAddScan: a location code', () => {
 			thumbnailId: null,
 			path: [],
 		});
-		const outcome = await scan.onCode({ kind: 'entity', entityId: 'i1', raw: 'x' });
+		const outcome = await take({ kind: 'entity', entityId: 'i1', raw: 'x' });
 		expect(outcome).toEqual({ notForTask: 'Drill is an item, not a location' });
 		expect(form.location).toBeNull();
 	});

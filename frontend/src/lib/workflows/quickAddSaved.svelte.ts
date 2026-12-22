@@ -24,7 +24,13 @@ import { errorMessage } from '$lib/utils/errorMessage';
 import type { UsableCode } from './quickAddScan.svelte';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
 import type { QuickAddPrintTagDeps } from './quickAddPrintTag.svelte';
-import { TagPrintError, pairUp, type TagPair } from './tagPrint.svelte';
+import {
+	TagPrintError,
+	bothSpare,
+	pairUp,
+	printedWithSpare,
+	type TagPair,
+} from './tagPrint.svelte';
 
 /** The Saved card's content. */
 export interface SavedItem {
@@ -176,10 +182,7 @@ export class QuickAddSaved {
 	private async tagPrinted(item: SavedItem, [own, spare]: TagPair): Promise<void> {
 		const assetId = formatAssetId(own);
 		if (this.tagged.has(item.id)) {
-			this.deps.notify(
-				`Printed ${assetId} and ${formatAssetId(spare)} · both spare`,
-				this.deps.reprintLastAction()
-			);
+			this.deps.notify(bothSpare([own, spare]), this.deps.reprintLastAction());
 			return;
 		}
 		const name = () => (this._item?.id === item.id ? 'this item' : item.name);
@@ -190,7 +193,7 @@ export class QuickAddSaved {
 		);
 		if (!written) return;
 		this.deps.notify(
-			`Printed ${assetId} for ${name()} · spare\u00a0${formatAssetId(spare)}`,
+			printedWithSpare(`Printed ${assetId} for ${name()}`, spare),
 			this.deps.reprintLastAction()
 		);
 	}

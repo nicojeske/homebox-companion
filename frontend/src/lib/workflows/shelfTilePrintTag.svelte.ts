@@ -10,9 +10,14 @@ import { placeOf } from '$lib/shelf/numbers';
 import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import { formatAssetId } from '$lib/utils/assetId';
 import type { ToastAction } from '$lib/stores/ui.svelte';
-import { TagPrintError, pairUp, type TagPair, type TagPrintOptions } from './tagPrint.svelte';
-
-const SPARE = '· spare ';
+import {
+	TagPrintError,
+	bothSpare,
+	pairUp,
+	printedWithSpare,
+	type TagPair,
+	type TagPrintOptions,
+} from './tagPrint.svelte';
 
 export interface ShelfTilePrintTagDeps {
 	record(): ShelfSessionRecord | null;
@@ -63,7 +68,8 @@ export class ShelfTilePrintTag {
 		}
 	}
 
-	private finish(tileId: string, [own, spare]: TagPair): boolean {
+	private finish(tileId: string, pair: TagPair): boolean {
+		const [own, spare] = pair;
 		const assetId = formatAssetId(own);
 		let place: string | null = null;
 		this.deps.update((r) => {
@@ -76,9 +82,7 @@ export class ShelfTilePrintTag {
 			if (card && setCardNumber(r, card.id, assetId)) place = placeOf(r, card.id);
 		});
 		this.deps.notify(
-			place
-				? `Printed ${assetId} for ${place} ${SPARE}${formatAssetId(spare)}`
-				: `Printed ${assetId} and ${formatAssetId(spare)} · both spare`,
+			place ? printedWithSpare(`Printed ${assetId} for ${place}`, spare) : bothSpare(pair),
 			this.deps.reprintLastAction()
 		);
 		return place !== null;

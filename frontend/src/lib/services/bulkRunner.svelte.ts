@@ -39,7 +39,7 @@ import {
 	type UndoEntry,
 	type UndoStore,
 } from './undoStore.svelte';
-import { UNDO_TOAST_MS } from './undoableToast';
+import { UNDO_TOAST_MS, undoAction } from './undoableToast';
 
 const log = createLogger({ prefix: 'BulkRunner' });
 const REFRESH_EVERY_MS = 1000;
@@ -281,7 +281,7 @@ export class BulkRunner {
 		if (left > 0) {
 			const also = there > 0 ? ` · ${there} already there` : '';
 			showToast(`${left} ${run.spec.past}${also}`, 'success', UNDO_TOAST_MS, {
-				action: { label: 'Undo', run: () => void this.#undoFromToast(run, entries, quiet) },
+				action: undoAction(() => void this.#undoFromToast(run, entries, quiet)),
 			});
 		} else if (
 			there > 0 &&
@@ -344,7 +344,7 @@ export class BulkRunner {
 				`${failed.length} of ${mine.length} couldn't be put back: ${failed[0].reason}`,
 				'error',
 				UNDO_TOAST_MS,
-				{ action: { label: 'Undo', run: () => void this.#undoFromToast(run, mine, true) } }
+				{ action: undoAction(() => void this.#undoFromToast(run, mine, true)) }
 			);
 			return;
 		}

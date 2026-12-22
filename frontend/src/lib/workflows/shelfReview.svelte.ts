@@ -14,11 +14,10 @@ import { leaveOut, putBack } from '$lib/shelf/leftOut';
 import { isAdded, rememberNumber, type GiveBack } from '$lib/shelf/numbers';
 import { removeTile, restoreTile, unreferenced, type RemovedTile } from '$lib/shelf/tiles';
 import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
-import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+import { UNDO_TOAST_MS, notify } from '$lib/services/undoableToast';
 import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
 import { readNextTag } from '$lib/scan/lookup';
 import { locationStore } from '$lib/stores/locations.svelte';
-import { showToast } from '$lib/stores/ui.svelte';
 import { shelfAnalysis } from './shelfAnalysis.svelte';
 import { shelfDuplicates } from './shelfDuplicates.svelte';
 import { shelfSession, type ShelfSession } from './shelfSession.svelte';
@@ -43,13 +42,7 @@ function realDeps(): ShelfReviewDeps {
 			update: (change) => shelfSession.update(change),
 			removePhotos: (ids) => shelfSession.removePhotos(ids),
 		},
-		toast: (message, undo) =>
-			showToast(
-				message,
-				'success',
-				UNDO_TOAST_MS,
-				undo ? { action: { label: 'Undo', run: undo } } : undefined
-			),
+		toast: notify,
 		warn: (message) => tellScan(message, 'warning'),
 		busy: (cardId) => shelfSubmit.busy(cardId),
 	};
@@ -72,6 +65,7 @@ export class ShelfReview {
 			update: (change) => this.#deps.session.update(change),
 			pathOf: (id) => locationStore.pathOf(id),
 			lookup: (gtin) => barcodeApi.lookup(gtin),
+			owned: async (gtin) => (await barcodeApi.items(gtin)).items[0]?.name ?? null,
 			notify: (message, undo) => this.#deps.toast(message, undo),
 			warn: (message) => this.#deps.warn(message),
 			show: (result) => cameraResult.show(result),

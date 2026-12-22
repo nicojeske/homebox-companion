@@ -7,9 +7,14 @@
 import { formatAssetId } from '$lib/utils/assetId';
 import { showToast, type ToastAction } from '$lib/stores/ui.svelte';
 import type { QuickAddForm } from './quickAddForm.svelte';
-import { TagPrintError, pairUp, type TagPair, type TagPrintOptions } from './tagPrint.svelte';
-
-const SPARE = '· spare ';
+import {
+	TagPrintError,
+	bothSpare,
+	pairUp,
+	printedWithSpare,
+	type TagPair,
+	type TagPrintOptions,
+} from './tagPrint.svelte';
 
 export interface QuickAddPrintTagDeps {
 	reserve(count: number): Promise<number[]>;
@@ -71,10 +76,7 @@ export class QuickAddPrintTag {
 	private finish([own, spare]: TagPair, itemRun: number): void {
 		const assetId = formatAssetId(own);
 		if (itemRun !== this.itemRun) {
-			this.deps.notify(
-				`Printed ${assetId} and ${formatAssetId(spare)} · both spare`,
-				this.deps.reprintLastAction()
-			);
+			this.deps.notify(bothSpare([own, spare]), this.deps.reprintLastAction());
 			return;
 		}
 		if (this.visible) {
@@ -82,7 +84,7 @@ export class QuickAddPrintTag {
 			this.deps.printed();
 		}
 		this.deps.notify(
-			`Printed ${assetId} for this item ${SPARE}${formatAssetId(spare)}`,
+			printedWithSpare(`Printed ${assetId} for this item`, spare),
 			this.deps.reprintLastAction()
 		);
 	}

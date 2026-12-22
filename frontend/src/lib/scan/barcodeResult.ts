@@ -51,6 +51,11 @@ export function lookupResult(lookup: BarcodeLookup): ScanResult {
 		: { tone: 'info', text: `${noProductLine(lookup)}. Barcode ${lookup.code} is set` };
 }
 
+/** The camera's card when an item that is already in Homebox has the scanned barcode. */
+export function ownedResult(name: string): ScanResult {
+	return { tone: 'info', text: `You may already have this: ${name}` };
+}
+
 /** The camera's card when the lookup of a scanned barcode was dropped (an Undo). */
 export function droppedLookup(gtin: string): ScanResult {
 	return { tone: 'info', text: `Barcode ${gtin} was taken off again` };

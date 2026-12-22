@@ -385,7 +385,7 @@
 								: 'text-ink-faded'} {result.tone === 'wait' ? 'motion-safe:animate-spin' : ''}"
 						/>
 						<p
-							class="min-w-0 flex-1 break-words text-typed-entry {result.tone === 'fail'
+							class="min-w-0 flex-1 break-words text-body font-semibold {result.tone === 'fail'
 								? 'text-late-red'
 								: 'text-ink'}"
 						>

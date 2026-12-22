@@ -243,6 +243,25 @@ describe('QuickAddAi: the answer hook for AI Tags', () => {
 			expect.any(AbortSignal)
 		);
 	});
+
+	it('is still running while the Tags are worked out, so a cancel stops them and changes nothing', async () => {
+		const { ai, form, photos, onAnswer } = setup();
+		let signal: AbortSignal | undefined;
+		let done: () => void = () => {};
+		onAnswer.mockImplementation((_item, s) => {
+			signal = s;
+			return new Promise<void>((resolve) => (done = resolve));
+		});
+		photos.add([photo('a.jpg')]);
+		const run = ai.refresh();
+		await vi.waitFor(() => expect(onAnswer).toHaveBeenCalled());
+		ai.cancel();
+		expect(signal?.aborted).toBe(true);
+		done();
+		await run;
+		expect(form.field('name').value).toBe('');
+		expect(ai.statusText).toBeNull();
+	});
 });
 
 describe('QuickAddAi: the note (Tell the AI)', () => {

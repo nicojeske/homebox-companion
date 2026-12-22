@@ -19,10 +19,10 @@ const EXISTING = [
 async function open(selected = [{ id: 't2', name: 'Kitchen' }]) {
 	const onsave = vi.fn();
 	const oncancel = vi.fn();
-	render(TagPicker, { selected, onsave, oncancel });
+	const { unmount } = render(TagPicker, { selected, onsave, oncancel });
 	const box = screen.getByRole('combobox', { name: 'Add a tag' });
 	await waitFor(() => expect(tagStore.fetched).toBe(true));
-	return { box, onsave, oncancel };
+	return { box, onsave, oncancel, unmount };
 }
 
 describe('TagPicker', () => {
@@ -124,6 +124,28 @@ describe('TagPicker', () => {
 			'Garden',
 			'Power-Tools',
 		]);
+	});
+
+	it('asks again when it opens while the server had no counts yet', async () => {
+		const tags = (counts: number[]) => [
+			{ id: 't1', name: 'Garden', itemCount: counts[0] },
+			{ id: 't2', name: 'Kitchen', itemCount: counts[1] },
+		];
+		mocks.list.mockResolvedValueOnce(tags([0, 0])).mockResolvedValue(tags([2, 9]));
+		await tagStore.fetchTags();
+		const { unmount } = await open([]);
+		await waitFor(() =>
+			expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual([
+				'Kitchen',
+				'Garden',
+			])
+		);
+		expect(mocks.list).toHaveBeenCalledTimes(2);
+
+		// Counted now: later openings use what is known.
+		unmount();
+		await open([]);
+		expect(mocks.list).toHaveBeenCalledTimes(2);
 	});
 
 	it('fills Recent up to 8 with Most used, no Tag twice and no chosen one', async () => {

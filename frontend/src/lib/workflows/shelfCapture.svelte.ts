@@ -17,20 +17,11 @@ import {
 	type TileCodes,
 } from '$lib/shelf/tiles';
 import type { ShelfTileRecord } from '$lib/services/shelfSessionStore';
-import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+import { notify } from '$lib/services/undoableToast';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
 import { shelfSession } from './shelfSession.svelte';
 import { shelfSubmit } from './shelfSubmit.svelte';
-
-function notify(message: string, undo?: () => void): void {
-	showToast(
-		message,
-		'success',
-		UNDO_TOAST_MS,
-		undo ? { action: { label: 'Undo', run: undo } } : {}
-	);
-}
 
 export class ShelfCapture {
 	readonly scan = new CaptureScan({

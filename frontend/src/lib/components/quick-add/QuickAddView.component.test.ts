@@ -397,21 +397,14 @@ describe('QuickAddView: the duplicate sheet', () => {
 		expect(screen.queryByText('You may already have this')).toBeNull();
 	});
 
-	it('Open it asks, then opens the existing item and discards the draft', async () => {
+	it('Open it opens the existing item at once and keeps the draft, the sheet closed', async () => {
 		await saveDrill();
 		await fireEvent.click(screen.getByRole('button', { name: 'Open it' }));
-		expect(mocks.goto).not.toHaveBeenCalled();
-		await fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
 		expect(mocks.goto).toHaveBeenCalledWith('/items/old');
-		expect(add.form.field('name').value).toBe('');
-	});
-
-	it('cancelling the confirm keeps the draft and the sheet', async () => {
-		await saveDrill();
-		await fireEvent.click(screen.getByRole('button', { name: 'Open it' }));
-		await fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
-		expect(mocks.goto).not.toHaveBeenCalled();
+		expect(screen.queryByRole('alertdialog')).toBeNull();
 		expect(add.form.field('name').value).toBe('Bosch drill');
+		expect(add.asking).toBe(false);
+		expect(screen.queryByText('You may already have this')).toBeNull();
 	});
 });
 
@@ -472,12 +465,14 @@ describe('QuickAddView: Update this item', () => {
 		expect(add.form.field('name').value).toBe('');
 	});
 
-	it('Open it in the checklist confirms the discard', async () => {
+	it('Open it in the checklist opens the item and keeps the draft, both sheets closed', async () => {
 		await openChecklist();
 		await fireEvent.click(await screen.findByRole('button', { name: 'Open it' }));
-		await fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
 		expect(mocks.goto).toHaveBeenCalledWith('/items/old');
 		expect(mocks.fromDraft).not.toHaveBeenCalled();
+		expect(add.form.field('serial').value).toBe('S-1');
+		expect(add.asking).toBe(false);
+		expect(screen.queryByRole('dialog')).toBeNull();
 	});
 
 	it('a refused write shows its message and keeps the draft', async () => {
@@ -489,7 +484,7 @@ describe('QuickAddView: Update this item', () => {
 		expect(add.form.field('name').value).toBe('Bosch drill');
 	});
 
-	it('with nothing to tick it asks to discard, then just opens the item', async () => {
+	it('with nothing to tick it opens the item and keeps the draft', async () => {
 		mocks.likelyDuplicates.mockResolvedValue({ candidates: [drill] });
 		mocks.get.mockResolvedValue({ ...existing, parent: { id: 'a', name: 'Shelf A' } });
 		setup();
@@ -497,8 +492,25 @@ describe('QuickAddView: Update this item', () => {
 		await fireEvent.click(saveButton());
 		await screen.findByText('You may already have this');
 		await fireEvent.click(screen.getByRole('button', { name: 'Update this item' }));
-		await fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
-		expect(mocks.goto).toHaveBeenCalledWith('/items/old');
+		await vi.waitFor(() => expect(mocks.goto).toHaveBeenCalledWith('/items/old'));
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+		expect(add.form.field('name').value).toBe('Bosch drill');
+		expect(add.asking).toBe(false);
+	});
+
+	it('closing the sheet while the item is still read opens no checklist later', async () => {
+		let read: (item: unknown) => void = () => {};
+		mocks.likelyDuplicates.mockResolvedValue({ candidates: [drill] });
+		mocks.get.mockReturnValue(new Promise((resolve) => (read = resolve)));
+		setup();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Bosch drill' } });
+		await fireEvent.click(saveButton());
+		await fireEvent.click(await screen.findByRole('button', { name: 'Update this item' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Open it' }));
+		read(existing);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(add.asking).toBe(false);
+		expect(screen.queryByRole('dialog')).toBeNull();
 	});
 });
 
@@ -604,15 +616,33 @@ describe('QuickAddView: One more of these', () => {
 		expect(add.duplicates).toHaveLength(1);
 	});
 
-	it('nothing of the draft is saved while the write runs', async () => {
+	it('while the write runs the sheet stays and nothing else can be chosen', async () => {
 		let done: (value: unknown) => void = () => {};
 		mocks.addQuantity.mockReturnValue(new Promise((resolve) => (done = resolve)));
 		await ask(pens);
 		await fireEvent.click(oneMore()!);
-		await fireEvent.click(screen.getByRole('button', { name: "It's a different item" }));
+		for (const name of ["It's a different item", 'Open it', 'Update this item'])
+			expect(screen.getByRole('button', { name })).toBeDisabled();
+
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		for (const close of screen.getAllByRole('button', { name: 'Close' }))
+			await fireEvent.click(close);
+		expect(screen.getByText('You may already have this')).toBeInTheDocument();
+		expect(add.duplicates).toHaveLength(1);
+
 		expect(mocks.quickAdd).not.toHaveBeenCalled();
 		done({ message: 'Now 3 of Stabilo pens', undo: {}, state: {} });
 		await vi.waitFor(() => expect(add.form.field('name').value).toBe(''));
+		expect(screen.queryByText('You may already have this')).toBeNull();
+	});
+
+	it('Esc on the question about dropping the photo leaves the sheet open', async () => {
+		await ask(pens, () => choose([jpeg('a.jpg')]));
+		await fireEvent.click(oneMore()!);
+		await screen.findByRole('alertdialog');
+		await fireEvent.keyDown(document.body, { key: 'Escape' });
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+		expect(screen.getByText('You may already have this')).toBeInTheDocument();
 	});
 });
 
@@ -762,6 +792,24 @@ describe('QuickAddView: the draft', () => {
 		expect(add.form.field('name').value).toBe('');
 		expect(add.form.location?.path).toBe('Garage › Shelf A');
 		expect(state.draft).toBeNull();
+	});
+
+	it('Discard and Start new wait for a running save', async () => {
+		let answer: (found: unknown) => void = () => {};
+		mocks.likelyDuplicates.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+		mocks.quickAdd.mockRejectedValue(new Error('nope'));
+		await restored();
+		add.open({ location: 'a' });
+		const buttons = () =>
+			['Discard', 'Start new', 'Add to current draft'].map((name) =>
+				screen.getByRole('button', { name })
+			);
+		await screen.findByRole('button', { name: 'Start new' });
+		buttons().forEach((button) => expect(button).toBeEnabled());
+		void add.save();
+		await vi.waitFor(() => buttons().forEach((button) => expect(button).toBeDisabled()));
+		answer({ candidates: [] });
+		await vi.waitFor(() => buttons().forEach((button) => expect(button).toBeEnabled()));
 	});
 });
 

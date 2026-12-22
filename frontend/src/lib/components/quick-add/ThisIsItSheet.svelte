@@ -5,8 +5,8 @@
 
 	/**
 	 * Update this item (spec #42): one checklist of what the draft can give the existing item, each line
-	 * ticked when it applies. Update and open writes the ticked lines; Open it drops the draft
-	 * (the parent confirms). Closing keeps the draft and returns to the duplicate sheet.
+	 * ticked when it applies. Update and open writes the ticked lines; Open it only opens the item.
+	 * Closing returns to the duplicate sheet, not while the lines are being written.
 	 */
 	let {
 		flow,
@@ -15,7 +15,7 @@
 	}: { flow: ThisIsIt; onupdate: () => void; onjustopen: () => void } = $props();
 </script>
 
-<Sheet open={flow.open} title="Update this item" onclose={() => flow.close()}>
+<Sheet open={flow.open} title="Update this item" busy={flow.applying} onclose={() => flow.close()}>
 	<div class="flex flex-col gap-md">
 		<p class="text-body text-ink">
 			Add from your draft to <span class="font-semibold">{flow.target?.name}</span>. Nothing it

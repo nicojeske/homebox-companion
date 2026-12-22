@@ -23,8 +23,14 @@ export interface Toast {
 	group?: string;
 }
 
-/** A toast's one action: a link (`href`, opens in a new tab) or a button (`run`, then dismiss). */
-export type ToastAction = { label: string; href: string } | { label: string; run: () => void };
+/**
+ * A toast's one action: a link (`href`, opens in a new tab) or a button (`run`, then dismiss).
+ * `undoes`: it takes something back, so the toast outlasts the ones after it
+ * (`services/undoableToast.ts` sets it).
+ */
+export type ToastAction =
+	| { label: string; href: string }
+	| { label: string; run: () => void; undoes?: boolean };
 
 // =============================================================================
 // CONSTANTS
@@ -42,7 +48,7 @@ export const TOAST_DURATION_MS = 4000;
 
 /** The toast offers to take something back: it outlasts the toasts that come after it. */
 function isRunningUndo(toast: Toast): boolean {
-	return !toast.exiting && toast.action?.label === 'Undo';
+	return !toast.exiting && !!toast.action && 'undoes' in toast.action && !!toast.action.undoes;
 }
 
 // =============================================================================

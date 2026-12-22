@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
 	detect: vi.fn(),
+	correct: vi.fn(),
 	quickAdd: vi.fn(),
 	problems: vi.fn(),
 	likelyDuplicates: vi.fn(),
@@ -27,7 +28,7 @@ vi.mock('$lib/api/items', () => ({
 		fromDraft: mocks.fromDraft,
 	},
 }));
-vi.mock('$lib/api/vision', () => ({ vision: { detect: mocks.detect } }));
+vi.mock('$lib/api/vision', () => ({ vision: { detect: mocks.detect, correct: mocks.correct } }));
 vi.mock('$lib/api/barcode', () => ({
 	barcode: { items: mocks.matchItems, lookup: mocks.lookup },
 }));
@@ -807,5 +808,59 @@ describe('QuickAddView: labels on their own line below 1024px', () => {
 		for (const chip of chips) {
 			expect(chip.parentElement).toHaveClass('flex-col', 'items-start', 'lg:flex-row');
 		}
+	});
+});
+
+describe('QuickAddView: Tell the AI', () => {
+	const noteBox = () => screen.queryByLabelText('Note for the AI');
+
+	beforeEach(() => {
+		mocks.detect.mockResolvedValue({ items: [{ name: 'Socket', quantity: 1 }], message: '' });
+		mocks.correct.mockResolvedValue({
+			items: [
+				{ name: 'Dishwasher spray arm', quantity: 1, description: 'Spare part' },
+				{ name: 'Second thing', quantity: 1 },
+			],
+			message: '',
+		});
+	});
+
+	it('shows the box under the AI status only once there is a photo', async () => {
+		setup();
+		expect(noteBox()).not.toBeInTheDocument();
+		await choose([jpeg('a.jpg')]);
+		expect(noteBox()).toBeInTheDocument();
+	});
+
+	it('asks for one item, fills from the first answer, keeps the note and says so', async () => {
+		setup();
+		await choose([jpeg('a.jpg')]);
+		await waitFor(() => expect(add.form.field('name').value).toBe('Socket'));
+		await fireEvent.input(noteBox()!, { target: { value: 'a spare part for the dishwasher' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI' }));
+		await waitFor(() => expect(add.form.field('name').value).toBe('Dishwasher spray arm'));
+		const [, , note, options] = mocks.correct.mock.calls[0];
+		expect(note).toBe('a spare part for the dishwasher');
+		expect(options.singleItem).toBe(true);
+		expect(noteBox()).toHaveValue('a spare part for the dishwasher');
+		expect(screen.getByTestId('ai-status')).toHaveTextContent('Updated from your note');
+		await waitFor(() =>
+			expect(mocks.toast).toHaveBeenCalledWith('Updated from your note', 'success')
+		);
+	});
+
+	it('sends the note with the next photo run and keeps it in the draft', async () => {
+		const { state, store } = memoryStore();
+		setup(true, store);
+		await choose([jpeg('a.jpg')]);
+		await fireEvent.input(noteBox()!, { target: { value: 'it is a 10 mm socket' } });
+		await choose([jpeg('b.jpg')]);
+		await waitFor(() => expect(mocks.detect).toHaveBeenCalledTimes(2));
+		expect(mocks.detect.mock.calls[1][1].extraInstructions).toContain('it is a 10 mm socket');
+		await waitFor(() =>
+			expect(screen.getByTestId('ai-status')).toHaveTextContent('with your note')
+		);
+		await add.flushDraft();
+		expect(state.draft?.form.aiNote).toBe('it is a 10 mm socket');
 	});
 });

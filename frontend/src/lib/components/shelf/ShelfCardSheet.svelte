@@ -9,8 +9,8 @@
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { getObjectUrl, revokeObjectUrl } from '$lib/utils/objectUrl';
 	import type { ThumbnailTransform } from '$lib/types';
-	import CardTellAi from './CardTellAi.svelte';
 	import { clipboardImages } from '$lib/utils/photoUpload';
+	import type { TellResult } from '$lib/workflows/quickAddAi.svelte';
 	import { cardFormFor, type CardFormSession } from '$lib/workflows/shelfCardForm.svelte';
 
 	/**
@@ -19,7 +19,7 @@
 	 * (`CardFormSession`). Done, the sheet's close and the browser's Back all return to the list,
 	 * and all wait for a Name: it cannot be left empty. Opening adds a same-page history entry so
 	 * Back closes only the sheet. A several-things card has Crop (the shelf photo's crop becomes
-	 * its primary photo) and every card has Tell the AI what's wrong (#174); an answer of several
+	 * its primary photo) and every card has Tell the AI (#174, in the fields); an answer of several
 	 * items replaces the card in the list, so the sheet closes.
 	 */
 	let {
@@ -104,15 +104,11 @@
 		closeCrop();
 	}
 
-	async function tell(note: string): Promise<boolean> {
-		if (!session) return false;
-		const result = await session.tellAi(note);
-		if (result === 'split') {
-			showToast('Split into more cards', 'success');
-			close();
-		} else if (result === 'nothing') showToast('The AI had nothing to change', 'info');
-		else if (result === 'applied') showToast('Updated from your note', 'success');
-		return result === 'applied';
+	/** Tell the AI split the card: the new cards are on the list, this one is gone. */
+	function told(result: TellResult): void {
+		if (result !== 'split') return;
+		showToast('Split into more cards', 'success');
+		close();
 	}
 
 	/** Ctrl+V of an image adds it as a photo, as in Quick-add. */
@@ -165,7 +161,7 @@
 			<Button variant="primary" size="sm" onclick={() => void leave()}>Done</Button>
 		{/snippet}
 		{#if session.ready}
-			<QuickAddFields {session}>
+			<QuickAddFields {session} ontold={told}>
 				{#snippet photoActions()}
 					{#if session.canCrop}
 						<div class="flex flex-wrap gap-sm">
@@ -177,9 +173,6 @@
 							{/if}
 						</div>
 					{/if}
-				{/snippet}
-				{#snippet footer()}
-					<CardTellAi telling={session.telling} ontell={tell} />
 				{/snippet}
 			</QuickAddFields>
 			{#if session.blocker}

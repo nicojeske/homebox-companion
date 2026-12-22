@@ -23,6 +23,8 @@ export interface DetectOptions {
 
 export interface CorrectOptions {
 	signal?: AbortSignal;
+	/** The photos are one item (Quick-add's form): the AI never splits it. */
+	singleItem?: boolean;
 }
 
 /**
@@ -115,6 +117,7 @@ export const vision = {
 		for (const extra of rest) formData.append('additional_images', extra);
 		formData.append('current_item', JSON.stringify(currentItem));
 		formData.append('correction_instructions', correctionInstructions);
+		if (options.singleItem) formData.append('single_item', 'true');
 
 		const headers = await buildVisionHeaders();
 		log.info(`Sending vision/correct request for "${currentItem.name}" to backend`);

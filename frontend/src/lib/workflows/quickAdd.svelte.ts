@@ -16,7 +16,7 @@ import { errorMessage } from '$lib/utils/errorMessage';
 import { defaultLocation, loadLastLocation, saveLastLocation } from '$lib/utils/quickAddLocation';
 import { untrack } from 'svelte';
 import { printerSettings } from './printerSettings.svelte';
-import { QuickAddAi, offerAiTags } from './quickAddAi.svelte';
+import { QuickAddAi, offerAiTags, type TellResult } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
@@ -72,7 +72,7 @@ export class QuickAdd {
 	readonly photos = new QuickAddPhotos();
 	/** The photo AI: looks at the photos whenever one is added or removed (#115). */
 	readonly ai = new QuickAddAi(this.form, this.photos, {
-		onAnswer: (item) => void offerAiTags(this.form, item),
+		onAnswer: (item) => offerAiTags(this.form, item),
 	});
 	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
 	readonly thisIsIt = new ThisIsIt(this.form, this.photos, () => this.discardDraft());
@@ -140,6 +140,15 @@ export class QuickAdd {
 	/** How many photos the saved item was given to upload, and how many still wait for a retry. */
 	get photoSummary(): { total: number; failed: number } {
 		return { total: this._photoTotal, failed: this.photos.items.length };
+	}
+
+	/**
+	 * Tell the AI: `/correct` with the photos, the fields and the form's note. Quick-add is one
+	 * item, so the AI is asked for one and never splits. Nothing while saving or confirming.
+	 */
+	tellAi(): Promise<TellResult> {
+		if (this._saving || this._phase !== 'form') return Promise.resolve('failed');
+		return this.ai.tell();
 	}
 
 	/** What the stored draft is doing; "saved" only once it is really on this device. */

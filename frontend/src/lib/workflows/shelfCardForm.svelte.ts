@@ -7,19 +7,18 @@
  * sends its current name and description along as context.
  *
  * Crop (a several-things card: the crop replaces the shelf photo as the card's primary, Use
- * whole photo puts it back) and Tell the AI what's wrong (`tellAi`: `/correct` with the card's
- * photos and fields; one answer fills or replaces the fields not typed, several split the card)
+ * whole photo puts it back) and Tell the AI (`tellAi`: `/correct` with the card's photos, fields
+ * and note; one answer fills or replaces the fields not typed, several split the card)
  * work on `photos` and `form` (#174).
  *
  * `scan` is what Review hands the codes to while the form is open; `printTag` reserves a number
  * that shows on the card and is written at Submit all.
  */
 import { entities } from '$lib/api/entities';
-import { vision } from '$lib/api/vision';
 import type { FieldsSession } from '$lib/components/quick-add/fieldsSession';
 import { splitCards, replaceCard } from '$lib/shelf/cardSplit';
 import type { ShelfCardCrop, ShelfCardRecord, ShelfPlace } from '$lib/services/shelfSessionStore';
-import type { DetectedItem, MergeItem, ThumbnailTransform } from '$lib/types';
+import type { ThumbnailTransform } from '$lib/types';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
@@ -27,10 +26,10 @@ import { createLogger } from '$lib/utils/logger';
 import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { printerSettings } from './printerSettings.svelte';
-import { QuickAddAi, answerFields, filledCustomFields, offerAiTags } from './quickAddAi.svelte';
+import { QuickAddAi, filledCustomFields, offerAiTags, type TellResult } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
-import { QuickAddForm, type FieldName, type FormSnapshot } from './quickAddForm.svelte';
+import { QuickAddForm, type FormSnapshot } from './quickAddForm.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
 import { QuickAddPrintTag } from './quickAddPrintTag.svelte';
 import { QuickAddScan } from './quickAddScan.svelte';
@@ -89,7 +88,7 @@ export class CardFormSession implements FieldsSession {
 		(message, undo) => notify(message, undo)
 	);
 	readonly ai = new QuickAddAi(this.form, this.photos, {
-		onAnswer: (item) => void offerAiTags(this.form, item),
+		onAnswer: (item) => offerAiTags(this.form, item),
 		context: () => this.aiContext(),
 	});
 	readonly assetTag = new QuickAddAssetTag(this.form, {
@@ -129,8 +128,6 @@ export class CardFormSession implements FieldsSession {
 	private _crop = $state<ShelfCardCrop | null>(null);
 	/** The photo on the form that is the crop. */
 	private cropFile: File | null = null;
-	private _telling = $state(false);
-	private tellController: AbortController | null = null;
 	private _gone = false;
 
 	constructor(private readonly deps: CardFormDeps) {
@@ -204,7 +201,6 @@ export class CardFormSession implements FieldsSession {
 			});
 		});
 		return () => {
-			this.tellController?.abort();
 			stop();
 			stopAi();
 		};
@@ -352,65 +348,29 @@ export class CardFormSession implements FieldsSession {
 		void this.syncPhotos();
 	}
 
-	/** Tell the AI is running. */
-	get telling(): boolean {
-		return this._telling;
-	}
-
-	/** The form's fields as /correct takes them. */
-	private currentItem(): MergeItem {
-		const text = (name: FieldName) => this.form.field(name).value.trim() || null;
-		const quantity = Math.trunc(Number(this.form.field('quantity').value));
-		const price = Number(text('price')?.replace(',', '.'));
-		return {
-			name: this.form.field('name').value.trim(),
-			quantity: Number.isFinite(quantity) && quantity >= 1 ? quantity : 1,
-			description: text('description'),
-			manufacturer: text('manufacturer'),
-			model_number: text('model'),
-			serial_number: text('serial'),
-			purchase_price: Number.isFinite(price) && price > 0 ? price : null,
-			purchase_from: text('purchasedFrom'),
-			notes: text('notes'),
-		};
-	}
-
 	/**
-	 * Tell the AI what's wrong: `/correct` with the card's photos and fields. One item in the
-	 * answer fills or replaces every field not typed (typed ones get pills); several replace the
-	 * card in the list by as many, each with the same photos. 'failed' leaves everything as it was.
+	 * Tell the AI (#174): `/correct` with the card's photos, fields and note. One item in the
+	 * answer fills or replaces every field not typed (typed ones get pills), and its custom field
+	 * values go on the card; several replace the card in the list by as many, each with the same
+	 * photos (and an empty note). 'failed' leaves everything as it was.
 	 */
-	async tellAi(note: string): Promise<'applied' | 'split' | 'nothing' | 'failed'> {
-		const files = this.photos.items.map((p) => p.file);
-		if (this._telling || files.length === 0 || !note.trim()) return 'failed';
-		const controller = new AbortController();
-		this.tellController = controller;
-		this._telling = true;
-		try {
-			await this.syncPhotos();
-			const response = await vision.correct(files, this.currentItem(), note.trim(), {
-				signal: controller.signal,
-			});
-			if (controller.signal.aborted) return 'failed';
-			const [first, ...more] = response.items;
-			if (!first) return 'nothing';
-			if (more.length === 0) {
-				await this.applyAnswer(first);
-				return 'applied';
-			}
-			const split = this.deps.split;
-			if (!split) return 'failed';
-			const cards = await splitCards(this.storedCard(), response.items);
-			this._gone = true;
-			split(cards);
-			return 'split';
-		} catch {
-			if (!controller.signal.aborted) showToast("Couldn't reach the AI", 'error');
-			return 'failed';
-		} finally {
-			this._telling = false;
-			if (this.tellController === controller) this.tellController = null;
-		}
+	tellAi(): Promise<TellResult> {
+		return this.ai.tell({
+			before: () => this.syncPhotos(),
+			applied: (item) => {
+				const custom = filledCustomFields(item);
+				if (Object.keys(custom).length > 0) {
+					this.deps.commit({ customFields: { ...this.deps.card.customFields, ...custom } });
+				}
+			},
+			several: async (items) => {
+				const split = this.deps.split;
+				if (!split) return;
+				const cards = await splitCards(this.storedCard(), items);
+				this._gone = true;
+				split(cards);
+			},
+		});
 	}
 
 	/** The card as it is now, for a split to copy photos and identity from. */
@@ -421,15 +381,6 @@ export class CardFormSession implements FieldsSession {
 			photoIds: [...this.committed],
 			...(this._crop ? { crop: { ...this._crop } } : {}),
 		};
-	}
-
-	private async applyAnswer(item: DetectedItem & { suggested_tags?: string[] | null }) {
-		for (const [name, value] of answerFields(item)) this.form.correct(name, value);
-		await offerAiTags(this.form, item);
-		const custom = filledCustomFields(item);
-		if (Object.keys(custom).length > 0) {
-			this.deps.commit({ customFields: { ...this.deps.card.customFields, ...custom } });
-		}
 	}
 
 	private idOf(file: File): Promise<string> {

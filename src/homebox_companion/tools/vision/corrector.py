@@ -22,6 +22,22 @@ if TYPE_CHECKING:
     from ...core.persistent_settings import CustomFieldDefinition
 
 
+_SPLIT_RULES = (
+    "- ONLY when the note says the card holds several things ('these are two cables', 'two "
+    "separate items', 'split them') → one item per thing, each with its own name and "
+    "description and quantity 1, unless the note says they are the same item or gives a "
+    "quantity ('two of the same', 'quantity 2')\n"
+    "- Any other note (a name, brand, size or detail fix) → exactly one item, the current "
+    "one corrected; never add items the note does not mention\n"
+)
+
+_SINGLE_ITEM_RULE = (
+    "- The photos show ONE item: return exactly one item, the current one corrected, even "
+    "when the note mentions several things (then name and describe them as one item, e.g. "
+    "a set, with the quantity the note gives)\n"
+)
+
+
 async def correct_item(
     image_data_uri: str,
     current_item: dict,
@@ -31,6 +47,7 @@ async def correct_item(
     output_language: str | None = None,
     custom_fields: list[CustomFieldDefinition] | None = None,
     additional_image_data_uris: list[str] | None = None,
+    single_item: bool = False,
 ) -> list[DetectedItem]:
     """Correct or split an item based on user feedback.
 
@@ -49,6 +66,7 @@ async def correct_item(
         custom_fields: Optional custom field definitions for AI extraction.
         additional_image_data_uris: More photos of the same item (close-ups, other angles), sent
             after the first.
+        single_item: The photos show one item (Quick-add's form): never split, always one item.
 
     Returns:
         List of corrected DetectedItem instances (validated through Pydantic).
@@ -79,12 +97,7 @@ async def correct_item(
         f"{language_instr}\n"
         # 3. Critical correction rules
         "CORRECTION RULES:\n"
-        "- ONLY when the note says the card holds several things ('these are two cables', 'two "
-        "separate items', 'split them') → one item per thing, each with its own name and "
-        "description and quantity 1, unless the note says they are the same item or gives a "
-        "quantity ('two of the same', 'quantity 2')\n"
-        "- Any other note (a name, brand, size or detail fix) → exactly one item, the current "
-        "one corrected; never add items the note does not mention\n"
+        f"{_SINGLE_ITEM_RULE if single_item else _SPLIT_RULES}"
         "- Extract price→purchasePrice, store→purchaseFrom, brand→manufacturer\n"
         "- Always verify against the image\n\n"
         # 4. Schema

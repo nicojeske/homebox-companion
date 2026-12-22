@@ -17,7 +17,7 @@ vi.mock('$lib/stores/tags.svelte', () => ({
 vi.mock('$lib/stores/locations.svelte', () => ({ locationStore: { pathOf: () => 'Garage' } }));
 
 import type { ShelfCardRecord } from '$lib/services/shelfSessionStore';
-import { QuickAddForm } from './quickAddForm.svelte';
+import { QuickAddForm, type FormSnapshot } from './quickAddForm.svelte';
 import { CardFormSession, type CardFormDeps } from './shelfCardForm.svelte';
 
 const blob = () => new Blob(['x'], { type: 'image/jpeg' });
@@ -398,11 +398,32 @@ describe('CardFormSession: Tell the AI', () => {
 		card.form.fields.model.value = 'X1';
 		const { session } = setup({}, card);
 		await session.open();
-		expect(await session.tellAi("it's a 10 mm socket")).toBe('applied');
-		const [files, current, note] = mocks.correct.mock.calls[0];
+		session.form.aiNote = "it's a 10 mm socket";
+		expect(await session.tellAi()).toBe('applied');
+		const [files, current, note, options] = mocks.correct.mock.calls[0];
 		expect(files).toHaveLength(2);
 		expect(current).toMatchObject({ name: 'Tool', model_number: 'X1', quantity: 1 });
 		expect(note).toBe("it's a 10 mm socket");
+		expect(options.singleItem).toBe(false);
+	});
+
+	it('keeps the note on the card and sends it with the next photo run', async () => {
+		mocks.correct.mockResolvedValue({ items: [answer()], message: '' });
+		const { session, commits } = setup();
+		await session.open();
+		const stop = session.watch();
+		session.form.aiNote = "it's a 10 mm socket";
+		await session.tellAi();
+		expect(session.form.aiNote).toBe("it's a 10 mm socket");
+		session.photos.add([file('c.jpg')]);
+		await vi.waitFor(() => expect(mocks.detect).toHaveBeenCalled());
+		expect(mocks.detect.mock.calls[0][1].extraInstructions).toContain("it's a 10 mm socket");
+		await vi.waitFor(() =>
+			expect(commits.some((c) => (c.form as FormSnapshot)?.aiNote === "it's a 10 mm socket")).toBe(
+				true
+			)
+		);
+		stop();
 	});
 
 	it('replaces fields that were not typed and pills the ones that were', async () => {
@@ -411,7 +432,8 @@ describe('CardFormSession: Tell the AI', () => {
 		card.form.fields.description = { value: 'old AI text', source: 'ai', pills: [] };
 		const { session } = setup({}, card);
 		await session.open();
-		await session.tellAi("it's a 10 mm socket");
+		session.form.aiNote = "it's a 10 mm socket";
+		await session.tellAi();
 		expect(session.form.field('name').value).toBe('Tool');
 		expect(session.form.field('name').pills).toEqual([{ source: 'ai', value: 'Socket 10 mm' }]);
 		expect(session.form.field('description').value).toBe('Chrome socket');
@@ -426,9 +448,11 @@ describe('CardFormSession: Tell the AI', () => {
 		});
 		const { session, splits, commits } = setup();
 		await session.open();
-		expect(await session.tellAi('these are two cables')).toBe('split');
+		session.form.aiNote = 'these are two cables';
+		expect(await session.tellAi()).toBe('split');
 		expect(splits).toHaveLength(1);
 		expect(splits[0].map((c) => c.form.fields.name.value)).toEqual(['Cable A', 'Cable B']);
+		expect(splits[0].map((c) => c.form.aiNote ?? '')).toEqual(['', '']);
 		expect(splits[0].every((c) => c.photoIds.join() === 'a,b')).toBe(true);
 		expect(commits.some((c) => c.form)).toBe(false);
 		expect(await session.finish()).toBe(true);
@@ -438,10 +462,11 @@ describe('CardFormSession: Tell the AI', () => {
 		mocks.correct.mockRejectedValue(new Error('down'));
 		const { session, splits } = setup();
 		await session.open();
-		expect(await session.tellAi('x')).toBe('failed');
+		session.form.aiNote = 'x';
+		expect(await session.tellAi()).toBe('failed');
 		expect(session.form.field('name').value).toBe('Stabilo');
 		expect(splits).toEqual([]);
-		expect(session.telling).toBe(false);
+		expect(session.ai.telling).toBe(false);
 	});
 });
 

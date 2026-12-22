@@ -88,3 +88,40 @@ async def test_corrector_sends_all_photos_and_the_card_fields(monkeypatch: Any) 
     assert "description: grey" in sent["user_prompt"]
     assert "model: X1" in sent["user_prompt"]
     assert "serial" not in sent["user_prompt"]
+
+
+def test_correct_passes_single_item(monkeypatch: Any) -> None:
+    client, calls = _app(monkeypatch, [DetectedItem(name="Socket set")])
+
+    client.post(
+        "/api/tools/vision/correct",
+        files=[("image", ("a.png", PNG, "image/png"))],
+        data={"current_item": "{}", "correction_instructions": "two sockets", "single_item": "true"},
+    )
+    client.post(
+        "/api/tools/vision/correct",
+        files=[("image", ("a.png", PNG, "image/png"))],
+        data={"current_item": "{}", "correction_instructions": "two sockets"},
+    )
+
+    assert [c["single_item"] for c in calls] == [True, False]
+
+
+@pytest.mark.asyncio
+async def test_corrector_single_item_never_asks_for_a_split(monkeypatch: Any) -> None:
+    prompts: list[str] = []
+
+    async def fake_completion(**kwargs: Any) -> dict[str, Any]:
+        prompts.append(kwargs["system_prompt"])
+        return {"items": [{"name": "Socket set", "quantity": 1}]}
+
+    monkeypatch.setattr(corrector, "vision_completion", fake_completion)
+
+    for single in (True, False):
+        await corrector.correct_item(
+            image_data_uri="data:1", current_item={"name": "Tool"}, correction_instructions="two", single_item=single
+        )
+
+    assert "return exactly one item" in prompts[0]
+    assert "one item per thing" not in prompts[0]
+    assert "one item per thing" in prompts[1]

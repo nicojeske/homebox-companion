@@ -7,6 +7,7 @@
 	import LocationPickerSheet from './LocationPickerSheet.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
+	import { loadPickedPlaces, recordPickedPlace } from '$lib/locations/pickedPlaces';
 	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { locationFromCode } from '$lib/scan/locationTask';
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
@@ -15,11 +16,12 @@
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { spacing } from '$lib/theme/tokens.js';
-	import { pickerRows } from '$lib/utils/locationPicker';
+	import { pickerRows, recentRows, type PickerRow } from '$lib/utils/locationPicker';
 
 	/**
 	 * The location picker (spec #40, Move): the location tree with type-ahead, in a sheet. Picking
-	 * a row calls `onpick`; true closes the sheet. On touch devices, while it is open it holds the
+	 * a row calls `onpick`; true closes the sheet and records the place for the Recent group on top
+	 * of the list (spec #192). On touch devices, while it is open it holds the
 	 * scans as a task ("Moving"): a location tag, label or asset ID tag picks that location, any
 	 * other code gets the router's warning with Open. The camera button beside the search opens the
 	 * full-screen camera above the sheet (the tab bar's Scan button is under it), reading into the
@@ -98,12 +100,17 @@
 	// The flagged locations and what is inside them, from the Search index (the tree has no flag).
 	let flagged = $state<ReadonlySet<string>>(new Set());
 	const rows = $derived(pickerRows(locationStore.flatList, query, currentId, excludeId, flagged));
+	// The picked places as they were when the sheet opened; hidden once something is typed.
+	let picked = $state<string[]>([]);
+	const recent = $derived(query.trim() ? [] : recentRows(picked, rows));
+	const recentId = `picker-recent-${Math.random().toString(36).slice(2, 9)}`;
 
 	// The tree is loaded once per session; open the sheet with a reset search.
 	$effect(() => {
 		if (!open) return;
 		query = '';
 		creating = false;
+		picked = loadPickedPlaces();
 		if (locationStore.flatList.length === 0) void locationNavigator.loadTree();
 		if (excludeCatchAll) void loadFlagged();
 	});
@@ -148,7 +155,17 @@
 
 	async function pick(locationId: string): Promise<void> {
 		if (busy) return;
-		if (await onpick(locationId)) open = false;
+		await choose(locationId);
+	}
+
+	/** A row or a scan chose this place. */
+	async function choose(locationId: string): Promise<boolean> {
+		const done = await onpick(locationId);
+		if (done) {
+			recordPickedPlace(locationId);
+			open = false;
+		}
+		return done;
 	}
 
 	// While open on a touch device the sheet holds the scans; never after it closed (a task left
@@ -173,17 +190,40 @@
 						showToast(`${itemName} is already there`, 'warning');
 						return false;
 					}
-					return onpick(found.locationId).then((done) => {
-						if (done) open = false;
-						return done;
-					});
+					return choose(found.locationId);
 				},
 			})
 		);
 	});
 </script>
 
-<Sheet bind:open {title}>
+{#snippet placeRow(row: PickerRow, indented: boolean)}
+	<li>
+		<button
+			type="button"
+			class="flex min-h-touch w-full items-center gap-sm px-md py-sm text-left hover:bg-oak-raised disabled:opacity-60 {FOCUS_RING}"
+			style:padding-left={indented
+				? `calc(${spacing.md} + ${row.depth} * ${spacing.lg})`
+				: undefined}
+			disabled={(row.here && !herePickable) || busy}
+			onclick={() => void pick(row.id)}
+		>
+			<span class="min-w-0 flex-1">
+				<span class="block truncate text-body font-bold">{row.name}</span>
+				{#if !indented && row.parentPath}
+					<span class="block truncate text-label text-ink-faded">{row.parentPath}</span>
+				{/if}
+			</span>
+			{#if row.here}
+				<span class="inline-flex items-center gap-xs text-label text-ink-faded">
+					<Check size={14} aria-hidden="true" /> here
+				</span>
+			{/if}
+		</button>
+	</li>
+{/snippet}
+
+<Sheet bind:open {title} focusSheet={device.isTouch} fixedHeight>
 	<div class="space-y-md">
 		{@render tabs?.()}
 		{#if itemName}<p class="text-label text-ink-faded">{itemName}</p>{/if}
@@ -244,6 +284,19 @@
 			{#if device.isTouch}
 				<p class="text-label text-ink-faded">Or scan a location tag.</p>
 			{/if}
+			{#if recent.length > 0}
+				<div class="space-y-xs">
+					<span id={recentId} class="block text-label font-bold">Recent</span>
+					<ul
+						aria-labelledby={recentId}
+						class="divide-y divide-card-edge rounded-control border border-card-edge"
+					>
+						{#each recent as row (row.id)}
+							{@render placeRow(row, false)}
+						{/each}
+					</ul>
+				</div>
+			{/if}
 			{#if rows.length === 0}
 				<p class="text-body text-ink-faded">
 					{locationStore.flatList.length === 0 ? 'Loading locations…' : 'No location matches.'}
@@ -263,29 +316,7 @@
 						</li>
 					{/if}
 					{#each rows as row (row.id)}
-						<li>
-							<button
-								type="button"
-								class="flex min-h-touch w-full items-center gap-sm px-md py-sm text-left hover:bg-oak-raised disabled:opacity-60 {FOCUS_RING}"
-								style:padding-left={query.trim()
-									? undefined
-									: `calc(${spacing.md} + ${row.depth} * ${spacing.lg})`}
-								disabled={(row.here && !herePickable) || busy}
-								onclick={() => void pick(row.id)}
-							>
-								<span class="min-w-0 flex-1">
-									<span class="block truncate text-body font-bold">{row.name}</span>
-									{#if query.trim() && row.parentPath}
-										<span class="block truncate text-label text-ink-faded">{row.parentPath}</span>
-									{/if}
-								</span>
-								{#if row.here}
-									<span class="inline-flex items-center gap-xs text-label text-ink-faded">
-										<Check size={14} aria-hidden="true" /> here
-									</span>
-								{/if}
-							</button>
-						</li>
+						{@render placeRow(row, !query.trim())}
 					{/each}
 				</ul>
 			{/if}

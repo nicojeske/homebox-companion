@@ -6,7 +6,8 @@
  * the Destination writer under the Destination at scan time, so changing the Destination later
  * never touches it. The outcome is a done row (held in the undo store, so Undo and the next
  * visit's "earlier" log work), a grey no-op row ("already here", nothing written) or a failed row
- * (reason, Retry). Every settled row is held in the undo store (so the log survives a reload); only
+ * (reason, Retry). A no-op scan of an item this visit already filed there leaves no row of its
+ * own: the row it has flashes (`#standingRow`). Every settled row is held in the undo store (so the log survives a reload); only
  * an item's newest live row can be undone (`#changedAgain`). Items scanned before a Destination
  * wait in memory (`#waiting`) and are filed once one is set.
  */
@@ -19,6 +20,7 @@ import {
 	destinationShort,
 	destinationText,
 	isMoveDestination,
+	sameDestination,
 	type MoveDestination,
 } from '$lib/move/destinationText';
 import type { Destination, WriteOutcome } from '$lib/services/destinationWriter';
@@ -46,6 +48,12 @@ export interface LogRow {
 	photoId: string | null;
 	/** The name of the place it was filed under ("Garage"). */
 	destination: string;
+	/** The place a moved item came from; null when it kept its place or that isn't known. */
+	origin: string | null;
+	/** How many things went along inside a moved item. */
+	inside: number;
+	/** Scanned again with nothing left to do: what to say, and how often (each time flashes). */
+	repeat: { label: string; times: number } | null;
 	status: 'queued' | 'done' | 'noop' | 'failed';
 	/** "moved", "returned from Jonas and moved", "already here"... */
 	label: string;
@@ -80,6 +88,7 @@ interface SessionRow {
 	highlight: boolean;
 	reason: string;
 	entryId: string | null;
+	repeat: LogRow['repeat'];
 }
 
 const HOME = '/';
@@ -245,10 +254,16 @@ export class MoveTask {
 		this.#fileWaiting();
 	}
 
+	/** Take a waiting item off the list. Nothing was written, so there is nothing to undo. */
+	removeWaiting(key: string): void {
+		this.#waiting = this.#waiting.filter((w) => w.key !== key);
+	}
+
 	async undo(key: string): Promise<void> {
 		const entryId = this.#session.find((r) => r.key === key)?.entryId ?? key;
 		const result = await this.#deps.store.undo(entryId);
-		if (!result.ok) this.#deps.toast(result.reason, 'error');
+		if (result.ok) this.#deps.refresh();
+		else this.#deps.toast(result.reason, 'error');
 	}
 
 	/** Undo the newest row that still has Undo (grey, no-op, failed and undone rows are skipped). */
@@ -276,6 +291,7 @@ export class MoveTask {
 				highlight: false,
 				reason: entry.reason ?? '',
 				entryId: entry.id,
+				repeat: null,
 			};
 			this.#session = [row, ...this.#session];
 			row = this.#session[0];
@@ -330,6 +346,7 @@ export class MoveTask {
 			highlight: false,
 			reason: '',
 			entryId: null,
+			repeat: null,
 		};
 		this.#session = [row, ...this.#session];
 		// The router waits for onCode before the next code: file in the background.
@@ -358,6 +375,12 @@ export class MoveTask {
 			row.photoId = outcome.photoId;
 			row.label = outcome.label;
 			if (outcome.kind === 'noop') {
+				const standing = row.entryId ? undefined : this.#standingRow(row);
+				if (standing) {
+					standing.repeat = { label: outcome.label, times: (standing.repeat?.times ?? 0) + 1 };
+					this.#session = this.#session.filter((r) => r.key !== row.key);
+					return;
+				}
 				await this.#settle(row, { status: 'noop', label: outcome.label });
 				row.status = 'noop';
 				return;
@@ -367,6 +390,8 @@ export class MoveTask {
 				label: outcome.label,
 				highlight: outcome.highlight,
 				snapshot: outcome.snapshot,
+				origin: outcome.origin,
+				inside: outcome.inside,
 			});
 			row.highlight = outcome.highlight;
 			row.status = 'done';
@@ -382,7 +407,10 @@ export class MoveTask {
 	/** Store the settled outcome: a new entry, or the row's failed entry changed in place. */
 	async #settle(
 		row: SessionRow,
-		outcome: Pick<UndoEntryInput, 'status' | 'reason' | 'label' | 'highlight' | 'snapshot'>
+		outcome: Pick<
+			UndoEntryInput,
+			'status' | 'reason' | 'label' | 'highlight' | 'snapshot' | 'origin' | 'inside'
+		>
 	): Promise<void> {
 		const fields = {
 			itemId: row.itemId,
@@ -398,6 +426,19 @@ export class MoveTask {
 		} else {
 			row.entryId = (await this.#deps.store.add('move', fields)).id;
 		}
+	}
+
+	/**
+	 * This visit's row that already says the item is where `row` would put it: the item's newest
+	 * row that is done (not undone) or a no-op, when it was filed under the same Destination.
+	 */
+	#standingRow(row: SessionRow): SessionRow | undefined {
+		const newest = this.#session.find((r) => {
+			if (r.key === row.key || r.itemId !== row.itemId) return false;
+			const { status, undone } = this.#view(r);
+			return status === 'noop' || (status === 'done' && !undone);
+		});
+		return newest && sameDestination(newest.under, row.under) ? newest : undefined;
 	}
 
 	#inSession(entryId: string): boolean {
@@ -424,6 +465,9 @@ export class MoveTask {
 				name: row.name,
 				photoId: row.photoId,
 				destination: destinationShort(row.under),
+				origin: null,
+				inside: 0,
+				repeat: null,
 				status: row.status,
 				label: row.label,
 				highlight: row.highlight,
@@ -434,7 +478,7 @@ export class MoveTask {
 				canRetry: false,
 			};
 		}
-		return { ...this.#viewEntry(entry), key: row.key };
+		return { ...this.#viewEntry(entry), key: row.key, repeat: row.repeat };
 	}
 
 	#viewEntry(entry: UndoEntry): LogRow {
@@ -446,6 +490,9 @@ export class MoveTask {
 			name: entry.name,
 			photoId: entry.photoId,
 			destination: entry.destination ?? '',
+			origin: entry.origin ?? null,
+			inside: entry.inside ?? 0,
+			repeat: null,
 			status,
 			label: entry.label,
 			highlight: entry.highlight ?? false,

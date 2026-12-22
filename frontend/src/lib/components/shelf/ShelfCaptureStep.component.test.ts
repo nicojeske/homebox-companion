@@ -76,11 +76,12 @@ const shoot = async (name: string) => {
 };
 
 describe('ShelfCaptureStep', () => {
-	it('shows the path, a Take photo tile and a disabled Find items', () => {
+	it('shows the path, a Take photo tile and a disabled Find items', async () => {
 		render(ShelfCaptureStep);
 		expect(screen.getByText('Garage › Shelf 2')).toBeInTheDocument();
 		expect(screen.getByText('Take photo')).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: /Find items in 0 tiles/ })).toBeDisabled();
+		expect(screen.getByRole('button', { name: 'Find items' })).toBeDisabled();
+		expect(await screen.findByText(/1 MB per photo/)).toBeInTheDocument();
 	});
 
 	it('a photo makes tile 1; + photo adds to it', async () => {
@@ -92,18 +93,66 @@ describe('ShelfCaptureStep', () => {
 		await screen.findByLabelText(/Tile 1: 2 photos,/);
 	});
 
-	it('several things hides + photo and can switch back', async () => {
+	it('a new tile is One thing; the switch changes how it is read', async () => {
 		render(ShelfCaptureStep);
 		await shoot('a.jpg');
 		await screen.findByLabelText(/Tile 1: /);
-		await fireEvent.click(screen.getByLabelText('Tile 1 options'));
-		await fireEvent.click(screen.getByRole('button', { name: 'Several things' }));
-		await waitFor(() =>
-			expect(screen.queryByRole('button', { name: 'Add photo to tile 1' })).toBeNull()
-		);
-		await fireEvent.click(screen.getByLabelText('Tile 1 options'));
-		await fireEvent.click(screen.getByRole('button', { name: 'One thing' }));
+		const s = session.current as ShelfSession;
+		const one = screen.getByRole('button', { name: 'One thing' });
+		const several = screen.getByRole('button', { name: 'Several things' });
+		expect(one).toHaveAttribute('aria-pressed', 'true');
+		await fireEvent.click(several);
+		expect(s.record!.tiles[0].kind).toBe('several');
+		expect(several).toHaveAttribute('aria-pressed', 'true');
+		expect(screen.queryByRole('button', { name: 'Add photo to tile 1' })).toBeNull();
+		await fireEvent.click(one);
 		await screen.findByRole('button', { name: 'Add photo to tile 1' });
+		expect(mocks.toast).not.toHaveBeenCalled();
+	});
+
+	it('switching a scanned tile removes tag and barcode, and Undo restores all three', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: /);
+		const s = session.current as ShelfSession;
+		s.update((r) => {
+			r.tiles[0].number = '001-281';
+			r.tiles[0].barcode = '4006381333931';
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Several things' }));
+		expect(s.record!.tiles[0]).toMatchObject({ number: null, barcode: null });
+		const [message, , , options] = mocks.toast.mock.lastCall!;
+		expect(message).toContain('tag 001-281 and product barcode 4006381333931');
+		expect(options.action.label).toBe('Undo');
+		options.action.run();
+		expect(s.record!.tiles[0]).toMatchObject({
+			kind: 'one',
+			number: '001-281',
+			barcode: '4006381333931',
+		});
+	});
+
+	it('shows the product barcode, which can be removed and put back', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: /);
+		const s = session.current as ShelfSession;
+		s.update((r) => void (r.tiles[0].barcode = '4006381333931'));
+		await screen.findByText('4006381333931');
+		await fireEvent.click(
+			screen.getByRole('button', { name: 'Remove product barcode from tile 1' })
+		);
+		expect(screen.queryByText('4006381333931')).toBeNull();
+		mocks.toast.mock.lastCall![3].action.run();
+		await screen.findByText('4006381333931');
+	});
+
+	it('Remove takes an unread tile off at once', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: /);
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove tile 1' }));
+		await waitFor(() => expect(screen.queryByLabelText(/Tile 1: /)).toBeNull());
 	});
 
 	it('says so at the photo limit', async () => {
@@ -141,7 +190,6 @@ describe('ShelfCaptureStep', () => {
 		render(ShelfCaptureStep);
 		await shoot('a.jpg');
 		await screen.findByLabelText(/Tile 1: /);
-		await fireEvent.click(screen.getByLabelText('Tile 1 options'));
 		await fireEvent.click(screen.getByRole('button', { name: 'Several things' }));
 		await waitFor(() => expect(screen.queryByRole('button', { name: 'Print tag' })).toBeNull());
 	});
@@ -163,12 +211,28 @@ describe('ShelfCaptureStep Find items', () => {
 		render(ShelfCaptureStep, { onfind: () => {}, finding: { done: 1, total: 3 }, oncancel });
 		await shoot('a.jpg');
 		await screen.findByLabelText(/Tile 1: /);
-		expect(screen.getByText(/Reading tile 2 of 3/)).toBeInTheDocument();
+		expect(screen.getByText('1 of 3 tiles read')).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 		expect(oncancel).toHaveBeenCalled();
 	});
 
-	it('a read tile shows a check, cannot switch kind, and asks before it is removed', async () => {
+	it('with only cards left to see, the button leads back to them', async () => {
+		const onback = vi.fn();
+		render(ShelfCaptureStep, { onfind: () => {}, onback });
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: /);
+		const s = session.current as ShelfSession;
+		const tile = s.record!.tiles[0];
+		s.update((r) => {
+			setTileResult(r, tile.id, {
+				cards: [{ id: 'c1', tileId: tile.id, photoIds: tile.photoIds } as never],
+			});
+		});
+		await fireEvent.click(await screen.findByRole('button', { name: 'Back to 1 item' }));
+		expect(onback).toHaveBeenCalled();
+	});
+
+	it('a read tile shows a check and its kind, and asks before it is removed', async () => {
 		render(ShelfCaptureStep);
 		await shoot('a.jpg');
 		await screen.findByLabelText(/Tile 1: /);
@@ -180,8 +244,12 @@ describe('ShelfCaptureStep Find items', () => {
 			});
 		});
 		await screen.findByRole('img', { name: 'Read' });
-		expect(screen.getByLabelText('Tile 1 options')).toBeDisabled();
+		expect(screen.getByText('One thing')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'One thing' })).toBeNull();
 		expect(screen.queryByRole('button', { name: 'Add photo to tile 1' })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove tile 1' }));
+		expect(await screen.findByText(/its 1 card goes with it/)).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
 		await fireEvent.click(screen.getByLabelText(/Tile 1: 1 photo,/));
 		await fireEvent.click(await screen.findByRole('button', { name: 'Remove photo 1' }));

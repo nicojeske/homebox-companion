@@ -18,4 +18,5 @@
 	onfind={() => void find()}
 	finding={shelfAnalysis.running ? { done: shelfAnalysis.done, total: shelfAnalysis.total } : null}
 	oncancel={() => shelfAnalysis.cancel()}
+	onback={() => void goToStep('review')}
 />

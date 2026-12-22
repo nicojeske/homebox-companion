@@ -25,12 +25,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from homebox_companion import HomeboxClient
+from homebox_companion.search import SearchIndex
 from server.schemas.item_state import (
     FromDraftRequest,
     GoneRequest,
     LendRequest,
     MergeTagsRequest,
     MoveRequest,
+    MoveResponse,
     StateChangeResponse,
     StateUndo,
     TagRequest,
@@ -53,10 +55,11 @@ from server.services.item_state import (
     Undo,
     change_item_state,
     lend_with_borrowers,
+    move_with_contents,
 )
 from server.services.product_barcodes import normalized_or_422
 
-from ..dependencies import get_asset_id_reader, get_borrowers, get_client, get_local_date, get_token
+from ..dependencies import get_asset_id_reader, get_borrowers, get_client, get_local_date, get_search_index, get_token
 
 router = APIRouter()
 
@@ -111,9 +114,16 @@ async def not_gone(item_id: str, ctx: Context) -> StateChangeResponse:
 
 
 @router.post("/items/{item_id}/state/move")
-async def move_item(item_id: str, request: MoveRequest, ctx: Context) -> StateChangeResponse:
-    """Move: sets the location; a lent item's loan ends, a gone item comes back (409 when already there)."""
-    return await ctx.change(item_id, Move(request.location_id))
+async def move_item(
+    item_id: str,
+    request: MoveRequest,
+    ctx: Context,
+    index: Annotated[SearchIndex, Depends(get_search_index)],
+) -> MoveResponse:
+    """Move: sets the location; a lent item's loan ends, a gone item comes back (409 when already there).
+    ``inside`` counts what went along in a container item."""
+    index.ensure_fresh(ctx.client, ctx.token)
+    return await move_with_contents(ctx.client, ctx.token, item_id, Move(request.location_id), index, today=ctx.today)
 
 
 @router.post("/items/{item_id}/state/relocate")

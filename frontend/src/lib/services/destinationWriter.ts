@@ -61,6 +61,7 @@ function plan(item: ItemDetail, destination: Destination): Plan {
 			return {
 				label,
 				highlight: isGone || lentTo !== null,
+				origin: there ? undefined : item.parent?.name,
 				write: () => items.move(item.id, destination.id),
 			};
 		}

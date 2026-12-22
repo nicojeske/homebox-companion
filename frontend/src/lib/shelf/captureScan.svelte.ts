@@ -9,7 +9,7 @@
  *   holder before Submit all.
  * - **Tag held by another tile**: "Already on tile 4 · Move here" moves it within the list.
  * - **Refused tags** (999-000 and up, at or above the Next tag number): Scanning everywhere's words.
- * - **Product barcode**: stored on the marked tile; a rescan replaces with a toast and Undo.
+ * - **Product barcode**: stored on the marked tile, confirmed by a toast with Undo.
  *
  * Everything lands in the session record. `shelfCode.ts` decides what a code is; this applies it.
  */
@@ -189,11 +189,11 @@ export class CaptureScan {
 			const tile = r.tiles.find((t) => t.id === id);
 			if (tile) tile.barcode = gtin;
 		});
-		if (before) {
-			this.deps.notify(`Tile ${this.#position(id)} product barcode: ${before} → ${gtin}`, () =>
-				this.#restore(snapshot)
-			);
-		}
+		// The first one is confirmed too: it is the only sign the scan landed (the camera is in front).
+		const change = before ? `${before} → ${gtin}` : gtin;
+		this.deps.notify(`Tile ${this.#position(id)} product barcode: ${change}`, () =>
+			this.#restore(snapshot)
+		);
 		return true;
 	}
 }

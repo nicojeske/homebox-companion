@@ -155,4 +155,35 @@ describe('tile results', () => {
 		expect(r.cards).toEqual([]);
 		expect(r.marks.tile).toBeNull();
 	});
+
+	it('removing a tile keeps the photos a remaining card still holds (a merged-in tile)', () => {
+		const r = rec();
+		const a = addTile(r, 'p1');
+		const b = addTile(r, 'p2');
+		const cardA = {
+			id: 'cA',
+			tileId: a.id,
+			photoIds: ['p1', 'p2'],
+			form: {},
+		} as unknown as ShelfCardRecord;
+		setTileResult(r, a.id, { cards: [cardA] });
+		expect(removeTile(r, b.id)).toEqual([]);
+		expect(removeTile(r, a.id)).toEqual(['p1']);
+	});
+
+	it('removing a photo keeps it when a card or a left-out entry still holds it', () => {
+		const r = rec();
+		const a = addTile(r, 'p1');
+		addPhotoToTile(r, a.id, 'p2');
+		const b = addTile(r, 'p3');
+		const held = {
+			id: 'cB',
+			tileId: b.id,
+			photoIds: ['p3', 'p2'],
+			form: {},
+		} as unknown as ShelfCardRecord;
+		setTileResult(r, b.id, { cards: [held] });
+		expect(removePhoto(r, a.id, 'p2')).toEqual([]);
+		expect(removePhoto(r, a.id, 'p1')).toEqual(['p1']);
+	});
 });

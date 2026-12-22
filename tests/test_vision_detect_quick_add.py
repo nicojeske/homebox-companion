@@ -77,3 +77,13 @@ def test_detection_returns_every_item_with_no_duplicate_match(monkeypatch: Any) 
     assert len(body["items"]) == 2
     assert all("duplicate_match" not in item for item in body["items"])
     assert len(body["compressed_images"]) == 2
+
+
+def test_compress_images_false_returns_every_item_and_no_compressed_copies(monkeypatch: Any) -> None:
+    client, calls = _app(monkeypatch, list(TWO))
+
+    body = _post(client, single_item="false", compress_images="false")
+
+    assert len(body["items"]) == 2
+    assert body["compressed_images"] == []
+    assert calls[0]["single_item"] is False

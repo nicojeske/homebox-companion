@@ -203,17 +203,16 @@ export class ReviewScan {
 		const before = this.#cards()
 			.find((c) => c.id === id)
 			?.form.fields.assetTag.value.trim();
-		const saved = [this.#save(id)];
+		// A marked card that already has a tag means every card has one: no silent replace.
+		if (before) {
+			this.deps.warn('All cards have a tag: open a card to change its tag');
+			return false;
+		}
 		this.#edit(id, (form) => {
 			form.set('assetTag', assetId, 'scan');
 			form.setMoveFrom(from);
 		});
 		this.deps.update((r) => advanceMark(r, id));
-		if (before && before !== assetId) {
-			this.deps.notify(`Card ${this.#position(id)} tag: ${before} → ${assetId}`, () =>
-				this.#restore(saved)
-			);
-		}
 		return true;
 	}
 
@@ -234,7 +233,7 @@ export class ReviewScan {
 		this.#runs[id] = run;
 		void this.#fill(id, gtin, run);
 		if (before) {
-			this.deps.notify(`Card ${this.#position(id)} barcode: ${before} → ${gtin}`, () =>
+			this.deps.notify(`Card ${this.#position(id)} product barcode: ${before} → ${gtin}`, () =>
 				this.#restore(saved)
 			);
 		}

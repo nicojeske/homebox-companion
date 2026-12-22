@@ -159,7 +159,14 @@ describe('ShelfSession', () => {
 		s.update((r) => {
 			const tile = addTile(r, 'p1');
 			setTileResult(r, tile.id, {
-				cards: [{ id: 'c1', tileId: tile.id, photoIds: ['p1'] } as never],
+				cards: [
+					{
+						id: 'c1',
+						tileId: tile.id,
+						photoIds: ['p1'],
+						form: { fields: { assetTag: { value: '', source: null, pills: [] } } },
+					} as never,
+				],
 			});
 			leaveOut(r, 'c1');
 		});
@@ -171,5 +178,64 @@ describe('ShelfSession', () => {
 			['c1', { kind: 'removed' }],
 		]);
 		expect(again.hasWork).toBe(true);
+	});
+
+	it('tells the person once when the session cannot be saved, and keeps the state in memory', async () => {
+		const warnings: string[] = [];
+		store.save = async () => false;
+		const s = new ShelfSession({
+			store,
+			now: () => clock,
+			debounceMs: 600,
+			warn: (m) => warnings.push(m),
+		});
+		await s.load();
+		await s.start('loc', 'capture');
+		s.update((r) => void addTile(r, 'p1'));
+		await s.flush();
+		expect(warnings).toHaveLength(1);
+		expect(s.record?.tiles).toHaveLength(1);
+	});
+
+	it('addPhoto fails (no dangling id) when the blob could not be stored', async () => {
+		store.putPhoto = async () => false;
+		const s = make();
+		await s.load();
+		await expect(s.addPhoto(new Blob(['x']))).rejects.toThrow();
+	});
+
+	it('a new shelf location moves the cards that were on the old shelf; cards moved elsewhere keep theirs', async () => {
+		const paths: Record<string, string> = { old: 'Garage', next: 'Attic', other: 'Cellar' };
+		const s = new ShelfSession({
+			store,
+			now: () => clock,
+			debounceMs: 600,
+			pathOf: (id) => paths[id],
+		});
+		await s.load();
+		await s.start('old', 'review');
+		const withLocation = (id: string, loc: string) =>
+			({
+				id,
+				tileId: 't',
+				photoIds: [],
+				form: { fields: {}, location: { id: loc, path: paths[loc], source: null } },
+			}) as never;
+		s.update((r) => {
+			r.cards.push(withLocation('a', 'old'), withLocation('b', 'other'));
+			r.leftOut.push({
+				id: 'c',
+				card: withLocation('c', 'old'),
+				slot: 0,
+				reason: { kind: 'removed' },
+			});
+		});
+		await s.setLocation('next');
+		const where = (c: { form: { location: { id: string; path: string } | null } }) =>
+			c.form.location?.id + ':' + c.form.location?.path;
+		expect(s.record!.cards.map(where)).toEqual(['next:Attic', 'other:Cellar']);
+		expect(where(s.record!.leftOut[0].card)).toBe('next:Attic');
+		await s.setLocation('old');
+		expect(s.record!.cards.map(where)).toEqual(['old:Garage', 'other:Cellar']);
 	});
 });

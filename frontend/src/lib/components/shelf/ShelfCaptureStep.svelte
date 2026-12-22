@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Camera, Check, Ellipsis, Images, MapPin, Plus, Sparkles, X } from 'lucide-svelte';
+	import { Camera, Check, Ellipsis, Images, MapPin, Plus, Search, X } from 'lucide-svelte';
 	import { entities } from '$lib/api/entities';
 	import { getConfig } from '$lib/api/settings';
 	import Button from '$lib/components/Button.svelte';
@@ -13,6 +13,7 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { addFiles, removeTilePhoto } from '$lib/shelf/capture';
+	import { splitNumber } from '$lib/shelf/review';
 	import { cardsOfTile } from '$lib/shelf/leftOut';
 	import { CaptureScan } from '$lib/shelf/captureScan.svelte';
 	import {
@@ -57,6 +58,8 @@
 	let photosOpen = $state(false);
 	let cameraInput = $state<HTMLInputElement | null>(null);
 	let galleryInput = $state<HTMLInputElement | null>(null);
+	/** Several gallery files into the open tile (its photos sheet). */
+	let tileGalleryInput = $state<HTMLInputElement | null>(null);
 	/** The tile a camera shot goes onto; null = a new tile. */
 	let target: string | null = null;
 
@@ -242,23 +245,33 @@
 							<Check size={14} aria-hidden="true" />
 						</span>
 					{/if}
-					{#if tile.number}
+					{#if tile.number || tile.photoIds.length > 1}
+						{@const number = tile.number ? splitNumber(tile.number) : null}
 						<span
-							class="absolute inset-x-0 bottom-0 bg-card-stock/90 px-sm py-xs text-center font-record text-call-number-lg text-ink"
-							>{tile.number}</span
+							class="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-xs"
 						>
+							{#if number}
+								<span
+									class="min-w-0 flex-1 bg-card-stock/90 px-sm py-xs text-center font-record text-ink"
+								>
+									{#if number.head}<span class="block text-caption text-ink-faded"
+											>{number.head}</span
+										>{/if}
+									<span class="block text-call-number-lg underline">{number.tail}</span>
+								</span>
+							{/if}
+							{#if tile.photoIds.length > 1}
+								<span class="m-xs ml-auto shrink-0 rounded-tag bg-oak-raised/90 px-sm text-caption"
+									>{tile.photoIds.length} photos</span
+								>
+							{/if}
+						</span>
 					{/if}
 				</button>
 				<span
 					class="pointer-events-none absolute left-xs top-xs rounded-tag bg-oak-raised/90 px-sm text-caption"
 					>{i + 1}</span
 				>
-				{#if tile.photoIds.length > 1}
-					<span
-						class="pointer-events-none absolute bottom-xs right-xs rounded-tag bg-oak-raised/90 px-sm text-caption"
-						>{tile.photoIds.length} photos</span
-					>
-				{/if}
 				{#if tile.kind === 'several'}
 					<span
 						class="pointer-events-none absolute left-xs top-1/2 rounded-tag bg-brass-wash px-sm text-caption text-brass-ink"
@@ -352,6 +365,14 @@
 		bind:this={galleryInput}
 		onchange={(e) => void onFiles(e, null)}
 	/>
+	<input
+		type="file"
+		accept={ACCEPT}
+		multiple
+		class="hidden"
+		bind:this={tileGalleryInput}
+		onchange={(e) => void onFiles(e, photosTile)}
+	/>
 
 	<div
 		class="bottom-nav-offset sticky z-30 -mx-gutter border-t border-card-edge bg-oak-raised px-gutter py-sm lg:bottom-0 lg:mx-0 lg:rounded-card lg:border"
@@ -363,7 +384,7 @@
 			loading={finding !== null}
 			onclick={onfind}
 		>
-			<Sparkles size={18} aria-hidden="true" />
+			<Search size={18} aria-hidden="true" />
 			{#if finding}
 				Reading tile {Math.min(finding.done + 1, finding.total)} of {finding.total}…
 			{:else}
@@ -409,7 +430,12 @@
 
 <Sheet bind:open={photosOpen} title="Photos on this tile">
 	{#if photosFor}
-		<ul class="grid grid-cols-3 gap-sm">
+		{#if photosFor.kind === 'one' && !photosFor.analysed}
+			<Button variant="line" full disabled={full} onclick={() => tileGalleryInput?.click()}>
+				<Images size={14} aria-hidden="true" /> Add from gallery
+			</Button>
+		{/if}
+		<ul class="mt-sm grid grid-cols-3 gap-sm">
 			{#each photosFor.photoIds as photoId, j (photoId)}
 				<li class="relative aspect-square overflow-hidden rounded-card bg-oak-raised">
 					<TilePhoto load={() => shelfSession.photoBlob(photoId)} />

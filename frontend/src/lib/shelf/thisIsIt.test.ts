@@ -7,7 +7,7 @@ import { buildCards } from '$lib/shelf/cards.svelte';
 import { newTile } from '$lib/shelf/tiles';
 import { ShelfSubmit, type SubmitDeps } from '$lib/workflows/shelfSubmit.svelte';
 import { ShelfThisIsIt } from '$lib/workflows/shelfThisIsIt.svelte';
-import { anotherOne, existingCount, existingOf } from './duplicates';
+import { dismissExisting, existingCount, existingOf } from './duplicates';
 import { leftOutRows, putBack } from './leftOut';
 import { blockerLine, submitState } from './submit';
 import { haveEntries, planForCard, willText } from './thisIsIt';
@@ -112,7 +112,7 @@ describe('Likely duplicate on a card', () => {
 
 	it("It's another one clears the warning, for the shown items only", () => {
 		const r = record();
-		anotherOne(r, 'a', ['old', 'old2']);
+		dismissExisting(r, 'a', ['old', 'old2']);
 		expect(existingOf(r, results, 'a')).toBeNull();
 		expect(blockerLine(submitState(r, results))).toBeNull();
 		const fresh = { a: { id: 'a', candidates: [candidate('new')], matches: [] } };

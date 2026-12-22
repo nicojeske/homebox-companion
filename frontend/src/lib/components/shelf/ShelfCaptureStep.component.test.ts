@@ -124,7 +124,10 @@ describe('ShelfCaptureStep', () => {
 		await screen.findByLabelText(/Tile 2: /);
 		const buttons = screen.getAllByRole('button', { name: 'Print tag' });
 		await fireEvent.click(buttons[1]);
-		await screen.findByText('001-281');
+		// The number is drawn as on a card: 001 over an underlined 281.
+		const tail = await screen.findByText('281');
+		expect(tail.className).toContain('underline');
+		expect(screen.getByText('001')).toBeTruthy();
 		expect(screen.getAllByRole('button', { name: 'Print tag' })).toHaveLength(1);
 		expect(mocks.toast).toHaveBeenCalledWith(
 			'Printed 001-281 for tile 2 ·\u00a0spare\u00a0001-282',

@@ -3,7 +3,7 @@
  * `watch(cards)` is called with the included cards whenever they change: it runs the batch call
  * when the cards first appear and again when a name, serial or barcode changed, debounced (a
  * changed barcode runs at once: a scan is one deliberate act, not typing). A newer call aborts
- * the older one; a failed call keeps the last answer and is silent (the check is a hint).
+ * the older one; a failed call keeps the last answer and sets `failed`: Review says so with a Retry.
  * `results[cardId]` holds that card's existing-item candidates (#177) and earlier-card matches (#178).
  */
 import { items, type CardDuplicates, type DuplicateCardInput } from '$lib/api/items';
@@ -29,11 +29,15 @@ export class ShelfDuplicates {
 	results = $state<Record<string, CardDuplicates | undefined>>({});
 	/** A call is out. */
 	checking = $state(false);
+	/** The last call failed: the answer on screen may be out of date. */
+	failed = $state(false);
 
 	readonly #check: NonNullable<ShelfDuplicatesDeps['check']>;
 	readonly #debounceMs: number;
 	#sent = '';
 	#sentBarcodes = '';
+	/** The cards of the latest call, for Retry. */
+	#last: { cards: DuplicateCardInput[]; signature: string } | null = null;
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#abort: AbortController | null = null;
 
@@ -52,6 +56,7 @@ export class ShelfDuplicates {
 			this.#sentBarcodes = '';
 			this.results = {};
 			this.checking = false;
+			this.failed = false;
 			return;
 		}
 		const now = this.#sent === '' || barcodes(cards) !== this.#sentBarcodes;
@@ -67,19 +72,29 @@ export class ShelfDuplicates {
 		this.#abort = abort;
 		this.#sent = signature;
 		this.#sentBarcodes = barcodes(cards);
+		this.#last = { cards, signature };
 		this.checking = true;
 		try {
 			const answer = await this.#check(cards, abort.signal);
 			if (abort.signal.aborted) return;
 			this.results = Object.fromEntries(answer.cards.map((c) => [c.id, c]));
+			this.failed = false;
 		} catch (err) {
 			if (abort.signal.aborted) return;
 			log.warn('Duplicate check failed', err);
+			this.failed = true;
 			// Ask again on the next change rather than treating this answer as final.
 			this.#sent = '';
 		} finally {
 			if (this.#abort === abort) this.checking = false;
 		}
+	}
+
+	/** Ask again for the cards of the call that failed. */
+	retry(): void {
+		if (!this.#last) return;
+		this.#clearTimer();
+		void this.#run(this.#last.cards, this.#last.signature);
 	}
 
 	#clearTimer(): void {
@@ -94,6 +109,8 @@ export class ShelfDuplicates {
 		this.#sentBarcodes = '';
 		this.results = {};
 		this.checking = false;
+		this.failed = false;
+		this.#last = null;
 	}
 }
 

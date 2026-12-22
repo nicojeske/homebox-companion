@@ -34,7 +34,13 @@ export async function addFiles(
 			if (count >= limits.maxImages) break;
 			continue;
 		}
-		const photoId = await session.addPhoto(file);
+		let photoId: string;
+		try {
+			photoId = await session.addPhoto(file);
+		} catch {
+			// The session says why (a toast); nothing after this one would store either.
+			break;
+		}
 		let kept = false;
 		session.update((r) => {
 			kept = tileId ? addPhotoToTile(r, tileId, photoId) : (addTile(r, photoId), true);

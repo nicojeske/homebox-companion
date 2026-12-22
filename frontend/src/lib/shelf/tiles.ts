@@ -64,6 +64,21 @@ export function addPhotoToTile(
 	return true;
 }
 
+/** Of these photo ids, the ones no tile, card or left-out entry (or crop) holds any more: safe to delete. */
+export function unreferenced(record: ShelfSessionRecord, ids: readonly string[]): string[] {
+	const held = new Set<string>();
+	for (const t of record.tiles) t.photoIds.forEach((id) => held.add(id));
+	const cards = [...record.cards, ...record.leftOut.map((e) => e.card)];
+	for (const c of cards) {
+		c.photoIds.forEach((id) => held.add(id));
+		if (c.crop) {
+			held.add(c.crop.originalId);
+			if (c.crop.photoId) held.add(c.crop.photoId);
+		}
+	}
+	return ids.filter((id) => !held.has(id));
+}
+
 /** Removes a photo; the tile goes with its last one. Returns the photo ids to delete from the store. */
 export function removePhoto(record: ShelfSessionRecord, tileId: string, photoId: string): string[] {
 	const tile = record.tiles.find((t) => t.id === tileId);
@@ -73,7 +88,7 @@ export function removePhoto(record: ShelfSessionRecord, tileId: string, photoId:
 		record.tiles = record.tiles.filter((t) => t.id !== tileId);
 		if (record.marks.tile === tileId) markNewestOneThing(record);
 	}
-	return [photoId];
+	return unreferenced(record, [photoId]);
 }
 
 /** Switches a tile's kind; false when it holds more than one photo (to several) or is analysed. */
@@ -153,7 +168,8 @@ export function setTileResult(
 
 /**
  * Remove (a failed or empty tile, or one removed from Review): the tile and its cards go.
- * Returns the photo ids to delete from the store.
+ * Returns the photo ids to delete from the store: not the ones a remaining card still holds
+ * (a "Same thing" merge copies a tile's ids onto the earlier card).
  */
 export function removeTile(record: ShelfSessionRecord, tileId: string): string[] {
 	const tile = record.tiles.find((t) => t.id === tileId);
@@ -162,5 +178,5 @@ export function removeTile(record: ShelfSessionRecord, tileId: string): string[]
 	record.cards = record.cards.filter((c) => c.tileId !== tileId);
 	record.leftOut = record.leftOut.filter((e) => e.card.tileId !== tileId);
 	if (record.marks.tile === tileId) markNewestOneThing(record);
-	return [...tile.photoIds];
+	return unreferenced(record, tile.photoIds);
 }

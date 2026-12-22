@@ -113,6 +113,7 @@ async def detect_items(
         list[UploadFile] | None, File(description="Additional images for the same item")
     ] = None,
     quick_add: Annotated[bool, Form()] = False,
+    compress_images: Annotated[bool, Form()] = True,
 ) -> DetectionResponse:
     """Analyze an uploaded image and detect items using LLM vision.
 
@@ -126,6 +127,8 @@ async def detect_items(
         additional_images: Optional additional images for the same item(s).
         quick_add: The Quick-add form's call: one item (``single_item`` is implied), no
             compressed copies (the form uploads its own photos).
+        compress_images: If False, no compressed copies are made or returned (the caller uploads its
+            own photos); detection is the same either way.
     """
     single_item = single_item or quick_add
     additional_count = len(additional_images) if additional_images else 0
@@ -185,11 +188,13 @@ async def detect_items(
         output_language=ctx.output_language,
         custom_fields=ctx.custom_fields,
     )
-    if quick_add:
-        detected = (await detection_task)[:1]
+    if quick_add or not compress_images:
+        detected = await detection_task
         compressed_images: list[CompressedImage] = []
     else:
         detected, compressed_images = await asyncio.gather(detection_task, compress_all_images())
+    if quick_add:
+        detected = detected[:1]
 
     logger.info(f"Detected {len(detected)} items, compressed {len(compressed_images)} images")
 

@@ -51,14 +51,28 @@ describe('classifyLocationStepCode', () => {
 		});
 	});
 
-	it('an asset ID held by an item is turned down with the holder named', async () => {
+	it('an asset ID held by an item is a plain toast with the holder named (no Open)', async () => {
 		holdersOf.mockResolvedValueOnce({
 			assetId: '001-044',
 			holders: [holder('i1', 'Drill', false)],
 		});
 		expect(await classifyLocationStepCode({ kind: 'asset', assetId: '001-044' }, lookups)).toEqual({
-			notForTask: '001-044 is on Drill. Pick a location first',
+			toast: '001-044 is on Drill. Pick a location first',
 		});
+	});
+
+	it('refused tags are worded as Scanning everywhere words them', async () => {
+		holdersOf.mockResolvedValue({ assetId: '999-001', holders: [] });
+		expect(await classifyLocationStepCode({ kind: 'asset', assetId: '999-001' }, lookups)).toEqual({
+			toast: '999-001 is an automatic asset ID on nothing',
+		});
+		holdersOf.mockResolvedValue({ assetId: '001-290', holders: [] });
+		expect(
+			await classifyLocationStepCode(
+				{ kind: 'asset', assetId: '001-290' },
+				{ ...lookups, nextTag: async () => 100 }
+			)
+		).toEqual({ toast: 'No tag 001-290 has been printed' });
 	});
 
 	it('a spare asset tag gets a toast', async () => {

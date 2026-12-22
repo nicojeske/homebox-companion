@@ -4,9 +4,9 @@
  * `update` (any change to tiles, cards, left-out or marks) or the named methods, so every change
  * is saved. Photos are Blobs kept in the store apart from the record (`addPhoto`, `photoBlob`),
  * and the record holds their ids. One per device, never expiring; `discard` is the only end.
- *
- * Later tickets grow `ShelfSessionRecord` and call `update`; nothing here changes for that.
  */
+import { locationStore } from '$lib/stores/locations.svelte';
+import { showToast } from '$lib/stores/ui.svelte';
 import {
 	idbShelfStore,
 	newSessionRecord,
@@ -22,6 +22,10 @@ export interface ShelfSessionDeps {
 	store?: ShelfStore;
 	now?: () => number;
 	debounceMs?: number;
+	/** Tell the person the session could not be stored (a toast by default). */
+	warn?: (message: string) => void;
+	/** The full path of a location, for the cards that follow a shelf change. */
+	pathOf?: (id: string) => string | undefined;
 }
 
 export class ShelfSession {
@@ -32,6 +36,10 @@ export class ShelfSession {
 	readonly #store: ShelfStore;
 	readonly #now: () => number;
 	readonly #debounceMs: number;
+	readonly #warn: (message: string) => void;
+	readonly #pathOf: (id: string) => string | undefined;
+	/** The last save failed and the person was told: one toast per run of failures. */
+	#warned = false;
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#dirty = false;
 	/** Saves run one after another, so an older snapshot never lands after a newer one. */
@@ -41,6 +49,8 @@ export class ShelfSession {
 		this.#store = deps.store ?? idbShelfStore;
 		this.#now = deps.now ?? Date.now;
 		this.#debounceMs = deps.debounceMs ?? SHELF_DEBOUNCE_MS;
+		this.#pathOf = deps.pathOf ?? ((id) => locationStore.pathOf(id));
+		this.#warn = deps.warn ?? ((message) => showToast(message, 'error'));
 	}
 
 	get exists(): boolean {
@@ -70,9 +80,23 @@ export class ShelfSession {
 		await this.#save();
 	}
 
+	/**
+	 * The shelf changes: every card whose location is the old shelf goes to the new one (cards
+	 * the person moved elsewhere keep theirs), left-out cards too, so Put back agrees.
+	 */
 	async setLocation(location: string): Promise<void> {
 		if (!this.record) return;
+		const before = this.record.location;
 		this.record.location = location;
+		const path = this.#pathOf(location);
+		if (before && before !== location && path !== undefined) {
+			const cards = [...this.record.cards, ...this.record.leftOut.map((e) => e.card)];
+			for (const card of cards) {
+				if (card.form.location?.id === before) {
+					card.form.location = { id: location, path, source: card.form.location.source };
+				}
+			}
+		}
 		await this.#touchNow();
 	}
 
@@ -102,7 +126,10 @@ export class ShelfSession {
 	/** Stores a photo's bytes apart from the record and returns its id for the record to hold. */
 	async addPhoto(blob: Blob): Promise<string> {
 		const id = crypto.randomUUID();
-		await this.#store.putPhoto(id, blob);
+		if (!(await this.#store.putPhoto(id, blob))) {
+			this.#tellSaveFailed();
+			throw new Error('The photo could not be stored on this device');
+		}
 		return id;
 	}
 
@@ -141,9 +168,20 @@ export class ShelfSession {
 		if (!this.record) return this.#chain.then(() => undefined);
 		// A plain copy: a $state proxy cannot go into IndexedDB.
 		const snapshot = $state.snapshot(this.record) as ShelfSessionRecord;
-		const done = this.#chain.then(() => this.#store.save(snapshot));
+		const done = this.#chain.then(async () => {
+			const saved = await this.#store.save(snapshot);
+			if (saved) this.#warned = false;
+			else this.#tellSaveFailed();
+		});
 		this.#chain = done;
-		return done.then(() => undefined);
+		return done;
+	}
+
+	/** The session lives on in memory, but a reload would lose it: say so once. */
+	#tellSaveFailed(): void {
+		if (this.#warned) return;
+		this.#warned = true;
+		this.#warn("Couldn't save the shelf scan on this device: it is lost if you reload");
 	}
 }
 

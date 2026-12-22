@@ -35,12 +35,21 @@ export const THUMBNAIL_WAIT_MS = 30_000;
 
 export type LineKey = 'photos' | 'tag' | 'fields' | 'move';
 
+/** What a Move line does to the item: the words differ, a later reader (Left out) needs the kind. */
+export type MoveKind = 'bringBack' | 'bringBackAndMove' | 'returnAndMove' | 'move';
+
 export interface ThisIsItLine {
 	key: LineKey;
 	label: string;
 	checked: boolean;
 	/** What the line adds to the write (none for photos). */
 	body: FromDraftBody;
+	/** The Move line's kind. */
+	move?: MoveKind;
+	/** The photos line: how many photos it adds. */
+	count?: number;
+	/** The fields line: the names it fills. */
+	filled?: string[];
 }
 
 const blank = (text: string | number | null | undefined): boolean =>
@@ -73,7 +82,7 @@ function fieldsLine(form: QuickAddForm, item: ItemDetail): ThisIsItLine | null {
 		names.push('Barcode');
 	}
 	if (names.length === 0) return null;
-	return { key: 'fields', label: `Fill ${names.join(', ')}`, checked: true, body };
+	return { key: 'fields', label: `Fill ${names.join(', ')}`, checked: true, body, filled: names };
 }
 
 /** How the checklist words its Move line: Quick-add names the path, a shelf card says "here". */
@@ -93,7 +102,9 @@ function moveLine(
 	const there = item.parent?.id === location.id;
 	const body = { locationId: location.id };
 	if (there) {
-		return gone ? { key: 'move', label: 'Bring it back', checked: true, body } : null;
+		return gone
+			? { key: 'move', label: 'Bring it back', checked: true, body, move: 'bringBack' }
+			: null;
 	}
 	const where = options.here ? 'here' : `to ${location.path}`;
 	const label = gone
@@ -101,7 +112,8 @@ function moveLine(
 		: lent
 			? `Mark returned and move it ${where}`
 			: `Move it ${where}`;
-	return { key: 'move', label, checked: true, body };
+	const move: MoveKind = gone ? 'bringBackAndMove' : lent ? 'returnAndMove' : 'move';
+	return { key: 'move', label, checked: true, body, move };
 }
 
 /** The checklist for a draft and the existing item it may be; empty when the draft has nothing to give. */
@@ -118,6 +130,7 @@ export function planLines(
 					label: photoCount === 1 ? 'Add my photo' : `Add my ${photoCount} photos`,
 					checked: true,
 					body: {},
+					count: photoCount,
 				}
 			: null,
 		(() => {

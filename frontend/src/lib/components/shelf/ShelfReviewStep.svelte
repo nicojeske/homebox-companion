@@ -17,12 +17,12 @@
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { cardRows, itemsHeading, tileNotices } from '$lib/shelf/review';
 	import {
-		anotherOne,
+		dismissExisting,
 		duplicateCards,
 		existingOf,
 		lookalikeOf,
 		sameThing,
-		twoOfThem,
+		keepSeparate,
 	} from '$lib/shelf/duplicates';
 	import { leaveOut, leftOutRows, putBack } from '$lib/shelf/leftOut';
 	import { goToStep } from '$lib/shelf/navigate';
@@ -45,9 +45,8 @@
 	/**
 	 * Review (spec #46): the card list, with a notice on top for each tile that failed (Retry,
 	 * Remove) or found nothing (Remove). The rest of Review is usable beside a failed tile.
-	 * Later tickets add to it: Left out and Put back (#172), the card form (#173), Submit all and
-	 * Print n (#171, #179), duplicates (#177, #178): they pass `onopen` / `onleaveout` to the
-	 * rows and add their parts to the list.
+	 * Left out and Put back, the card form, duplicates, Submit all and Print n hang off the rows
+	 * and the sticky bar.
 	 */
 	const record = $derived(shelfSession.record);
 	const rows = $derived(record ? cardRows(record, (id) => locationStore.pathOf(id) ?? null) : []);
@@ -146,7 +145,7 @@
 		shelfSession.update((r) => {
 			const found = existingOf(r, shelfDuplicates.results, cardId);
 			if (found)
-				anotherOne(
+				dismissExisting(
 					r,
 					cardId,
 					found.all.map((c) => c.id)
@@ -155,7 +154,7 @@
 	}
 
 	function two(cardId: string, earlierId: string): void {
-		shelfSession.update((r) => twoOfThem(r, cardId, earlierId));
+		shelfSession.update((r) => keepSeparate(r, cardId, earlierId));
 	}
 
 	async function retry(tileId: string): Promise<void> {

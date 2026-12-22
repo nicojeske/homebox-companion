@@ -120,7 +120,7 @@ export interface ResumeShelf {
 }
 
 /**
- * The Resume shelf scan card (Needs attention); `null` (no card) with no session. A session that
+ * The Resume shelf scan card (Needs attention); `null` (no card) with no session or an empty one. A session that
  * died mid-analysis is still on Capture, so it shows its tiles and resumes there.
  */
 export function resumeShelfCard(
@@ -128,7 +128,8 @@ export function resumeShelfCard(
 	pathOf: (id: string) => string | undefined,
 	now: number = Date.now()
 ): ResumeShelf | null {
-	if (!summary) return null;
+	// An empty session (only a location) is no session worth resuming.
+	if (!summary || (summary.tiles === 0 && summary.cards === 0)) return null;
 	const n = summary.step === 'review' ? summary.cards : summary.tiles;
 	const noun = summary.step === 'review' ? 'card' : 'tile';
 	return {

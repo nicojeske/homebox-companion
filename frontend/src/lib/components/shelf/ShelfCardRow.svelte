@@ -13,9 +13,8 @@
 	/**
 	 * One card on Review's list (spec #46): photo, name (or "No name yet"), its Tags or
 	 * description (or its own path with a pin when it is not on the shelf), the tag number large
-	 * on the right (or "no tag"). Opening the card form and leaving the card out are later
-	 * tickets' (#172, #173): the chevron and × show only when a handler is given. Submit all
-	 * (#171) adds to it: a red border and a name field on a card with no name (`onname`), "Adding…"
+	 * on the right (or "no tag"). The chevron (open the card form) and × (leave it out) show
+	 * only when a handler is given. Submit all adds a red border and a name field on a card with no name (`onname`), "Adding…"
 	 * while it is written, "Couldn't add: reason" after a failure, a check once its item exists,
 	 * and "n of m photos didn't upload · Retry" (`onretryphotos`).
 	 */

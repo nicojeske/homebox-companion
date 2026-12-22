@@ -209,7 +209,7 @@ export class CaptureScan {
 			if (tile) tile.barcode = gtin;
 		});
 		if (before) {
-			this.deps.notify(`Tile ${this.#position(id)} barcode: ${before} → ${gtin}`, () =>
+			this.deps.notify(`Tile ${this.#position(id)} product barcode: ${before} → ${gtin}`, () =>
 				this.#restore(snapshot)
 			);
 		}

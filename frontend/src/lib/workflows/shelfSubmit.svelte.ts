@@ -213,6 +213,8 @@ export class ShelfSubmit {
 				try {
 					item = await writer.write(card, { shelf, signal });
 				} catch (error) {
+					// Cancelled (leaving the page): stop here, this card and the rest stay as they were.
+					if (signal?.aborted) break;
 					this.#set(id, { error: errorMessage(error, 'Could not add the item') });
 					continue;
 				}
@@ -244,7 +246,7 @@ export class ShelfSubmit {
 		const record = this.#deps.session.record;
 		if (!record) return false;
 		const state = submitState(record);
-		return state.allAdded && state.photoIssues.length === 0 && state.havePhotoIssues.length === 0;
+		return state.finished;
 	}
 
 	/** Uploads the photos a card still owes (primary first); what fails stays in `photosLeft`. */
@@ -269,7 +271,8 @@ export class ShelfSubmit {
 				});
 				left = left.filter((p) => p !== photoId);
 			} catch {
-				// Stays in `left`: the card says so and offers Retry.
+				// Stays in `left`: the card says so and offers Retry. A cancelled run sends no more.
+				if (signal?.aborted) break;
 			}
 		}
 		const rest = card.photoIds.filter((p) => left.includes(p));

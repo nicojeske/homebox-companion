@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { Printer } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
+	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { printTargets, untaggedCards } from '$lib/shelf/printN';
 	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 	import { showToast } from '$lib/stores/ui.svelte';
@@ -20,7 +21,7 @@
 	 * Review's sticky bar (spec #46, #171): Submit all n with progress ("Adding 4 of 12…"), the
 	 * blockers line above it ("2 need a look before Submit all (Likely duplicate, No name)"),
 	 * "k failed · Retry failed" after a run that had failures, and Done when every item exists
-	 * or the failed cards were left out (cards with photos owed keep their own Retry). Print n (#179)
+	 * or the failed cards were left out; a card with photos owed keeps its own Retry and holds Done back. Print n (#179)
 	 * sits beside it: it numbers the untagged cards in list order; the numbers show on the cards.
 	 */
 	const state = $derived(
@@ -29,8 +30,11 @@
 	const line = $derived(state ? blockerLine(state) : null);
 	const failed = $derived((state?.failed.length ?? 0) + (state?.haveFailed.length ?? 0));
 	const total = $derived((state?.waiting.length ?? 0) + (state?.haveWaiting.length ?? 0));
-	/** Every item exists (some photos may be owed, or the failed cards were left out): Done opens. */
+	/** Every item exists (some photos may be owed, or the failed cards were left out). */
 	const allAdded = $derived(!!state?.allAdded);
+	/** Done opens: nothing is owed, not even a photo (a card with photos owed has its own Retry). */
+	const finished = $derived(!!state?.finished);
+	const owing = $derived((state?.photoIssues.length ?? 0) + (state?.havePhotoIssues.length ?? 0));
 
 	const untagged = $derived(shelfSession.record ? untaggedCards(shelfSession.record).length : 0);
 	onMount(() => void printerSettings.ensureLoaded());
@@ -57,7 +61,8 @@
 	}
 
 	async function go(): Promise<void> {
-		if (allAdded) return void (await openDone());
+		if (finished) return void (await openDone());
+		if (allAdded) return;
 		if ((await shelfSubmit.run()) === 'done') await openDone();
 	}
 </script>
@@ -66,10 +71,25 @@
 	<div
 		class="bottom-nav-offset sticky z-30 -mx-gutter space-y-xs border-t border-card-edge bg-oak-raised px-gutter py-sm font-interface lg:bottom-0 lg:mx-0 lg:rounded-card lg:border"
 	>
+		{#if shelfDuplicates.failed && !shelfSubmit.running}
+			<p class="flex items-center justify-center gap-sm text-caption text-ink-faded" role="status">
+				Couldn't check for duplicates ·
+				<button
+					type="button"
+					class="rounded-tag text-brass-ink underline {FOCUS_RING} {TOUCH_HIT_AREA}"
+					onclick={() => shelfDuplicates.retry()}>Retry</button
+				>
+			</p>
+		{/if}
 		{#if line}
 			<p class="text-center text-caption text-late-red" role="status">{line}</p>
 		{:else if failed > 0 && !shelfSubmit.running}
 			<p class="text-center text-caption text-late-red" role="status">{failed} failed</p>
+		{/if}
+		{#if owing > 0 && !shelfSubmit.running}
+			<p class="text-center text-caption text-late-red" role="status">
+				{owing === 1 ? '1 card has' : `${owing} cards have`} photos to retry before Done
+			</p>
 		{/if}
 		<ShelfPrintRun service={shelfPrintN} />
 		<div class="flex gap-sm">
@@ -88,7 +108,8 @@
 				loading={shelfSubmit.running}
 				disabled={shelfSubmit.running ||
 					shelfPrintN.printing ||
-					(!allAdded && state.blocked.length > 0)}
+					(!allAdded && state.blocked.length > 0) ||
+					(allAdded && !finished)}
 				onclick={() => void go()}
 			>
 				{#if shelfSubmit.running && shelfSubmit.progress}

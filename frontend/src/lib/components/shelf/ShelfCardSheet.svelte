@@ -159,16 +159,6 @@
 
 <svelte:window {onpaste} />
 
-{#if cropping && session}
-	<ThumbnailEditor
-		images={[{ file: cropping.file, dataUrl: getObjectUrl(cropping.file) }]}
-		itemName={title}
-		initialTransform={session.cropTransform}
-		onSave={savedCrop}
-		onClose={closeCrop}
-	/>
-{/if}
-
 {#if session}
 	<FullscreenPanel bind:open title={title || 'New card'} onclose={onpanelclose}>
 		{#snippet headerActions()}
@@ -197,4 +187,15 @@
 			{/if}
 		{/if}
 	</FullscreenPanel>
+{/if}
+
+<!-- After the panel: both sit at the modal layer, so the editor must come later to be on top. -->
+{#if cropping && session}
+	<ThumbnailEditor
+		images={[{ file: cropping.file, dataUrl: getObjectUrl(cropping.file) }]}
+		itemName={title}
+		initialTransform={session.cropTransform}
+		onSave={savedCrop}
+		onClose={closeCrop}
+	/>
 {/if}

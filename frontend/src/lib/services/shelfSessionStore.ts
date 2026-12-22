@@ -5,9 +5,9 @@
  * store keyed by photo id, so a debounced save of the record never rewrites a blob. A `summary`
  * record (step, location, counts, first photo) sits beside the session for Home's Resume card.
  *
- * Later tickets widen the record types (tiles and cards gain fields); the store only moves the
- * record as a whole, so it needs no change for that. The session talks to the `ShelfStore`
- * interface, so tests inject an in-memory one or run this one on fake-indexeddb.
+ * The store only moves the record as a whole, whatever fields tiles and cards carry. The session
+ * talks to the `ShelfStore` interface, so tests inject an in-memory one or run this one on
+ * fake-indexeddb.
  */
 import { deleteDB, openDB, type IDBPDatabase } from 'idb';
 import type { FormSnapshot } from '$lib/workflows/quickAddForm.svelte';
@@ -53,8 +53,8 @@ export interface ShelfCardCrop {
  * A card on Review (spec #46, decisions): the item's form as Quick-add's plain-data
  * `FormSnapshot` (fields with their source chips and pills, location, Tags and "+ Tag" offers,
  * lookup, Asset tag number in `fields.assetTag`, Product barcode in `fields.barcode`, Move tag
- * here in `moveFrom`) plus the photo ids. Later tickets extend it (crop #174, duplicate answers
- * #177/#178, upload state #171); the card form maps it to a form object when it opens.
+ * here in `moveFrom`) plus the photo ids, the crop, the duplicate answers and what Submit all did. The card form maps
+ * it to a form object when it opens.
  */
 export interface ShelfCardRecord {
 	id: string;
@@ -77,9 +77,9 @@ export interface ShelfCardRecord {
 	/** What Submit all did with the card (#171); absent until the run reaches it. */
 	submit?: ShelfCardSubmit;
 	/** Earlier cards the person answered "Two of them" to (#178): the pair's warning stays cleared. */
-	notSame?: string[];
+	differentFrom?: string[];
 	/** Existing items the person answered "It's another one" to (#177): their warning stays cleared. */
-	notExisting?: string[];
+	notDuplicateOf?: string[];
 }
 
 /**

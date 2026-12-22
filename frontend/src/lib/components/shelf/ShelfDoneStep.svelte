@@ -6,7 +6,7 @@
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { scanAnotherShelf } from '$lib/shelf/navigate';
-	import { doneHeading, locationName } from '$lib/shelf/done';
+	import { doneWords, locationName } from '$lib/shelf/done';
 	import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
 
 	/**
@@ -16,6 +16,7 @@
 	 * so a reload (nothing left to show) goes Home.
 	 */
 	const done = $derived(shelfSubmit.done);
+	const words = $derived(done ? doneWords(done) : { heading: '', detail: null });
 
 	onMount(() => {
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
@@ -32,9 +33,9 @@
 	<div class="flex flex-col items-center space-y-lg py-lg text-center font-interface text-ink">
 		<CircleCheck size={56} class="text-brass-ink" aria-hidden="true" />
 		<div class="space-y-xs">
-			<h2 class="text-card-name">{doneHeading(done)}</h2>
-			{#if done.updated.length > 0}
-				<p class="text-body text-ink-faded">Updated {done.updated.length} you already had</p>
+			<h2 class="text-card-name">{words.heading}</h2>
+			{#if words.detail}
+				<p class="text-body text-ink-faded">{words.detail}</p>
 			{/if}
 		</div>
 		<ul class="flex flex-wrap justify-center gap-x-md gap-y-xs text-body" aria-label="Items">

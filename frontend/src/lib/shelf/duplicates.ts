@@ -49,7 +49,7 @@ export function lookalikeOf(
 	for (const match of answer.matches) {
 		const earlier = record.cards.findIndex((c) => c.id === match.cardId);
 		if (earlier < 0 || earlier >= at) continue;
-		if (card.notSame?.includes(match.cardId)) continue;
+		if (card.differentFrom?.includes(match.cardId)) continue;
 		return {
 			cardId: match.cardId,
 			position: earlier + 1,
@@ -75,26 +75,28 @@ export function existingOf(
 	cardId: string
 ): CardExisting | null {
 	const card = record.cards.find((c) => c.id === cardId);
-	const all = (results[cardId]?.candidates ?? []).filter((c) => !card?.notExisting?.includes(c.id));
+	const all = (results[cardId]?.candidates ?? []).filter(
+		(c) => !card?.notDuplicateOf?.includes(c.id)
+	);
 	if (!card || card.submit?.item || all.length === 0) return null;
 	return { candidate: all[0], all, more: all.length - 1 };
 }
 
 /** It's another one: every candidate shown is answered; nothing is stored beyond the session. */
-export function anotherOne(
+export function dismissExisting(
 	record: ShelfSessionRecord,
 	cardId: string,
 	candidateIds: string[]
 ): void {
 	const card = record.cards.find((c) => c.id === cardId);
 	if (!card) return;
-	card.notExisting = [...new Set([...(card.notExisting ?? []), ...candidateIds])];
+	card.notDuplicateOf = [...new Set([...(card.notDuplicateOf ?? []), ...candidateIds])];
 }
 
-/** "similar name", "same barcode" ... as the card's line says it. */
+/** "similar name", "same product barcode" ... as the card's line says it. */
 export function reasonLine(reasons: DuplicateReason[]): string {
 	const words: Record<DuplicateReason, string> = {
-		barcode: 'same barcode',
+		barcode: 'same product barcode',
 		serial: 'same serial',
 		name: 'similar name',
 	};
@@ -122,8 +124,8 @@ export function sameThing(record: ShelfSessionRecord, laterId: string, earlierId
 }
 
 /** Two of them: this pair's warning is cleared; the answer is kept on the later card. */
-export function twoOfThem(record: ShelfSessionRecord, laterId: string, earlierId: string): void {
+export function keepSeparate(record: ShelfSessionRecord, laterId: string, earlierId: string): void {
 	const card = record.cards.find((c) => c.id === laterId);
 	if (!card) return;
-	card.notSame = [...new Set([...(card.notSame ?? []), earlierId])];
+	card.differentFrom = [...new Set([...(card.differentFrom ?? []), earlierId])];
 }

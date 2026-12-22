@@ -3,9 +3,8 @@
  * leaves `record.cards` (so Submit all, Print n and the duplicate checks see only included
  * cards) and waits in `record.leftOut` with its reason and its place; Put back reverses it.
  *
- * Other tickets leave cards out through `leaveOut` with their own reason: #177 passes
- * `{kind:'have', ...}` ("already have it · will update: ..."), #178 `{kind:'same', cardId}`
- * ("same as card 3"). `reasonText` words every reason for the list.
+ * A card leaves out with a reason: `{kind:'removed'}`, `{kind:'have', ...}` ("already have it ·
+ * will update: ...") or `{kind:'same', cardId}` ("same as card 3"); `reasonText` words each one.
  */
 import { photoIssueText } from '$lib/shelf/submit';
 import { undoMerge } from '$lib/shelf/mergeCards';
@@ -26,6 +25,13 @@ export function leaveOut(
 	if (at < 0) return false;
 	const [card] = record.cards.splice(at, 1);
 	const slot = record.cards.slice(0, at).filter((c) => c.tileId === card.tileId).length;
+	// A card left out keeps no number: it is a spare asset tag again (spec). An "already have it"
+	// entry is the exception: its tag is written onto the existing item at Submit all.
+	if (reason.kind !== 'have') {
+		if (card.form.fields.assetTag)
+			card.form.fields.assetTag = { value: '', source: null, pills: [] };
+		card.form.moveFrom = null;
+	}
 	record.leftOut.push({ id: card.id, card, slot, reason });
 	if (record.marks.card === cardId) record.marks.card = null;
 	return true;

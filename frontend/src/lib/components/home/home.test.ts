@@ -143,4 +143,8 @@ describe('resumeShelfCard', () => {
 	it('has no card without a session', () => {
 		expect(resumeShelfCard(null, pathOf, now)).toBeNull();
 	});
+
+	it('has no card for an empty session (no tiles, no cards): nothing to resume', () => {
+		expect(resumeShelfCard({ ...base, tiles: 0, cards: 0 }, pathOf, now)).toBeNull();
+	});
 });

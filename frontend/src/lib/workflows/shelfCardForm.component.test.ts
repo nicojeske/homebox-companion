@@ -210,6 +210,38 @@ describe('CardFormSession: leaving', () => {
 		expect(commits).toEqual([]);
 	});
 
+	it('a failed photo save is told once and never wedges the next ones', async () => {
+		let calls = 0;
+		const { session, commits } = setup({
+			photos: {
+				load: async () => blob(),
+				add: async () => {
+					if (calls++ === 0) throw new Error('disk full');
+					return `new${calls}`;
+				},
+				remove: async () => {},
+				owns: () => true,
+			},
+		});
+		await session.open();
+		const stop = session.watch();
+		const first = file('one.jpg');
+		session.photos.add([first]);
+		flushSync();
+		await tick();
+		await tick();
+		expect(mocks.toast).toHaveBeenCalledWith(expect.stringMatching(/photo/i), 'error');
+		session.photos.add([file('two.jpg')]);
+		flushSync();
+		await tick();
+		await tick();
+		expect(await session.finish()).toBe(true);
+		const last = commits.findLast((c) => c.photoIds)?.photoIds ?? [];
+		expect(last.every((id) => !!id)).toBe(true);
+		expect(last.length).toBeGreaterThanOrEqual(3);
+		stop();
+	});
+
 	it('stores the form and waits for photos in flight when it finishes', async () => {
 		const { session, commits } = setup();
 		await session.open();

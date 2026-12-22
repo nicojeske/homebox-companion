@@ -12,6 +12,7 @@ import type { BarcodeLookup } from '$lib/api/barcode';
 import { vision } from '$lib/api/vision';
 import { tagStore } from '$lib/stores/tags.svelte';
 import type { DetectedItem } from '$lib/types';
+import type { TagLike } from '$lib/utils/tagMatch';
 import { untrack } from 'svelte';
 import type { FieldName, QuickAddForm } from './quickAddForm.svelte';
 import type { QuickAddPhotos } from './quickAddPhotos.svelte';
@@ -31,8 +32,8 @@ export interface QuickAddAiOptions {
 	context?: () => string | undefined;
 }
 
-/** The answer's text fields, in the order they are applied. */
-function answerFields(item: DetectedItem): [FieldName, string][] {
+/** The answer's text fields, in the order they are applied (Quick-add's and the shelf cards'). */
+export function answerFields(item: DetectedItem): [FieldName, string][] {
 	const price = item.purchase_price;
 	return [
 		['name', item.name ?? ''],
@@ -42,6 +43,7 @@ function answerFields(item: DetectedItem): [FieldName, string][] {
 		['model', item.model_number ?? ''],
 		['serial', item.serial_number ?? ''],
 		['price', price != null && price > 0 ? String(price) : ''],
+		['purchasedFrom', item.purchase_from ?? ''],
 		['notes', item.notes ?? ''],
 	];
 }
@@ -65,17 +67,31 @@ export function lookupContext(lookup: BarcodeLookup | null): string | undefined 
 	return `A barcode lookup found this product: ${known}. Use the photos to confirm or correct it.`;
 }
 
+/** The AI's Tags as names: existing ones by id, new ones as it suggested them. */
+export function aiTagNames(
+	item: DetectedItem & { suggested_tags?: string[] | null },
+	known: readonly TagLike[]
+): string[] {
+	return [
+		...(item.tag_ids ?? []).flatMap((id) => known.find((t) => t.id === id)?.name ?? []),
+		...(item.suggested_tags ?? []),
+	];
+}
+
 /** The AI's Tags (#116): existing ones by id, new ones by name; the form decides chip or offer. */
 export async function offerAiTags(
 	form: QuickAddForm,
 	item: DetectedItem & { suggested_tags?: string[] | null }
 ): Promise<void> {
 	const known = await tagStore.fetchTags().catch(() => tagStore.tags);
-	const names = [
-		...(item.tag_ids ?? []).flatMap((id) => known.find((t) => t.id === id)?.name ?? []),
-		...(item.suggested_tags ?? []),
-	];
-	form.offerAiTags(names, known);
+	form.offerAiTags(aiTagNames(item, known), known);
+}
+
+/** The answer's custom field values that have text (display name to text). */
+export function filledCustomFields(item: DetectedItem): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(item.custom_fields ?? {}).filter(([, v]) => v && v.trim())
+	);
 }
 
 export class QuickAddAi {

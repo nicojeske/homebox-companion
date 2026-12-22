@@ -34,7 +34,7 @@ import {
 	rowSuggestions,
 	type RowSuggestions,
 } from '$lib/utils/photoFill';
-import { imageFiles, uploadErrorMessage } from '$lib/utils/photoUpload';
+import { addItemPhotos } from '$lib/services/addItemPhotos';
 import { assetIdNumber, formatAssetId, isTagged } from '$lib/utils/assetId';
 import {
 	pairUp,
@@ -703,30 +703,23 @@ export class ItemDetailWorkflow {
 	 */
 	async addPhotos(files: Iterable<File>, opts: { photoFix?: boolean } = {}): Promise<boolean> {
 		if (!this._item || this._photosUploading) return false;
-		const { images } = imageFiles(files);
-		if (images.length === 0) {
-			this._photoError = 'Only photos can be added.';
-			return false;
-		}
 		const wasBare = fillPhotoCount(this._item) === 0;
 		this._photosUploading = true;
 		this._photoError = null;
 		try {
-			for (const image of images) {
-				await itemsApi.uploadAttachment(this._item.id, image);
-				await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+			const failure = await addItemPhotos(this._item.id, files, {
+				added: () => this.refresh().catch((error) => log.warn('Reloading the item failed', error)),
+			});
+			if (failure) {
+				this._photoError = failure;
+				return false;
 			}
-			refreshAfterItemWrite();
 			// Only a fix asks for the Photo fix (the No photo fix's Take/Add photo): nothing is
 			// enriched on its own, so a photo added from the strip, dropped or pasted is just a photo.
 			if (opts.photoFix && wasBare && this._item && this._aiUnavailable === null) {
 				void this.runFill(fillPhotoCount(this._item), true);
 			}
 			return true;
-		} catch (error) {
-			log.error('Failed to upload a photo', error);
-			this._photoError = uploadErrorMessage(error);
-			return false;
 		} finally {
 			this._photosUploading = false;
 		}

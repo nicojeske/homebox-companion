@@ -49,6 +49,7 @@ from server.schemas.item_state import (
     GoneState,
     ItemState,
     LoanState,
+    MoveResponse,
     StateChangeResponse,
     StateUndo,
     StateWrite,
@@ -69,6 +70,7 @@ from server.services.item_fields import merge_custom_fields
 
 if TYPE_CHECKING:
     from homebox_companion import HomeboxClient
+    from homebox_companion.search import SearchIndex
 
 UNDOABLE_FIELDS = frozenset({*STATE_FIELDS, BARCODE_FIELD})
 """Custom fields an Undo may write back: the ones state changes touch, and ``Barcode`` (FromDraft)."""
@@ -616,6 +618,14 @@ async def change_item_state(
 ) -> StateChangeResponse:
     """Make one state change on the item: one GET-merge-PUT. 404 for a missing item, 409 when the
     change does not apply (Returned at home, an Undo after the item changed), 422 for bad input."""
+    response, _ = await _change_and_read(client, token, item_id, change, today=today)
+    return response
+
+
+async def _change_and_read(
+    client: HomeboxClient, token: str, item_id: str, change: StateChange, *, today: date
+) -> tuple[StateChangeResponse, dict[str, Any]]:
+    """``change_item_state``, with the item as it was read before the write."""
     item = await get_entity_or_404(client, token, item_id)
     if isinstance(change, Move | MoveGone | Relocate | FromDraft) and change.location_id:
         change = await _with_destination(client, token, change, change.location_id)
@@ -626,11 +636,28 @@ async def change_item_state(
     payload["fields"] = merge_custom_fields(item.get("fields"), write.fields)
     logger.info(f"Item state change on {item_id}: {message}")
     updated = await client.update_item(token, item_id, payload)
-    return StateChangeResponse(
+    response = StateChangeResponse(
         message=message,
         undo=StateUndo(before=before, after=write),
         state=read_item_state(updated or item, today),
     )
+    return response, item
+
+
+async def move_with_contents(
+    client: HomeboxClient, token: str, item_id: str, change: Move, index: SearchIndex, *, today: date
+) -> MoveResponse:
+    """Move, and count what went along inside the item (from the search index, no Homebox call).
+
+    ``inside`` is 0 when nothing can be claimed: the item stayed where it was, the index doesn't
+    hold every item yet, or the item has ``syncChildEntityLocations`` on, with which Homebox 0.26
+    puts the contents in the new location instead of leaving them inside (0.27 leaves them).
+    """
+    response, item = await _change_and_read(client, token, item_id, change, today=today)
+    moved = parent_ref(item).get("id") != change.location_id
+    stays_inside = not item.get("syncChildEntityLocations")
+    inside = index.count_inside(item_id) if moved and stays_inside and index.complete else 0
+    return MoveResponse(**dict(response), inside=inside)
 
 
 async def lend_with_borrowers(

@@ -201,6 +201,14 @@ export const motion = {
 			'100%': { transform: 'none', opacity: '1' },
 		},
 	},
+	/** The wash over a filed card whose item was scanned again; its element rests at opacity 0. */
+	'row-flash': {
+		animation: `hb-row-flash 1200ms ${EASE_OUT}`,
+		keyframes: {
+			'0%, 35%': { opacity: '1' },
+			'100%': { opacity: '0' },
+		},
+	},
 	'frame-flash': {
 		animation: `hb-frame-flash 700ms ${EASE_OUT} forwards`,
 		keyframes: {

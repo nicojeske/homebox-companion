@@ -323,7 +323,7 @@ On a mouse device with a wide window, the night drawer widens into fixed panes r
 - **Top bar** across the content: the Headline title and a search field (44px tall, up to 560px wide) with the "/" key hint.
 - **Home:** two columns. Left: Needs attention (the two attention cards), Resume draft, Shortcuts (one row of three dividers), Recent places. Right: Recently added as a drawer with guide words.
 - **List and detail** (Search, Lent out, Gone): a list pane (380–460px) with filter chips over a drawer list, where the open entry gets the brass wash. The detail pane holds the item's full index card (up to 620px wide), its action chips, slip and Needs a look, with a × to close and a link to the item page.
-- **Item page:** two columns. Left (380–520px): the full card, action chips, slip, Needs a look. Right: Details as a two-column ruled form on card stock (a 120px label column, typed values, 46px lines). Name and Notes span both columns. A click turns a line into an input with Save and Cancel. Empty fields are dashed "+ Field" buttons. Below come Tag and tags (Reprint), Photos with a drop, paste or choose zone, and Delete item isolated at the foot.
+- **Item page:** two columns. Left (380–520px): the full card, action chips, slip, Needs a look. Right: Details as a two-column ruled form on card stock (a 120px label column, typed values, 46px lines). Name and Notes span both columns, and so does a field's AI suggestion line, so its value has room beside the AI chip, use and ×. A click turns a line into an input with Save and Cancel. Empty fields are dashed "+ Field" buttons. Below come Tag and tags (Reprint), Photos with a drop, paste or choose zone, and Delete item isolated at the foot.
 - **Cleanup:** three panes. Kinds (240px, in two drawers, Walk a room and At the desk, with counts or a check) | the kind's list (340–400px, grouped by room with Select all and 1 by 1) | the fix (compare: two cards side by side, each with Keep this one).
 
 Gutters are 24–28px at the pane edges. Section tabs, cards, drawers and every component keep their phone sizes, so nothing is scaled up. Scanning, the move task and onboarding follow the device kind, not the width.
@@ -347,7 +347,7 @@ The shapes come from paper and wood. Cards have small, tight corners (4px) and c
 
 A full index card has a rod notch: an 18 by 9px half-round cut into the bottom edge at the centre, filled with oak and outlined in Card Edge. Only full cards have it, meaning the item card and the pulled card. Circles are kept for the scan disc and the notification and connection dots.
 
-A dashed 1 to 1.5px Pencil outline means "not filled in yet" or "worth a look". It is used on add-photo slots, the add-field buttons, the camera row, the AI fill chip and the needs-a-look note.
+A dashed 1 to 1.5px Pencil outline means "not filled in yet" or "worth a look". It is used on the add-photo tiles (Camera, Gallery, Add a photo), the add-field buttons, the camera row, the AI fill chip and the needs-a-look note.
 
 ## Components
 
@@ -369,7 +369,11 @@ The core object.
 - **Corner style:** 4px corners, a 1px Card Edge border, Card Stock fill and the card lift shadow.
 - **Head line:** the card's title or call number, with its kind or a mini stamp on the right, above a 1.5px Card Red Rule. The rule spans only the card's content, inset by the card padding. It never runs edge to edge.
 - **Attention card:** a title, then the Count, then a 13px Faded Ink breakdown. Two sit side by side on Home.
-- **Full card:** the call number (17px) and kind in the head line, then the typed card name with its breadcrumb path and photo. Below are ruled field lines (a 120px label column and the typed value), a photo strip ending in a dashed add-photo slot, and the rod notch at the bottom centre. A withdrawn card strikes its name through in Withdrawn Grey.
+- **Full card:** the call number (17px) and kind in the head line, then the typed card name with its breadcrumb path and photo. Below are ruled field lines, then a photo strip ending in dashed add tiles (Camera and Gallery on a touch device, one Add a photo on a mouse), and the rod notch at the bottom centre. A withdrawn card strikes its name through in Withdrawn Grey.
+
+### Field line
+- One ruled line of a form or of the item page Details (Quick-add, the shelf card, Details, Tags): at least 44px, a 1px Ruled Line below. Below 1024px the 14px Faded Ink label sits on its own line above the value, both at the full width, and chips, the AI chip, suggestion lines and buttons sit left-aligned under the value. From 1024px the label takes a 120px column beside the value, aligned with the input's first line.
+- A long name (a Tag, a "+ Tag" offer) is cut with an ellipsis inside its chip, never widening the line.
 
 ### Rubber stamp
 - Courier Prime 700 at 15px, uppercase, with a 3px double border in the status ink, 4px corners and a -8deg rotation. It is always anchored to the bottom right of the full card (14px from the right, 30px from the bottom) and always has words: DUE 1 DEC 2026 (blue), OVERDUE · 19 DAYS (red), WITHDRAWN · SOLD (grey).
@@ -396,7 +400,8 @@ The real-photo rule. A photo is the owner's own picture of the thing, so it is s
 - **No photo:** a stand-in tile of the same size and corners with a lucide glyph at about half its size: the section-tab fill (`bg-tab-ledge`) with a Faded Ink glyph, so it is dark in Night and pale in Day. A photo that fails to load falls back to the same tile.
 - **Never tinted or filtered.** No overlay, opacity, blend mode, filter, grayscale or sepia on a real photo, in either theme. The camera view and photo editors stay dark around the photo, not on it.
 - **Big photo (phone, Add item and the shelf card):** the viewed photo at full width, about 4:3, whole (object-contain) in a 1px Card Edge frame with 4px corners, the Primary badge bottom left and the round remove × top right. Under it, Line buttons Make primary (only for a photo that isn't primary) and Crop & rotate, then the strip of 80px thumbs (the viewed one with a 2px Ink border, the primary with its badge) ending in the Camera and Gallery tiles. With no photos the two tiles fill the width. From 1024px the square drop zone with the primary stays, with Crop & rotate under it.
-- **Crop & rotate:** a full-screen editor that stays dark in both themes: Cancel, the title and Save along the top; the crop as a 2px brass frame with corner marks and side bars on 44px handles; below, Straighten (±45°, the degrees typed) between Rotate left and Rotate right, with Reset. Opened from the big photo (and the wide primary) on the form, and from the item page's photo viewer for any photo, which shows a busy state while the copy uploads.
+- **Add-photo tiles:** on a touch device two dashed tiles side by side, Camera (the lucide Camera, opens the camera for one shot) and Gallery (the lucide Images, picks several), each with a 12px Caption label. They sit at the end of a photo strip at the strip's size (80px on the form, 56px on the item card) or fill the width when there are no photos. On a mouse device one Add a photo tile opens the file picker.
+- **Crop & rotate:** a full-screen editor that stays dark in both themes: Cancel (Text button), the title and Save (small Primary, spinning while the copy is made) along the top; the crop as a 2px brass frame, moved by dragging inside it, with corner marks and side bars on 44px handles (a focused handle nudges with the arrow keys). Below, a line with the Straighten label, the angle read out in the typed face ("12.5°"), and Reset, then the Straighten slider (−45° to 45° in half degrees) between the Rotate left and Rotate right icon buttons. Esc cancels. Opened from the big photo (and the wide primary) on the form, and from the item page's photo viewer for any photo, which shows a busy state while the copy uploads.
 
 ### Slip
 - A raised oak block (1px border, 4px corners) holding a loan or disposal sentence at 16px and its undo action as a full-width primary button (Returned, Not gone after all). The border takes the status ink: blue when lent, red when overdue, and Card Edge when withdrawn.

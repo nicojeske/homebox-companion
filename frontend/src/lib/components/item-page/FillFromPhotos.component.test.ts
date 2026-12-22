@@ -151,6 +151,8 @@ describe('Suggest from photos', () => {
 		const line = screen.getByRole('group', { name: 'Suggestion for Model' });
 		expect(line).toHaveClass(...FIELD_LINE.split(' '));
 		expect(within(line).getByText('Model')).toHaveClass(...FIELD_LABEL.split(' '));
+		// From 1024px a suggestion line spans both columns: the value needs room beside AI, use and x.
+		expect(line).toHaveClass('lg:col-span-2');
 		expect(within(line).getByText('DTD153Z')).toHaveClass('line-clamp-2');
 		expect(within(line).getByText('DTD153Z')).not.toHaveClass('truncate');
 		const empty = screen.getByRole('list', { name: 'Empty fields' });

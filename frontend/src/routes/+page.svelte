@@ -2,7 +2,8 @@
 	/**
 	 * Home (spec #37): a search field, the shortcut dividers and Recently added. Two
 	 * columns from 1024px: search and shortcuts on the left, Recently added on the right.
-	 * On the phone Recently added comes right after Search (spec #183 section 7).
+	 * On the phone Recently added comes right after Search (spec #183 section 7). The switch is
+	 * CSS only: one DOM, so nothing remounts when the window crosses 1024px.
 	 */
 	import { onMount } from 'svelte';
 	import { Inbox } from 'lucide-svelte';
@@ -165,7 +166,7 @@
 	<SearchField bind:value={query} hint={device.isMouse} />
 {/snippet}
 
-{#snippet attention()}
+{#snippet attentionBlock()}
 	{#if lent || cleanup || resume || resumeShelf}
 		<SectionTab label="Needs attention" />
 		{#if lent || cleanup}
@@ -261,27 +262,16 @@
 	{/if}
 {/snippet}
 
-<!-- Phone: one column in visual order (Search, Recently added, Needs attention, Recent places,
-	Shortcuts), so the DOM and tab order match. Wide: the left column keeps the search and the
-	attention cards, Recently added sits on the right. -->
-{#if device.isWide}
-	<div class="grid grid-cols-2 items-start gap-x-section">
-		<div>
-			{@render searchBlock()}
-			{@render attention()}
-			{@render placesBlock()}
-			{@render shortcutsBlock()}
-		</div>
-		<div>
-			{@render recentBlock()}
-		</div>
-	</div>
-{:else}
-	<div>
-		{@render searchBlock()}
-		{@render recentBlock()}
-		{@render attention()}
-		{@render placesBlock()}
-		{@render shortcutsBlock()}
-	</div>
-{/if}
+<!-- One DOM for every width, in the phone's visual and tab order (Search, Recently added, Needs
+	attention, Recent places, Shortcuts); nothing remounts at 1024px, so Search keeps its focus and
+	text. From 1024px a grid puts Recently added in the right column across every row, the rest
+	stacked on the left (the last row takes the slack, so the left blocks stay together). -->
+<div
+	class="lg:grid lg:grid-cols-2 lg:grid-rows-[repeat(4,auto)_1fr] lg:items-start lg:gap-x-section"
+>
+	<div class="lg:col-start-1 lg:row-start-1">{@render searchBlock()}</div>
+	<div class="lg:col-start-2 lg:row-span-5 lg:row-start-1">{@render recentBlock()}</div>
+	<div class="lg:col-start-1 lg:row-start-2">{@render attentionBlock()}</div>
+	<div class="lg:col-start-1 lg:row-start-3">{@render placesBlock()}</div>
+	<div class="lg:col-start-1 lg:row-start-4">{@render shortcutsBlock()}</div>
+</div>

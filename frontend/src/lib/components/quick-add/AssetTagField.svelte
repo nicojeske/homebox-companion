@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Button from '$lib/components/Button.svelte';
-	import { FIELD_LABEL, FIELD_LINE } from '$lib/components/partStyles';
+	import { FIELD_LABEL, FIELD_ROW } from '$lib/components/partStyles';
 	import { Printer } from 'lucide-svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { device } from '$lib/stores/device.svelte';
@@ -52,7 +52,7 @@
 	}
 </script>
 
-<div class="{FIELD_LINE} min-h-touch content-start items-start border-b border-ruled-line py-xs">
+<div class="{FIELD_ROW} py-xs">
 	<label for="qa-assetTag" class={FIELD_LABEL}>{FIELD_LABELS.assetTag}</label>
 	<div class="flex min-w-0 flex-col gap-xs">
 		<div class="flex flex-col items-start gap-xs lg:flex-row lg:items-center lg:gap-sm">

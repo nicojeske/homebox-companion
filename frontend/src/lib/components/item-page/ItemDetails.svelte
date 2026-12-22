@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Plus } from 'lucide-svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
-	import { DASHED_CHIP, FIELD_LABEL, FIELD_LINE, FOCUS_RING } from '$lib/components/partStyles';
+	import { DASHED_CHIP, FIELD_LABEL, FIELD_ROW, FOCUS_RING } from '$lib/components/partStyles';
 	import { collectionStore } from '$lib/stores/collection.svelte';
 	import { device } from '$lib/stores/device.svelte';
 	import { formatPrice } from '$lib/utils/itemState';
@@ -57,9 +57,12 @@
 		);
 	}
 
-	/** Multi-line fields, and the open row (room for its input and error), span both columns. */
+	/**
+	 * Multi-line fields, the open row (room for its input and error) and a suggestion line (room
+	 * for the value beside the AI chip, use and x) span both columns.
+	 */
 	function wide(row: ItemRow): boolean {
-		return row.kind === 'multiline' || row.key === openKey;
+		return row.kind === 'multiline' || row.key === openKey || suggestion(row) !== undefined;
 	}
 </script>
 
@@ -86,11 +89,7 @@
 		{#each shown as row (row.key)}
 			{@const offered = suggestion(row)}
 			<div
-				class="{FIELD_LINE} min-h-touch content-start items-start border-b border-ruled-line {wide(
-					row
-				)
-					? span
-					: ''}"
+				class="{FIELD_ROW} {wide(row) ? span : ''}"
 				role={offered !== undefined ? 'group' : undefined}
 				aria-label={offered !== undefined ? `Suggestion for ${row.label}` : undefined}
 			>

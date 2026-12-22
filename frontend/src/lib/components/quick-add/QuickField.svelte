@@ -1,6 +1,6 @@
 <script lang="ts">
 	import FillPill from '$lib/components/item-page/FillPill.svelte';
-	import { FIELD_LABEL, FIELD_LINE } from '$lib/components/partStyles';
+	import { FIELD_LABEL, FIELD_ROW } from '$lib/components/partStyles';
 	import {
 		FIELD_LABELS,
 		FIELD_MAX_LENGTH,
@@ -45,11 +45,7 @@
 		'input w-full min-w-0 lg:flex-1 border-none bg-transparent px-0 font-record text-typed-entry focus:ring-0';
 </script>
 
-<div
-	class="{FIELD_LINE} min-h-touch content-start items-start border-b border-ruled-line py-xs {wide
-		? 'lg:col-span-2'
-		: ''}"
->
+<div class="{FIELD_ROW} py-xs {wide ? 'lg:col-span-2' : ''}">
 	<label for="qa-{name}" class={FIELD_LABEL}>{label}</label>
 	<div class="flex min-w-0 flex-col gap-xs">
 		<div class="flex flex-col items-start gap-xs lg:flex-row lg:items-center lg:gap-sm">

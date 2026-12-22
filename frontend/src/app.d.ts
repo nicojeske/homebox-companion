@@ -9,6 +9,8 @@ declare global {
 			/** The full-screen camera is open: its same-page history entry (Back closes it). */
 			scanCamera?: boolean;
 			cardForm?: boolean;
+			/** The app path the item page was opened from, for its back link and after a delete. */
+			itemOrigin?: string;
 			/** The phone's select mode is on: its same-page history entry (Back leaves select mode). */
 			selecting?: boolean;
 		}

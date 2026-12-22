@@ -2,8 +2,8 @@
 	/**
 	 * Home (spec #37): a search field, the shortcut dividers and Recently added. Two
 	 * columns from 1024px: search and shortcuts on the left, Recently added on the right.
-	 * On the phone Recently added comes right after Search (spec #183 section 7). The switch is
-	 * CSS only: one DOM, so nothing remounts when the window crosses 1024px.
+	 * The phone goes Search, the Resume cards, Shortcuts, Recently added, Needs attention, Recent
+	 * places (spec #192). One DOM: crossing 1024px moves the blocks, nothing remounts.
 	 */
 	import { onMount } from 'svelte';
 	import { Inbox } from 'lucide-svelte';
@@ -92,6 +92,27 @@
 		await shelfSession.discard();
 		shelfSummary = null;
 	}
+	type Block = 'search' | 'resume' | 'shortcuts' | 'recent' | 'attention' | 'places';
+	/**
+	 * The blocks in the order they are seen, which is the DOM and so the tab order: the phone top
+	 * to bottom, the desk down the left column and then the right one.
+	 */
+	const order = $derived<Block[]>(
+		device.isWide
+			? ['search', 'attention', 'resume', 'places', 'shortcuts', 'recent']
+			: ['search', 'resume', 'shortcuts', 'recent', 'attention', 'places']
+	);
+	/** Where each block sits in the desk's grid. */
+	const CELLS: Record<Block, string> = {
+		search: 'lg:col-start-1 lg:row-start-1',
+		attention: 'lg:col-start-1 lg:row-start-2',
+		resume: 'lg:col-start-1 lg:row-start-3',
+		places: 'lg:col-start-1 lg:row-start-4',
+		shortcuts: 'lg:col-start-1 lg:row-start-5',
+		recent: 'lg:col-start-2 lg:row-span-6 lg:row-start-1',
+	};
+	const attention = $derived(lent !== null || cleanup !== null);
+	const resuming = $derived(resume !== null || resumeShelf !== null);
 	const words = $derived(entries ? guideWords(entries) : undefined);
 	/** Typed detail under a divider: Print tags shows the number the next print takes. */
 	const nextTag = $derived(printerSettings.nextTag);
@@ -166,40 +187,44 @@
 	<SearchField bind:value={query} hint={device.isMouse} />
 {/snippet}
 
+<!-- On the desk the Resume cards sit under the Needs attention tab; the phone has them bare. -->
 {#snippet attentionBlock()}
-	{#if lent || cleanup || resume || resumeShelf}
+	{#if attention || (device.isWide && resuming)}
 		<SectionTab label="Needs attention" />
-		{#if lent || cleanup}
-			<div class="grid grid-cols-2 gap-pair">
-				{#if lent}
-					<AttentionCard
-						title="Lent out"
-						count={lent.count}
-						of={lent.of}
-						late={lent.late}
-						breakdown={lent.breakdown}
-						href={resolveNavHref('/search?state=lent')}
-					/>
-				{/if}
-				{#if cleanup}
-					<CleanupCard card={cleanup} />
-				{/if}
-			</div>
-		{/if}
-		{#if resumeShelf}
-			<div class={lent || cleanup ? 'mt-pair' : ''}>
+	{/if}
+	{#if attention}
+		<div class="grid grid-cols-2 gap-pair">
+			{#if lent}
+				<AttentionCard
+					title="Lent out"
+					count={lent.count}
+					of={lent.of}
+					late={lent.late}
+					breakdown={lent.breakdown}
+					href={resolveNavHref('/search?state=lent')}
+				/>
+			{/if}
+			{#if cleanup}
+				<CleanupCard card={cleanup} />
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet resumeBlock()}
+	{#if resuming}
+		<div class="flex flex-col gap-pair {device.isWide ? (attention ? 'mt-pair' : '') : 'mt-md'}">
+			{#if resumeShelf}
 				<ResumeShelfCard
 					card={resumeShelf}
 					href={resolveNavHref(resumeShelf.href)}
 					ondiscard={() => void discardShelf()}
 				/>
-			</div>
-		{/if}
-		{#if resume}
-			<div class={lent || cleanup || resumeShelf ? 'mt-pair' : ''}>
+			{/if}
+			{#if resume}
 				<ResumeDraftCard card={resume} href={resolveNavHref('/add')} />
-			</div>
-		{/if}
+			{/if}
+		</div>
 	{/if}
 {/snippet}
 
@@ -262,16 +287,26 @@
 	{/if}
 {/snippet}
 
-<!-- One DOM for every width, in the phone's visual and tab order (Search, Recently added, Needs
-	attention, Recent places, Shortcuts); nothing remounts at 1024px, so Search keeps its focus and
-	text. From 1024px a grid puts Recently added in the right column across every row, the rest
+<!-- From 1024px a grid puts Recently added in the right column across every row, the rest
 	stacked on the left (the last row takes the slack, so the left blocks stay together). -->
 <div
-	class="lg:grid lg:grid-cols-2 lg:grid-rows-[repeat(4,auto)_1fr] lg:items-start lg:gap-x-section"
+	class="lg:grid lg:grid-cols-2 lg:grid-rows-[repeat(5,auto)_1fr] lg:items-start lg:gap-x-section"
 >
-	<div class="lg:col-start-1 lg:row-start-1">{@render searchBlock()}</div>
-	<div class="lg:col-start-2 lg:row-span-5 lg:row-start-1">{@render recentBlock()}</div>
-	<div class="lg:col-start-1 lg:row-start-2">{@render attentionBlock()}</div>
-	<div class="lg:col-start-1 lg:row-start-3">{@render placesBlock()}</div>
-	<div class="lg:col-start-1 lg:row-start-4">{@render shortcutsBlock()}</div>
+	{#each order as block (block)}
+		<div class={CELLS[block]}>
+			{#if block === 'search'}
+				{@render searchBlock()}
+			{:else if block === 'resume'}
+				{@render resumeBlock()}
+			{:else if block === 'shortcuts'}
+				{@render shortcutsBlock()}
+			{:else if block === 'recent'}
+				{@render recentBlock()}
+			{:else if block === 'attention'}
+				{@render attentionBlock()}
+			{:else}
+				{@render placesBlock()}
+			{/if}
+		</div>
+	{/each}
 </div>

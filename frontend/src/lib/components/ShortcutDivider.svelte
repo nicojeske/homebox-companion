@@ -3,8 +3,8 @@
 	import { FOCUS_RING, type PartIcon } from './partStyles';
 
 	/**
-	 * A shortcut divider (DESIGN.md, Components > Shortcut dividers): a card-stock body (at least
-	 * 64px, 4px corners except the top left) under a small tab at the top left with an icon and a
+	 * A shortcut divider (DESIGN.md, Components > Shortcut dividers): a card-stock body (one line per
+	 * label; at least 44px, 64px from 1024px, 4px corners except the top left) under a small tab at the top left with an icon and a
 	 * 12px label. The body names the action (Libre Franklin 700, 14px); typed detail goes below in
 	 * Courier Prime. Lay three in a row: `grid grid-cols-3 gap-sm`.
 	 */
@@ -43,7 +43,7 @@
 		{tab}
 	</span>
 	<span
-		class="flex min-h-16 flex-1 flex-col justify-end gap-hairline rounded-card rounded-tl-none border border-card-edge bg-card-stock px-md py-[10px] text-section-tab font-bold leading-tight transition-colors group-hover:border-ink-pencil"
+		class="flex min-h-touch flex-1 flex-col justify-end gap-hairline whitespace-nowrap rounded-card rounded-tl-none border border-card-edge bg-card-stock px-sm py-[10px] text-section-tab font-bold leading-tight transition-colors group-hover:border-ink-pencil lg:min-h-16 lg:px-md"
 	>
 		{label}
 		{#if detail && look}

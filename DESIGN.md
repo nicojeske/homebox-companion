@@ -335,7 +335,7 @@ Flat stock with one soft lift. Surfaces are flat colour with 1px Card Edge borde
 ### Shadow Vocabulary
 - **Card lift** (`box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4)`): index cards that stand as objects.
 - **Disc lift** (`box-shadow: 0 0 0 5px #1f1a14, 0 8px 16px rgba(0, 0, 0, 0.55)`): the scan disc. The ring in the tab bar's colour makes the disc read as set into the bar.
-- **Toast lift** (`box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55)`): the cream toast above the tab bar.
+- **Toast lift** (`box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55)`): the cream toast above the bottom bar or tab bar.
 - **Task frame** (`box-shadow: inset 0 0 0 3px #d9b46c`): the screen frame while a task mode runs.
 
 ### Named Rules
@@ -411,6 +411,8 @@ The real-photo rule. A photo is the owner's own picture of the thing, so it is s
 
 ### Bottom tabs and search
 - **Tab bar:** raised oak with a Card Edge hairline on top, and five columns at least 48px tall. Each tab has a 22px lucide icon and a 12px Caption label in Pencil, and the active tab turns brass. The centre slot holds the brass scan disc (62px). Badges are a cream count with 3px corners, or a 9px brass dot.
+- **Bottom bar:** the main action of a task screen (Save, Find items, Submit all) on raised oak with a Card Edge hairline on top. On the phone it is fixed above the tab bar for the whole length of the page, and its foot reaches down behind the scan disc, so nothing shows between the two. The page's bottom padding follows its real height. From 1024px it is a bordered card with 4px corners, stuck to the foot of its column. A screen has at most one.
+- **Toast:** a cream slip (ink fill, oak text) 12px above the bottom bar, or above the scan disc where there is no bar, never on it. One shows at a time and a new one takes its place; only a toast with Undo stays for its full time, with the new one below it.
 - **Search field:** raised oak, a 1px Card Edge border, 6px corners and 50px tall, with a search icon, Faded Ink placeholder text and a "/" key hint.
 
 ### Move task

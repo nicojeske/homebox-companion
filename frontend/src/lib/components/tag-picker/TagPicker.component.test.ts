@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn() }));
+const device = vi.hoisted(() => ({ isWide: false, isTouch: true, isMouse: false }));
+vi.mock('$lib/stores/device.svelte', () => ({ device }));
 vi.mock('$lib/api', () => ({ tags: { list: mocks.list, create: mocks.create } }));
 vi.mock('$lib/api/tags', () => ({ tags: { list: mocks.list, create: mocks.create } }));
 
@@ -139,5 +141,35 @@ describe('TagPicker', () => {
 		await fireEvent.keyDown(box, { key: 'Enter' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Apply tags' }));
 		expect(onsave).toHaveBeenCalledWith(['t1']);
+	});
+
+	describe('staying in view', () => {
+		const scrollIntoView = vi.fn();
+
+		beforeEach(() => {
+			device.isWide = false;
+			scrollIntoView.mockReset();
+			Element.prototype.scrollIntoView = scrollIntoView;
+			return () => Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+		});
+
+		it('scrolls itself, suggestions included, into view on opening and on typing', async () => {
+			const { box } = await open();
+			expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+			const picker = scrollIntoView.mock.contexts[0] as HTMLElement;
+			expect(picker).toContainElement(box);
+
+			scrollIntoView.mockClear();
+			await fireEvent.input(box, { target: { value: 'power' } });
+			expect(scrollIntoView).toHaveBeenCalled();
+			expect(picker).toContainElement(screen.getAllByRole('option')[0]);
+		});
+
+		it('leaves the scroll position alone in the wide layout', async () => {
+			device.isWide = true;
+			const { box } = await open();
+			await fireEvent.input(box, { target: { value: 'power' } });
+			expect(scrollIntoView).not.toHaveBeenCalled();
+		});
 	});
 });

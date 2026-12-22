@@ -30,6 +30,22 @@
 		/* Phone tab bar height (TabBar.svelte: h-16) and what fixed bottom things must clear */
 		--tab-bar-height: 4rem;
 		--tab-bar-clear: var(--tab-bar-height);
+		/* Set by BottomBar.svelte while a screen's bar is up */
+		--bottom-bar-height: 0px;
+		/* What fixed bottom things must clear on a screen with a BottomBar */
+		--bottom-clear: max(
+			var(--tab-bar-clear),
+			calc(var(--tab-bar-height) + var(--bottom-bar-height))
+		);
+	}
+
+	/* Phone: scrolling something into view (also by focus) stops clear of the fixed header with
+	   the task strip under it, and of the tab bar and bottom bar. */
+	@media not all and (min-width: 1024px) {
+		html {
+			scroll-padding-top: calc(6.5rem + env(safe-area-inset-top, 0px));
+			scroll-padding-bottom: calc(var(--bottom-clear) + env(safe-area-inset-bottom, 0px));
+		}
 	}
 
 	/* On touch the 62px scan disc rises 30px (+5px ring) above the bar: clear it too. */
@@ -366,11 +382,11 @@
 
 	/*
 	 * Position above the phone tab bar (lib/components/shell/TabBar.svelte), safe area included.
-	 * Toasts, banners and the fixed action panels of the shelf scan and chat use it. On touch
-	 * it also clears the scan disc raised out of the bar, so the disc never covers a button.
+	 * Toasts, banners and the chat input use it. On touch it also clears the scan disc raised out
+	 * of the bar, so the disc never covers a button, and on a screen with a BottomBar that bar.
 	 */
 	.bottom-nav-offset {
-		bottom: calc(var(--tab-bar-clear) + env(safe-area-inset-bottom, 0px));
+		bottom: calc(var(--bottom-clear) + env(safe-area-inset-bottom, 0px));
 		/* Ensure proper stacking and prevent layout shifts on iOS Safari */
 		transform: translateZ(0);
 		-webkit-transform: translateZ(0);
@@ -381,9 +397,10 @@
 		top: calc(3.5rem + env(safe-area-inset-top, 0px));
 	}
 
-	/* Bottom padding for the main column so the last content scrolls clear of the tab bar */
+	/* Bottom padding for the main column so the last content scrolls clear of the tab bar
+	   and of the screen's BottomBar, at its real height */
 	.pb-tab-bar {
-		padding-bottom: calc(var(--tab-bar-clear) + env(safe-area-inset-bottom, 0px) + 1.5rem);
+		padding-bottom: calc(var(--bottom-clear) + env(safe-area-inset-bottom, 0px) + 1.5rem);
 	}
 
 	/* The wide layout (device.isWide, 1024px) has no tab bar, so reset to bottom: 0 */
@@ -419,6 +436,24 @@
 	/* Fixed bottom panel above nav */
 	.fixed-bottom-panel {
 		@apply bottom-nav-offset fixed left-0 right-0 z-40 border-t border-card-edge bg-oak/95 backdrop-blur-lg;
+	}
+
+	/* BottomBar.svelte: a task screen's bar, on the phone fixed right above the tab bar. On touch
+	   its foot reaches behind the raised scan disc, so nothing shows through between the two. */
+	.bottom-bar {
+		@apply fixed left-0 right-0 z-30 border-t border-card-edge bg-oak-raised;
+		bottom: calc(var(--tab-bar-height) + env(safe-area-inset-bottom, 0px));
+		padding-bottom: calc(var(--tab-bar-clear) - var(--tab-bar-height));
+		/* Prevent layout shifts on iOS Safari */
+		transform: translateZ(0);
+		-webkit-transform: translateZ(0);
+	}
+
+	/* Wide: a card stuck to the foot of its own column (Add item: the form's) */
+	@screen lg {
+		.bottom-bar {
+			@apply sticky bottom-0 left-auto right-auto rounded-card border pb-0;
+		}
 	}
 
 	/* Chat input bar: pinned above the tab bar on the phone (clear of the disc), adapting to the

@@ -1,19 +1,18 @@
 <script lang="ts">
+	import BottomBar from '$lib/components/BottomBar.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { device } from '$lib/stores/device.svelte';
 	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
 
 	/**
-	 * The sticky save bar (spec #42): the draft's real state ("Saving draft…", "Draft saved on this
+	 * The save bar (spec #42), in the shared `BottomBar`: the draft's real state ("Saving draft…", "Draft saved on this
 	 * device", or that it could not be kept) and Save. While Name or Location is missing, Save is disabled and the bar names what in red; a
-	 * failed save shows its error here (the form stays as it was). Above the phone tab bar.
+	 * failed save shows its error here (the form stays as it was).
 	 */
 	let { add, onsave }: { add: QuickAdd; onsave: () => void } = $props();
 </script>
 
-<div
-	class="bottom-nav-offset sticky z-30 -mx-gutter flex items-center gap-md border-t border-card-edge bg-oak-raised px-gutter py-sm lg:bottom-0 lg:mx-0 lg:rounded-card lg:border"
->
+<BottomBar class="flex items-center gap-md">
 	<div class="min-w-0 flex-1 text-label">
 		{#if add.error}
 			<p role="alert" class="text-late-red">{add.error}</p>
@@ -33,4 +32,4 @@
 	<Button variant="primary" onclick={onsave} disabled={!add.form.canSave} loading={add.saving}>
 		Save
 	</Button>
-</div>
+</BottomBar>

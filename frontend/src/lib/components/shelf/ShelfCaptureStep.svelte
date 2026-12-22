@@ -4,7 +4,7 @@
 	import { getConfig } from '$lib/api/settings';
 	import BottomBar from '$lib/components/BottomBar.svelte';
 	import Button from '$lib/components/Button.svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
@@ -151,7 +151,7 @@
 <div class="space-y-lg font-interface text-ink">
 	<button
 		type="button"
-		class="flex w-full items-center gap-sm rounded-card bg-card-stock px-md py-sm text-left text-body {FOCUS_RING} {TOUCH_HIT_AREA}"
+		class="flex min-h-touch w-full items-center gap-sm rounded-card bg-card-stock px-md py-sm text-left text-body {FOCUS_RING}"
 		onclick={() => (pickerOpen = true)}
 	>
 		<MapPin size={15} class="shrink-0 text-ink-pencil" aria-hidden="true" />
@@ -209,7 +209,7 @@
 			>
 				<button
 					type="button"
-					class="flex flex-1 flex-col items-center justify-center gap-xs px-md disabled:text-ink-pencil {FOCUS_RING} {TOUCH_HIT_AREA}"
+					class="flex flex-1 flex-col items-center justify-center gap-xs px-md disabled:text-ink-pencil {FOCUS_RING}"
 					disabled={full}
 					onclick={() => take(null)}
 				>
@@ -218,7 +218,7 @@
 				</button>
 				<button
 					type="button"
-					class="flex items-center gap-xs pb-sm text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING} {TOUCH_HIT_AREA}"
+					class="flex min-h-touch items-center gap-xs px-sm text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING}"
 					disabled={full}
 					onclick={() => galleryInput?.click()}
 				>

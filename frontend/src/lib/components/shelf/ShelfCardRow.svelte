@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Check, MapPin, ScanLine, X } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
 	import ItemRow from '$lib/components/items/ItemRow.svelte';
@@ -87,9 +87,9 @@
 	</span>
 	<span class="min-w-0 flex-1">
 		<span
-			class="line-clamp-2 break-words text-body {row.name
-				? 'font-semibold text-ink'
-				: 'italic text-ink-faded'}">{row.name ?? 'No name yet'}</span
+			class="line-clamp-2 break-words {row.name
+				? 'font-record text-typed-entry text-ink'
+				: 'text-body italic text-ink-faded'}">{row.name ?? 'No name yet'}</span
 		>
 		{#if row.pin}
 			<span class="flex items-center gap-xs text-caption text-ink-faded">
@@ -123,7 +123,7 @@
 		{#if onopen && !fixed}
 			<button
 				type="button"
-				class="flex min-w-0 flex-1 items-center gap-md p-sm text-left {FOCUS_RING} {TOUCH_HIT_AREA}"
+				class="flex min-w-0 flex-1 items-center gap-md p-sm text-left {FOCUS_RING}"
 				aria-label="Edit card {row.position}"
 				onclick={onopen}
 			>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Barcode, Check, Plus, X } from 'lucide-svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { splitNumber } from '$lib/shelf/review';
 	import { tileTag } from '$lib/shelf/numbers';
 	import { takesScans } from '$lib/shelf/tiles';
@@ -58,7 +58,7 @@
 		{/key}
 		{#if tile.analysed}
 			<span
-				class="absolute bottom-xs left-xs flex size-6 items-center justify-center rounded-round bg-brass-fill text-ink"
+				class="absolute bottom-xs left-xs flex size-6 items-center justify-center rounded-round bg-ok-green text-oak"
 				role="img"
 				aria-label="Read"
 			>
@@ -148,7 +148,7 @@
 	{:else if takesScans(tile)}
 		<button
 			type="button"
-			class="flex w-full items-center justify-center border-t border-ruled-line py-sm text-label text-brass-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
+			class="flex min-h-touch w-full items-center justify-center border-t border-ruled-line text-label text-brass-ink {FOCUS_RING}"
 			aria-label="Send scans to tile {position}"
 			onclick={() => shelfCapture.markTile(tile.id)}
 		>
@@ -164,7 +164,7 @@
 		<TilePrintTag tileId={tile.id} />
 		<button
 			type="button"
-			class="flex w-full items-center justify-center gap-xs border-t border-ruled-line py-sm text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING} {TOUCH_HIT_AREA}"
+			class="flex min-h-touch w-full items-center justify-center gap-xs border-t border-ruled-line text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING}"
 			disabled={full}
 			aria-label="Add photo to tile {position}"
 			onclick={ontake}

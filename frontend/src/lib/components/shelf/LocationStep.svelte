@@ -4,7 +4,7 @@
 	import { entities } from '$lib/api/entities';
 	import { locations as locationsApi } from '$lib/api/locations';
 	import Button from '$lib/components/Button.svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
 	import {
 		loadRecentPlaces,
@@ -118,7 +118,7 @@
 
 	<button
 		type="button"
-		class="flex w-full items-center gap-sm rounded-card border border-dashed border-ink-pencil p-gutter text-left text-body text-ink-faded {FOCUS_RING} {TOUCH_HIT_AREA} relative"
+		class="flex w-full items-center gap-sm rounded-card border border-dashed border-ink-pencil p-gutter text-left text-body text-ink-faded {FOCUS_RING}"
 		onclick={() => cameraScan.open()}
 	>
 		<ScanLine size={18} class="shrink-0" aria-hidden="true" />
@@ -133,7 +133,7 @@
 					<li class="border-b border-ruled-line">
 						<button
 							type="button"
-							class="flex w-full items-center gap-sm py-md text-left text-body {FOCUS_RING} {TOUCH_HIT_AREA}"
+							class="flex min-h-touch w-full items-center gap-sm py-md text-left text-body {FOCUS_RING}"
 							disabled={busy}
 							onclick={() => void pick(place.id)}
 						>

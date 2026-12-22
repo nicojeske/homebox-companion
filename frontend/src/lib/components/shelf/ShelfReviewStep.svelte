@@ -8,7 +8,7 @@
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { markedCardId } from '$lib/shelf/cardMark';
 	import { ShelfCardPager } from '$lib/workflows/shelfCardPager.svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { cardRows, itemsHeading, openTileRows } from '$lib/shelf/review';
 	import { duplicateCards, existingOf, lookalikeOf } from '$lib/shelf/duplicates';
@@ -158,7 +158,7 @@
 			open={leftOutList.some((e) => e.error || e.photoIssue) || undefined}
 		>
 			<summary
-				class="flex cursor-pointer list-none items-center gap-sm p-sm text-label {FOCUS_RING} {TOUCH_HIT_AREA}"
+				class="flex min-h-touch cursor-pointer list-none items-center gap-sm p-sm text-label {FOCUS_RING}"
 			>
 				<ChevronRight
 					size={16}
@@ -180,9 +180,9 @@
 						</span>
 						<span class="min-w-0 flex-1">
 							<span
-								class="line-clamp-2 break-words text-body {entry.name
-									? 'font-semibold text-ink'
-									: 'italic text-ink-faded'}">{entry.name ?? 'No name yet'}</span
+								class="line-clamp-2 break-words {entry.name
+									? 'font-record text-typed-entry text-ink'
+									: 'text-body italic text-ink-faded'}">{entry.name ?? 'No name yet'}</span
 							>
 							<span class="block text-caption text-ink-faded">
 								{entry.updated ? 'updated' : entry.reason}

@@ -51,6 +51,38 @@ describe('BottomBar', () => {
 		expect(published()).toBe('');
 	});
 
+	describe('from 1024px, where it can sit above the foot of the window', () => {
+		const clear = () => document.documentElement.style.getPropertyValue('--bottom-bar-clear');
+		let bottom = 0;
+
+		beforeEach(() => {
+			vi.stubGlobal('innerHeight', 900);
+			vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+				() => ({ top: bottom - 60, bottom }) as DOMRect
+			);
+		});
+
+		it('publishes how far up a toast has to go, and follows the scrolling', () => {
+			bottom = 900;
+			const { unmount } = render(BottomBar, { children });
+			expect(clear()).toBe('60px');
+
+			// the end of the page: the bar has left the edge, the page's padding is below it
+			bottom = 868;
+			window.dispatchEvent(new Event('scroll'));
+			expect(clear()).toBe('92px');
+
+			unmount();
+			expect(clear()).toBe('');
+		});
+
+		it('is nothing on a short page whose bar is well above the toasts', () => {
+			bottom = 500;
+			render(BottomBar, { children });
+			expect(clear()).toBe('0px');
+		});
+	});
+
 	it('keeps the height of the bar that took over when the one before it goes', () => {
 		const first = render(BottomBar, { children });
 		height = 130;

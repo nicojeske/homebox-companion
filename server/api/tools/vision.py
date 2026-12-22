@@ -286,6 +286,7 @@ async def correct_item(
     additional_images: Annotated[
         list[UploadFile] | None, File(description="More photos of the same item (close-ups)")
     ] = None,
+    single_item: Annotated[bool, Form(description="One item: never split (Quick-add's form)")] = False,
 ) -> CorrectionResponse:
     """Correct an item based on user feedback.
 
@@ -344,6 +345,7 @@ async def correct_item(
         output_language=ctx.output_language,
         custom_fields=ctx.custom_fields,
         additional_image_data_uris=additional_uris,
+        single_item=single_item,
     )
     logger.info(f"Correction resulted in {len(corrected_items)} item(s)")
 

@@ -120,7 +120,7 @@ Open `http://localhost:8000` in your browser.
 ### Smart Workflow
 - **Multi-image analysis** – Take photos from multiple angles for better accuracy
 - **Single-item mode** – Force AI to treat a photo as one item (for sets/kits)
-- **AI corrections** – Tell the AI what it got wrong and it re-analyzes
+- **AI corrections** – Tell the AI what it got wrong or what it should know; the note goes with every look at the photos
 - **Custom thumbnails** – Crop and select the best image for each item
 
 ### Location Management

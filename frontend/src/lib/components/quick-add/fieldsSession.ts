@@ -1,4 +1,4 @@
-import type { QuickAddAi } from '$lib/workflows/quickAddAi.svelte';
+import type { QuickAddAi, TellResult } from '$lib/workflows/quickAddAi.svelte';
 import type { QuickAddAssetTag } from '$lib/workflows/quickAddAssetTag.svelte';
 import type { QuickAddBarcode } from '$lib/workflows/quickAddBarcode.svelte';
 import type { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
@@ -13,7 +13,9 @@ import type { QuickAddPrintTag } from '$lib/workflows/quickAddPrintTag.svelte';
 export interface FieldsSession {
 	readonly form: QuickAddForm;
 	readonly photos: QuickAddPhotos;
-	readonly ai: Pick<QuickAddAi, 'status' | 'statusText'>;
+	readonly ai: Pick<QuickAddAi, 'status' | 'statusText' | 'telling'>;
+	/** Tell the AI: `/correct` with the photos, the fields and the form's `aiNote`. */
+	tellAi(): Promise<TellResult>;
 	readonly barcode: QuickAddBarcode;
 	readonly assetTag: QuickAddAssetTag;
 	readonly printTag: QuickAddPrintTag | null;

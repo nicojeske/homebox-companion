@@ -144,7 +144,7 @@ describe('the card form sheet', () => {
 			message: '',
 		});
 		await openCard();
-		await fireEvent.input(screen.getByLabelText("What's wrong"), {
+		await fireEvent.input(screen.getByLabelText('Note for the AI'), {
 			target: { value: 'these are two cables' },
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI' }));
@@ -163,7 +163,7 @@ describe('the card form sheet', () => {
 			message: '',
 		});
 		await openCard();
-		await fireEvent.input(screen.getByLabelText("What's wrong"), {
+		await fireEvent.input(screen.getByLabelText('Note for the AI'), {
 			target: { value: "it's brass" },
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI' }));

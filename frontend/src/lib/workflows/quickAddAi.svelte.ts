@@ -7,11 +7,15 @@
  * one starts is cancelled; no photos, no call.
  *
  * Tags (#116) hook in through `onAnswer`, which gets the whole answer (`tag_ids`, `suggested_tags`).
+ *
+ * Tell the AI: the form's `aiNote` goes with every run as context, and `tell` asks `/correct`
+ * with the photos, the fields and the note (one call shared with the photo runs: each cancels
+ * the other). Its answer fills or replaces every field not typed; typed ones get a pill.
  */
 import type { BarcodeLookup } from '$lib/api/barcode';
 import { vision } from '$lib/api/vision';
 import { tagStore } from '$lib/stores/tags.svelte';
-import type { DetectedItem } from '$lib/types';
+import type { DetectedItem, MergeItem } from '$lib/types';
 import type { TagLike } from '$lib/utils/tagMatch';
 import { untrack } from 'svelte';
 import type { FieldName, QuickAddForm } from './quickAddForm.svelte';
@@ -20,11 +24,26 @@ import type { QuickAddPhotos } from './quickAddPhotos.svelte';
 /** Five photos with a product context can take a while; the default 60 s is too tight. */
 const AI_TIMEOUT_MS = 120_000;
 
-export type AiStatus = 'idle' | 'looking' | 'filled' | 'nothing' | 'unavailable';
+export type AiStatus = 'idle' | 'looking' | 'filled' | 'corrected' | 'nothing' | 'unavailable';
+
+/** What Tell the AI did: 'split' is the host's (several items), 'cancelled' another run took over. */
+export type TellResult = 'applied' | 'split' | 'nothing' | 'failed' | 'cancelled';
+
+export interface TellOptions {
+	/** Runs before the call (the shelf card syncs its photos). */
+	before?: () => Promise<void>;
+	/** Called with a one-item answer after the fields were filled (the card's custom fields). */
+	applied?: (item: DetectedItem) => void;
+	/**
+	 * An answer of several items (the shelf card splits). Without it the call asks for one item
+	 * and the first answer is used.
+	 */
+	several?: (items: DetectedItem[]) => Promise<void>;
+}
 
 export interface QuickAddAiOptions {
 	/** Called with every answer (after the fields were filled): the seam for AI Tags (#116). */
-	onAnswer?: (item: DetectedItem) => void;
+	onAnswer?: (item: DetectedItem) => void | Promise<void>;
 	/**
 	 * More for the AI to go on, joined to the barcode lookup's context (the shelf scan's card
 	 * form names the item a several-things card is about). Read at each run.
@@ -67,6 +86,30 @@ export function lookupContext(lookup: BarcodeLookup | null): string | undefined 
 	return `A barcode lookup found this product: ${known}. Use the photos to confirm or correct it.`;
 }
 
+/** Tell the AI's note, worded as context for a photo run; undefined when the box is empty. */
+export function noteContext(note: string): string | undefined {
+	const text = note.trim();
+	return text ? `What the person says about this item (follow it): ${text}` : undefined;
+}
+
+/** The form's fields as `/correct` takes them. */
+export function formItem(form: QuickAddForm): MergeItem {
+	const text = (name: FieldName) => form.field(name).value.trim() || null;
+	const quantity = Math.trunc(Number(form.field('quantity').value));
+	const price = Number(text('price')?.replace(',', '.'));
+	return {
+		name: form.field('name').value.trim(),
+		quantity: Number.isFinite(quantity) && quantity >= 1 ? quantity : 1,
+		description: text('description'),
+		manufacturer: text('manufacturer'),
+		model_number: text('model'),
+		serial_number: text('serial'),
+		purchase_price: Number.isFinite(price) && price > 0 ? price : null,
+		purchase_from: text('purchasedFrom'),
+		notes: text('notes'),
+	};
+}
+
 /** The AI's Tags as names: existing ones by id, new ones as it suggested them. */
 export function aiTagNames(
 	item: DetectedItem & { suggested_tags?: string[] | null },
@@ -97,6 +140,9 @@ export function filledCustomFields(item: DetectedItem): Record<string, string> {
 export class QuickAddAi {
 	private _status = $state<AiStatus>('idle');
 	private _photoCount = $state(0);
+	/** The last run sent the note. */
+	private _withNote = $state(false);
+	private _telling = $state(false);
 	private controller: AbortController | null = null;
 	private seen = '';
 	private seenLookup = '';
@@ -111,13 +157,24 @@ export class QuickAddAi {
 		return this._status;
 	}
 
+	/** Tell the AI's call is running. */
+	get telling(): boolean {
+		return this._telling;
+	}
+
 	/** The AI status line under the photos; null when there is nothing to say. */
 	get statusText(): string | null {
 		switch (this._status) {
-			case 'looking':
-				return `Looking at ${this._photoCount} ${this._photoCount === 1 ? 'photo' : 'photos'}…`;
+			case 'looking': {
+				const photos = `${this._photoCount} ${this._photoCount === 1 ? 'photo' : 'photos'}`;
+				return `Looking at ${photos}${this._withNote ? ' with your note' : ''}…`;
+			}
 			case 'filled':
-				return 'Filled empty fields · another photo refines it';
+				return this._withNote
+					? 'Filled empty fields · with your note'
+					: 'Filled empty fields · another photo refines it';
+			case 'corrected':
+				return 'Updated from your note · another photo refines it';
 			case 'nothing':
 				return "Couldn't tell what this is · another photo may help";
 			case 'unavailable':
@@ -154,28 +211,77 @@ export class QuickAddAi {
 		this._status = 'idle';
 	}
 
+	/** Start a call, cancelling the one still going (a photo run or Tell the AI). */
+	private begin(): AbortController {
+		this.controller?.abort();
+		const controller = new AbortController();
+		this.controller = controller;
+		this._photoCount = this.photos.items.length;
+		this._withNote = this.form.aiNote.trim() !== '';
+		this._status = 'looking';
+		return controller;
+	}
+
+	/**
+	 * Tell the AI: `/correct` with the photos, the fields and the form's note. A one-item answer
+	 * fills or replaces every field not typed (typed ones get a pill) and goes to `onAnswer`.
+	 */
+	async tell(options: TellOptions = {}): Promise<TellResult> {
+		const note = this.form.aiNote.trim();
+		if (this._telling || this.photos.items.length === 0 || !note) return 'failed';
+		const controller = this.begin();
+		this._telling = true;
+		try {
+			await options.before?.();
+			if (controller.signal.aborted) return 'cancelled';
+			const files = this.photos.items.map((p) => p.file);
+			const response = await vision.correct(files, formItem(this.form), note, {
+				signal: controller.signal,
+				singleItem: !options.several,
+			});
+			if (controller.signal.aborted) return 'cancelled';
+			const [first, ...more] = response.items;
+			if (!first) {
+				this._status = 'nothing';
+				return 'nothing';
+			}
+			if (more.length > 0 && options.several) {
+				this._status = 'idle';
+				await options.several(response.items);
+				return 'split';
+			}
+			for (const [name, value] of answerFields(first)) this.form.correct(name, value);
+			this._status = 'corrected';
+			await this.options.onAnswer?.(first);
+			options.applied?.(first);
+			return 'applied';
+		} catch {
+			if (controller.signal.aborted) return 'cancelled';
+			this._status = 'unavailable';
+			return 'failed';
+		} finally {
+			this._telling = false;
+			if (this.controller === controller) this.controller = null;
+		}
+	}
+
 	/**
 	 * Run the AI over the form's photos now, cancelling a run still going. Resolves when the
 	 * answer is applied (or the run is cancelled or failed).
 	 */
 	async refresh(): Promise<void> {
-		this.controller?.abort();
-		this.controller = null;
 		const files = this.photos.items.map((p) => p.file);
 		if (files.length === 0) {
-			this._status = 'idle';
+			this.cancel();
 			return;
 		}
-		const controller = new AbortController();
-		this.controller = controller;
-		this._photoCount = files.length;
-		this._status = 'looking';
+		const controller = this.begin();
 		try {
 			const response = await vision.detect(files[0], {
 				singleItem: true,
 				quickAdd: true,
 				additionalImages: files.slice(1),
-				extraInstructions: this.lookupContext(),
+				extraInstructions: this.context(),
 				signal: controller.signal,
 				timeout: AI_TIMEOUT_MS,
 			});
@@ -187,7 +293,7 @@ export class QuickAddAi {
 			}
 			for (const [name, value] of answerFields(item)) this.form.fill(name, value, 'ai');
 			this._status = 'filled';
-			this.options.onAnswer?.(item);
+			void this.options.onAnswer?.(item);
 		} catch {
 			// A cancelled run is not a failure; the run that cancelled it owns the status.
 			if (controller.signal.aborted) return;
@@ -197,9 +303,13 @@ export class QuickAddAi {
 		}
 	}
 
-	/** What the barcode lookup found, for the AI to confirm or correct from the photos. */
-	private lookupContext(): string | undefined {
-		const parts = [lookupContext(this.form.lookup), this.options.context?.()].filter(Boolean);
+	/** What the barcode lookup found, the host's context and the person's note. */
+	private context(): string | undefined {
+		const parts = [
+			lookupContext(this.form.lookup),
+			this.options.context?.(),
+			noteContext(this.form.aiNote),
+		].filter(Boolean);
 		return parts.length > 0 ? parts.join(' ') : undefined;
 	}
 

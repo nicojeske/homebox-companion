@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BarcodeLookup } from '$lib/api/barcode';
 import { NetworkError } from '$lib/api/client';
 
-const mocks = vi.hoisted(() => ({ detect: vi.fn() }));
-vi.mock('$lib/api/vision', () => ({ vision: { detect: mocks.detect } }));
+const mocks = vi.hoisted(() => ({ detect: vi.fn(), correct: vi.fn() }));
+vi.mock('$lib/api/vision', () => ({ vision: { detect: mocks.detect, correct: mocks.correct } }));
 
 import { QuickAddAi } from './quickAddAi.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
@@ -229,5 +229,91 @@ describe('QuickAddAi: the answer hook for AI Tags', () => {
 		expect(onAnswer).toHaveBeenCalledWith(
 			expect.objectContaining({ tag_ids: ['t1'], suggested_tags: ['Pens'] })
 		);
+	});
+});
+
+describe('QuickAddAi: the note (Tell the AI)', () => {
+	beforeEach(() => mocks.correct.mockReset());
+
+	it('sends the note with every photo run, after the lookup, and says so', async () => {
+		const { ai, form, photos } = setup();
+		form.setLookup(hit());
+		form.aiNote = 'a spare part for the dishwasher';
+		photos.add([photo('a.jpg')]);
+		const run = ai.refresh();
+		expect(ai.statusText).toBe('Looking at 1 photo with your note…');
+		await run;
+		const text: string = mocks.detect.mock.calls[0][1].extraInstructions;
+		expect(text.indexOf('barcode lookup')).toBeLessThan(text.indexOf('dishwasher'));
+		expect(ai.statusText).toBe('Filled empty fields · with your note');
+	});
+
+	it('sends no note when the box is blank', async () => {
+		const { ai, form, photos } = setup();
+		form.aiNote = '   ';
+		photos.add([photo('a.jpg')]);
+		await ai.refresh();
+		expect(mocks.detect.mock.calls[0][1].extraInstructions).toBeUndefined();
+		expect(ai.statusText).toBe('Filled empty fields · another photo refines it');
+	});
+
+	it('tell: needs a photo and a note', async () => {
+		const { ai, form, photos } = setup();
+		form.aiNote = 'x';
+		expect(await ai.tell()).toBe('failed');
+		form.aiNote = '';
+		photos.add([photo('a.jpg')]);
+		expect(await ai.tell()).toBe('failed');
+		expect(mocks.correct).not.toHaveBeenCalled();
+	});
+
+	it('tell without a split handler asks for one item and uses the first answer', async () => {
+		mocks.correct.mockResolvedValue({
+			items: [{ name: 'Socket set', quantity: 2 }, { name: 'Other' }],
+			message: '',
+		});
+		const { ai, form, photos, onAnswer } = setup();
+		photos.add([photo('a.jpg'), photo('b.jpg')]);
+		form.fill('name', 'Socket', 'ai');
+		form.aiNote = 'two sockets';
+		expect(await ai.tell()).toBe('applied');
+		const [files, current, note, options] = mocks.correct.mock.calls[0];
+		expect(files.map((f: File) => f.name)).toEqual(['a.jpg', 'b.jpg']);
+		expect(current).toMatchObject({ name: 'Socket', quantity: 1 });
+		expect(note).toBe('two sockets');
+		expect(options.singleItem).toBe(true);
+		expect(form.field('name')).toMatchObject({ value: 'Socket set', source: 'ai' });
+		expect(form.field('quantity').value).toBe('2');
+		expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ name: 'Socket set' }));
+		expect(ai.statusText).toBe('Updated from your note · another photo refines it');
+		expect(form.aiNote).toBe('two sockets');
+	});
+
+	it('tell hands several items to the split handler', async () => {
+		mocks.correct.mockResolvedValue({ items: [{ name: 'A' }, { name: 'B' }], message: '' });
+		const { ai, form, photos } = setup();
+		photos.add([photo('a.jpg')]);
+		form.aiNote = 'two cables';
+		const several = vi.fn(async () => {});
+		expect(await ai.tell({ several })).toBe('split');
+		expect(mocks.correct.mock.calls[0][3].singleItem).toBe(false);
+		expect(several).toHaveBeenCalledWith([{ name: 'A' }, { name: 'B' }]);
+	});
+
+	it('a photo run started meanwhile cancels tell, which then changes nothing', async () => {
+		let release: (v: unknown) => void = () => {};
+		mocks.correct.mockReturnValue(new Promise((resolve) => (release = resolve)));
+		const { ai, form, photos } = setup();
+		photos.add([photo('a.jpg')]);
+		form.aiNote = 'x';
+		const telling = ai.tell();
+		expect(ai.telling).toBe(true);
+		await vi.waitFor(() => expect(mocks.correct).toHaveBeenCalled());
+		const run = ai.refresh();
+		release({ items: [{ name: 'Late' }], message: '' });
+		expect(await telling).toBe('cancelled');
+		await run;
+		expect(ai.telling).toBe(false);
+		expect(form.field('name').value).toBe('Stabilo Point 88');
 	});
 });

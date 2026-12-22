@@ -8,6 +8,8 @@
 	import PhotosField from './PhotosField.svelte';
 	import QuickField from './QuickField.svelte';
 	import TagsField from './TagsField.svelte';
+	import TellAi from './TellAi.svelte';
+	import type { TellResult } from '$lib/workflows/quickAddAi.svelte';
 
 	/**
 	 * The fields of Quick-add's form (spec #42; extracted for the shelf scan's card form, #46):
@@ -15,12 +17,19 @@
 	 * More fold. Phone: one column. From 1024px, DESIGN.md's Cabinet panes: photos left, form
 	 * right. What differs between hosts is outside: the save bar, banners and sheets (Quick-add's
 	 * view), or Done (the card sheet). `footer` renders under the field card, `photoActions` under the photos.
+	 * Tell the AI sits under the AI status once there is a photo; `ontold` hears what it did.
 	 */
 	let {
 		session,
 		footer,
 		photoActions,
-	}: { session: FieldsSession; footer?: Snippet; photoActions?: Snippet } = $props();
+		ontold,
+	}: {
+		session: FieldsSession;
+		footer?: Snippet;
+		photoActions?: Snippet;
+		ontold?: (result: TellResult) => void;
+	} = $props();
 
 	const form = $derived(session.form);
 
@@ -44,6 +53,9 @@
 			>
 				{session.ai.statusText}
 			</p>
+		{/if}
+		{#if session.photos.items.length > 0}
+			<TellAi {session} {ontold} />
 		{/if}
 	</div>
 

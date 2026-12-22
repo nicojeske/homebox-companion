@@ -678,3 +678,31 @@ describe('QuickAddForm.acceptTagOffer (#187)', () => {
 		expect(form.tags).toEqual([]);
 	});
 });
+
+describe('QuickAddForm.aiNote (Tell the AI)', () => {
+	it('is kept in the snapshot, comes back on restore and clears on reset', () => {
+		const form = new QuickAddForm();
+		form.aiNote = 'a spare part for the dishwasher';
+		const copy = new QuickAddForm();
+		copy.restore(form.snapshot());
+		expect(copy.aiNote).toBe('a spare part for the dishwasher');
+		copy.restore({});
+		expect(copy.aiNote).toBe('');
+		form.reset();
+		expect(form.aiNote).toBe('');
+	});
+
+	it('alone does not make the form count as filled', () => {
+		const form = new QuickAddForm();
+		form.aiNote = 'x';
+		expect(form.isEmpty).toBe(true);
+	});
+
+	it('is never part of the item that is written', () => {
+		const form = new QuickAddForm();
+		form.type('name', 'Socket');
+		form.setLocation({ id: 'a', path: 'Garage' }, null);
+		form.aiNote = 'secret note';
+		expect(JSON.stringify(form.request())).not.toContain('secret note');
+	});
+});

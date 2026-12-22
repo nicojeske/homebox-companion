@@ -135,6 +135,8 @@ export interface FormSnapshot {
 	quantityTouched?: boolean;
 	/** Items the person turned down with "It's another one" on the barcode sheet. */
 	rejectedDuplicates?: string[];
+	/** Tell the AI's note: goes with every AI run on this form; never saved to the item. */
+	aiNote?: string;
 }
 
 function emptyField(name: FieldName): FieldState {
@@ -156,6 +158,11 @@ export class QuickAddForm {
 	private _moveFrom = $state<HolderRef | null>(null);
 	private _quantityTouched = $state(false);
 	private _rejectedDuplicates = $state<string[]>([]);
+	/**
+	 * Tell the AI's note (what's wrong, or what the AI should know): whatever the box holds goes
+	 * with every AI run on this form. It is kept with the draft or card, never written to the item.
+	 */
+	aiNote = $state('');
 	private _tagsEditing = $state(false);
 	/** The Tag ids when the picker opened: what a tapped offer added since is not the picker's to drop. */
 	private tagsEditBase: string[] = [];
@@ -543,6 +550,7 @@ export class QuickAddForm {
 			moveFrom: this._moveFrom,
 			quantityTouched: this._quantityTouched,
 			rejectedDuplicates: this._rejectedDuplicates,
+			aiNote: this.aiNote,
 		}) as FormSnapshot;
 	}
 
@@ -566,6 +574,7 @@ export class QuickAddForm {
 		this._dismissedTagOffers = [...(snapshot.dismissedTagOffers ?? [])];
 		this._moveFrom = snapshot.moveFrom ? { ...snapshot.moveFrom } : null;
 		this._rejectedDuplicates = [...(snapshot.rejectedDuplicates ?? [])];
+		this.aiNote = snapshot.aiNote ?? '';
 		// Drafts from before the flag: a quantity other than the default was surely set.
 		this._quantityTouched =
 			snapshot.quantityTouched ??
@@ -574,7 +583,7 @@ export class QuickAddForm {
 
 	/**
 	 * Nothing typed, picked or filled yet. The Last used location is only a default, so it does
-	 * not count; a location from a way in or a pick does.
+	 * not count; a location from a way in or a pick does. The AI note alone does not count either.
 	 */
 	get isEmpty(): boolean {
 		const untouched = FIELD_NAMES.every((n) => {
@@ -603,6 +612,7 @@ export class QuickAddForm {
 		this._moveFrom = null;
 		this._quantityTouched = false;
 		this._rejectedDuplicates = [];
+		this.aiNote = '';
 		if (options.keepLocation && this._location) this._location.source = 'lastUsed';
 		else this._location = null;
 	}

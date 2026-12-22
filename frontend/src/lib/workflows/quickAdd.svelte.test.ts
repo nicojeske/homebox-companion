@@ -31,6 +31,9 @@ vi.mock('$lib/utils/quickAddLocation', async (importOriginal) => ({
 
 import { QuickAdd } from './quickAdd.svelte';
 
+const recent = vi.hoisted(() => ({ recordRecentTags: vi.fn() }));
+vi.mock('$lib/utils/recentTags', () => recent);
+
 const EAN = '4006381333931';
 const LOOKUP_HIT = {
 	code: EAN,
@@ -121,6 +124,33 @@ describe('QuickAdd: save', () => {
 			catchAll: null,
 		});
 		expect(add.error).toBeNull();
+	});
+
+	it('counts the Tags saved with the item as recent, wherever they came from', async () => {
+		recent.recordRecentTags.mockClear();
+		mocks.quickAdd.mockResolvedValue({
+			item: { id: 'i1', name: 'Kabel', assetId: null },
+			movedFrom: null,
+		});
+		mocks.problems.mockResolvedValue({ problems: [] });
+		const add = ready();
+		// As the AI fills them: no picker involved.
+		add.form.setTags([{ id: 't1', name: 'Cables' }]);
+
+		await add.save();
+
+		expect(recent.recordRecentTags).toHaveBeenCalledWith([{ id: 't1', name: 'Cables' }]);
+	});
+
+	it('records no recent Tag when the save fails', async () => {
+		recent.recordRecentTags.mockClear();
+		mocks.quickAdd.mockRejectedValue(new Error('Homebox is down'));
+		const add = ready();
+		add.form.setTags([{ id: 't1', name: 'Cables' }]);
+
+		await add.save();
+
+		expect(recent.recordRecentTags).not.toHaveBeenCalled();
 	});
 
 	it('still confirms when the hints cannot be read', async () => {

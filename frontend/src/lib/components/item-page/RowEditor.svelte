@@ -2,12 +2,14 @@
 	import { onMount } from 'svelte';
 	import { Check } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
+	import { device } from '$lib/stores/device.svelte';
 	import type { ItemRow } from '$lib/utils/itemRows';
 
 	/**
 	 * The input of an open inline row (spec #40, Item page > Details): the row's value in an input
 	 * (a text area for multi-line rows, Yes / No for Insured and boolean fields), Save (✓) and Cancel, and the save
-	 * error under it. Enter saves (Ctrl+Enter or Cmd+Enter in a text area), Esc cancels. Used by
+	 * error under it. Enter saves (Ctrl+Enter or Cmd+Enter in a text area), Esc cancels (a hint
+	 * says so on mouse devices). Used by
 	 * the Details rows and the card's name; the save itself is the page workflow's `saveRow`.
 	 */
 	interface Props {
@@ -111,11 +113,13 @@
 	<div class="flex items-center justify-between gap-sm">
 		{#if error}
 			<p id={errorId} role="alert" class="text-label text-late-red">{error}</p>
-		{:else}
+		{:else if device.isMouse}
 			<p class="text-caption text-ink-pencil">
 				{multiline ? 'Ctrl+Enter saves' : 'Enter saves'} · Esc cancels
 			</p>
 		{/if}
-		<Button variant="text" size="sm" onclick={oncancel} disabled={saving}>Cancel</Button>
+		<div class="ml-auto">
+			<Button variant="text" size="sm" onclick={oncancel} disabled={saving}>Cancel</Button>
+		</div>
 	</div>
 </div>

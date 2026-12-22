@@ -6,6 +6,9 @@ vi.mock('$lib/api/items', () => ({ items: mocks }));
 import { ApiError } from '$lib/api/client';
 import { changeTagOnItem } from './tagWriter';
 
+const recent = vi.hoisted(() => ({ recordRecentTags: vi.fn() }));
+vi.mock('$lib/utils/recentTags', () => recent);
+
 const HOME = { status: 'home', loan: null } as const;
 const snapshot = { before: { fields: {}, entity: {} }, after: { fields: {}, entity: {} } };
 const answer = { message: 'Tag added', undo: snapshot, state: HOME };
@@ -39,6 +42,19 @@ describe('changeTagOnItem', () => {
 			photoId: 'thumb-1',
 		});
 		expect(mocks.addTag).toHaveBeenCalledWith('item-1', 't2');
+	});
+
+	it('counts an added Tag as recent, a removed or refused one not', async () => {
+		recent.recordRecentTags.mockClear();
+		itemHas('t2');
+		await changeTagOnItem('item-1', 'remove', kitchen);
+		itemHas('t1');
+		mocks.addTag.mockRejectedValueOnce(new Error('boom'));
+		await changeTagOnItem('item-1', 'add', kitchen);
+		expect(recent.recordRecentTags).not.toHaveBeenCalled();
+
+		await changeTagOnItem('item-1', 'add', kitchen);
+		expect(recent.recordRecentTags).toHaveBeenCalledWith([kitchen]);
 	});
 
 	it('skips a carrier of the Tag without calling the service', async () => {

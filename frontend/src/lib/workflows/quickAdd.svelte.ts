@@ -19,6 +19,7 @@ import { errorMessage } from '$lib/utils/errorMessage';
 import { defaultLocation, loadLastLocation, saveLastLocation } from '$lib/utils/quickAddLocation';
 import { untrack } from 'svelte';
 import { readNextTag } from '$lib/scan/lookup';
+import { recordRecentTags } from '$lib/utils/recentTags';
 import { printerSettings } from './printerSettings.svelte';
 import { QuickAddAi, offerAiTags, type TellResult } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
@@ -522,6 +523,7 @@ export class QuickAdd {
 		try {
 			const result = await items.quickAdd(this.form.request(), signal);
 			saveLastLocation(location.id);
+			recordRecentTags(this.form.tags);
 			const created: SavedItem = {
 				id: result.item.id,
 				name: result.item.name,

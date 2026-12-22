@@ -53,7 +53,7 @@ A Homebox category name put on items to group them across locations (Electronics
 _Avoid_: Label, category, Homebox tag
 
 **Tag picker**:
-The one control for choosing an item's **Tags**: type to find an existing **Tag**, create a new one (with a warning when it nearly matches one), or pick a recent one.
+The one control for choosing an item's **Tags**: type to find an existing **Tag**, create a new one (with a warning when it nearly matches one), or pick a recent or most used one.
 _Avoid_: Tag selector, label picker
 
 **Room**:

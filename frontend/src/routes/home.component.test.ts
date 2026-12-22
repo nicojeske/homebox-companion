@@ -158,3 +158,58 @@ describe('Home Cleanup card', () => {
 		expect(screen.queryByText(/to look at/)).not.toBeInTheDocument();
 	});
 });
+
+describe('Home section order', () => {
+	const emptySearch = {
+		hits: [],
+		total: 0,
+		offset: 0,
+		limit: 8,
+		status: { building: false, refreshing: false, indexed: 0, total: 0, updated_at: null },
+		did_you_mean: null,
+	};
+
+	beforeEach(() => {
+		mocks.cleanupOverview.mockReset().mockResolvedValue(openOverview(0));
+		mocks.draftSummary.mockReset().mockResolvedValue({
+			name: 'Kabel',
+			photo: null,
+			updatedAt: Date.now(),
+		});
+		mocks.recent.mockReset().mockResolvedValue(emptySearch);
+	});
+
+	/** Whether `a` comes before `b` in the document (and so in the tab order). */
+	const before = (a: Element, b: Element) =>
+		(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+	it('on the phone puts Recently added right after Search, ahead of Needs attention and Shortcuts', async () => {
+		setDevice('touch');
+		mocks.device.isWide = false;
+		render(Home);
+		await screen.findByRole('link', { name: /Resume draft/ });
+		const search = screen.getByLabelText('Search the catalogue');
+		const recent = screen.getByText('Recently added');
+		const attention = screen.getByText('Needs attention');
+		const shortcuts = screen.getByText('Shortcuts');
+		expect(before(search, recent)).toBe(true);
+		expect(before(recent, attention)).toBe(true);
+		expect(before(attention, shortcuts)).toBe(true);
+	});
+
+	it('from 1024px keeps Search, Needs attention and Shortcuts on the left and Recently added on the right', async () => {
+		setDevice('touch');
+		mocks.device.isWide = true;
+		const { container } = render(Home);
+		await screen.findByRole('link', { name: /Resume draft/ });
+		const [left, right] = Array.from(container.querySelectorAll(':scope > div > div'));
+		expect(left).toBeDefined();
+		expect(right).toBeDefined();
+		expect(left.contains(screen.getByLabelText('Search the catalogue'))).toBe(true);
+		expect(left.contains(screen.getByText('Needs attention'))).toBe(true);
+		expect(left.contains(screen.getByText('Shortcuts'))).toBe(true);
+		expect(right.contains(screen.getByText('Recently added'))).toBe(true);
+		expect(right.contains(screen.getByText('Needs attention'))).toBe(false);
+		mocks.device.isWide = false;
+	});
+});

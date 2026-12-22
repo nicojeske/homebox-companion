@@ -5,19 +5,24 @@
 	import { STRIP_TILE_PX, stepPhoto, stripOrder } from '$lib/components/gallery';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import PhotoAddTiles from '$lib/components/photos/PhotoAddTiles.svelte';
+	import CropRotateEditor from '$lib/components/photo-edit/CropRotateEditor.svelte';
+	import Sheet from '$lib/components/Sheet.svelte';
+	import { showToast } from '$lib/stores/ui.svelte';
 	import { device } from '$lib/stores/device.svelte';
 	import { itemDetailWorkflow } from '$lib/workflows/item-detail.svelte';
 	import { createLogger } from '$lib/utils/logger';
 	import { clipboardImages } from '$lib/utils/photoUpload';
 	import type { ItemDetail } from '$lib/types';
 	import PhotoViewer from './PhotoViewer.svelte';
+	import { photoFile, type CropStatus } from './photoFile';
 
 	/**
 	 * The item card's photo strip (spec #40, Item card; DESIGN.md, Full card): every photo, the
 	 * primary first and starred, ending in the add tiles: Camera and Gallery on touch, one +
 	 * that opens a file picker on mouse, where Ctrl+V pastes an image (the card takes a drop). A tile
-	 * opens the viewer, where Set as primary and Delete act on the photo shown. Upload errors show
-	 * under the strip. The card calls `openViewer` from its photo and `addPhoto` when it has none.
+	 * opens the viewer, where Set as primary, Crop & rotate and Delete act on the photo shown. Upload
+	 * errors show under the strip. The card calls `openViewer` from its photo and `addPhoto` when it
+	 * has none: on touch that offers Camera and Gallery in a sheet, on mouse it opens the picker.
 	 */
 	interface Props {
 		item: ItemDetail;
@@ -32,10 +37,17 @@
 	const uploading = $derived(itemDetailWorkflow.photosUploading);
 
 	let addTiles = $state<PhotoAddTiles | null>(null);
+	let choosing = $state(false);
 
-	/** Open the camera (touch) or the file picker (mouse). */
+	/** Offer Camera and Gallery (touch) or open the file picker (mouse). */
 	export function addPhoto(): void {
-		addTiles?.open();
+		if (device.isTouch) choosing = true;
+		else addTiles?.open();
+	}
+
+	function chosen(files: File[]): void {
+		choosing = false;
+		void itemDetailWorkflow.addPhotos(files);
 	}
 
 	function handlePaste(event: ClipboardEvent): void {
@@ -100,15 +112,66 @@
 	}
 
 	function closeViewer(): void {
+		cropping = null;
 		viewingId = null;
 		returnFocus?.focus();
 		returnFocus = null;
+	}
+
+	/** Stepping away from a photo still being fetched for Crop & rotate drops that edit. */
+	function step(id: string): void {
+		if (cropStatus === 'loading') cropping = null;
+		viewingId = id;
 	}
 
 	async function setPrimary(id: string): Promise<void> {
 		pendingId = id;
 		try {
 			await itemDetailWorkflow.setPrimaryAttachment(id);
+		} finally {
+			pendingId = null;
+		}
+	}
+
+	// ---------------------------------------------------------------------------
+	// Crop & rotate: fetch the photo, edit it, then the workflow swaps it for the copy
+	// ---------------------------------------------------------------------------
+
+	/** The photo being cropped; its file once it's fetched (the editor is open). */
+	let cropping = $state<{ id: string; file: File | null } | null>(null);
+	const cropStatus = $derived<CropStatus>(
+		itemDetailWorkflow.photoReplacing
+			? 'saving'
+			: cropping?.file
+				? 'editing'
+				: cropping
+					? 'loading'
+					: 'idle'
+	);
+
+	async function startCrop(id: string): Promise<void> {
+		const photo = photos.find((p) => p.id === id);
+		if (!photo || cropStatus !== 'idle') return;
+		cropping = { id, file: null };
+		try {
+			const file = await photoFile(item.id, photo);
+			if (cropping?.id === id) cropping = { id, file };
+		} catch (err) {
+			log.error(`Failed to fetch photo ${id} for Crop & rotate:`, err);
+			if (cropping?.id === id) cropping = null;
+			showToast("Couldn't open the photo. Try again.", 'error');
+		}
+	}
+
+	/** Save: the editor closes, the viewer shows the busy state, then the copy. */
+	async function saveCrop(file: File): Promise<void> {
+		if (!cropping) return;
+		const { id } = cropping;
+		cropping = null;
+		pendingId = id;
+		try {
+			const copyId = await itemDetailWorkflow.replacePhoto(id, file);
+			if (copyId && viewingId === id) viewingId = copyId;
 		} finally {
 			pendingId = null;
 		}
@@ -191,8 +254,23 @@
 	{viewingId}
 	{thumbnails}
 	{pendingId}
+	{cropStatus}
 	onclose={closeViewer}
-	onstep={(id) => (viewingId = id)}
+	onstep={step}
 	onsetprimary={(id) => void setPrimary(id)}
 	ondelete={(id) => void remove(id)}
+	oncrop={(id) => void startCrop(id)}
 />
+
+{#if cropping?.file}
+	<CropRotateEditor
+		file={cropping.file}
+		onsave={(file) => void saveCrop(file)}
+		oncancel={() => (cropping = null)}
+	/>
+{/if}
+
+<!-- The card's empty photo on touch: the same two tiles as the strip, full size -->
+<Sheet bind:open={choosing} title="Add a photo">
+	<PhotoAddTiles size="large" busy={uploading} onfiles={chosen} />
+</Sheet>

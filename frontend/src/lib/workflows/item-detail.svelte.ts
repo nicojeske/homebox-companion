@@ -722,6 +722,57 @@ export class ItemDetailWorkflow {
 		}
 	}
 
+	private _photoReplacing = $state(false);
+
+	/** A photo is being replaced by its edited copy (Crop & rotate's Save). */
+	get photoReplacing(): boolean {
+		return this._photoReplacing;
+	}
+
+	/**
+	 * Crop & rotate's Save (spec #183): upload the edited copy, make it primary when the original
+	 * was, then delete the original, and re-read the item. A failed upload leaves the original
+	 * (error toast); a failure after it leaves both photos and the toast says so. One at a time.
+	 * Returns the copy's ID (also when the original could not be removed), null when nothing was
+	 * added.
+	 */
+	async replacePhoto(attachmentId: string, file: File): Promise<string | null> {
+		const item = this._item;
+		const original = item?.attachments.find((a) => a.id === attachmentId);
+		if (!item || !original || this._photoReplacing || this._photosUploading) return null;
+		const before = item.attachments.map((a) => a.id);
+		this._photoReplacing = true;
+		try {
+			try {
+				await itemsApi.uploadAttachment(item.id, file);
+			} catch (error) {
+				log.error('Failed to upload the edited photo', error);
+				showToast("Couldn't save the edited photo. The original is unchanged.", 'error');
+				return null;
+			}
+			let copyId: string | null = null;
+			try {
+				// Homebox's upload answer doesn't name the new attachment: it is the one not there before.
+				const uploaded = await itemsApi.get(item.id);
+				copyId = uploaded.attachments.find((a) => !before.includes(a.id))?.id ?? null;
+				if (!copyId) throw new Error('The edited copy is not on the item');
+				if (original.primary) await itemsApi.setPrimaryAttachment(item.id, copyId, true);
+				await itemsApi.deleteAttachment(item.id, attachmentId);
+			} catch (error) {
+				log.error('Failed to swap the original photo for its edited copy', error);
+				showToast(
+					"Saved the edited photo, but couldn't remove the original. Both are on the item now.",
+					'error'
+				);
+			}
+			await this.reloadIf(item.id);
+			refreshAfterItemWrite();
+			return copyId;
+		} finally {
+			this._photoReplacing = false;
+		}
+	}
+
 	async setPrimaryAttachment(attachmentId: string): Promise<boolean> {
 		if (!this._item) return false;
 		try {

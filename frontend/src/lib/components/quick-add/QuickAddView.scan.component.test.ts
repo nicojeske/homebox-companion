@@ -118,14 +118,17 @@ describe('Quick-add as a scan task', () => {
 		expect(add.form.location?.id).toBe('a');
 	});
 
-	it('refuses a scan while the confirmation card shows, telling the person', async () => {
+	it('a barcode scanned on the Saved card brings the form back with it, at the same location', async () => {
 		mocks.quickAdd.mockResolvedValue({ item: { id: 'i1', name: 'Pen', assetId: null } });
 		mocks.problems.mockResolvedValue({ problems: [] });
 		stop = add.startScanning();
 		add.form.type('name', 'Pen');
+		render(QuickAddView, { add });
 		await add.save();
+		expect(await screen.findByRole('region', { name: 'Item saved' })).toBeInTheDocument();
 		await scanRouter.submit(EAN);
-		expect(add.form.field('barcode').value).toBe('');
-		expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('Add another'), 'info');
+		expect(await screen.findByLabelText('Product barcode')).toHaveValue(EAN);
+		expect(screen.queryByRole('region', { name: 'Item saved' })).toBeNull();
+		expect(add.form.location?.id).toBe('a');
 	});
 });

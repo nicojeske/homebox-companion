@@ -863,9 +863,9 @@ describe('QuickAddView: Tell the AI', () => {
 		expect(note).toBe('a spare part for the dishwasher');
 		expect(options.singleItem).toBe(true);
 		expect(noteBox()).toHaveValue('a spare part for the dishwasher');
-		expect(screen.getByTestId('ai-status')).toHaveTextContent('Updated from your note');
+		expect(screen.getByTestId('ai-status')).toHaveTextContent('Changed: Name, Description');
 		await waitFor(() =>
-			expect(mocks.toast).toHaveBeenCalledWith('Updated from your note', 'success')
+			expect(mocks.toast).toHaveBeenCalledWith('Changed: Name, Description', 'success')
 		);
 	});
 
@@ -883,5 +883,60 @@ describe('QuickAddView: Tell the AI', () => {
 		);
 		await add.flushDraft();
 		expect(state.draft?.form.aiNote).toBe('it is a 10 mm socket');
+	});
+
+	it('Retry after a failed note sends it again and says what changed', async () => {
+		setup();
+		await choose([jpeg('a.jpg')]);
+		await waitFor(() => expect(add.form.field('name').value).toBe('Socket'));
+		mocks.correct.mockRejectedValueOnce(new Error('500'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI…' }));
+		await fireEvent.input(noteBox()!, { target: { value: 'a spray arm' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Tell the AI' }));
+		expect(await screen.findByText('AI unavailable · type the rest')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		await waitFor(() =>
+			expect(mocks.toast).toHaveBeenLastCalledWith('Changed: Name, Description', 'success')
+		);
+		expect(mocks.correct.mock.calls.map((c) => c[2])).toEqual(['a spray arm', 'a spray arm']);
+		expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+	});
+});
+
+describe('QuickAddView: while the AI reads', () => {
+	afterEach(() => vi.useRealTimers());
+
+	const hangs = (_f: unknown, o: { signal: AbortSignal }) =>
+		new Promise((_resolve, reject) =>
+			o.signal.addEventListener('abort', () => reject(new DOMException('x', 'AbortError')))
+		);
+
+	it('counts the seconds, and Cancel stops it without an error', async () => {
+		vi.useFakeTimers();
+		mocks.detect.mockImplementation(hangs);
+		setup();
+		add.photos.add([jpeg('a.jpg')]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(screen.getByTestId('ai-seconds')).toHaveTextContent('0 s');
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(screen.getByTestId('ai-seconds')).toHaveTextContent('3 s');
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(mocks.detect.mock.calls[0][1].signal.aborted).toBe(true);
+		expect(screen.queryByTestId('ai-status')).not.toBeInTheDocument();
+		expect(screen.queryByTestId('ai-seconds')).not.toBeInTheDocument();
+		expect(screen.getByLabelText('Name')).toHaveValue('');
+		expect(mocks.toast).not.toHaveBeenCalled();
+	});
+
+	it('Retry after a failed reading reads the photos again', async () => {
+		mocks.detect.mockRejectedValueOnce(new Error('500'));
+		setup();
+		add.photos.add([jpeg('a.jpg')]);
+		const retry = await screen.findByRole('button', { name: 'Retry' });
+		mocks.detect.mockResolvedValue({ items: [{ name: 'Drill', quantity: 1 }], message: '' });
+		await fireEvent.click(retry);
+		await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Drill'));
+		expect(mocks.detect).toHaveBeenCalledTimes(2);
 	});
 });

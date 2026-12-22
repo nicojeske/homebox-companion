@@ -1,10 +1,14 @@
 <script lang="ts">
-	import { RotateCcw } from 'lucide-svelte';
+	import { RotateCcw, Search } from 'lucide-svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import { barcode } from '$lib/api/barcode';
 	import AppContainer from '$lib/components/AppContainer.svelte';
+	import Button from '$lib/components/Button.svelte';
 	import CameraStrip from '$lib/components/camera/CameraStrip.svelte';
+	import AddByNameSheet from '$lib/components/move/AddByNameSheet.svelte';
+	import BarcodeChoiceSheet from '$lib/components/move/BarcodeChoiceSheet.svelte';
 	import DestinationDivider from '$lib/components/move/DestinationDivider.svelte';
 	import DestinationPickerSheet from '$lib/components/move/DestinationPickerSheet.svelte';
 	import MoveLogRow from '$lib/components/move/MoveLogRow.svelte';
@@ -38,6 +42,7 @@
 				get: entities.get,
 				holdersOf: entities.holdersOf,
 				nextTag: readNextTag,
+				barcodeItems: barcode.items,
 			}),
 		fileUnder,
 		describeLocation: async (id) => {
@@ -50,6 +55,7 @@
 	});
 
 	let pickerOpen = $state(false);
+	let addByNameOpen = $state(false);
 	/** The camera strip is off every time the task opens: never persisted. */
 	let stripOpen = $state(false);
 	let unregister: (() => void) | null = null;
@@ -97,7 +103,7 @@
 		if (destroyed) return;
 		unregister = scanRouter.registerTask({
 			label: 'Moving',
-			handles: ['asset', 'location', 'entity'],
+			handles: ['asset', 'location', 'entity', 'barcode'],
 			onCode: (code) => task.handleCode(code),
 			// The header's Scan button opens the strip, not the full-screen camera.
 			openCamera: () => (stripOpen = true),
@@ -141,6 +147,10 @@
 		{#if stripOpen}
 			<CameraStrip queued={task.queuedCount} onclose={() => (stripOpen = false)} />
 		{/if}
+
+		<Button variant="secondary" full onclick={() => (addByNameOpen = true)}>
+			<Search size={16} aria-hidden="true" /> Add by name
+		</Button>
 
 		{#if !task.destination}
 			<div class="flex flex-col gap-sm">
@@ -219,6 +229,14 @@
 	destination={task.destination}
 	onpick={(id) => task.setLocation(id)}
 	onset={set}
+/>
+
+<AddByNameSheet bind:open={addByNameOpen} onpick={(item) => task.fileItem(item)} />
+
+<BarcodeChoiceSheet
+	items={task.choices}
+	onpick={(item) => task.fileItem(item)}
+	onclose={() => task.closeChoices()}
 />
 
 <ConfirmDialog

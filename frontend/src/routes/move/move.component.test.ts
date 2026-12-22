@@ -10,6 +10,41 @@ const h = vi.hoisted(() => ({
 	destination: null as object | null,
 	recent: [] as { id: string; name: string; path: string[] }[],
 	waiting: 0,
+	choices: null as object[] | null,
+	handles: [] as readonly string[],
+	filed: vi.fn(),
+}));
+
+vi.mock('$lib/api/search', () => ({
+	search: {
+		query: async () => ({
+			hits: [
+				{
+					id: 'old',
+					name: 'Old lamp',
+					assetId: null,
+					path: [],
+					state: { status: 'gone', loan: null },
+				},
+				{
+					id: 'saw',
+					name: 'Saw',
+					assetId: '000-004',
+					path: [],
+					thumbnailId: 'ph',
+					state: { status: 'home', loan: null },
+				},
+				{
+					id: 'tape',
+					name: 'Tape',
+					assetId: null,
+					path: [],
+					thumbnailId: null,
+					state: { status: 'home', loan: null },
+				},
+			].map((hit) => ({ quantity: 1, ...hit })),
+		}),
+	},
 }));
 
 vi.mock('$app/navigation', () => ({
@@ -29,8 +64,9 @@ vi.mock('$lib/services/tokenRefresh', () => ({ getInitPromise: () => Promise.res
 vi.mock('$lib/utils/routeGuard', () => ({ routeGuards: { move: () => true } }));
 vi.mock('$lib/scan/scanRouter.svelte', () => ({
 	scanRouter: {
-		registerTask: (scanTask: { done: () => void }) => {
+		registerTask: (scanTask: { done: () => void; handles: string[] }) => {
 			h.done = scanTask.done;
+			h.handles = scanTask.handles;
 			return () => {};
 		},
 	},
@@ -50,6 +86,13 @@ vi.mock('$lib/workflows/moveTask.svelte', () => ({
 		doneCount = 0;
 		canUndoLast = false;
 		doneTarget = '/';
+		choices = h.choices;
+		fileItem(item: unknown) {
+			h.filed(item);
+		}
+		closeChoices() {
+			h.events.push('closeChoices');
+		}
 		async start() {
 			h.events.push('start');
 		}
@@ -77,6 +120,8 @@ beforeEach(() => {
 	h.destination = null;
 	h.recent = [];
 	h.waiting = 0;
+	h.choices = null;
+	h.filed.mockReset();
 	h.setLocation.mockReset();
 	h.replaceState.mockReset();
 });
@@ -137,5 +182,40 @@ describe('the start of a Move', () => {
 		h.destination = { kind: 'location' };
 		render(MovePage);
 		expect(screen.queryByRole('button', { name: /Workbench/ })).not.toBeInTheDocument();
+	});
+});
+
+describe('moving without a tag', () => {
+	it('takes product barcodes too', async () => {
+		render(MovePage);
+		await vi.waitFor(() => expect(h.handles).toContain('barcode'));
+	});
+
+	it('Add by name keeps the picker open, marks what was added and leaves gone items out', async () => {
+		render(MovePage);
+		await fireEvent.click(screen.getByRole('button', { name: 'Add by name' }));
+		const tape = await screen.findByRole('button', { name: /Tape/ });
+		expect(screen.queryByRole('button', { name: /Old lamp/ })).not.toBeInTheDocument();
+		// untagged first
+		const names = screen.getAllByRole('button', { name: /Saw|Tape/ }).map((b) => b.textContent);
+		expect(names[0]).toContain('Tape');
+
+		await fireEvent.click(tape);
+		expect(h.filed).toHaveBeenCalledWith({ itemId: 'tape', name: 'Tape', photoId: null });
+		expect(await screen.findByRole('button', { name: /Tape.*added/s })).toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: /Saw/ }));
+		expect(h.filed).toHaveBeenLastCalledWith({ itemId: 'saw', name: 'Saw', photoId: 'ph' });
+	});
+
+	it('a pick from the items with a barcode files it and closes the list', async () => {
+		h.choices = [
+			{ id: 'a', name: 'Glue A', assetId: null, thumbnailId: 'p', archived: false, path: [] },
+			{ id: 'b', name: 'Glue B', assetId: null, thumbnailId: null, archived: false, path: [] },
+		];
+		render(MovePage);
+		await fireEvent.click(screen.getByRole('button', { name: /Glue A/ }));
+		expect(h.filed).toHaveBeenCalledWith({ itemId: 'a', name: 'Glue A', photoId: 'p' });
+		expect(h.events).toContain('closeChoices');
 	});
 });

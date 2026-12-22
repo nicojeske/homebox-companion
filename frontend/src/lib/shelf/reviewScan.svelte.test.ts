@@ -35,7 +35,7 @@ const hit = (code: string): BarcodeLookup => ({
 
 function setup(
 	cards: ShelfCardRecord[],
-	opts: { holders?: unknown[]; marked?: string | null } = {}
+	opts: { holders?: unknown[]; marked?: string | null; asking?: () => boolean } = {}
 ) {
 	const record: ShelfSessionRecord = newSessionRecord('L1', 'review', 0);
 	record.cards = cards;
@@ -51,6 +51,7 @@ function setup(
 			holdersOf: async (assetId) => ({ assetId, holders: (opts.holders ?? []) as never[] }),
 			nextTag: async () => 100,
 		},
+		asking: opts.asking ?? (() => false),
 		record: () => record,
 		update: (change) => change(record),
 		pathOf: (id) => ({ L1: 'Garage', L2: 'Shed' })[id],
@@ -177,6 +178,19 @@ describe('ReviewScan', () => {
 		notes[0]!.undo!();
 		await new Promise((r) => setTimeout(r));
 		expect(record.cards[0]!.form.fields.barcode!.value).toBe('4006381333931');
+	});
+
+	it.each([
+		['open already', [true]],
+		['opened while the code was looked up', [false, true]],
+	])('with a duplicate sheet or checklist %s a scan changes nothing', async (_name, answers) => {
+		const asking = () => (answers.length > 1 ? answers.shift()! : answers[0]);
+		const { scan, record, warns } = setup([card('a')], { asking });
+		const before = structuredClone(record);
+		expect(await scan.onCode(asset('000-044'))).toBe(false);
+		expect(warns).toEqual(['Answer this first']);
+		expect(record).toEqual(before);
+		expect(scan.notice).toBeNull();
 	});
 
 	it('warns when the list has no cards', async () => {

@@ -17,6 +17,7 @@ vi.mock('$lib/api/items', () => ({
 vi.mock('$lib/api/settings', () => ({ customFields: { list: vi.fn().mockResolvedValue([]) } }));
 
 import { ApiError } from '$lib/api/client';
+import { uiStore } from '$lib/stores/ui.svelte';
 import { ItemDetailWorkflow } from './item-detail.svelte';
 
 const photo = (id: string, primary = false) => ({
@@ -121,5 +122,102 @@ describe('deleting a photo on the item page', () => {
 		expect(await workflow.deleteAttachment('p2')).toBe(true);
 
 		expect(mocks.setPrimaryAttachment).not.toHaveBeenCalled();
+	});
+});
+
+describe('replacing a photo with its edited copy (Crop & rotate)', () => {
+	let workflow: ItemDetailWorkflow;
+	let order: string[];
+	const edited = () => jpeg('p1.jpg');
+
+	beforeEach(async () => {
+		order = [];
+		mocks.get.mockReset().mockResolvedValue(item([photo('p1', true), photo('p2')]));
+		mocks.uploadAttachment.mockReset().mockImplementation(async () => {
+			order.push('upload');
+			// Homebox now holds the copy as well: the next read lists it.
+			mocks.get.mockResolvedValue(item([photo('p1', true), photo('p2'), photo('p9')]));
+			return {};
+		});
+		mocks.setPrimaryAttachment.mockReset().mockImplementation(async (_i, id) => {
+			order.push(`primary ${id}`);
+			return {};
+		});
+		mocks.deleteAttachment.mockReset().mockImplementation(async (_i, id) => {
+			order.push(`delete ${id}`);
+			mocks.get.mockResolvedValue(item([photo('p9', true), photo('p2')]));
+			return {};
+		});
+		uiStore.clearAllToasts();
+		workflow = new ItemDetailWorkflow();
+		await workflow.load('i1');
+	});
+
+	it('uploads the copy, makes it primary when the original was, then deletes the original', async () => {
+		const copy = edited();
+
+		expect(await workflow.replacePhoto('p1', copy)).toBe('p9');
+
+		expect(mocks.uploadAttachment).toHaveBeenCalledWith('i1', copy);
+		expect(order).toEqual(['upload', 'primary p9', 'delete p1']);
+		expect(workflow.item?.attachments.map((a) => a.id)).toEqual(['p9', 'p2']);
+		expect(workflow.photoReplacing).toBe(false);
+	});
+
+	it('leaves the primary alone when the original was not primary', async () => {
+		mocks.deleteAttachment.mockImplementation(async (_i, id) => {
+			order.push(`delete ${id}`);
+			return {};
+		});
+
+		expect(await workflow.replacePhoto('p2', edited())).toBe('p9');
+
+		expect(order).toEqual(['upload', 'delete p2']);
+		expect(mocks.setPrimaryAttachment).not.toHaveBeenCalled();
+	});
+
+	it('keeps the original and says so when the upload fails', async () => {
+		mocks.uploadAttachment.mockRejectedValue(new ApiError(502, 'Bad gateway'));
+
+		expect(await workflow.replacePhoto('p1', edited())).toBeNull();
+
+		expect(mocks.setPrimaryAttachment).not.toHaveBeenCalled();
+		expect(mocks.deleteAttachment).not.toHaveBeenCalled();
+		expect(workflow.item?.attachments.map((a) => a.id)).toEqual(['p1', 'p2']);
+		expect(uiStore.toasts.at(-1)).toMatchObject({
+			type: 'error',
+			message: "Couldn't save the edited photo. The original is unchanged.",
+		});
+		expect(workflow.photoReplacing).toBe(false);
+	});
+
+	it('keeps both photos and says so when the delete fails after the upload', async () => {
+		mocks.deleteAttachment.mockRejectedValue(new ApiError(502, 'Bad gateway'));
+
+		expect(await workflow.replacePhoto('p1', edited())).toBe('p9');
+
+		expect(order).toEqual(['upload', 'primary p9']);
+		expect(workflow.item?.attachments.map((a) => a.id)).toEqual(['p1', 'p2', 'p9']);
+		expect(uiStore.toasts.at(-1)).toMatchObject({
+			type: 'error',
+			message:
+				"Saved the edited photo, but couldn't remove the original. Both are on the item now.",
+		});
+	});
+
+	it('runs one replace at a time', async () => {
+		let finish: () => void = () => {};
+		mocks.uploadAttachment.mockImplementationOnce(
+			() => new Promise<unknown>((resolve) => (finish = () => resolve({})))
+		);
+
+		const first = workflow.replacePhoto('p1', edited());
+		expect(workflow.photoReplacing).toBe(true);
+		expect(await workflow.replacePhoto('p2', edited())).toBeNull();
+		expect(mocks.uploadAttachment).toHaveBeenCalledTimes(1);
+
+		finish();
+		await first;
+		expect(workflow.photoReplacing).toBe(false);
 	});
 });

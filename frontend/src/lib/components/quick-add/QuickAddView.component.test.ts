@@ -260,9 +260,9 @@ describe('QuickAddView: saving', () => {
 		expect(within(card).getByText('Kabel')).toBeInTheDocument();
 		expect(within(card).getByText('Garage › Shelf A')).toBeInTheDocument();
 		expect(within(card).getByText('000-007')).toBeInTheDocument();
-		for (const hint of ['No photo', 'Not tagged', 'Vague name']) {
-			expect(within(card).getByText(hint)).toBeInTheDocument();
-		}
+		expect(within(card).getByText(/No photo/)).toBeInTheDocument();
+		expect(within(card).getByRole('button', { name: /Not tagged/ })).toBeInTheDocument();
+		expect(within(card).getByText('Vague name')).toBeInTheDocument();
 		expect(
 			within(card).getByText(/Fix later in Cleanup, or now from the item page/)
 		).toBeInTheDocument();
@@ -582,7 +582,7 @@ describe('QuickAddView: photos', () => {
 		setup();
 		add.form.type('name', 'Kabel');
 		await fireEvent.click(saveButton());
-		expect(await screen.findByText('No photo')).toBeInTheDocument();
+		expect(await screen.findByRole('button', { name: /No photo/ })).toBeInTheDocument();
 		expect(mocks.upload).not.toHaveBeenCalled();
 	});
 });

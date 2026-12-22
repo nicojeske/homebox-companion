@@ -270,6 +270,38 @@ describe('ShelfReviewStep', () => {
 		expect(screen.getByRole('button', { name: 'Retry failed' })).toBeEnabled();
 	});
 
+	it('every card has a scan button, tagged or not; tapping it marks the card', async () => {
+		s.update((r) => {
+			const a = addTile(r, 'p1');
+			setTileResult(r, a.id, {
+				cards: [
+					card(a.id, 'Hinge', { number: '000-001' }),
+					card(a.id, 'Screw', { number: '000-002' }),
+				],
+			});
+		});
+		render(ShelfReviewStep);
+		const first = screen.getByRole('button', { name: 'Send scans to card 1' });
+		const second = screen.getByRole('button', { name: 'Send scans to card 2' });
+		expect(first).toHaveAttribute('aria-pressed', 'true');
+		expect(screen.getByText('Next scan goes here')).toBeInTheDocument();
+		await fireEvent.click(second);
+		await waitFor(() => expect(second).toHaveAttribute('aria-pressed', 'true'));
+		expect(first).toHaveAttribute('aria-pressed', 'false');
+	});
+
+	it('names take up to two lines, on cards and in Left out', async () => {
+		s.update((r) => {
+			const a = addTile(r, 'p1');
+			setTileResult(r, a.id, { cards: [card(a.id, 'Hinge'), card(a.id, 'Screw')] });
+		});
+		render(ShelfReviewStep);
+		expect(screen.getByText('Screw')).toHaveClass('line-clamp-2');
+		await fireEvent.click(screen.getByRole('button', { name: 'Leave out card 1' }));
+		await screen.findByText('Left out · 1');
+		expect(screen.getByText('Hinge')).toHaveClass('line-clamp-2');
+	});
+
 	describe('left out', () => {
 		const two = () =>
 			s.update((r) => {

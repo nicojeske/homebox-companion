@@ -11,9 +11,12 @@
  * - **Refused tags** (999-000 and up, at or above the Next tag number): Scanning everywhere's words.
  * - **Product barcode**: stored on the marked tile, confirmed by a toast with Undo.
  *
+ * Each says what it did on the open camera's card (`show`); a refusal through `warn`.
+ *
  * Everything lands in the session record. `shelfCode.ts` decides what a code is; this applies it.
  */
 import type { HolderRef } from '$lib/api/entities';
+import type { ScanResultCard } from '$lib/scan/camera/cameraResult.svelte';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
 import type { ShelfCodeLookups } from '$lib/scan/shelfCode';
 import type { ShelfSessionRecord, ShelfTileRecord } from '$lib/services/shelfSessionStore';
@@ -34,8 +37,10 @@ export interface CaptureScanDeps {
 	pathOf(id: string): string | undefined;
 	/** Tell the person; `undo` puts it back as it was. */
 	notify(message: string, undo?: () => void): void;
-	/** A refusal or block, as a toast (the notice under the grid is out of sight in the camera). */
+	/** A refusal or block: on the camera's card or as a toast. */
 	warn(message: string): void;
+	/** The open camera's card: what the scan did. Null when no camera shows it. */
+	show: ScanResultCard['show'];
 }
 
 type TileScanFields = Pick<ShelfTileRecord, 'id' | 'number' | 'barcode' | 'moveFrom'>;
@@ -141,6 +146,7 @@ export class CaptureScan {
 		const path = this.deps.pathOf(locationId);
 		if (path === undefined) return { notForTask: 'That is not a location in Homebox' };
 		const before = this.deps.location();
+		this.deps.show({ tone: 'ok', text: `Location: ${path}` });
 		if (before === locationId) return true;
 		await this.deps.setLocation(locationId);
 		const beforePath = before ? this.deps.pathOf(before) : undefined;
@@ -170,6 +176,7 @@ export class CaptureScan {
 			tile.number = assetId;
 			tile.moveFrom = from ? { id: from.id, name: from.name, isLocation: from.isLocation } : null;
 		});
+		this.deps.show({ tone: 'ok', text: `Tag ${assetId} set on tile ${this.#position(id)}` });
 		if (before && before !== assetId) {
 			this.deps.notify(`Tile ${this.#position(id)} tag: ${before} → ${assetId}`, () =>
 				this.#restore(snapshot)
@@ -182,6 +189,10 @@ export class CaptureScan {
 		const marked = this.#needMarked();
 		if (!marked) return false;
 		const before = marked.barcode;
+		const shown = this.deps.show({
+			tone: 'ok',
+			text: `Barcode ${gtin} set on tile ${this.#position(marked.id)}`,
+		});
 		if (before === gtin) return true;
 		const snapshot = this.#snapshot();
 		const id = marked.id;
@@ -189,7 +200,8 @@ export class CaptureScan {
 			const tile = r.tiles.find((t) => t.id === id);
 			if (tile) tile.barcode = gtin;
 		});
-		// The first one is confirmed too: it is the only sign the scan landed (the camera is in front).
+		// The first one is confirmed too, unless the camera's card just did: nothing was replaced.
+		if (!before && shown) return true;
 		const change = before ? `${before} → ${gtin}` : gtin;
 		this.deps.notify(`Tile ${this.#position(id)} product barcode: ${change}`, () =>
 			this.#restore(snapshot)

@@ -17,6 +17,7 @@
 import { SvelteSet } from 'svelte/reactivity';
 import type { ItemProblem } from '$lib/api/items';
 import { addItemPhotos } from '$lib/services/addItemPhotos';
+import type { ScanResultCard } from '$lib/scan/camera/cameraResult.svelte';
 import { tagItem } from '$lib/services/tagItem';
 import { formatAssetId, isTagged } from '$lib/utils/assetId';
 import { errorMessage } from '$lib/utils/errorMessage';
@@ -60,6 +61,8 @@ export interface QuickAddSavedDeps extends Pick<
 	/** Put a code on the form. */
 	apply(code: UsableCode): TaskOutcome;
 	say(message: string, type: 'warning' | 'error'): void;
+	/** The open camera's card: what the scan did. */
+	show: ScanResultCard['show'];
 }
 
 export class QuickAddSaved {
@@ -102,7 +105,8 @@ export class QuickAddSaved {
 
 	/** A scanned code the form can use, scanned while the card shows. */
 	takeScan(code: UsableCode): TaskOutcome | Promise<TaskOutcome> {
-		if (code.kind === 'spare' && !isTagged(this._item?.assetId)) return this.putTag(code.assetId);
+		if (code.kind === 'spare' && this._item && !isTagged(this._item.assetId))
+			return this.scanTag(code.assetId, this._item.name);
 		if (this.deps.failedPhotos() > 0) {
 			this.deps.say(
 				"Retry the photos that didn't upload first, or tap Add another to skip them",
@@ -112,6 +116,12 @@ export class QuickAddSaved {
 		}
 		this.startNext();
 		return this.deps.apply(code);
+	}
+
+	private async scanTag(assetId: string, name: string): Promise<boolean> {
+		const done = await this.putTag(assetId);
+		if (done) this.deps.show({ tone: 'ok', text: `Tag ${assetId} set on ${name}` });
+		return done;
 	}
 
 	/** A blank form for the next item, with the location kept. */

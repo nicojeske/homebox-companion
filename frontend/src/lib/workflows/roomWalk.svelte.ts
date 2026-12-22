@@ -15,8 +15,8 @@ import type { TaskOutcome } from '$lib/scan/router.svelte';
 import { changeItemState } from '$lib/services/itemStateChange';
 import { moveTag } from '$lib/services/moveTag';
 import { tagWithSpare } from '$lib/services/spareTag';
+import { tellScan } from '$lib/scan/camera/cameraResult.svelte';
 import { readNextTag } from '$lib/scan/lookup';
-import { showToast } from '$lib/stores/ui.svelte';
 import { isTagged } from '$lib/utils/assetId';
 import type { ScannedCode } from '$lib/utils/scanCode';
 
@@ -247,5 +247,5 @@ export const roomWalk = new RoomWalk({
 			catchAll: flagged ? { name: flagged.name, self: flagged.id === id } : null,
 		};
 	},
-	toast: (message, type) => showToast(message, type),
+	toast: tellScan,
 });

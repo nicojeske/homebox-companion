@@ -86,7 +86,7 @@ export interface SubmitDeps {
 	/** Which writer a card goes through; the default creates. */
 	writerFor?: (card: ShelfCardRecord) => CardWriter;
 	pathOf: (locationId: string) => string | null;
-	/** The ticked This is it lines on an existing item (the item state service). */
+	/** The ticked Update this item lines on an existing item (the item state service). */
 	updateItem?: (
 		itemId: string,
 		lines: readonly ThisIsItLine[],

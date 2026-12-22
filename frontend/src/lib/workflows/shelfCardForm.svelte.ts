@@ -15,6 +15,7 @@
  * that shows on the card and is written at Submit all.
  */
 import { entities } from '$lib/api/entities';
+import { cameraResult } from '$lib/scan/camera/cameraResult.svelte';
 import type { FieldsSession } from '$lib/components/quick-add/fieldsSession';
 import { splitCards, replaceCard } from '$lib/shelf/cardSplit';
 import type { ShelfCardCrop, ShelfCardRecord, ShelfPlace } from '$lib/services/shelfSessionStore';
@@ -103,6 +104,7 @@ export class CardFormSession implements FieldsSession {
 		lookups: { get: (id) => entities.get(id), holdersOf: (id) => entities.holdersOf(id) },
 		pathOf: (id) => locationStore.pathOf(id),
 		notify: (message, undo) => notify(message, undo),
+		show: (result) => cameraResult.show(result),
 	});
 	/** Print tag (#179), Quick-add's: reserves a pair, the number shows on the card, written at Submit all. */
 	readonly printTag = new QuickAddPrintTag(this.form, {

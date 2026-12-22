@@ -86,7 +86,7 @@ export interface ShelfCardRecord {
 	submit?: ShelfCardSubmit;
 	/** Earlier cards the person answered "Two of them" to (#178): the pair's warning stays cleared. */
 	differentFrom?: string[];
-	/** Existing items the person answered "It's another one" to (#177): their warning stays cleared. */
+	/** Existing items the person answered "It's a different item" to (#177): their warning stays cleared. */
 	notDuplicateOf?: string[];
 }
 
@@ -146,7 +146,7 @@ export interface ShelfSessionRecord {
 	cards: ShelfCardRecord[];
 	leftOut: ShelfLeftOutRecord[];
 	/** The marked tile (Capture) and card (Review): the next scan goes there. */
-	marks: { tile: string | null; card: string | null };
+	marks: { tile: string | null; card: string | null; chosen?: string | null };
 	createdAt: number;
 	updatedAt: number;
 }

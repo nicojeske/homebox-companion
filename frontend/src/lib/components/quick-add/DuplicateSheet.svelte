@@ -9,17 +9,18 @@
 	/**
 	 * The duplicate sheet (spec #42): "You may already have this". Up to 3 existing items that
 	 * look like the draft, each as an item row with its mini stamp and the reason (Same barcode /
-	 * Same serial / Similar name), a Just open button and, below them, It's another one. A
+	 * Same serial / Similar name), an Open it button and, below them, It's a different item. A
 	 * bottom sheet on the phone, a centred dialog from 1024px (it is a `Sheet`). The parent
 	 * decides what the choices do: this part only reports them, so the barcode lookup can open
-	 * it at once as well. `action` adds buttons beside Just open for a candidate (This is it).
+	 * it at once as well. `action` adds buttons before Open it for a candidate (One more of these,
+	 * Update this item); they are the only filled ones.
 	 */
 	interface Props {
 		open: boolean;
 		candidates: DuplicateCandidate[];
-		/** It's another one: carry on with the save. */
+		/** It's a different item: carry on with the save. */
 		onanother: () => void;
-		/** Just open: the parent confirms, opens the item and drops the draft. */
+		/** Open it: the parent confirms, opens the item and drops the draft. */
 		onjustopen: (candidate: DuplicateCandidate) => void;
 		onclose?: () => void;
 		action?: Snippet<[DuplicateCandidate]>;
@@ -33,8 +34,14 @@
 		name: 'Similar name',
 	};
 
-	const reasonText = (c: DuplicateCandidate): string =>
-		c.reasons.map((r) => REASON_WORDS[r]).join(' · ');
+	/** The reasons; a barcode match also says a quantity the row's pill (above 1) leaves out. */
+	function reasonText(c: DuplicateCandidate): string {
+		const words = c.reasons.map((r) => REASON_WORDS[r]);
+		if (c.reasons.includes('barcode') && c.state.status !== 'gone' && c.quantity <= 1) {
+			words.push(`${c.quantity} pc${c.quantity === 1 ? '' : 's'}`);
+		}
+		return words.join(' · ');
+	}
 </script>
 
 <Sheet bind:open title="You may already have this" {onclose}>
@@ -42,7 +49,7 @@
 		{#each candidates as candidate (candidate.id)}
 			<div class="flex flex-col gap-sm">
 				<DrawerList ariaLabel={candidate.name}>
-					<ItemRow item={{ ...candidate, quantity: 1 }}>
+					<ItemRow item={candidate}>
 						{#snippet detail()}
 							<span class="block truncate text-label font-semibold text-brass-ink"
 								>{reasonText(candidate)}</span
@@ -52,10 +59,10 @@
 				</DrawerList>
 				<div class="flex flex-wrap gap-sm">
 					{@render action?.(candidate)}
-					<Button variant="line" size="sm" onclick={() => onjustopen(candidate)}>Just open</Button>
+					<Button variant="line" size="sm" onclick={() => onjustopen(candidate)}>Open it</Button>
 				</div>
 			</div>
 		{/each}
-		<Button variant="primary" onclick={onanother}>It's another one</Button>
+		<Button variant="line" onclick={onanother}>It's a different item</Button>
 	</div>
 </Sheet>

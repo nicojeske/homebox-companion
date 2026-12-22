@@ -13,6 +13,7 @@ import { dismissExisting, existingOf, keepSeparate, sameThing } from '$lib/shelf
 import { leaveOut, putBack } from '$lib/shelf/leftOut';
 import { removeTile, restoreTile, unreferenced, type RemovedTile } from '$lib/shelf/tiles';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
 import { readNextTag } from '$lib/scan/lookup';
 import { locationStore } from '$lib/stores/locations.svelte';
 import { showToast } from '$lib/stores/ui.svelte';
@@ -45,7 +46,7 @@ function realDeps(): ShelfReviewDeps {
 				UNDO_TOAST_MS,
 				undo ? { action: { label: 'Undo', run: undo } } : undefined
 			),
-		warn: (message) => showToast(message, 'warning'),
+		warn: (message) => tellScan(message, 'warning'),
 	};
 }
 
@@ -69,6 +70,7 @@ export class ShelfReview {
 			lookup: (gtin) => barcodeApi.lookup(gtin),
 			notify: (message, undo) => this.#deps.toast(message, undo),
 			warn: (message) => this.#deps.warn(message),
+			show: (result) => cameraResult.show(result),
 			asking: () => this.moreFor !== null || shelfThisIsIt.open || shelfThisIsIt.loading,
 		});
 	}
@@ -87,7 +89,7 @@ export class ShelfReview {
 		this.#deps.session.update((r) => keepSeparate(r, cardId, earlierId));
 	}
 
-	/** It's another one: the warning clears for the items shown; nothing else is stored. */
+	/** It's a different item: the warning clears for the items shown; nothing else is stored. */
 	dismissExisting(cardId: string): void {
 		this.moreFor = null;
 		this.#deps.session.update((r) => {
@@ -101,7 +103,7 @@ export class ShelfReview {
 		});
 	}
 
-	/** This is it on a candidate: the checklist opens. */
+	/** Update this item on a candidate: the checklist opens. */
 	async thisIsIt(cardId: string, candidate: DuplicateCandidate): Promise<void> {
 		this.moreFor = null;
 		await shelfThisIsIt.begin(cardId, candidate);

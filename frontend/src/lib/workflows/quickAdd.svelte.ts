@@ -1,13 +1,15 @@
 /**
  * The Quick-add screen's workflow (spec #42): opening with presets and a location default, the
  * duplicate check, the one-call save with its photo uploads, the confirmation, Add another, the
- * draft kept on this device and This is it. The form's fields live in `QuickAddForm`; its parts
+ * draft kept on this device and Update this item. The form's fields live in `QuickAddForm`; its parts
  * (photos, AI, barcode, scans, asset tag, print) hang on this class; pages call these methods and
  * read the getters. The Saved card is `savedCard` (`quickAddSaved.svelte.ts`); every way to a new
  * item goes through `newItem`, the one reset.
  */
 import { entities } from '$lib/api/entities';
 import { items, type DuplicateCandidate } from '$lib/api/items';
+import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
+import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 import { scanRouter } from '$lib/scan/scanRouter.svelte';
 import { idbDraftStore, type DraftStore, type SavedMarker } from '$lib/services/quickAddDraftStore';
 import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
@@ -22,6 +24,7 @@ import { QuickAddAi, offerAiTags, type TellResult } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
 import { QuickAddForm } from './quickAddForm.svelte';
+import { QuickAddOneMore } from './quickAddOneMore.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
 import { PRESETS, type AppliedPreset, type PendingPreset } from './quickAddPresets';
 import { QuickAddPrintTag } from './quickAddPrintTag.svelte';
@@ -60,7 +63,7 @@ export class QuickAdd {
 		(found) => {
 			// Save's own check covers the barcode, and an open question keeps its candidates.
 			if (this._saving || this.asking) return;
-			this._duplicates = { candidates: found, origin: 'barcode' };
+			this.askDuplicates(found, 'barcode');
 		},
 		(message, undo) => this.notify(message, undo)
 	);
@@ -70,8 +73,14 @@ export class QuickAdd {
 	readonly ai = new QuickAddAi(this.form, this.photos, {
 		onAnswer: (item, signal) => offerAiTags(this.form, item, signal),
 	});
-	/** "This is it" on a likely duplicate: the checklist of what the draft gives the existing item. */
+	/** "Update this item" on a likely duplicate: the checklist of what the draft gives the existing item. */
 	readonly thisIsIt = new ThisIsIt(this.form, this.photos, () => this.discardDraft());
+	/** "One more of these": adds 1 to an existing item with the scanned product barcode. */
+	readonly oneMore = new QuickAddOneMore({
+		drops: () => this.photos.items.length > 0 || this.form.field('assetTag').value.trim() !== '',
+		itemRun: () => this.itemRun,
+		added: () => this.addAnother(),
+	});
 	/** The Asset tag field's rules: spare, held (Move tag here), refused (#118). */
 	readonly assetTag = new QuickAddAssetTag(this.form, {
 		holdersOf: (id) => entities.holdersOf(id),
@@ -92,6 +101,7 @@ export class QuickAdd {
 		lookups: { get: (id) => entities.get(id), holdersOf: (id) => entities.holdersOf(id) },
 		pathOf: (id) => locationStore.pathOf(id),
 		notify: (message, undo) => this.notify(message, undo),
+		show: (result) => cameraResult.show(result),
 	});
 	/** The Saved card: the item just saved, its tag and hints, and the way to the next item. */
 	readonly savedCard = new QuickAddSaved({
@@ -102,19 +112,15 @@ export class QuickAdd {
 		failedPhotos: () => this.photos.items.length,
 		startNext: () => this.addAnother(),
 		apply: (code) => this.scan.apply(code),
-		say: (message, type) => showToast(message, type),
+		say: tellScan,
+		show: (result) => cameraResult.show(result),
 		reserve: (count) => printerSettings.reserve(count),
 		print: (pairs, options) => tagPrint.print(pairs, options),
 		reprintLastAction: () => tagPrint.reprintLastAction(),
 		notify: (message, action) => showToast(message, 'success', UNDO_TOAST_MS, { action }),
 	});
 	/** Who gets a scan: the form, the Saved card, or nobody while a question is open. */
-	private readonly scanTask = new QuickAddScanTask(
-		this,
-		this.scan,
-		this.savedCard,
-		(message, type) => showToast(message, type)
-	);
+	private readonly scanTask = new QuickAddScanTask(this, this.scan, this.savedCard, tellScan);
 	private _scanning = $state(false);
 	private _saving = $state(false);
 	private _error = $state<string | null>(null);
@@ -151,10 +157,10 @@ export class QuickAdd {
 	get itemRun(): number {
 		return this._itemRun;
 	}
-	/** The duplicate sheet, This is it's checklist or its Just open question waits for an answer. */
+	/** The duplicate sheet or a question opened from it waits for an answer (or One more's write). */
 	get asking(): boolean {
 		const { open, loading, confirming } = this.thisIsIt;
-		return this._duplicates !== null || open || loading || confirming !== null;
+		return this._duplicates !== null || open || loading || confirming !== null || this.oneMore.busy;
 	}
 
 	/** The likely duplicates the duplicate sheet shows; empty when the sheet is closed. */
@@ -393,7 +399,7 @@ export class QuickAdd {
 
 	/** One Save at a time, only with Name and Location; clears the last error first. */
 	private async attempt(task: () => Promise<void>): Promise<void> {
-		if (this._saving || !this.form.canSave || !this.form.location) return;
+		if (this._saving || this.oneMore.busy || !this.form.canSave || !this.form.location) return;
 		this._saving = true;
 		this._error = null;
 		try {
@@ -422,14 +428,20 @@ export class QuickAdd {
 			}
 			const found = await this.findDuplicates(signal);
 			if (found.length > 0) {
-				this._duplicates = { candidates: found, origin: 'save' };
+				this.askDuplicates(found, 'save');
 				return;
 			}
 			await this.write(signal);
 		});
 	}
 
-	/** "It's another one": close the sheet and carry on saving without asking again. */
+	/** Open the duplicate sheet. It needs an answer: an open camera closes, so it can be seen. */
+	private askDuplicates(candidates: DuplicateCandidate[], origin: 'barcode' | 'save'): void {
+		this._duplicates = { candidates, origin };
+		cameraScan.close();
+	}
+
+	/** "It's a different item": close the sheet and carry on saving without asking again. */
 	saveAnother(signal?: AbortSignal): Promise<void> {
 		return this.attempt(() => {
 			this._duplicates = null;
@@ -438,7 +450,7 @@ export class QuickAdd {
 	}
 
 	/**
-	 * "It's another one" on the duplicate sheet: after a barcode match the lookup goes on (and
+	 * "It's a different item" on the duplicate sheet: after a barcode match the lookup goes on (and
 	 * Save's check will not show those items again for this draft); after Save's check the save does.
 	 */
 	async anotherOne(signal?: AbortSignal): Promise<void> {
@@ -453,7 +465,7 @@ export class QuickAdd {
 		this._duplicates = null;
 	}
 
-	/** Just open or Discard: drop the draft, stored copy included (the view confirms first). */
+	/** Open it or Discard: drop the draft, stored copy included (the view confirms first). */
 	discardDraft(): void {
 		this._pending = null;
 		this.newItem();
@@ -470,6 +482,7 @@ export class QuickAdd {
 		this.assetTag.cancel();
 		this.printTag.cancel();
 		this.ai.cancel();
+		this.oneMore.cancel();
 		this.form.reset(options);
 		this.photos.clear();
 		this._photoTotal = 0;

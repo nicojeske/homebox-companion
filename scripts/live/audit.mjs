@@ -4,6 +4,7 @@
  * `page.evaluate`). It returns a JSON string with what DESIGN.md forbids on the current page:
  *   smallText     text under 12px
  *   smallTargets  interactive elements under 44x44, counting an absolute ::before/::after hit area
+ *                 (a label[for] whose control is at least 44x44 is not counted)
  *   overflow      document wider than the viewport (scrollWidth > innerWidth)
  *   filteredImgs  <img> with a filter, blend mode or opacity
  *   sparkles      count of sparkle icons
@@ -91,8 +92,11 @@ const audit = (TOKEN_HUES, FONTS) => {
 	}
 	const interactive =
 		'a[href], button, input:not([type=hidden]), select, textarea, summary, label[for], [role=button], [role=tab], [role=switch], [role=checkbox], [role=radio]';
+	// A label whose control is itself a full-size target adds no tap target of its own.
+	const fullSize = (c) => c && c.getBoundingClientRect().width >= 44 && c.getBoundingClientRect().height >= 44;
 	for (const e of [...document.querySelectorAll(interactive)].filter(vis)) {
 		if (e.closest('[inert]')) continue;
+		if (e.tagName === 'LABEL' && fullSize(e.control)) continue;
 		const r = e.getBoundingClientRect();
 		let [w, h] = [r.width, r.height];
 		for (const ps of ['::before', '::after']) {

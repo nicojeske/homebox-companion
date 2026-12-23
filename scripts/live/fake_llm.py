@@ -12,6 +12,9 @@ chat approvals can be walked:
       -> search_items(<item>), then mark_gone(first hit's id, "Thrown away")
 `until` takes an ISO date, otherwise it is passed through as typed (the tool rejects a bad one).
 After the write tool's result (or an approval decision) the canned reply comes back.
+
+Every request's messages go to stderr (`.live-env/fake-llm.log`) as one `PROMPT {json}` line,
+images as "<image>", so a check can grep what the app told the AI (a note, a rule, a flag).
 """
 
 import json
@@ -55,6 +58,18 @@ ANALYSIS = {
 CHAT_REPLY = "I am a fake model used for a live check. You have a few locations: Garage, Kitchen and Office."
 LENT = re.compile(r"\blent (?:the )?(?P<item>.+?) to (?P<who>\w+)(?: until (?P<due>[\w-]+))?\W*$", re.I)
 THREW = re.compile(r"\bthrew (?:the )?(?P<item>.+?) away\W*$", re.I)
+
+
+def _log_prompt(messages: list[dict]) -> None:
+    """One PROMPT line per request: each message's role and text, images left out."""
+    parts = []
+    for m in messages:
+        content = m.get("content")
+        if isinstance(content, list):
+            content = " ".join(c.get("text", "") if c.get("type") == "text" else "<image>" for c in content)
+        parts.append({"role": m.get("role"), "content": content})
+    sys.stderr.write(f"PROMPT {json.dumps(parts, ensure_ascii=False)}\n")
+    sys.stderr.flush()
 
 
 def _text(message: dict) -> str:
@@ -109,6 +124,7 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(n) or b"{}")
         model = body.get("model", "gpt-5-mini")
         now = int(time.time())
+        _log_prompt(body.get("messages", []))
         if body.get("stream"):
             self.send_response(200)
             self.send_header("content-type", "text/event-stream")

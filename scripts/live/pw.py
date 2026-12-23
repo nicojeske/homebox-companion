@@ -29,7 +29,9 @@ the audit.mjs result, the URL and every toast shown, and saves a screenshot.
 
 serve: the same page, kept open; `send` runs Python in it (exec, prints come back). In scope:
 pg, ctx, scan(text), burst(codes, gap=150), ble(js) (evaluates `__ble.<js>`), click(name),
-go(path), toasts() (since the last call), shot(path), audit(). `send "exit()"` stops it.
+go(path), toasts() (since the last call), shot(path), audit(), shelf_card(location='Attic', card=1)
+(walks Scan a shelf with the test photo and opens that card's sheet; needs a touch preset).
+`send "exit()"` stops it. A failed send prints its <send> line, the error and Playwright's call log.
 """
 
 import argparse
@@ -50,6 +52,7 @@ from playwright.sync_api import Browser, sync_playwright  # ty: ignore[unresolve
 
 HERE = Path(__file__).resolve().parent
 FRONTEND = HERE.parent.parent / "frontend"
+TEST_PHOTO = HERE.parent.parent / ".live-env" / "test-photo.jpg"
 PRESETS = {
     "touch390": {
         "viewport": {"width": 390, "height": 844},
@@ -237,6 +240,19 @@ class Session:
         js = subprocess.run(["node", str(HERE / "audit.mjs")], check=True, capture_output=True, text=True).stdout
         return json.loads(self.pg.evaluate(js))
 
+    def shelf_card(self, location: str = "Attic", card: int = 1) -> str:
+        """Scan a shelf in `location` with one tile (the test photo), Find items, open card `card`."""
+        self.go("/shelf/location")
+        self.click("Pick another location…")
+        self.pg.get_by_role("dialog").get_by_text(location, exact=True).first.click()
+        self.pg.wait_for_url("**/shelf/capture")
+        self.pg.locator("input[type=file]:not([capture])").first.set_input_files(TEST_PHOTO)
+        self.pg.get_by_role("button", name="Find items in 1 tile").click()
+        self.pg.wait_for_url("**/shelf/review", timeout=30000)
+        self.pg.get_by_role("button", name=f"Edit card {card}", exact=True).click()
+        self.pg.get_by_role("dialog").wait_for()
+        return self.pg.url
+
 
 def page(args: argparse.Namespace) -> None:
     with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
@@ -254,10 +270,18 @@ def page(args: argparse.Namespace) -> None:
         s.browser.close()
 
 
+def _send_error(e: Exception) -> str:
+    """A failed send, short: the <send> line, the error with Playwright's call log, no library frames."""
+    frames = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == "<send>"]
+    where = f"<send> line {frames[-1].lineno}: " if frames else ""
+    return f"{where}{type(e).__name__}: {str(e).strip()}\n"
+
+
 def serve(args: argparse.Namespace) -> None:
     with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         s = Session(p, args, Path(tmp))
-        scope = {name: getattr(s, name) for name in ("scan", "burst", "ble", "click", "go", "toasts", "shot", "audit")}
+        helpers = ("scan", "burst", "ble", "click", "go", "toasts", "shot", "audit", "shelf_card")
+        scope = {name: getattr(s, name) for name in helpers}
         scope |= {"pg": s.pg, "ctx": s.ctx, "json": json}
 
         class Handler(BaseHTTPRequestHandler):
@@ -269,8 +293,8 @@ def serve(args: argparse.Namespace) -> None:
                         exec(compile(code, "<send>", "exec"), scope)
                 except SystemExit:
                     stop = True
-                except Exception:
-                    out.write(traceback.format_exc())
+                except Exception as e:
+                    out.write(_send_error(e))
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(out.getvalue().encode())

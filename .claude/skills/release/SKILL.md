@@ -4,9 +4,9 @@ description: >
   Cut a new release of homebox-companion. Bumps the version in pyproject.toml,
   commits and pushes it, then creates a GitHub release with `gh` — which is
   what actually triggers the docker-publish.yml build pipeline (it only runs
-  on the `release` event, not on push). Use for "release a new version",
-  "cut a release", "ship a release", "bump the version and release", or
-  /release.
+  on the `release` event, not on push) — and deploys it through ArgoCD. Use
+  for "release a new version", "cut a release", "ship a release", "bump the
+  version and release", "deploy argo", or /release.
 ---
 
 Release process for this repo, end to end. The Docker build/publish pipeline
@@ -78,18 +78,38 @@ does **not** build anything. Creating the GitHub release is the trigger.
    - Do **not** pass `--draft` — a draft release does not fire the
      `release` event, so the pipeline won't run until it's published.
 
-8. **Report back.** Give the release URL (`gh release view X.Y.Z --json url
-   -q .url`) and mention the `docker-publish.yml` run will build
-   `linux/amd64` + `linux/arm64` images and push to
-   `ghcr.io/<owner>/homebox-companion`. Point to
-   `gh run list --workflow=docker-publish.yml --limit 1` if the user wants
-   to watch it.
+8. **Wait for the image.** The deploy needs the image to exist, so wait for
+   the build to go green before step 9:
+   ```
+   gh run list --workflow=docker-publish.yml --limit 1   # the release's run id
+   gh run watch <id> --exit-status --interval 30         # run in the background
+   ```
+   A red run ends the release here: report the failing job and stop.
+
+9. **Deploy through ArgoCD** (when the user asked to deploy, or asks after
+   step 8). The deployed tag is `homeboxcompanion` → `image.tag` in
+   `~/projects/ArgoCD/apps/homebox/values.yaml` (repository
+   `ghcr.io/nicojeske/homebox-companion`). Other apps deploy from that repo
+   too, so its `main` moves under you:
+   ```
+   cd ~/projects/ArgoCD && git pull --rebase origin main
+   # set image.tag under homeboxcompanion to "X.Y.Z" (leave Homebox's own tag alone)
+   git commit -am "chore(homebox): update homebox-companion to X.Y.Z"
+   git push origin main
+   ```
+   `git diff` before the commit shows exactly one `tag:` line changing.
+
+10. **Report back.** The release URL (`gh release view X.Y.Z --json url -q
+    .url`), the build result (`linux/amd64` + `linux/arm64` images at
+    `ghcr.io/nicojeske/homebox-companion:X.Y.Z`) and the ArgoCD commit.
+    Argo picks the tag up on its next sync.
 
 ## Notes
 
 - If the user only wants to bump the version without releasing yet, stop
   after step 6 (or even step 4) and say so explicitly — don't create the
-  GitHub release unless that's actually wanted.
+  GitHub release unless that's actually wanted. A release without "deploy"
+  stops after step 8.
 - If `gh release create` fails because the tag/version already exists,
   don't force/delete anything — surface the conflict and ask the user how
   to proceed.

@@ -25,6 +25,17 @@ export const DASHED_CHIP_LOOK =
 /** A dashed chip that is itself a button: the look, a 44px hit area, focus ring, hover ink. */
 export const DASHED_CHIP = `${DASHED_CHIP_LOOK} relative px-md font-semibold transition-colors enabled:hover:text-ink disabled:opacity-60 ${FOCUS_RING} ${TOUCH_HIT_AREA}`;
 
+/**
+ * The two buttons of a suggestion pill (`FillPill`, `ReplacePill`), side by side and both really
+ * 44px, not `TOUCH_HIT_AREA`: grown areas would overlap and x would take taps meant for "use".
+ * The whole suggestion is the use button; it is a `group`, so its "use" word can react.
+ */
+export const PILL_USE = `group flex min-h-touch min-w-0 items-center gap-xs rounded-control py-xs text-left ${FOCUS_RING}`;
+export const PILL_DISMISS = `flex min-h-touch min-w-touch shrink-0 items-center justify-center self-stretch rounded-control text-ink-pencil hover:text-ink ${FOCUS_RING}`;
+/** The brass "use" word inside a PILL_USE button. */
+export const PILL_USE_WORD =
+	'shrink-0 px-xs font-semibold text-brass-ink underline-offset-2 group-enabled:group-hover:underline group-disabled:opacity-60';
+
 /** A lucide icon component, as the parts' `icon` props take it (`icon={Truck}`). */
 export type PartIcon = typeof import('lucide-svelte').Package;
 

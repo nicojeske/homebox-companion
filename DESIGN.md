@@ -363,6 +363,7 @@ Brass and blunt.
 ### Chips
 - **Style:** raised oak fill, 1px Card Edge border, 6px corners, 36px tall, Libre Franklin 700 at 14px. Used for the item page's action row (Move, Lend…, Gone…).
 - **AI chip:** a dashed Pencil border and Faded Ink text at weight 500, with the lucide Images icon ("Suggest from photos"). Never a sparkles glyph, and never a scan-bracket glyph.
+- **Suggestion pill:** a value the AI (or a barcode lookup) offers for a field. The source chip, the value and the brass "use" are one button, at least 44px tall, so a tap anywhere on the suggestion takes it. The × beside it is its own 44px square; the two never overlap.
 
 ### Index card
 The core object.

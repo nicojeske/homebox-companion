@@ -61,6 +61,19 @@ export function describeTags(pairs: readonly TagPair[]): string {
 	return formatted.join(', ');
 }
 
+/**
+ * What the toast of a one-row print says: `printed` ("Printed 001-281 for this item"), then the
+ * spare, held together by non-breaking spaces so a wrapped toast never splits it.
+ */
+export function printedWithSpare(printed: string, spare: number): string {
+	return `${printed} ·\u00a0spare\u00a0${formatAssetId(spare)}`;
+}
+
+/** The same when neither label is for an item any more. */
+export function bothSpare(pair: TagPair): string {
+	return `Printed ${describeTags([pair])} · both spare`;
+}
+
 /** A print that did not finish. */
 export class TagPrintError extends Error {
 	constructor(

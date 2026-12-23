@@ -84,4 +84,25 @@ describe('QuickAddPhotos: draft snapshot', () => {
 		b.add([new File(['3'], 'three.jpg', { type: 'image/jpeg' })]);
 		expect(new Set(b.items.map((p) => p.id)).size).toBe(3);
 	});
+
+	it('an upload that ends after the next item started leaves its photos alone', async () => {
+		const photos = new QuickAddPhotos();
+		photos.add([file('a.jpg'), file('b.jpg')]);
+		let done: () => void = () => {};
+		const sent: string[] = [];
+		const run = photos.uploadTo((f) => {
+			sent.push(f.name);
+			return f.name === 'a.jpg' ? new Promise<void>((resolve) => (done = resolve)) : boom();
+		});
+		photos.clear();
+		photos.add([file('next.jpg')]);
+		done();
+		// Its own failure counts, not what the next item holds.
+		expect(await run).toBe(1);
+		expect(sent).toEqual(['a.jpg', 'b.jpg']);
+		expect(photos.items).toMatchObject([{ failed: false }]);
+		expect(photos.primaryPending).toBe(true);
+	});
 });
+
+const boom = () => Promise.reject(new Error('boom'));

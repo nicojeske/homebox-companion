@@ -4,6 +4,7 @@
  */
 
 import type { BarcodeLookup } from '$lib/api/barcode';
+import type { ScanResult } from './camera/cameraResult.svelte';
 
 /** "3 items carry this product barcode" (two or more matches). */
 export function matchCountLine(count: number): string {
@@ -29,6 +30,35 @@ export function lookupLine(lookup: BarcodeLookup): string {
 		case 'error':
 			return 'Not on any item. Lookup is not available right now';
 	}
+}
+
+/** What a lookup without a product says beside the barcode it was for. */
+export function noProductLine(lookup: BarcodeLookup): string {
+	switch (lookup.status) {
+		case 'limit_reached':
+			return 'Lookup limit reached for today';
+		case 'error':
+			return 'Lookup is not available right now';
+		default:
+			return 'Lookup found nothing';
+	}
+}
+
+/** The camera's card once a scanned barcode was looked up. The barcode is set either way. */
+export function lookupResult(lookup: BarcodeLookup): ScanResult {
+	return lookup.status === 'hit' && lookup.product
+		? { tone: 'ok', text: `${lookup.product.title} found` }
+		: { tone: 'info', text: `${noProductLine(lookup)}. Barcode ${lookup.code} is set` };
+}
+
+/** The camera's card when an item that is already in Homebox has the scanned barcode. */
+export function ownedResult(name: string): ScanResult {
+	return { tone: 'info', text: `You may already have this: ${name}` };
+}
+
+/** The camera's card when the lookup of a scanned barcode was dropped (an Undo). */
+export function droppedLookup(gtin: string): ScanResult {
+	return { tone: 'info', text: `Barcode ${gtin} was taken off again` };
 }
 
 /**

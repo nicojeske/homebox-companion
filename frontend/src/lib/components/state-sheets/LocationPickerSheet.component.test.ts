@@ -62,6 +62,8 @@ vi.mock('$lib/stores/device.svelte', () => ({
 	},
 }));
 
+import { loadPickedPlaces, recordPickedPlace } from '$lib/locations/pickedPlaces';
+import { loadRecentPlaces } from '$lib/locations/recentPlaces';
 import { locationStore } from '$lib/stores/locations.svelte';
 import LocationPickerSheet from './LocationPickerSheet.svelte';
 
@@ -85,6 +87,7 @@ const lastTask = () => mocks.tasks.at(-1) as ScanTask;
 
 describe('LocationPickerSheet', () => {
 	beforeEach(() => {
+		localStorage.clear();
 		mocks.tasks.length = 0;
 		mocks.touch = true;
 		mocks.unregister.mockReset();
@@ -284,6 +287,88 @@ describe('LocationPickerSheet', () => {
 
 		expect(ontoplevel).toHaveBeenCalledOnce();
 		expect(onpick).not.toHaveBeenCalled();
+	});
+
+	describe('Recent', () => {
+		const recent = () => screen.queryByRole('list', { name: 'Recent' });
+		const recentNames = () =>
+			[...recent()!.querySelectorAll('button')].map((b) =>
+				b.textContent!.replace(/\s+/g, ' ').trim()
+			);
+
+		it('is not shown before anything was picked', () => {
+			mount();
+			expect(recent()).toBeNull();
+		});
+
+		it('lists what was picked in any picker, newest first, with the path, until you type', async () => {
+			mount({ currentId: null });
+			await fireEvent.click(screen.getByRole('button', { name: 'Shelf' }));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			mount({ currentId: null });
+			await fireEvent.click(screen.getAllByRole('button', { name: 'Cellar' }).at(-1)!);
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+			mount({ currentId: null, title: 'Location' });
+			expect(recentNames()).toEqual(['Cellar', 'Shelf Garage']);
+
+			await fireEvent.input(screen.getByLabelText('Move to'), { target: { value: 'c' } });
+			expect(recent()).toBeNull();
+		});
+
+		it('picks from the group like from the list', async () => {
+			recordPickedPlace('s');
+			mount();
+
+			await fireEvent.click(recent()!.querySelector('button')!);
+
+			expect(onpick).toHaveBeenCalledWith('s');
+		});
+
+		it('records a scanned place too, and nothing when the pick failed', async () => {
+			onpick.mockResolvedValueOnce(false);
+			mount({ currentId: null });
+			await fireEvent.click(screen.getByRole('button', { name: 'Shelf' }));
+			expect(loadPickedPlaces()).toEqual([]);
+
+			await lastTask().onCode({ kind: 'location', locationId: 'c' }, 'x');
+
+			expect(loadPickedPlaces()).toEqual(['c']);
+			expect(loadRecentPlaces()).toEqual([]);
+		});
+
+		it("leaves out the item's own place unless it can be picked", () => {
+			for (const id of ['w', 'c']) recordPickedPlace(id);
+			const { unmount } = mount({ currentId: 'c' });
+			expect(recentNames()).toHaveLength(1);
+			expect(recentNames()[0]).not.toContain('Cellar');
+			unmount();
+
+			mount({ currentId: 'c', herePickable: true });
+			expect(recentNames()[0]).toBe('Cellar here');
+		});
+
+		it('leaves out places this picker excludes and places that no longer exist', () => {
+			for (const id of ['deleted', 'w', 'c']) recordPickedPlace(id);
+			mount({ excludeId: 'g', currentId: null });
+
+			expect(recentNames()).toEqual(['Cellar']);
+		});
+	});
+
+	describe('focus on opening', () => {
+		it('on touch goes to the sheet, not the search field', async () => {
+			mount();
+
+			await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('dialog')));
+		});
+
+		it('on a mouse device goes to the search field', async () => {
+			mocks.touch = false;
+			mount();
+
+			await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Move to')));
+		});
 	});
 
 	describe('without catch-alls', () => {

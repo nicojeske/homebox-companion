@@ -17,7 +17,7 @@ keeps it gone; ``Relocate`` (Merge locations) moves any item and keeps its loan 
 ``Gone reason`` / ``Gone date`` on an item that isn't archived are ignored and
 dropped by its next change (``_plan``).
 
-``FromDraft`` (Quick-add's This is it, spec #42) is the one change that writes more than state: a
+``FromDraft`` (Quick-add's Update this item, spec #42) is the one change that writes more than state: a
 draft's empty-field fills, Asset ID and ``Barcode`` plus an optional ``Move``, in one write, with
 the same Undo (``DRAFT_KEYS``, ``assetId`` and ``Barcode`` are undoable for it).
 
@@ -49,6 +49,7 @@ from server.schemas.item_state import (
     GoneState,
     ItemState,
     LoanState,
+    MoveResponse,
     StateChangeResponse,
     StateUndo,
     StateWrite,
@@ -69,13 +70,26 @@ from server.services.item_fields import merge_custom_fields
 
 if TYPE_CHECKING:
     from homebox_companion import HomeboxClient
+    from homebox_companion.search import SearchIndex
 
 UNDOABLE_FIELDS = frozenset({*STATE_FIELDS, BARCODE_FIELD})
 """Custom fields an Undo may write back: the ones state changes touch, and ``Barcode`` (FromDraft)."""
 UNDOABLE_ENTITY_KEYS = frozenset(
-    {"archived", "soldDate", "soldTo", "soldPrice", "soldNotes", "notes", "parentId", "assetId", "tagIds", *DRAFT_KEYS}
+    {
+        "archived",
+        "soldDate",
+        "soldTo",
+        "soldPrice",
+        "soldNotes",
+        "notes",
+        "parentId",
+        "assetId",
+        "tagIds",
+        "quantity",
+        *DRAFT_KEYS,
+    }
 )
-"""``EntityUpdate`` keys an Undo may write back (the state changes and the tag change use them)."""
+"""``EntityUpdate`` keys an Undo may write back (the state, tag and quantity changes use them)."""
 
 
 @dataclass(frozen=True)
@@ -167,7 +181,7 @@ class Relocate:
 
 @dataclass(frozen=True)
 class FromDraft:
-    """Quick-add's "This is it" (spec #42): a draft's values on an existing item, in one write.
+    """Quick-add's "Update this item" (spec #42): a draft's values on an existing item, in one write.
 
     Nothing is overwritten: ``values`` (keys in ``DRAFT_KEYS``) and ``barcode`` fill only what is
     empty on the item, ``asset_id`` goes on only while the item is not Tagged. ``location_id`` moves
@@ -181,6 +195,14 @@ class FromDraft:
     barcode: str | None = None
     location_id: str | None = None
     location_name: str = ""
+
+
+@dataclass(frozen=True)
+class AddQuantity:
+    """One more of these (spec #192): ``count`` more on the quantity read for this write, so a change
+    made elsewhere isn't lost. Location and loan stay. 409 for a gone item."""
+
+    count: int
 
 
 @dataclass(frozen=True)
@@ -236,6 +258,7 @@ type StateChange = (
     | MoveGone
     | Relocate
     | FromDraft
+    | AddQuantity
     | AddTag
     | RemoveTag
     | MergeTags
@@ -481,6 +504,13 @@ def _from_draft(item: dict[str, Any], change: FromDraft) -> tuple[StateWrite, st
     return StateWrite(fields=fields, entity=entity), "Updated from your draft"
 
 
+def _add_quantity(item: dict[str, Any], change: AddQuantity) -> tuple[StateWrite, str]:
+    if item.get("archived"):
+        raise HTTPException(status_code=409, detail=f"{_name(item)} is gone")
+    total = entity_update_payload(item)["quantity"] + change.count
+    return StateWrite(entity={"quantity": total}), f"Now {total:g} of {_name(item)}"
+
+
 def _tag_ids(item: dict[str, Any]) -> list[str]:
     return list(entity_update_payload(item)["tagIds"])
 
@@ -552,6 +582,8 @@ def _plan(item: dict[str, Any], change: StateChange, today: date) -> tuple[State
             write, message = _relocate(item, change)
         case FromDraft():
             write, message = _from_draft(item, change)
+        case AddQuantity():
+            write, message = _add_quantity(item, change)
         case AddTag():
             write, message = _add_tag(item, change)
         case RemoveTag():
@@ -616,6 +648,14 @@ async def change_item_state(
 ) -> StateChangeResponse:
     """Make one state change on the item: one GET-merge-PUT. 404 for a missing item, 409 when the
     change does not apply (Returned at home, an Undo after the item changed), 422 for bad input."""
+    response, _ = await _change_and_read(client, token, item_id, change, today=today)
+    return response
+
+
+async def _change_and_read(
+    client: HomeboxClient, token: str, item_id: str, change: StateChange, *, today: date
+) -> tuple[StateChangeResponse, dict[str, Any]]:
+    """``change_item_state``, with the item as it was read before the write."""
     item = await get_entity_or_404(client, token, item_id)
     if isinstance(change, Move | MoveGone | Relocate | FromDraft) and change.location_id:
         change = await _with_destination(client, token, change, change.location_id)
@@ -626,11 +666,28 @@ async def change_item_state(
     payload["fields"] = merge_custom_fields(item.get("fields"), write.fields)
     logger.info(f"Item state change on {item_id}: {message}")
     updated = await client.update_item(token, item_id, payload)
-    return StateChangeResponse(
+    response = StateChangeResponse(
         message=message,
         undo=StateUndo(before=before, after=write),
         state=read_item_state(updated or item, today),
     )
+    return response, item
+
+
+async def move_with_contents(
+    client: HomeboxClient, token: str, item_id: str, change: Move, index: SearchIndex, *, today: date
+) -> MoveResponse:
+    """Move, and count what went along inside the item (from the search index, no Homebox call).
+
+    ``inside`` is 0 when nothing can be claimed: the item stayed where it was, the index doesn't
+    hold every item yet, or the item has ``syncChildEntityLocations`` on, with which Homebox 0.26
+    puts the contents in the new location instead of leaving them inside (0.27 leaves them).
+    """
+    response, item = await _change_and_read(client, token, item_id, change, today=today)
+    moved = parent_ref(item).get("id") != change.location_id
+    stays_inside = not item.get("syncChildEntityLocations")
+    inside = index.count_inside(item_id) if moved and stays_inside and index.complete else 0
+    return MoveResponse(**dict(response), inside=inside)
 
 
 async def lend_with_borrowers(

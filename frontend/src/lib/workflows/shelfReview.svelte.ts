@@ -11,11 +11,13 @@ import { markCard } from '$lib/shelf/cardMark';
 import { ReviewScan } from '$lib/shelf/reviewScan.svelte';
 import { dismissExisting, existingOf, keepSeparate, sameThing } from '$lib/shelf/duplicates';
 import { leaveOut, putBack } from '$lib/shelf/leftOut';
-import { removeTile } from '$lib/shelf/tiles';
-import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+import { isAdded, rememberNumber, type GiveBack } from '$lib/shelf/numbers';
+import { removeTile, restoreTile, unreferenced, type RemovedTile } from '$lib/shelf/tiles';
+import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
+import { UNDO_TOAST_MS, notify } from '$lib/services/undoableToast';
+import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
+import { readNextTag } from '$lib/scan/lookup';
 import { locationStore } from '$lib/stores/locations.svelte';
-import { showToast } from '$lib/stores/ui.svelte';
-import { printerSettings } from './printerSettings.svelte';
 import { shelfAnalysis } from './shelfAnalysis.svelte';
 import { shelfDuplicates } from './shelfDuplicates.svelte';
 import { shelfSession, type ShelfSession } from './shelfSession.svelte';
@@ -26,6 +28,8 @@ export interface ShelfReviewDeps {
 	session: Pick<ShelfSession, 'record' | 'update' | 'removePhotos'>;
 	toast: (message: string, undo?: () => void) => void;
 	warn: (message: string) => void;
+	/** Submit all is writing this card now. */
+	busy: (cardId: string) => boolean;
 }
 
 function realDeps(): ShelfReviewDeps {
@@ -38,20 +42,14 @@ function realDeps(): ShelfReviewDeps {
 			update: (change) => shelfSession.update(change),
 			removePhotos: (ids) => shelfSession.removePhotos(ids),
 		},
-		toast: (message, undo) =>
-			showToast(
-				message,
-				'success',
-				UNDO_TOAST_MS,
-				undo ? { action: { label: 'Undo', run: undo } } : undefined
-			),
-		warn: (message) => showToast(message, 'warning'),
+		toast: notify,
+		warn: (message) => tellScan(message, 'warning'),
+		busy: (cardId) => shelfSubmit.busy(cardId),
 	};
 }
 
 export class ShelfReview {
-	/** The "+n more" list of one card's existing candidates is open for this card. */
-	moreFor = $state<string | null>(null);
+	#moreFor = $state<string | null>(null);
 	readonly scan: ReviewScan;
 	readonly #deps: ShelfReviewDeps;
 
@@ -61,27 +59,67 @@ export class ShelfReview {
 			lookups: {
 				get: (id) => entities.get(id),
 				holdersOf: (id) => entities.holdersOf(id),
-				nextTag: async () => {
-					await printerSettings.ensureLoaded();
-					return printerSettings.state?.next_tag_number ?? null;
-				},
+				nextTag: readNextTag,
 			},
 			record: () => this.#deps.session.record,
 			update: (change) => this.#deps.session.update(change),
 			pathOf: (id) => locationStore.pathOf(id),
 			lookup: (gtin) => barcodeApi.lookup(gtin),
+			owned: async (gtin) => (await barcodeApi.items(gtin)).items[0]?.name ?? null,
 			notify: (message, undo) => this.#deps.toast(message, undo),
 			warn: (message) => this.#deps.warn(message),
+			show: (result) => cameraResult.show(result),
+			asking: () => this.#moreFor !== null || shelfThisIsIt.open || shelfThisIsIt.loading,
+			busy: (cardId) => this.#deps.busy(cardId),
 		});
 	}
 
-	/** Same thing: leaves this card out as "same as card n"; Undo is Put back. */
-	sameThing(cardId: string, earlierId: string): void {
-		let done = false;
+	/** The card whose "+n more" list of existing candidates is open. */
+	get moreFor(): string | null {
+		return this.#moreFor;
+	}
+
+	openExisting(cardId: string): void {
+		this.#moreFor = cardId;
+	}
+
+	closeExisting(): void {
+		this.#moreFor = null;
+	}
+
+	/**
+	 * A card Submit all is writing, or has written, can't change or leave the list any more: the
+	 * item would not have the change, or its photos would never go up. True, with a toast.
+	 */
+	#held(cardId: string): boolean {
+		const record = this.#deps.session.record;
+		const at = record?.cards.findIndex((c) => c.id === cardId) ?? -1;
+		if (!record || at < 0) return false;
+		const added = isAdded(record, cardId);
+		if (!added && !this.#deps.busy(cardId)) return false;
+		this.#deps.warn(`Card ${at + 1} is ${added ? 'added already' : 'being added'}`);
+		return true;
+	}
+
+	/** `leave` takes the card off the list; the Undo puts it back with the tag it held. */
+	#leaveOut(cardId: string, message: string, leave: (r: ShelfSessionRecord) => boolean): void {
+		if (this.#held(cardId)) return;
+		let left = false;
+		let giveBack: GiveBack = () => {};
 		this.#deps.session.update((r) => {
-			done = sameThing(r, cardId, earlierId);
+			giveBack = rememberNumber(r, cardId);
+			left = leave(r);
 		});
-		if (done) this.#deps.toast('Left out as the same thing.', () => this.putBack(cardId));
+		if (!left) return;
+		this.#deps.toast(message, () => {
+			if (this.putBack(cardId)) this.#deps.session.update(giveBack);
+		});
+	}
+
+	/** Same thing: leaves this card out as "same as card n", with Undo. */
+	sameThing(cardId: string, earlierId: string): void {
+		if (this.#held(earlierId)) return;
+		this.#leaveOut(cardId, 'Left out as the same thing.', (r) => sameThing(r, cardId, earlierId));
 	}
 
 	/** Two of them: the pair's warning is cleared. */
@@ -89,9 +127,9 @@ export class ShelfReview {
 		this.#deps.session.update((r) => keepSeparate(r, cardId, earlierId));
 	}
 
-	/** It's another one: the warning clears for the items shown; nothing else is stored. */
+	/** It's a different item: the warning clears for the items shown; nothing else is stored. */
 	dismissExisting(cardId: string): void {
-		this.moreFor = null;
+		this.closeExisting();
 		this.#deps.session.update((r) => {
 			const found = existingOf(r, shelfDuplicates.results, cardId);
 			if (found)
@@ -103,59 +141,111 @@ export class ShelfReview {
 		});
 	}
 
-	/** This is it on a candidate: the checklist opens. */
+	/** Update this item on a candidate: the checklist opens. */
 	async thisIsIt(cardId: string, candidate: DuplicateCandidate): Promise<void> {
-		this.moreFor = null;
+		this.closeExisting();
+		if (this.#held(cardId)) return;
 		await shelfThisIsIt.begin(cardId, candidate);
 	}
 
 	/** Apply on Submit all: the card goes to Left out; Undo is Put back. */
 	applyThisIsIt(): void {
 		const cardId = shelfThisIsIt.cardId;
+		if (cardId && this.#held(cardId)) return shelfThisIsIt.close();
 		if (!cardId || !shelfThisIsIt.apply()) return;
 		this.#deps.toast('Left out: it will update the item you already have.', () =>
 			this.putBack(cardId)
 		);
 	}
 
-	/** × on a card: it goes to Left out as "removed", with an Undo toast. */
+	/** × on a card: it goes to Left out as "removed", with an Undo toast that also gives it its tag back. */
 	leaveCardOut(cardId: string): void {
-		let left = false;
-		this.#deps.session.update((r) => {
-			left = leaveOut(r, cardId);
-		});
-		if (left) this.#deps.toast('Left out.', () => this.putBack(cardId));
+		this.#leaveOut(cardId, 'Left out.', (r) => leaveOut(r, cardId));
 	}
 
-	putBack(cardId: string): void {
-		this.#deps.session.update((r) => void putBack(r, cardId));
+	/** False when it is not left out any more, or can't come back right now. */
+	putBack(cardId: string): boolean {
+		const reason = this.#deps.session.record?.leftOut.find((e) => e.id === cardId)?.reason;
+		// The card it was merged into is being written with what it got from this one.
+		if (reason?.kind === 'same' && this.#deps.busy(reason.cardId)) {
+			this.#deps.warn('The card it is the same as is being added: try again in a moment');
+			return false;
+		}
+		if (this.#deps.busy(cardId)) {
+			this.#deps.warn('That item is being updated');
+			return false;
+		}
+		let back = false;
+		this.#deps.session.update((r) => {
+			back = putBack(r, cardId);
+		});
+		return back;
 	}
 
 	/** Send scans here: the next scan goes to this card. */
 	markCard(cardId: string): void {
+		if (this.#held(cardId)) return;
 		this.#deps.session.update((r) => void markCard(r, cardId));
 	}
 
 	/** A name typed on a nameless card's row. */
 	setName(cardId: string, name: string): void {
+		if (this.#held(cardId)) return;
 		this.#deps.session.update((r) => {
 			const card = r.cards.find((c) => c.id === cardId);
 			if (card) card.form.fields.name = { value: name, source: null, pills: [] };
 		});
 	}
 
-	/** Remove a failed or empty tile with its cards and photos. */
+	/**
+	 * Remove a tile that gave no items, with Undo. Its photos leave the device only when the Undo
+	 * is over (a reload before that leaves them to the session's end).
+	 */
 	removeTile(tileId: string): void {
-		let photos: string[] = [];
-		this.#deps.session.update((r) => {
-			photos = removeTile(r, tileId);
+		const { session, toast } = this.#deps;
+		const record = session.record;
+		const index = record?.tiles.findIndex((t) => t.id === tileId) ?? -1;
+		if (!record || index < 0) return;
+		const { createdAt } = record;
+		const saved: RemovedTile = {
+			tile: $state.snapshot(record.tiles[index]) as RemovedTile['tile'],
+			index,
+			marked: record.marks.tile === tileId,
+		};
+		session.update((r) => void removeTile(r, tileId));
+		toast(`Removed tile ${index + 1}.`, () => {
+			clearTimeout(dropPhotos);
+			session.update((r) => {
+				// Never into a session started since.
+				if (r.createdAt === createdAt) restoreTile(r, saved);
+			});
 		});
-		void this.#deps.session.removePhotos(photos);
+		const dropPhotos = setTimeout(() => {
+			const now = session.record;
+			const { photoIds } = saved.tile;
+			void session.removePhotos(now ? unreferenced(now, photoIds) : photoIds);
+		}, UNDO_TOAST_MS + 1000);
 	}
 
+	/** Read a tile again (or for the first time). */
 	async retryTile(tileId: string): Promise<void> {
 		const result = await shelfAnalysis.retry(tileId);
 		if (result === 'failed') this.#deps.warn("That tile still couldn't be read.");
+		else if (result === 'empty') this.#deps.warn('Nothing found on that tile.');
+	}
+
+	/** Retry all: read every tile again that couldn't be read. */
+	async retryFailedTiles(): Promise<void> {
+		const { failed } = await shelfAnalysis.retryFailed();
+		if (failed > 0)
+			this.#deps.warn(
+				failed === 1 ? "1 tile still couldn't be read." : `${failed} tiles still couldn't be read.`
+			);
+	}
+
+	/** Add by hand: the tile becomes a card without a name. */
+	async addByHand(tileId: string): Promise<void> {
+		await shelfAnalysis.addByHand(tileId);
 	}
 
 	/** Retry a card's photos; true when everything is in and Done can open. */

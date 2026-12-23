@@ -32,6 +32,7 @@ class DuplicateCandidate(BaseModel):
     id: str
     name: str
     assetId: str | None = None
+    quantity: int
     thumbnailId: str | None = None
     path: list[ItemPathSegment] = Field(default_factory=list)
     state: ItemState

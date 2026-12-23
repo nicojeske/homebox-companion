@@ -31,9 +31,9 @@ const locationPreset: QuickAddPreset = {
 	accepts: (id, ctx) => ctx.pathOf(id) !== undefined,
 	apply(form, id, ctx) {
 		const path = ctx.pathOf(id) ?? '';
-		const before = form.location?.path;
+		const before = form.location;
 		form.setLocation({ id, path }, 'locationPage');
-		return before ? `Location: ${before} → ${path}` : `Location: ${path}`;
+		return before && before.id !== id ? `Location: ${before.path} → ${path}` : `Location: ${path}`;
 	},
 };
 

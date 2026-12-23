@@ -10,15 +10,25 @@
  *
  * Tell the AI: the form's `aiNote` goes with every run as context, and `tell` asks `/correct`
  * with the photos, the fields and the note (one call shared with the photo runs: each cancels
- * the other). Its answer fills or replaces every field not typed; typed ones get a pill.
+ * the other). Its answer fills or replaces every field not typed; typed ones get a pill. The
+ * status then names what really changed.
+ *
+ * A run can be cancelled (`cancel`: the form stays as it was) and a failed one repeated
+ * (`retry`: the photo reading, or the note).
  */
 import type { BarcodeLookup } from '$lib/api/barcode';
 import { vision } from '$lib/api/vision';
 import { tagStore } from '$lib/stores/tags.svelte';
 import type { DetectedItem, MergeItem } from '$lib/types';
+import { aiFailureReason } from '$lib/utils/aiFailure';
 import type { TagLike } from '$lib/utils/tagMatch';
 import { untrack } from 'svelte';
-import type { FieldName, QuickAddForm } from './quickAddForm.svelte';
+import {
+	FIELD_LABELS,
+	type FieldName,
+	type FillResult,
+	type QuickAddForm,
+} from './quickAddForm.svelte';
 import type { QuickAddPhotos } from './quickAddPhotos.svelte';
 
 /** Five photos with a product context can take a while; the default 60 s is too tight. */
@@ -32,8 +42,11 @@ export type TellResult = 'applied' | 'split' | 'nothing' | 'failed' | 'cancelled
 export interface TellOptions {
 	/** Runs before the call (the shelf card syncs its photos). */
 	before?: () => Promise<void>;
-	/** Called with a one-item answer after the fields were filled (the card's custom fields). */
-	applied?: (item: DetectedItem) => void;
+	/**
+	 * Called with a one-item answer after the fields were filled (the card's custom fields).
+	 * Returns the names of what it changed, for the status.
+	 */
+	applied?: (item: DetectedItem) => readonly string[];
 	/**
 	 * An answer of several items (the shelf card splits). Without it the call asks for one item
 	 * and the first answer is used.
@@ -42,8 +55,11 @@ export interface TellOptions {
 }
 
 export interface QuickAddAiOptions {
-	/** Called with every answer (after the fields were filled): the seam for AI Tags (#116). */
-	onAnswer?: (item: DetectedItem) => void | Promise<void>;
+	/**
+	 * Called with every answer: the seam for AI Tags (#116). Resolves to what it did to them, and
+	 * does nothing once `signal` aborted (Cancel, or another run took over).
+	 */
+	onAnswer?: (item: DetectedItem, signal: AbortSignal) => Promise<FillResult>;
 	/**
 	 * More for the AI to go on, joined to the barcode lookup's context (the shelf scan's card
 	 * form names the item a several-things card is about). Read at each run.
@@ -121,13 +137,18 @@ export function aiTagNames(
 	];
 }
 
-/** The AI's Tags (#116): existing ones by id, new ones by name; the form decides chip or offer. */
+/**
+ * The AI's Tags (#116): existing ones by id, new ones by name; the form decides chip or offer.
+ * Nothing when `signal` aborted while the known Tags were read.
+ */
 export async function offerAiTags(
 	form: QuickAddForm,
-	item: DetectedItem & { suggested_tags?: string[] | null }
-): Promise<void> {
+	item: DetectedItem & { suggested_tags?: string[] | null },
+	signal?: AbortSignal
+): Promise<FillResult> {
 	const known = await tagStore.fetchTags().catch(() => tagStore.tags);
-	form.offerAiTags(aiTagNames(item, known), known);
+	if (signal?.aborted) return 'ignored';
+	return form.offerAiTags(aiTagNames(item, known), known);
 }
 
 /** The answer's custom field values that have text (display name to text). */
@@ -143,6 +164,17 @@ export class QuickAddAi {
 	/** The last run sent the note. */
 	private _withNote = $state(false);
 	private _telling = $state(false);
+	private _startedAt = $state<number | null>(null);
+	/** What the last Tell the AI changed, by name, and whether it offered values instead. */
+	private _changed = $state<{ names: string[]; offered: boolean }>({ names: [], offered: false });
+	/** The run that failed last: why, and how to do it again. */
+	private _failed = $state.raw<{
+		reason: string | null;
+		again: () => Promise<TellResult | null>;
+	} | null>(null);
+	/** Ids of the photos the AI has read: the big photo makes room only for new ones. */
+	private readIds: string[] = [];
+	private enabled: () => boolean = () => true;
 	private controller: AbortController | null = null;
 	private seen = '';
 	private seenLookup = '';
@@ -162,6 +194,16 @@ export class QuickAddAi {
 		return this._telling;
 	}
 
+	/** When the running call started (`Date.now()`); null when none runs. */
+	get startedAt(): number | null {
+		return this._startedAt;
+	}
+
+	/** The last run failed and `retry` repeats it. */
+	get canRetry(): boolean {
+		return this._failed !== null;
+	}
+
 	/** The AI status line under the photos; null when there is nothing to say. */
 	get statusText(): string | null {
 		switch (this._status) {
@@ -174,11 +216,12 @@ export class QuickAddAi {
 					? 'Filled empty fields · with your note'
 					: 'Filled empty fields · another photo refines it';
 			case 'corrected':
-				return 'Updated from your note · another photo refines it';
+				if (this._changed.names.length > 0) return `Changed: ${this._changed.names.join(', ')}`;
+				return this._changed.offered ? 'Nothing changed · see its suggestions' : 'Nothing changed';
 			case 'nothing':
 				return "Couldn't tell what this is · another photo may help";
 			case 'unavailable':
-				return 'AI unavailable · type the rest';
+				return `${this._failed?.reason ?? 'AI unavailable'} · type the rest`;
 			default:
 				return null;
 		}
@@ -204,32 +247,71 @@ export class QuickAddAi {
 		return lookup?.status === 'hit' ? lookup.code : '';
 	}
 
-	/** Cancel a run in progress and clear the status. */
+	/** Cancel a run in progress and clear the status; the form stays as it was. */
 	cancel(): void {
 		this.controller?.abort();
 		this.controller = null;
+		this._startedAt = null;
+		this._telling = false;
+		this._failed = null;
 		this._status = 'idle';
 	}
 
+	/**
+	 * Do what failed again: the photo reading (null), or the note (what `tell` gives). Null too
+	 * when nothing failed or the form is not open for the AI (saving, confirming).
+	 */
+	async retry(): Promise<TellResult | null> {
+		if (!this._failed || !this.enabled()) return null;
+		return this._failed.again();
+	}
+
 	/** Start a call, cancelling the one still going (a photo run or Tell the AI). */
-	private begin(): AbortController {
+	private begin(note: string): AbortController {
 		this.controller?.abort();
 		const controller = new AbortController();
 		this.controller = controller;
 		this._photoCount = this.photos.items.length;
-		this._withNote = this.form.aiNote.trim() !== '';
+		this._withNote = note !== '';
+		this._startedAt = Date.now();
+		this._telling = false;
+		this._failed = null;
 		this._status = 'looking';
 		return controller;
 	}
 
+	/** The run is over, unless another one took its place. */
+	private end(controller: AbortController): void {
+		if (this.controller !== controller) return;
+		this.controller = null;
+		this._startedAt = null;
+		this._telling = false;
+	}
+
+	private fail(error: unknown, again: () => Promise<TellResult | null>): void {
+		this._failed = { reason: aiFailureReason(error), again };
+		this._status = 'unavailable';
+	}
+
+	/** The AI read the photos on the form: the big photo makes room, once for each new photo. */
+	private photosRead(): void {
+		const fresh = this.photos.items.filter((p) => !this.readIds.includes(p.id));
+		if (fresh.length === 0) return;
+		this.readIds = this.photos.items.map((p) => p.id);
+		this.photos.shrink();
+	}
+
 	/**
 	 * Tell the AI: `/correct` with the photos, the fields and the form's note. A one-item answer
-	 * fills or replaces every field not typed (typed ones get a pill) and goes to `onAnswer`.
+	 * goes to `onAnswer`, then fills or replaces every field not typed (typed ones get a pill).
 	 */
-	async tell(options: TellOptions = {}): Promise<TellResult> {
-		const note = this.form.aiNote.trim();
+	tell(options: TellOptions = {}): Promise<TellResult> {
+		return this.send(this.form.aiNote.trim(), options);
+	}
+
+	private async send(note: string, options: TellOptions): Promise<TellResult> {
 		if (this._telling || this.photos.items.length === 0 || !note) return 'failed';
-		const controller = this.begin();
+		const controller = this.begin(note);
 		this._telling = true;
 		try {
 			await options.before?.();
@@ -238,6 +320,7 @@ export class QuickAddAi {
 			const response = await vision.correct(files, formItem(this.form), note, {
 				signal: controller.signal,
 				singleItem: !options.several,
+				timeout: AI_TIMEOUT_MS,
 			});
 			if (controller.signal.aborted) return 'cancelled';
 			const [first, ...more] = response.items;
@@ -246,22 +329,33 @@ export class QuickAddAi {
 				return 'nothing';
 			}
 			if (more.length > 0 && options.several) {
+				this._startedAt = null;
 				this._status = 'idle';
 				await options.several(response.items);
 				return 'split';
 			}
-			for (const [name, value] of answerFields(first)) this.form.correct(name, value);
-			this._status = 'corrected';
-			await this.options.onAnswer?.(first);
-			options.applied?.(first);
-			return 'applied';
-		} catch {
+			// The Tags first: they may wait for the network, and a Cancel then must find the form untouched.
+			const tags = await this.options.onAnswer?.(first, controller.signal);
 			if (controller.signal.aborted) return 'cancelled';
-			this._status = 'unavailable';
+			const results = answerFields(first).map(
+				([name, value]) => [FIELD_LABELS[name], this.form.correct(name, value)] as const
+			);
+			if (tags) results.push(['Tags', tags]);
+			const custom = options.applied?.(first) ?? [];
+			this._changed = {
+				names: [...results.filter(([, did]) => did === 'filled').map(([name]) => name), ...custom],
+				offered: results.some(([, did]) => did === 'pill'),
+			};
+			this._status = 'corrected';
+			this.photosRead();
+			return 'applied';
+		} catch (error) {
+			if (controller.signal.aborted) return 'cancelled';
+			// The note as the box has it now; the one that failed when it was cleared since.
+			this.fail(error, () => this.send(this.form.aiNote.trim() || note, options));
 			return 'failed';
 		} finally {
-			this._telling = false;
-			if (this.controller === controller) this.controller = null;
+			this.end(controller);
 		}
 	}
 
@@ -275,7 +369,7 @@ export class QuickAddAi {
 			this.cancel();
 			return;
 		}
-		const controller = this.begin();
+		const controller = this.begin(this.form.aiNote.trim());
 		try {
 			const response = await vision.detect(files[0], {
 				singleItem: true,
@@ -288,18 +382,25 @@ export class QuickAddAi {
 			if (controller.signal.aborted) return;
 			const item = response.items[0];
 			if (!item) {
+				this.photosRead();
 				this._status = 'nothing';
 				return;
 			}
+			// The Tags first, as in `send`: a Cancel or the next item must find the form untouched.
+			await this.options.onAnswer?.(item, controller.signal);
+			if (controller.signal.aborted) return;
+			this.photosRead();
 			for (const [name, value] of answerFields(item)) this.form.fill(name, value, 'ai');
 			this._status = 'filled';
-			void this.options.onAnswer?.(item);
-		} catch {
+		} catch (error) {
 			// A cancelled run is not a failure; the run that cancelled it owns the status.
 			if (controller.signal.aborted) return;
-			this._status = 'unavailable';
+			this.fail(error, async () => {
+				await this.refresh();
+				return null;
+			});
 		} finally {
-			if (this.controller === controller) this.controller = null;
+			this.end(controller);
 		}
 	}
 
@@ -320,6 +421,7 @@ export class QuickAddAi {
 	 */
 	watch(enabled: () => boolean): () => void {
 		this.settle();
+		this.enabled = enabled;
 		return $effect.root(() => {
 			$effect(() => {
 				const key = this.key();

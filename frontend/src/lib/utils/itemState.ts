@@ -5,6 +5,11 @@
  */
 import type { GoneState, ItemState, LoanState } from '$lib/types';
 
+/** The state of a list entry: what the server read, else gone for an archived one and home. */
+export function stateOf(entry: { archived: boolean; state?: ItemState | null }): ItemState {
+	return entry.state ?? { status: entry.archived ? 'gone' : 'home', loan: null };
+}
+
 /** Holds a date, and "·" with the words after it, together when a sentence wraps. */
 const NBSP = '\u00a0';
 

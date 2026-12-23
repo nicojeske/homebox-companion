@@ -132,11 +132,12 @@ describe('desk layout widths and small measures', () => {
 });
 
 describe('shared motion', () => {
-	const ANIMATIONS = ['card-pull', 'card-file', 'frame-flash', 'frame-flash-fail'];
+	const ANIMATIONS = ['card-pull', 'card-file', 'row-flash', 'frame-flash', 'frame-flash-fail'];
 
 	it.each([
 		['card-pull', '520ms'],
 		['card-file', '560ms'],
+		['row-flash', '1200ms'],
 		['frame-flash', '700ms'],
 		['frame-flash-fail', '700ms'],
 	])('animate-%s runs for %s on the shared ease-out curve', async (name, duration) => {

@@ -18,6 +18,7 @@ import {
 	shadows,
 	spacing,
 	widths,
+	zIndex,
 } from './tokens.js';
 
 /** '#2b261e' -> '43 38 30', the channel form `rgb(var(--x) / <alpha-value>)` needs. */
@@ -84,6 +85,7 @@ export default plugin(
 					'list-fill-detail': `minmax(0, 1fr) ${widths['detail-pane']}`,
 				},
 				boxShadow: shadowClasses,
+				zIndex,
 			},
 		},
 	}

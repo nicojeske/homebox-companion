@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newSessionRecord } from '$lib/services/shelfSessionStore';
 import { buildCards } from './cards.svelte';
 import { blockerLine, cardBlockers, photoIssueText, submitState } from './submit';
-import { newTile } from './tiles';
+import { addTile, newTile, setTileResult } from './tiles';
 
 const make = (id: string, name: string) => {
 	const [c] = buildCards([{ name } as never], {
@@ -49,7 +49,7 @@ describe('submit state', () => {
 		);
 		record.cards[1].differentFrom = ['a'];
 		expect(blockerLine(submitState(record, results as never))).toBe(
-			'1 need a look before Submit all (No name)'
+			'1 needs a look before Submit all (No name)'
 		);
 	});
 
@@ -86,5 +86,36 @@ describe('submit state', () => {
 		expect(owed.finished).toBe(false);
 		a.submit.photosLeft = [];
 		expect(submitState(record).finished).toBe(true);
+	});
+
+	it('tiles without items block and are counted, with or without cards', () => {
+		const record = newSessionRecord('l', 'review', 0);
+		const failed = addTile(record, 'p1');
+		const empty = addTile(record, 'p2');
+		const unread = addTile(record, 'p3');
+		setTileResult(record, failed.id, { failed: true });
+		setTileResult(record, empty.id, { cards: [] });
+		expect(submitState(record).needLook).toBe(3);
+		expect(blockerLine(submitState(record))).toBe(
+			'3 need a look before Submit all (Tile without items)'
+		);
+		setTileResult(record, failed.id, { cards: [make('a', '')] });
+		setTileResult(record, empty.id, { cards: [make('b', 'Pen')] });
+		expect(blockerLine(submitState(record))).toBe(
+			'2 need a look before Submit all (No name, Tile without items)'
+		);
+		setTileResult(record, unread.id, { cards: [make('c', 'Saw')] });
+		record.cards.find((c) => c.id === 'a')!.form.fields.name.value = 'Hinge';
+		expect(blockerLine(submitState(record))).toBeNull();
+	});
+
+	it('a tile without items holds Done back though every card has its item', () => {
+		const a = make('a', 'Hinge');
+		a.submit = { item: { id: 'i', name: 'Hinge', assetId: null }, photosLeft: [] };
+		const record = { ...newSessionRecord('l', 'review', 0), cards: [a] };
+		addTile(record, 'p9');
+		const state = submitState(record);
+		expect(state).toMatchObject({ allAdded: true, finished: false });
+		expect(blockerLine(state)).toBe('1 needs a look before Done (Tile without items)');
 	});
 });

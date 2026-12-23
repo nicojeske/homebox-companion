@@ -76,8 +76,8 @@ export const MORE_FIELDS: readonly FieldName[] = [
 ];
 
 /**
- * The form fields whose text can fill an existing item's empty field (This is it) and goes in the
- * one-call save, with the server's key for each; the order is the order This is it names them.
+ * The form fields whose text can fill an existing item's empty field (Update this item) and goes in the
+ * one-call save, with the server's key for each; the order is the order Update this item names them.
  */
 export const DRAFT_VALUE_FIELDS: readonly { name: FieldName; key: keyof DraftValues }[] = [
 	{ name: 'description', key: 'description' },
@@ -112,7 +112,12 @@ export const FIELD_MAX_LENGTH: Partial<Record<FieldName, number>> = {
 	description: 1000,
 };
 
-const clip = (name: FieldName, text: string): string => text.slice(0, FIELD_MAX_LENGTH[name]);
+/** The name is one line: a pasted or sent line break becomes a space. */
+const oneLine = (name: FieldName, text: string): string =>
+	name === 'name' ? text.replace(/\r\n|\r|\n/g, ' ') : text;
+
+const clip = (name: FieldName, text: string): string =>
+	oneLine(name, text).slice(0, FIELD_MAX_LENGTH[name]);
 
 /**
  * Everything the form holds, as plain data: what the draft stores (#111). Later pieces of form
@@ -133,7 +138,7 @@ export interface FormSnapshot {
 	moveFrom?: HolderRef | null;
 	/** Quantity was typed or set by a scan (not just its untouched default 1). */
 	quantityTouched?: boolean;
-	/** Items the person turned down with "It's another one" on the barcode sheet. */
+	/** Items the person turned down with "It's a different item" on the barcode sheet. */
 	rejectedDuplicates?: string[];
 	/** Tell the AI's note: goes with every AI run on this form; never saved to the item. */
 	aiNote?: string;
@@ -141,6 +146,21 @@ export interface FormSnapshot {
 
 function emptyField(name: FieldName): FieldState {
 	return { value: name === 'quantity' ? DEFAULT_QUANTITY : '', source: null, pills: [] };
+}
+
+/**
+ * Something was typed, scanned or filled: what the person is told about (a restored draft's
+ * banner, Home's card, the preset question, the red missing text). A location alone is not, and
+ * neither is the AI note. Photos are beside the form: callers add them.
+ */
+export function formHasContent(
+	form: Partial<Pick<FormSnapshot, 'fields' | 'tags' | 'tagOffers' | 'lookup'>>
+): boolean {
+	const typed = FIELD_NAMES.some((n) => {
+		const f = form.fields?.[n];
+		return f !== undefined && (f.value !== emptyField(n).value || f.pills.length > 0);
+	});
+	return typed || !!form.tags?.length || !!form.tagOffers?.length || (form.lookup ?? null) !== null;
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -184,7 +204,7 @@ export class QuickAddForm {
 		return this._tags;
 	}
 
-	/** Existing items the person said this draft is not ("It's another one"): Save's check skips them. */
+	/** Existing items the person said this draft is not ("It's a different item"): Save's check skips them. */
 	get rejectedDuplicates(): readonly string[] {
 		return this._rejectedDuplicates;
 	}
@@ -248,10 +268,12 @@ export class QuickAddForm {
 	 * The AI's Tag names (#116). While Tags is empty, a name that matches an existing Tag (the
 	 * picker's normalised match) fills as a chip with the AI mark; everything else, and every
 	 * name once Tags holds anything, becomes a "+ Tag" offer. Nothing is created here, only by
-	 * accepting an offer (`acceptTagOffer`). A name the person dismissed is skipped.
+	 * accepting an offer (`acceptTagOffer`). A name the person dismissed is skipped. Says what it
+	 * did: 'filled' when a Tag joined the form, 'pill' when there are only new offers.
 	 */
-	offerAiTags(names: readonly string[], known: readonly TagLike[]): void {
+	offerAiTags(names: readonly string[], known: readonly TagLike[]): FillResult {
 		const empty = this._tags.length === 0;
+		const before = { tags: this._tags.length, offers: this._tagOffers.length };
 		for (const name of names) {
 			const key = matchKey(name);
 			if (!key || this._dismissedTagOffers.includes(key)) continue;
@@ -265,6 +287,8 @@ export class QuickAddForm {
 				this._tagOffers.some((o) => matchKey(o) === key);
 			if (!taken) this._tagOffers = [...this._tagOffers, name.trim()];
 		}
+		if (this._tags.length > before.tags) return 'filled';
+		return this._tagOffers.length > before.offers ? 'pill' : 'ignored';
 	}
 
 	/** x on a "+ Tag" chip: the offer goes, and a later AI answer does not bring it back. */
@@ -387,7 +411,7 @@ export class QuickAddForm {
 	/** The user typing: sets the value and drops the chip. */
 	type(name: FieldName, value: string): void {
 		const f = this.fields[name];
-		f.value = value;
+		f.value = oneLine(name, value);
 		f.source = null;
 		if (name === 'assetTag') this._moveFrom = null;
 		if (name === 'quantity') this._quantityTouched = true;
@@ -414,7 +438,8 @@ export class QuickAddForm {
 	/**
 	 * The AI's answer to "Tell the AI what's wrong" (#174): replaces every field the person did not
 	 * type (empty, or filled by the AI, a lookup, a scan), keeps what was typed and offers the
-	 * answer as a pill on it. An empty answer changes nothing.
+	 * answer as a pill on it. 'filled' means the value changed: an empty answer, or the value the
+	 * field already has, changes nothing.
 	 */
 	correct(name: FieldName, value: string): FillResult {
 		const incoming = clip(name, value.trim());
@@ -423,16 +448,17 @@ export class QuickAddForm {
 		const untouchedQuantity = name === 'quantity' && !this._quantityTouched && f.source === null;
 		const typed = f.value.trim() !== '' && f.source === null && !untouchedQuantity;
 		if (typed) return this.fill(name, incoming, 'ai');
+		f.pills = f.pills.filter((p) => p.source !== 'ai');
+		if (f.value.trim() === incoming) return 'ignored';
 		f.value = incoming;
 		f.source = 'ai';
-		f.pills = f.pills.filter((p) => p.source !== 'ai');
 		return 'filled';
 	}
 
 	/** A scan or a print: always sets the field, with its chip. */
 	set(name: FieldName, value: string, source: FieldSource | null): void {
 		const f = this.fields[name];
-		f.value = value;
+		f.value = oneLine(name, value);
 		f.source = source;
 		if (name === 'assetTag') this._moveFrom = null;
 		if (name === 'quantity') this._quantityTouched = true;
@@ -581,23 +607,23 @@ export class QuickAddForm {
 			(snapshot.fields?.quantity?.value ?? DEFAULT_QUANTITY) !== DEFAULT_QUANTITY;
 	}
 
-	/**
-	 * Nothing typed, picked or filled yet. The Last used location is only a default, so it does
-	 * not count; a location from a way in or a pick does. The AI note alone does not count either.
-	 */
-	get isEmpty(): boolean {
-		const untouched = FIELD_NAMES.every((n) => {
-			const f = this.fields[n];
-			return f.value === emptyField(n).value && f.pills.length === 0;
+	/** Anything to tell the person about (`formHasContent`). */
+	get hasContent(): boolean {
+		return formHasContent({
+			fields: this.fields,
+			tags: this._tags,
+			tagOffers: this._tagOffers,
+			lookup: this._lookup,
 		});
-		const location = this._location === null || this._location.source === 'lastUsed';
-		return (
-			untouched &&
-			location &&
-			this._tags.length === 0 &&
-			this._tagOffers.length === 0 &&
-			this._lookup === null
-		);
+	}
+
+	/**
+	 * Anything worth keeping for next time: content, or a location from a way in or a pick. The
+	 * Last used location is only a default, so it does not count.
+	 */
+	get hasSomethingToKeep(): boolean {
+		const picked = this._location !== null && this._location.source !== 'lastUsed';
+		return picked || this.hasContent;
 	}
 
 	/** Back to a blank form; Add another keeps the location as "Last used". */

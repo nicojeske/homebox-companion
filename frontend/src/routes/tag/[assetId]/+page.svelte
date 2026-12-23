@@ -11,7 +11,7 @@
 	import { page } from '$app/state';
 	import { MapPin, TriangleAlert } from 'lucide-svelte';
 	import { entities, type EntityHolder } from '$lib/api/entities';
-	import { printer } from '$lib/api/printer';
+	import { readNextTag } from '$lib/scan/lookup';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
 	import ItemRow from '$lib/components/items/ItemRow.svelte';
@@ -65,13 +65,7 @@
 			try {
 				const { holders } = await entities.holdersOf(assetId, controller.signal);
 				// Only a number nobody holds needs the Next tag number.
-				const nextTag =
-					holders.length === 0
-						? await printer.get().then(
-								(s) => s.next_tag_number,
-								() => null
-							)
-						: null;
+				const nextTag = holders.length === 0 ? await readNextTag() : null;
 				if (controller.signal.aborted) return;
 				const next = tagPageView(assetId, holders, nextTag);
 				if (next.view === 'holder') {
@@ -168,6 +162,19 @@
 				<span class="font-record text-call-number text-ink">{v.assetId}</span>
 			{/snippet}
 			<p class="pt-xs text-body">{v.why}</p>
+			{#if v.checkPrinter}
+				<p class="pt-xs text-label text-ink-faded">
+					It can't go on an item: the printer could hand the number out again. If the tag really
+					exists, check the Next tag number in the
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
+					<a
+						href="{resolveNavHref('/settings')}#settings-printer"
+						class="inline-block min-h-touch py-md font-semibold text-brass-ink underline"
+						>Printer settings</a
+					>.
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				</p>
+			{/if}
 			<div class="mt-md">
 				<Button variant="text" onclick={() => go(searchHref({ q: v.assetId }))}
 					>Search for it</Button

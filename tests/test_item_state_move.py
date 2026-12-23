@@ -7,7 +7,8 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from server.dependencies import get_client
+from homebox_companion.search import SearchIndex
+from server.dependencies import get_client, get_search_index
 from server.services.item_state import Gone, Move, Undo
 from tests.test_item_state import LENT, _Homebox, _item, _run, _texts
 from tests.test_item_state_gone import _item as _gone_item
@@ -31,6 +32,13 @@ class _Place(_Homebox):
         await super().update_item(token, item_id, item_data)
         self.item = {**self.item, "parent": parent}
         return self.item
+
+
+def _built_index() -> SearchIndex:
+    """An empty index that needs no refresh."""
+    index = SearchIndex("group-1")
+    index.complete, index.stale = True, False
+    return index
 
 
 def _parent(stub: _Place) -> str:
@@ -134,6 +142,7 @@ def test_move_endpoint() -> None:
     client, _ = _make(_item())
     place = _Place(_item())
     client.app.dependency_overrides[get_client] = lambda: place
+    client.app.dependency_overrides[get_search_index] = lambda: _built_index()
 
     response = client.post("/items/item-1/state/move", json={"locationId": "loc-b"}, headers=DEVICE_TODAY)
 

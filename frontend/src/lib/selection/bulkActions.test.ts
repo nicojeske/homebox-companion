@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ running: false, propose: vi.fn(), start: vi.fn() }));
+const h = vi.hoisted(() => ({
+	running: false,
+	propose: vi.fn(),
+	moveNow: vi.fn(),
+	start: vi.fn(),
+	showToast: vi.fn(),
+}));
+vi.mock('$lib/stores/ui.svelte', () => ({ showToast: h.showToast }));
 vi.mock('$lib/workflows/bulkPrintTags.svelte', () => ({ bulkPrintTags: { start: h.start } }));
 vi.mock('$lib/services/bulkRunner.svelte', () => ({
 	bulkRunner: {
@@ -8,6 +15,7 @@ vi.mock('$lib/services/bulkRunner.svelte', () => ({
 			return h.running;
 		},
 		propose: h.propose,
+		moveNow: h.moveNow,
 	},
 }));
 
@@ -41,6 +49,8 @@ beforeEach(() => {
 	fresh = {};
 	h.propose.mockClear();
 	h.start.mockClear();
+	h.moveNow.mockClear();
+	h.showToast.mockClear();
 });
 
 describe('BulkActions', () => {
@@ -120,7 +130,7 @@ describe('BulkActions', () => {
 		// printed a moment ago: the selection still holds the old, untagged hit
 		fresh = { a: { assetId: '001-040' } };
 		await bulk.handle('print');
-		const printed = (await h.start.mock.calls[0][0]) as { id: string; assetId: string | null }[];
+		const printed = (await h.start.mock.calls[0][0]()) as { id: string; assetId: string | null }[];
 		expect(printed.find((t) => t.id === 'a')?.assetId).toBe('001-040');
 	});
 
@@ -148,8 +158,56 @@ describe('BulkActions', () => {
 		const pressed = slowBulk.handle('print');
 		expect(h.start).toHaveBeenCalledOnce();
 		expect(h.start.mock.calls[0][2]).toBe(3);
-		resolveRead();
 		await pressed;
-		expect(await h.start.mock.calls[0][0]).toHaveLength(3);
+		const targets = h.start.mock.calls[0][0]();
+		resolveRead();
+		expect(await targets).toHaveLength(3);
+	});
+
+	describe('Move', () => {
+		const garage = moveSpec({ id: 'garage', name: 'Garage' });
+		const at = (parentId: string): Partial<BulkTarget> => ({
+			state: { status: 'home', loan: null },
+			parentId,
+		});
+
+		it('starts at once when nothing is unusual and ends select mode when all went', async () => {
+			const { bulk, selection, onsettled } = setup();
+			fresh = { a: at('attic'), b: at('attic'), c: at('garage') };
+			await bulk.propose(garage);
+			expect(h.propose).not.toHaveBeenCalled();
+			const [, targets, settled] = h.moveNow.mock.calls[0];
+			expect(targets).toHaveLength(3);
+			settled([]);
+			expect(onsettled).toHaveBeenCalledOnce();
+			expect(selection.active).toBe(false);
+		});
+
+		it('keeps the failed items selected', async () => {
+			const { bulk, selection } = setup();
+			fresh = { a: at('attic'), b: at('attic'), c: at('attic') };
+			await bulk.propose(garage);
+			h.moveNow.mock.calls[0][2](['b']);
+			expect(selection.ids).toEqual(['b']);
+			expect(selection.active).toBe(true);
+		});
+
+		it('asks first when an item could not be re-read', async () => {
+			const { bulk } = setup();
+			fresh = { a: at('attic'), b: at('attic') };
+			await bulk.propose(garage);
+			expect(h.moveNow).not.toHaveBeenCalled();
+			expect(h.propose).toHaveBeenCalledOnce();
+		});
+
+		it('writes nothing and says so when everything is already there', async () => {
+			const { bulk, selection } = setup();
+			fresh = { a: at('garage'), b: at('garage'), c: at('garage') };
+			await bulk.propose(garage);
+			expect(h.propose).not.toHaveBeenCalled();
+			expect(h.moveNow).not.toHaveBeenCalled();
+			expect(h.showToast).toHaveBeenCalledWith('3 already in Garage', 'info');
+			expect(selection.active).toBe(false);
+		});
 	});
 });

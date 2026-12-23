@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { vi, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BarcodeLookup } from '$lib/api/barcode';
+import { cameraResult } from '$lib/scan/camera/cameraResult.svelte';
 import {
 	newSessionRecord,
 	type ShelfCardRecord,
@@ -8,6 +9,7 @@ import {
 import { FIELD_NAMES } from '$lib/workflows/quickAddForm.svelte';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { advanceMark, markCard, markedCardId } from './cardMark';
+import { newTile } from './tiles';
 import { ReviewScan } from './reviewScan.svelte';
 
 function card(id: string, values: Record<string, string> = {}): ShelfCardRecord {
@@ -35,7 +37,17 @@ const hit = (code: string): BarcodeLookup => ({
 
 function setup(
 	cards: ShelfCardRecord[],
-	opts: { holders?: unknown[]; marked?: string | null } = {}
+	opts: {
+		holders?: unknown[];
+		marked?: string | null;
+		asking?: () => boolean;
+		/** The card Submit all is writing. */
+		busy?: string;
+		/** The lookup answers once this resolves. */
+		answer?: Promise<void>;
+		/** The item already owned that has the barcode. */
+		owned?: () => Promise<string | null>;
+	} = {}
 ) {
 	const record: ShelfSessionRecord = newSessionRecord('L1', 'review', 0);
 	record.cards = cards;
@@ -51,15 +63,20 @@ function setup(
 			holdersOf: async (assetId) => ({ assetId, holders: (opts.holders ?? []) as never[] }),
 			nextTag: async () => 100,
 		},
+		asking: opts.asking ?? (() => false),
+		busy: (id) => id === opts.busy,
 		record: () => record,
 		update: (change) => change(record),
 		pathOf: (id) => ({ L1: 'Garage', L2: 'Shed' })[id],
+		owned: opts.owned ?? (async () => null),
 		lookup: async (gtin) => {
 			looked.push(gtin);
+			await opts.answer;
 			return hit(gtin);
 		},
 		notify: (message, undo) => notes.push({ message, undo }),
 		warn: (m) => warns.push(m),
+		show: (result) => cameraResult.show(result),
 	});
 	return { scan, record, notes, warns, looked };
 }
@@ -75,14 +92,27 @@ describe('the marked card', () => {
 		expect(markedCardId(record)).toBe('b');
 	});
 
-	it('Send scans here moves it, but only onto an untagged card', () => {
+	it('Send scans here moves it, onto a tagged card too', () => {
 		const { record } = setup([card('a'), card('b'), card('c', { assetTag: '000-009' })]);
 		expect(markCard(record, 'b')).toBe(true);
 		expect(markedCardId(record)).toBe('b');
-		expect(markCard(record, 'c')).toBe(false);
+		expect(markCard(record, 'c')).toBe(true);
+		expect(markedCardId(record)).toBe('c');
 	});
 
-	it('advances to the next untagged card, wrapping, and stays with none left', () => {
+	it('with every card tagged and none chosen, the first card is marked', () => {
+		const tagged = () => [card('a', { assetTag: '000-001' }), card('b', { assetTag: '000-002' })];
+		expect(markedCardId(setup(tagged()).record)).toBe('a');
+	});
+
+	it('a card tagged after it was chosen untagged gives the mark up', () => {
+		const { record } = setup([card('a'), card('b')]);
+		markCard(record, 'a');
+		record.cards[0]!.form.fields.assetTag.value = '000-001';
+		expect(markedCardId(record)).toBe('b');
+	});
+
+	it('advances to the next untagged card, wrapping; with none left the first is marked', () => {
 		const { record } = setup([card('a'), card('b', { assetTag: 'x' }), card('c')], {
 			marked: 'c',
 		});
@@ -91,8 +121,18 @@ describe('the marked card', () => {
 		expect(record.marks.card).toBe('a');
 		record.cards[0]!.form.fields.assetTag.value = '000-001';
 		advanceMark(record, 'a');
-		expect(record.marks.card).toBe('a');
 		expect(markedCardId(record)).toBe('a');
+	});
+
+	it('never marks a card that is already added; null only when no card can take a scan', () => {
+		const added = (id: string) => {
+			const c = card(id);
+			c.submit = { item: { id: 'i', name: 'x', assetId: null }, photosLeft: [], photoTotal: 0 };
+			return c;
+		};
+		expect(markedCardId(setup([added('a'), card('b')], { marked: 'a' }).record)).toBe('b');
+		expect(markedCardId(setup([added('a')]).record)).toBeNull();
+		expect(markedCardId(setup([]).record)).toBeNull();
 	});
 });
 
@@ -106,13 +146,47 @@ describe('ReviewScan', () => {
 		expect(notes).toEqual([]);
 	});
 
-	it('with every card tagged a spare scan says so and changes nothing', async () => {
-		const { scan, record, notes, warns } = setup([card('a', { assetTag: '000-001' }), card('b')]);
-		await scan.onCode(asset('000-044'));
+	it('a spare tag on a marked, tagged card changes nothing and says why', async () => {
+		const { scan, record, notes, warns } = setup([card('a'), card('b', { assetTag: '000-001' })]);
+		markCard(record, 'b');
 		expect(await scan.onCode(asset('000-045'))).toBe(false);
-		expect(tagOf(record.cards[1]!)).toBe('000-044');
-		expect(warns).toEqual(['All cards have a tag: open a card to change its tag']);
+		expect(record.cards.map(tagOf)).toEqual(['', '000-001']);
+		expect(warns).toEqual(['Card 2 already has a tag: open the card to change it']);
 		expect(notes).toEqual([]);
+	});
+
+	it('the marked card scanning its own tag again is a quiet yes', async () => {
+		const { scan, warns } = setup([card('a', { assetTag: '000-001' })]);
+		const show = vi.spyOn(cameraResult, 'show');
+		expect(await scan.onCode(asset('000-001'))).toBe(true);
+		expect(warns).toEqual([]);
+		expect(show).toHaveBeenCalledWith({ tone: 'ok', text: 'Tag 000-001 set on card 1' });
+		show.mockRestore();
+	});
+
+	it('with every card tagged, a barcode and a location code land on the marked card', async () => {
+		const { scan, record, warns } = setup([
+			card('a', { assetTag: '000-001' }),
+			card('b', { assetTag: '000-002' }),
+		]);
+		expect(await scan.onCode(gtin('4006381333931'))).toBe(true);
+		expect(record.cards[0]!.form.fields.barcode!.value).toBe('4006381333931');
+		markCard(record, 'b');
+		expect(await scan.onCode(loc('L2'))).toBe(true);
+		expect(record.cards[1]!.form.location).toMatchObject({ id: 'L2' });
+		expect(warns).toEqual([]);
+	});
+
+	it('Move here does not replace the tag of a tagged marked card', async () => {
+		const { scan, record, warns } = setup([
+			card('a', { assetTag: '000-010' }),
+			card('b', { assetTag: '000-011' }),
+		]);
+		markCard(record, 'b');
+		await scan.onCode(asset('000-010'));
+		scan.moveHere();
+		expect(record.cards.map(tagOf)).toEqual(['000-010', '000-011']);
+		expect(warns[1]).toBe('Card 2 already has a tag: open the card to change it');
 	});
 
 	it('refuses zone numbers and numbers at or above the Next tag number', async () => {
@@ -168,20 +242,134 @@ describe('ReviewScan', () => {
 		expect(fields.manufacturer.value).toBe('Acme');
 	});
 
+	it('without the camera a first barcode is confirmed by a toast with Undo, as in Capture', async () => {
+		const { scan, record, notes } = setup([card('a')]);
+		await scan.onCode(gtin('4006381333931'));
+		expect(notes.map((n) => n.message)).toEqual(['Card 1 product barcode: 4006381333931']);
+		notes[0]!.undo!();
+		expect(record.cards[0]!.form.fields.barcode!.value).toBe('');
+	});
+
+	it('a tag on a tile that waits on Review is blocked; Move here takes it off the tile', async () => {
+		const { scan, record, notes, warns } = setup([card('a')]);
+		record.tiles = [{ ...newTile('t1', 'p'), number: '000-010' }];
+		expect(await scan.onCode(asset('000-010'))).toBe(false);
+		expect(warns).toEqual(['Already on tile 1']);
+		scan.moveHere();
+		expect(tagOf(record.cards[0]!)).toBe('000-010');
+		expect(record.tiles[0]!.number).toBeNull();
+		expect(notes[0]!.message).toBe('000-010 moved from tile 1 to card 1');
+		notes[0]!.undo!();
+		expect(tagOf(record.cards[0]!)).toBe('');
+		expect(record.tiles[0]!.number).toBe('000-010');
+	});
+
+	it('takes no tag off a card that is being added', async () => {
+		const { scan, record, warns } = setup([card('a', { assetTag: '000-010' }), card('b')], {
+			busy: 'a',
+		});
+		await scan.onCode(asset('000-010'));
+		scan.moveHere();
+		expect(record.cards.map(tagOf)).toEqual(['000-010', '']);
+		expect(warns[1]).toBe('Card 1 is being added');
+	});
+
 	it('a barcode rescan replaces with Undo and drops a lookup still running', async () => {
 		const { scan, record, notes } = setup([card('a')]);
 		await scan.onCode(gtin('4006381333931'));
 		await new Promise((r) => setTimeout(r));
 		await scan.onCode(gtin('5449000000996'));
-		expect(notes[0]!.message).toBe('Card 1 product barcode: 4006381333931 → 5449000000996');
-		notes[0]!.undo!();
+		expect(notes[1]!.message).toBe('Card 1 product barcode: 4006381333931 → 5449000000996');
+		notes[1]!.undo!();
 		await new Promise((r) => setTimeout(r));
 		expect(record.cards[0]!.form.fields.barcode!.value).toBe('4006381333931');
+	});
+
+	it.each([
+		['open already', [true]],
+		['opened while the code was looked up', [false, true]],
+	])('with a duplicate sheet or checklist %s a scan changes nothing', async (_name, answers) => {
+		const asking = () => (answers.length > 1 ? answers.shift()! : answers[0]);
+		const { scan, record, warns } = setup([card('a')], { asking });
+		const before = structuredClone(record);
+		expect(await scan.onCode(asset('000-044'))).toBe(false);
+		expect(warns).toEqual(['Answer this first']);
+		expect(record).toEqual(before);
+		expect(scan.notice).toBeNull();
 	});
 
 	it('warns when the list has no cards', async () => {
 		const { scan, warns } = setup([]);
 		expect(await scan.onCode(asset('000-044'))).toBe(false);
-		expect(warns).toHaveLength(1);
+		expect(warns).toEqual(['Nothing to scan onto: the list has no cards']);
+	});
+});
+
+describe('what Review says in the open camera', () => {
+	const said = () => cameraResult.current;
+	const answered = () => new Promise((r) => setTimeout(r));
+	beforeEach(() => cameraResult.open());
+	afterEach(() => cameraResult.close());
+
+	it('a tag and a location name the card they went on', async () => {
+		const { scan } = setup([card('a'), card('b')]);
+		await scan.onCode(asset('000-044'));
+		expect(said()).toMatchObject({ tone: 'ok', text: 'Tag 000-044 set on card 1' });
+		await scan.onCode(loc('L2'));
+		expect(said()).toMatchObject({ tone: 'ok', text: 'Location of card 2: Shed' });
+		await scan.onCode(loc('L2'));
+		expect(said()).toMatchObject({ tone: 'ok', text: 'Location of card 2: Shed' });
+	});
+
+	it('a barcode: looking up, then the product', async () => {
+		const { scan } = setup([card('a')]);
+		await scan.onCode(gtin('4006381333931'));
+		expect(said()).toMatchObject({ tone: 'wait', text: 'Looking up 4006381333931…' });
+		await answered();
+		expect(said()).toMatchObject({ tone: 'ok', text: 'Hinge found' });
+		await scan.onCode(gtin('4006381333931'));
+		expect(said()).toMatchObject({ text: 'Barcode 4006381333931 set on card 1' });
+	});
+
+	it('a barcode of an item already owned says so, and the lookup still fills the card', async () => {
+		const { scan, record } = setup([card('a')], { owned: async () => 'Bosch drill' });
+		await scan.onCode(gtin('4006381333931'));
+		await vi.waitFor(() =>
+			expect(said()).toMatchObject({
+				tone: 'info',
+				text: 'You may already have this: Bosch drill',
+			})
+		);
+		expect(record.cards[0].form.fields.name.value).toBe('Hinge');
+	});
+
+	it('a failing check for owned items leaves what the lookup said', async () => {
+		const { scan } = setup([card('a')], { owned: () => Promise.reject(new Error('offline')) });
+		await scan.onCode(gtin('4006381333931'));
+		await vi.waitFor(() => expect(said()).toMatchObject({ text: 'Hinge found' }));
+	});
+
+	it('a lookup that answers late leaves the result of a newer scan', async () => {
+		const { scan, record } = setup([card('a')]);
+		await scan.onCode(gtin('4006381333931'));
+		cameraResult.start({ tone: 'ok', text: 'Newer' });
+		await answered();
+		expect(record.cards[0]!.form.fields.manufacturer.value).toBe('Acme');
+		expect(said()).toMatchObject({ text: 'Newer' });
+	});
+
+	it('a lookup dropped by Undo does not keep saying Looking up', async () => {
+		let answer = () => {};
+		const { scan, notes } = setup([card('a', { barcode: '4006381333931' })], {
+			answer: new Promise((done) => (answer = done)),
+		});
+		await scan.onCode(gtin('5449000000996'));
+		notes[0]!.undo!();
+		answer();
+		await answered();
+		expect(said()).toMatchObject({
+			tone: 'info',
+			text: 'Barcode 5449000000996 was taken off again',
+		});
 	});
 });

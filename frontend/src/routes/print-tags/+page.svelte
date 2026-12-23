@@ -114,6 +114,9 @@
 							No range yet: the Next tag number is not set.
 						{:else if printerSettings.loadError}
 							The Next tag number didn't load.
+							<Button variant="text" size="sm" onclick={() => void printerSettings.load()}>
+								Retry
+							</Button>
 						{:else}
 							Loading the Next tag number…
 						{/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import { device } from '$lib/stores/device.svelte';
+	import { publishHeight } from '$lib/utils/publishHeight';
 	import HeadLine from './HeadLine.svelte';
 
 	/**
@@ -13,15 +14,33 @@
 		open: boolean;
 		title: string;
 		onclose?: () => void;
+		/** Focus the sheet itself on opening, not its first field (no on-screen keyboard). */
+		focusSheet?: boolean;
+		/** On the phone, keep one height while the content changes, above the on-screen keyboard. */
+		fixedHeight?: boolean;
+		/** What was chosen is being written: the sheet cannot be closed. */
+		busy?: boolean;
 		children: Snippet;
 	}
 
-	let { open = $bindable(), title, onclose, children }: Props = $props();
+	let {
+		open = $bindable(),
+		title,
+		onclose,
+		focusSheet = false,
+		fixedHeight = false,
+		busy = false,
+		children,
+	}: Props = $props();
 
 	const titleId = `sheet-title-${Math.random().toString(36).slice(2, 9)}`;
 	let panel = $state<HTMLDivElement | null>(null);
+	const fixed = $derived(fixedHeight && !device.isWide);
+	// The part of the window the on-screen keyboard leaves visible; null while nothing covers it.
+	let visible = $state<{ top: number; bottom: number } | null>(null);
 
 	function close(): void {
+		if (busy) return;
 		open = false;
 		onclose?.();
 	}
@@ -33,13 +52,45 @@
 		}
 	}
 
+	// The keyboard lies over the page without resizing it: follow the visual viewport.
+	$effect(() => {
+		const viewport = window.visualViewport;
+		if (!open || !fixed || !viewport) return;
+		const measure = () => {
+			// Pinch zoom shrinks the visual viewport too; the sheet stays as it is then.
+			visible =
+				viewport.scale > 1
+					? null
+					: {
+							top: viewport.offsetTop,
+							bottom: Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop),
+						};
+		};
+		measure();
+		viewport.addEventListener('resize', measure);
+		viewport.addEventListener('scroll', measure);
+		return () => {
+			viewport.removeEventListener('resize', measure);
+			viewport.removeEventListener('scroll', measure);
+			visible = null;
+		};
+	});
+
+	// Phone: the toasts stay above the sheet (Toast.svelte).
+	$effect(() =>
+		panel && !device.isWide
+			? publishHeight(panel, '--sheet-height', visible?.bottom ?? 0)
+			: undefined
+	);
+
 	// Focus the first field when the sheet opens; a choice of chips in a fieldset (the Gone
 	// sheet's Reason) is a field too.
 	$effect(() => {
 		if (open) {
-			void tick().then(() =>
-				panel?.querySelector<HTMLElement>('input, select, textarea, fieldset button')?.focus()
-			);
+			void tick().then(() => {
+				if (focusSheet) panel?.focus();
+				else panel?.querySelector<HTMLElement>('input, select, textarea, fieldset button')?.focus();
+			});
 		}
 	});
 </script>
@@ -51,6 +102,8 @@
 		class="fixed inset-0 z-modal flex {device.isWide
 			? 'items-center justify-center p-lg'
 			: 'items-end'}"
+		style:top={visible ? `${visible.top}px` : undefined}
+		style:bottom={visible ? `${visible.bottom}px` : undefined}
 	>
 		<button
 			type="button"
@@ -64,12 +117,15 @@
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby={titleId}
-			class="sheet-in relative w-full overflow-hidden border border-card-edge bg-card-stock font-interface text-body text-ink shadow-toast-lift {device.isWide
+			tabindex="-1"
+			class="sheet-in relative w-full focus:outline-none {fixed
+				? 'flex max-h-full flex-col'
+				: ''} overflow-hidden border border-card-edge bg-card-stock font-interface text-body text-ink shadow-toast-lift {device.isWide
 				? 'max-w-lg rounded-card'
 				: 'pb-safe mx-auto max-w-xl rounded-section-tab border-b-0'}"
 		>
 			<HeadLine {title} id={titleId} level={3} onclose={close} />
-			<div class="max-h-[80vh] overflow-y-auto p-lg">
+			<div class="{fixed ? 'h-[80vh] min-h-0' : 'max-h-[80vh]'} overflow-y-auto p-lg">
 				{@render children()}
 			</div>
 		</div>

@@ -193,7 +193,7 @@ describe('ThisIsIt: apply', () => {
 	afterEach(() => vi.useRealTimers());
 
 	it('writes the ticked fields, tag and move in one call, then uploads the photos, then clears the draft', async () => {
-		expect(await flow.begin(candidate)).toBe('sheet');
+		expect(await flow.begin(candidate)).toBe('checklist');
 
 		expect(await flow.apply()).toBe(true);
 
@@ -362,61 +362,24 @@ describe('ThisIsIt: begin', () => {
 		expect(flow.open).toBe(false);
 	});
 
-	it('knows whether the draft holds more than presets', () => {
-		const form = new QuickAddForm();
-		const flow = new ThisIsIt(form, new QuickAddPhotos(), vi.fn());
-		form.setLocation({ id: 'a', path: 'A' }, 'lastUsed');
-		expect(flow.draftHoldsMore).toBe(false);
-		form.set('name', 'Drill', null);
-		expect(flow.draftHoldsMore).toBe(true);
-	});
-});
-
-describe('ThisIsIt: what the view does next', () => {
-	it('opens at once when there is nothing to tick and the draft holds only presets', async () => {
-		const discard = vi.fn();
-		const flow = new ThisIsIt(new QuickAddForm(), new QuickAddPhotos(), discard);
-		mocks.get.mockResolvedValue(existing());
-		expect(await flow.choose(candidate)).toBe('open');
-		expect(discard).toHaveBeenCalled();
-	});
-
-	it('asks first when the draft holds more than presets', async () => {
-		const form = new QuickAddForm();
-		form.set('name', 'Drill', null);
-		const discard = vi.fn();
-		const flow = new ThisIsIt(form, new QuickAddPhotos(), discard);
-		mocks.get.mockResolvedValue(existing());
-		expect(await flow.choose(candidate)).toBe('confirm');
-		expect(discard).not.toHaveBeenCalled();
-	});
-
 	it('shows the checklist when there is something to give', async () => {
 		const { form, photos } = draft();
 		const flow = new ThisIsIt(form, photos, vi.fn());
 		mocks.get.mockResolvedValue(existing());
-		expect(await flow.choose(candidate)).toBe('checklist');
+		expect(await flow.begin(candidate)).toBe('checklist');
+		expect(flow.open).toBe(true);
 	});
 
-	it('Just open closes the checklist and asks first, and confirming discards the draft', () => {
+	it('closed while the item is read: no checklist later', async () => {
 		const { form, photos } = draft();
-		const discard = vi.fn();
-		const flow = new ThisIsIt(form, photos, discard);
-		flow.justOpen(candidate);
-		expect(flow.confirming).toEqual(candidate);
+		const flow = new ThisIsIt(form, photos, vi.fn());
+		let read: (item: unknown) => void = () => {};
+		mocks.get.mockReturnValue(new Promise((resolve) => (read = resolve)));
+		const outcome = flow.begin(candidate);
+		flow.close();
+		expect(flow.loading).toBe(false);
+		read(existing());
+		expect(await outcome).toBe('dropped');
 		expect(flow.open).toBe(false);
-		expect(discard).not.toHaveBeenCalled();
-		expect(flow.confirmOpen()).toBe('old');
-		expect(discard).toHaveBeenCalled();
-		expect(flow.confirming).toBeNull();
-	});
-
-	it('cancelling the question keeps the draft', () => {
-		const discard = vi.fn();
-		const flow = new ThisIsIt(new QuickAddForm(), new QuickAddPhotos(), discard);
-		flow.justOpen(candidate);
-		flow.cancelConfirm();
-		expect(flow.confirming).toBeNull();
-		expect(discard).not.toHaveBeenCalled();
 	});
 });

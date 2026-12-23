@@ -78,6 +78,14 @@ class StateChangeResponse(BaseModel):
     state: ItemState
 
 
+class MoveResponse(StateChangeResponse):
+    """Move's answer: also what went along."""
+
+    inside: int = 0
+    """How many items are nested in the moved one, at any depth. 0 when that can't be said for sure
+    (``move_with_contents`` in ``server/services/item_state.py``)."""
+
+
 class LendRequest(BaseModel):
     """``POST /items/{id}/state/lend``. Omitted ``lentSince``: kept for the same borrower, else today."""
 
@@ -108,6 +116,14 @@ class MoveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     location_id: str = Field(alias="locationId")
+
+
+class AddQuantityRequest(BaseModel):
+    """``POST /items/{id}/state/add-quantity``: how many more."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    count: int = Field(ge=1)
 
 
 class TagRequest(BaseModel):
@@ -146,7 +162,7 @@ DRAFT_KEYS = tuple(field.alias or name for name, field in DraftValues.model_fiel
 
 
 class FromDraftRequest(BaseModel):
-    """``POST /items/{id}/state/from-draft``: what This is it applies. Nothing is overwritten:
+    """``POST /items/{id}/state/from-draft``: what Update this item applies. Nothing is overwritten:
     ``values`` and ``barcode`` fill empty fields, ``assetId`` goes on an item that is not Tagged,
     ``locationId`` moves it (a lent item is returned, a gone item comes back)."""
 

@@ -6,11 +6,23 @@ const mocks = vi.hoisted(() => ({
 	correct: vi.fn(),
 	fetchTags: vi.fn(),
 	toast: vi.fn(),
+	dismiss: vi.fn(),
+	holdersOf: vi.fn(),
+	lookup: vi.fn(),
 }));
 vi.mock('$lib/api/vision', () => ({
 	vision: { detect: mocks.detect, correct: mocks.correct },
 }));
-vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
+vi.mock('$lib/stores/ui.svelte', () => ({
+	showToast: mocks.toast,
+	dismissToast: mocks.dismiss,
+}));
+vi.mock('$lib/api/entities', () => ({
+	entities: { get: vi.fn(), holdersOf: mocks.holdersOf },
+}));
+vi.mock('$lib/api/barcode', () => ({
+	barcode: { items: async () => ({ items: [] }), lookup: mocks.lookup },
+}));
 vi.mock('$lib/stores/tags.svelte', () => ({
 	tagStore: { tags: [{ id: 't1', name: 'Pens' }], fetchTags: mocks.fetchTags },
 }));
@@ -70,6 +82,9 @@ beforeEach(() => {
 	mocks.correct.mockReset();
 	mocks.fetchTags.mockReset().mockResolvedValue([{ id: 't1', name: 'Pens' }]);
 	mocks.toast.mockReset();
+	mocks.dismiss.mockReset();
+	mocks.holdersOf.mockReset().mockResolvedValue({ holders: [] });
+	mocks.lookup.mockReset().mockRejectedValue(new Error('offline'));
 });
 
 describe('CardFormSession: opening', () => {
@@ -202,12 +217,80 @@ describe('CardFormSession: several things', () => {
 });
 
 describe('CardFormSession: leaving', () => {
-	it('will not finish without a name', async () => {
+	it('keeps the edits of a card without a name too', async () => {
 		const { session, commits } = setup({}, makeCard(''));
 		await session.open();
-		expect(session.blocker).toBe('Name needed');
-		expect(await session.finish()).toBe(false);
-		expect(commits).toEqual([]);
+		session.form.type('description', 'brass');
+		await session.finish();
+		const form = commits.at(-1)?.form as FormSnapshot;
+		expect(form.fields.name.value).toBe('');
+		expect(form.fields.description.value).toBe('brass');
+	});
+
+	it('left before its photos were read, the card keeps them', async () => {
+		const { session, commits } = setup();
+		void session.open();
+		await session.finish();
+		session.close();
+		await tick();
+		expect(commits.some((c) => c.photoIds)).toBe(false);
+	});
+
+	it('a photo reading and a note still running stop: the card stays as it was left', async () => {
+		let answer: (v: unknown) => void = () => {};
+		mocks.correct.mockImplementation(() => new Promise((r) => (answer = r)));
+		const { session, commits, splits } = setup();
+		await session.open();
+		session.watch();
+		session.form.aiNote = 'two cables';
+		const telling = session.tellAi();
+		await vi.waitFor(() => expect(mocks.correct).toHaveBeenCalled());
+		await session.finish();
+		session.close();
+		const before = commits.length;
+		answer({ items: [{ name: 'Cable A' }, { name: 'Cable B' }], message: '' });
+		expect(await telling).toBe('cancelled');
+		expect(splits).toEqual([]);
+		expect(commits).toHaveLength(before);
+	});
+
+	it('a split still being made when the card is left does not happen', async () => {
+		mocks.correct.mockResolvedValue({
+			items: [{ name: 'Cable A' }, { name: 'Cable B' }],
+			message: '',
+		});
+		let tags: (v: unknown) => void = () => {};
+		mocks.fetchTags.mockImplementation(() => new Promise((r) => (tags = r)));
+		const { session, splits } = setup();
+		await session.open();
+		session.form.aiNote = 'two cables';
+		const telling = session.tellAi();
+		await vi.waitFor(() => expect(mocks.fetchTags).toHaveBeenCalled());
+		session.close();
+		mocks.fetchTags.mockResolvedValue([]);
+		tags([]);
+		await telling;
+		expect(splits).toEqual([]);
+		expect(session.gone).toBe(false);
+	});
+
+	it('a scan still being read when the card is left is refused, and its Undo toast goes', async () => {
+		let holders: (v: unknown) => void = () => {};
+		mocks.holdersOf.mockImplementationOnce(() => new Promise((r) => (holders = r)));
+		mocks.toast.mockReturnValue(7);
+		const { session } = setup();
+		await session.open();
+		await session.onCode({ kind: 'barcode', gtin: '4006381333931' } as never);
+		await session.onCode({ kind: 'barcode', gtin: '5449000000996' } as never);
+		expect(mocks.toast.mock.calls.at(-1)![3].action.label).toBe('Undo');
+		const scanned = session.onCode({ kind: 'asset', assetId: '000-005' } as never);
+		await vi.waitFor(() => expect(mocks.holdersOf).toHaveBeenCalled());
+		session.close();
+		expect(mocks.dismiss).toHaveBeenCalledWith(7);
+		holders({ holders: [] });
+		expect(await scanned).toBe(false);
+		expect(session.form.field('assetTag').value).toBe('');
+		expect(mocks.toast).toHaveBeenLastCalledWith(expect.stringMatching(/scan again/), 'warning');
 	});
 
 	it('a failed photo save is told once and never wedges the next ones', async () => {
@@ -235,7 +318,7 @@ describe('CardFormSession: leaving', () => {
 		flushSync();
 		await tick();
 		await tick();
-		expect(await session.finish()).toBe(true);
+		await session.finish();
 		const last = commits.findLast((c) => c.photoIds)?.photoIds ?? [];
 		expect(last.every((id) => !!id)).toBe(true);
 		expect(last.length).toBeGreaterThanOrEqual(3);
@@ -247,137 +330,147 @@ describe('CardFormSession: leaving', () => {
 		await session.open();
 		const stop = session.watch();
 		session.photos.add([file('close.jpg')]);
-		expect(await session.finish()).toBe(true);
+		await session.finish();
 		expect(commits.some((c) => c.form)).toBe(true);
 		expect(commits.findLast((c) => c.photoIds)?.photoIds).toEqual(['a', 'b', 'new0']);
 		stop();
 	});
 });
 
-const transform = {
-	scale: 1.5,
-	rotation: 0,
-	offsetX: 3,
-	offsetY: 4,
-	sourceImageIndex: 0,
-	dataUrl: 'data:x',
+const edit = {
+	rotation: { quarterTurns: 1, straighten: 2.5 },
+	crop: { x: 10, y: 20, width: 100, height: 200 },
 };
 
-describe('CardFormSession: Crop', () => {
-	const several = (extra: Partial<CardFormDeps> = {}) =>
-		setup(
-			{ kind: 'several', shelfPhotoId: 'shelf', ...extra },
-			makeCard('Hinge', ['shelf', 'close'])
-		);
-
-	it('is offered on a several-things card only', async () => {
-		expect(setup().session.canCrop).toBe(false);
-		expect(several().session.canCrop).toBe(true);
-	});
-
-	it('puts the crop where the shelf photo was as the primary, and keeps the tile photo', async () => {
-		const { session, commits, removed } = several({
-			photos: {
-				load: async () => blob(),
-				add: async () => 'crop1',
-				remove: async (ids) => void removed.push(ids),
-				owns: (id) => id !== 'shelf',
+describe('CardFormSession: the remembered crop', () => {
+	/** Photos kept by id, so a test can tell which one came back. */
+	function several(card = makeCard('Hinge', ['shelf', 'close'])) {
+		const removed: string[] = [];
+		let made = 0;
+		const base = setup(
+			{
+				kind: 'several',
+				shelfPhotoId: 'shelf',
+				photos: {
+					load: async (id) => new Blob([id], { type: 'image/jpeg' }),
+					add: async () => `crop${++made}`,
+					remove: async (ids) => void removed.push(...ids),
+					owns: (id) => id.startsWith('crop'),
+				},
 			},
-		});
-		await session.open();
-		const stop = session.watch();
-		session.applyCrop(file('crop.jpg'), transform);
+			card
+		);
+		return { ...base, removed };
+	}
+	const stored = (commits: { photoIds?: string[]; crop?: unknown }[]) => ({
+		photoIds: commits.findLast((c) => c.photoIds)?.photoIds,
+		crop: commits.findLast((c) => 'crop' in c)?.crop,
+	});
+	async function settled() {
 		flushSync();
 		await tick();
 		await tick();
-		expect(commits.findLast((c) => c.photoIds)?.photoIds).toEqual(['crop1', 'close']);
-		expect(commits.findLast((c) => c.crop)?.crop).toEqual({
-			originalId: 'shelf',
-			photoId: 'crop1',
-			transform: { scale: 1.5, rotation: 0, offsetX: 3, offsetY: 4, sourceImageIndex: 0 },
+	}
+
+	it('is there on a several-things card only', () => {
+		expect(setup().session.crops).toBeNull();
+		expect(several().session.crops).not.toBeNull();
+	});
+
+	it('a crop of the shelf photo takes its place, is stored with its edit, and keeps the tile photo', async () => {
+		const { session, commits, removed } = several();
+		await session.open();
+		const stop = session.watch();
+		const [shelf] = session.photos.items;
+		expect(await session.crops!.source(shelf)).toEqual({ file: shelf.file, edit: null });
+		session.crops!.save(shelf, file('crop.jpg'), edit);
+		await settled();
+		expect(stored(commits)).toEqual({
+			photoIds: ['crop1', 'close'],
+			crop: { originalId: 'shelf', photoId: 'crop1', edit },
 		});
-		expect(session.cropped).toBe(true);
+		expect(session.crops!.isCrop(session.photos.items[0])).toBe(true);
 		expect(removed).toEqual([]);
 		stop();
 	});
 
-	it('Use whole photo puts the shelf photo back and drops only the crop', async () => {
-		const removed: string[][] = [];
-		const card = makeCard('Hinge', ['crop1', 'close']);
-		card.crop = {
-			originalId: 'shelf',
-			photoId: 'crop1',
-			transform: { scale: 1, rotation: 0, offsetX: 0, offsetY: 0, sourceImageIndex: 0 },
-		};
-		const { session, commits } = setup(
-			{
-				kind: 'several',
-				shelfPhotoId: 'shelf',
-				photos: {
-					load: async () => blob(),
-					add: async () => 'new0',
-					remove: async (ids) => void removed.push(ids),
-					owns: (id) => id === 'crop1',
-				},
-			},
-			card
-		);
+	it('any other photo is cropped without being remembered', async () => {
+		const { session, commits } = several();
 		await session.open();
 		const stop = session.watch();
-		expect(session.cropped).toBe(true);
-		await session.useWholePhoto();
-		flushSync();
-		await tick();
-		await tick();
-		expect(commits.findLast((c) => c.photoIds)?.photoIds).toEqual(['shelf', 'close']);
-		expect(commits.some((c) => c.crop === null)).toBe(true);
-		expect(removed).toEqual([['crop1']]);
-		expect(session.cropped).toBe(false);
+		const close = session.photos.items[1];
+		session.crops!.save(close, file('edited.jpg'), edit);
+		await settled();
+		expect(stored(commits)).toEqual({ photoIds: ['shelf', 'crop1'], crop: undefined });
+		expect(session.crops!.isCrop(session.photos.items[1])).toBe(false);
 		stop();
 	});
 
-	it('Crop & rotate on the crop keeps it a crop: Use whole photo still puts the shelf photo back', async () => {
-		const removed: string[][] = [];
-		const card = makeCard('Hinge', ['crop1', 'close']);
-		card.crop = {
-			originalId: 'shelf',
-			photoId: 'crop1',
-			transform: { scale: 1, rotation: 0, offsetX: 0, offsetY: 0, sourceImageIndex: 0 },
-		};
-		const { session, commits } = setup(
-			{
-				kind: 'several',
-				shelfPhotoId: 'shelf',
-				photos: {
-					load: async () => blob(),
-					add: async () => 'edited1',
-					remove: async (ids) => void removed.push(ids),
-					owns: (id) => id !== 'shelf' && id !== 'close',
-				},
-			},
-			card
-		);
+	it('a stored crop reopens on the whole shelf photo at the last edit; cropping again replaces it', async () => {
+		const card = makeCard('Hinge', ['crop0', 'close']);
+		card.crop = { originalId: 'shelf', photoId: 'crop0', edit };
+		const { session, commits, removed } = several(card);
 		await session.open();
 		const stop = session.watch();
-		// What PhotosField does when the Crop & rotate editor saves.
-		session.photos.replace(session.photos.items[0].id, file('crop-edited.jpg'));
-		flushSync();
-		await tick();
-		await tick();
-		expect(commits.findLast((c) => c.photoIds)?.photoIds).toEqual(['edited1', 'close']);
-		expect(commits.some((c) => c.crop === null)).toBe(false);
-		expect(commits.findLast((c) => c.crop)?.crop).toMatchObject({
-			originalId: 'shelf',
-			photoId: 'edited1',
+		const [crop] = session.photos.items;
+		const source = await session.crops!.source(crop);
+		expect(await source!.file.text()).toBe('shelf');
+		expect(source!.edit).toEqual(edit);
+		const again = { ...edit, crop: { ...edit.crop, width: 50 } };
+		session.crops!.save(crop, file('crop.jpg'), again);
+		await settled();
+		expect(stored(commits)).toEqual({
+			photoIds: ['crop1', 'close'],
+			crop: { originalId: 'shelf', photoId: 'crop1', edit: again },
 		});
-		expect(session.cropped).toBe(true);
-		await session.useWholePhoto();
-		flushSync();
-		await tick();
-		await tick();
-		expect(commits.findLast((c) => c.photoIds)?.photoIds).toEqual(['shelf', 'close']);
-		expect(session.cropped).toBe(false);
-		expect(removed.flat()).toEqual(['crop1', 'edited1']);
+		expect(removed).toEqual(['crop0']);
+		stop();
+	});
+
+	it('Use whole photo puts the shelf photo back and drops only the crop', async () => {
+		const card = makeCard('Hinge', ['crop0', 'close']);
+		card.crop = { originalId: 'shelf', photoId: 'crop0', edit };
+		const { session, commits, removed } = several(card);
+		await session.open();
+		const stop = session.watch();
+		const id = await session.crops!.useWhole(session.photos.items[0]);
+		await settled();
+		expect(session.photos.items[0].id).toBe(id);
+		expect(stored(commits)).toEqual({ photoIds: ['shelf', 'close'], crop: null });
+		expect(removed).toEqual(['crop0']);
+		expect(session.crops!.isCrop(session.photos.items[0])).toBe(false);
+		stop();
+	});
+
+	it('an old square crop still shows, reopens on the whole photo and can be undone', async () => {
+		const card = makeCard('Hinge', ['crop0', 'close']);
+		// As stored before #207.
+		const transform = { scale: 1.5, rotation: 30, offsetX: 3, offsetY: 4, sourceImageIndex: 0 };
+		card.crop = { originalId: 'shelf', photoId: 'crop0', transform } as ShelfCardRecord['crop'];
+		const { session, commits } = several(card);
+		await session.open();
+		const stop = session.watch();
+		const [crop] = session.photos.items;
+		expect(await crop.file.text()).toBe('crop0');
+		expect(session.crops!.isCrop(crop)).toBe(true);
+		const source = await session.crops!.source(crop);
+		expect(await source!.file.text()).toBe('shelf');
+		expect(source!.edit).toBeNull();
+		await session.crops!.useWhole(crop);
+		await settled();
+		expect(stored(commits)).toEqual({ photoIds: ['shelf', 'close'], crop: null });
+		stop();
+	});
+
+	it('removing the crop photo forgets the crop', async () => {
+		const card = makeCard('Hinge', ['crop0', 'close']);
+		card.crop = { originalId: 'shelf', photoId: 'crop0', edit };
+		const { session, commits } = several(card);
+		await session.open();
+		const stop = session.watch();
+		session.photos.remove(session.photos.items[0].id);
+		await settled();
+		expect(stored(commits)).toEqual({ photoIds: ['close'], crop: null });
 		stop();
 	});
 });
@@ -455,7 +548,51 @@ describe('CardFormSession: Tell the AI', () => {
 		expect(splits[0].map((c) => c.form.aiNote ?? '')).toEqual(['', '']);
 		expect(splits[0].every((c) => c.photoIds.join() === 'a,b')).toBe(true);
 		expect(commits.some((c) => c.form)).toBe(false);
-		expect(await session.finish()).toBe(true);
+		await session.finish();
+	});
+
+	it('names Tags and custom fields among the changes, each only when it changed', async () => {
+		const custom = (value: string) =>
+			answer({ name: null, description: null, custom_fields: { Colour: value, Size: 'M' } });
+		mocks.correct.mockResolvedValueOnce({ items: [custom('Red')], message: '' });
+		const { session, commits } = setup();
+		await session.open();
+		session.form.aiNote = 'x';
+		await session.tellAi();
+		expect(session.ai.statusText).toBe('Changed: Tags, Colour, Size');
+		mocks.correct.mockResolvedValueOnce({ items: [custom('Blue')], message: '' });
+		await session.tellAi();
+		expect(session.ai.statusText).toBe('Changed: Colour');
+		expect(commits.at(-1)).toMatchObject({ customFields: { Colour: 'Blue', Size: 'M' } });
+		mocks.correct.mockResolvedValueOnce({ items: [custom('Blue')], message: '' });
+		await session.tellAi();
+		expect(session.ai.statusText).toBe('Nothing changed');
+	});
+
+	it('Cancel keeps the card as it was, and Retry after a failure sends the note again', async () => {
+		mocks.correct.mockImplementationOnce(
+			(_f, _i, _n, o: { signal: AbortSignal }) =>
+				new Promise((_resolve, reject) =>
+					o.signal.addEventListener('abort', () => reject(new DOMException('x', 'AbortError')))
+				)
+		);
+		const { session, commits } = setup();
+		await session.open();
+		session.form.aiNote = 'x';
+		const telling = session.tellAi();
+		await vi.waitFor(() => expect(mocks.correct).toHaveBeenCalled());
+		session.ai.cancel();
+		expect(await telling).toBe('cancelled');
+		expect(session.form.field('name').value).toBe('Stabilo');
+		expect(commits).toEqual([]);
+		mocks.correct.mockRejectedValueOnce(new Error('down'));
+		await session.tellAi();
+		mocks.correct.mockResolvedValueOnce({
+			items: [answer({ custom_fields: { Colour: 'Red' } })],
+			message: '',
+		});
+		expect(await session.ai.retry()).toBe('applied');
+		expect(commits.at(-1)).toMatchObject({ customFields: { Colour: 'Red' } });
 	});
 
 	it('leaves the form alone when the call fails', async () => {

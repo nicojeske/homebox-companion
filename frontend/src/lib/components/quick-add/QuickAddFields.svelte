@@ -1,7 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { MORE_FIELDS } from '$lib/workflows/quickAddForm.svelte';
+	import { showToast } from '$lib/stores/ui.svelte';
 	import type { FieldsSession } from './fieldsSession';
+	import AiStatus from './AiStatus.svelte';
 	import LookupCard from './LookupCard.svelte';
 	import AssetTagField from './AssetTagField.svelte';
 	import LocationField from './LocationField.svelte';
@@ -16,22 +18,35 @@
 	 * the photo column with the AI status, the Lookup card and the ruled field card with its
 	 * More fold. Phone: one column. From 1024px, DESIGN.md's Cabinet panes: photos left, form
 	 * right. What differs between hosts is outside: the save bar, banners and sheets (Quick-add's
-	 * view), or Done (the card sheet). `footer` renders under the field card, `photoActions` under the photos.
+	 * view), or Done (the card sheet). `footer` renders under the field card.
 	 * Tell the AI sits under the AI status once there is a photo; `ontold` hears what it did.
 	 */
 	let {
 		session,
 		footer,
-		photoActions,
 		ontold,
 	}: {
 		session: FieldsSession;
 		footer?: Snippet;
-		photoActions?: Snippet;
 		ontold?: (result: TellResult) => void;
 	} = $props();
 
 	const form = $derived(session.form);
+
+	/** Tell the AI is done, asked from its box or by Retry: the toast says it wherever you scrolled. */
+	function told(result: TellResult): void {
+		const { status, statusText } = session.ai;
+		if (result === 'applied') showToast(statusText ?? 'Nothing changed', 'success');
+		else if (result === 'nothing') showToast('The AI had nothing to change', 'info');
+		else if (result === 'failed')
+			showToast((status === 'unavailable' && statusText) || "Couldn't reach the AI", 'error');
+		ontold?.(result);
+	}
+
+	async function retry(): Promise<void> {
+		const result = await session.ai.retry();
+		if (result) told(result);
+	}
 
 	const NUMERIC: Partial<Record<(typeof MORE_FIELDS)[number], 'numeric' | 'decimal'>> = {
 		price: 'decimal',
@@ -43,19 +58,10 @@
 	class="grid grid-cols-1 items-start gap-section lg:grid-cols-[minmax(320px,440px)_minmax(0,1fr)]"
 >
 	<div class="flex min-w-0 flex-col gap-sm">
-		<PhotosField photos={session.photos} />
-		{@render photoActions?.()}
-		{#if session.ai.statusText}
-			<p
-				role="status"
-				data-testid="ai-status"
-				class="text-label {session.ai.status === 'unavailable' ? 'text-ink-faded' : 'text-ink'}"
-			>
-				{session.ai.statusText}
-			</p>
-		{/if}
+		<PhotosField photos={session.photos} crops={session.crops} />
+		<AiStatus ai={session.ai} onretry={() => void retry()} />
 		{#if session.photos.items.length > 0}
-			<TellAi {session} {ontold} />
+			<TellAi {session} ontold={told} />
 		{/if}
 	</div>
 
@@ -70,7 +76,7 @@
 		<div
 			class="grid grid-cols-1 rounded-card border border-card-edge bg-card-stock px-lg pb-sm lg:grid-cols-2 lg:gap-x-section"
 		>
-			<QuickField {form} name="name" wide />
+			<QuickField {form} name="name" grow placeholder="What is it?" wide />
 			<LocationField {form} />
 			<AssetTagField add={session} />
 			<QuickField {form} name="quantity" inputmode="numeric" />

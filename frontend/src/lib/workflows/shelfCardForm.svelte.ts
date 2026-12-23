@@ -6,25 +6,32 @@
  * open. Photo AI is Quick-add's (`QuickAddAi`) over the card's photos; a several-things card
  * sends its current name and description along as context.
  *
- * Crop (a several-things card: the crop replaces the shelf photo as the card's primary, Use
- * whole photo puts it back) and Tell the AI (`tellAi`: `/correct` with the card's photos, fields
- * and note; one answer fills or replaces the fields not typed, several split the card)
- * work on `photos` and `form` (#174).
+ * Crop & rotate on a several-things card's shelf photo is remembered (`crops`, #207: the copy
+ * stands for it, reopening starts from the last crop, Use whole photo puts it back). Tell the AI
+ * (`tellAi`, #174) is `/correct` with the card's photos, fields and note; one answer fills or
+ * replaces the fields not typed, several split the card.
  *
- * `scan` is what Review hands the codes to while the form is open; `printTag` reserves a number
+ * `onCode` is what Review hands the codes to while the form is open; `printTag` reserves a number
  * that shows on the card and is written at Submit all.
+ *
+ * Leaving is `finish` (wait for Tags and photos, store) then `close`: whatever still runs for the
+ * card stops there, so nothing lands late, on this card or on the next one opened.
  */
 import { entities } from '$lib/api/entities';
-import type { FieldsSession } from '$lib/components/quick-add/fieldsSession';
+import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
+import type { FieldsSession, PhotoCrops } from '$lib/components/quick-add/fieldsSession';
 import { splitCards, replaceCard } from '$lib/shelf/cardSplit';
 import type { ShelfCardCrop, ShelfCardRecord, ShelfPlace } from '$lib/services/shelfSessionStore';
-import type { ThumbnailTransform } from '$lib/types';
-import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
+import { UNDO_TOAST_MS, notify } from '$lib/services/undoableToast';
+import type { TaskOutcome } from '$lib/scan/router.svelte';
 import { locationStore } from '$lib/stores/locations.svelte';
-import { showToast } from '$lib/stores/ui.svelte';
+import { dismissToast, showToast } from '$lib/stores/ui.svelte';
 import { createLogger } from '$lib/utils/logger';
+import { revokeObjectUrl } from '$lib/utils/objectUrl';
+import type { ScannedCode } from '$lib/utils/scanCode';
 import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
+import { readNextTag } from '$lib/scan/lookup';
 import { printerSettings } from './printerSettings.svelte';
 import { QuickAddAi, filledCustomFields, offerAiTags, type TellResult } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
@@ -56,7 +63,7 @@ export interface CardFormDeps {
 		/** The card added this one (it is no tile's photo). */
 		owns(id: string): boolean;
 	};
-	/** The tile's shelf photo of a several-things card: what Crop works on; null on a one-thing card. */
+	/** The tile's shelf photo of a several-things card: what a remembered crop is of; null on a one-thing card. */
 	shelfPhotoId?: string | null;
 	/** Write part of the card back to the session (`crop: null` clears the crop). */
 	commit(patch: {
@@ -69,15 +76,6 @@ export interface CardFormDeps {
 	split?(cards: ShelfCardRecord[]): void;
 }
 
-function notify(message: string, undo?: () => void): void {
-	showToast(
-		message,
-		'success',
-		UNDO_TOAST_MS,
-		undo ? { action: { label: 'Undo', run: undo } } : undefined
-	);
-}
-
 export class CardFormSession implements FieldsSession {
 	readonly form = new QuickAddForm();
 	readonly photos = new QuickAddPhotos();
@@ -85,32 +83,30 @@ export class CardFormSession implements FieldsSession {
 		this.form,
 		// The card's duplicate line re-reads on a barcode change (shelfDuplicates), not from here.
 		() => {},
-		(message, undo) => notify(message, undo)
+		(message, undo) => this.notify(message, undo)
 	);
 	readonly ai = new QuickAddAi(this.form, this.photos, {
-		onAnswer: (item) => offerAiTags(this.form, item),
+		onAnswer: (item, signal) => offerAiTags(this.form, item, signal),
 		context: () => this.aiContext(),
 	});
 	readonly assetTag = new QuickAddAssetTag(this.form, {
 		holdersOf: (id) => entities.holdersOf(id),
-		nextTag: async () => {
-			await printerSettings.ensureLoaded();
-			return printerSettings.state?.next_tag_number ?? null;
-		},
-		notify: (message, undo) => notify(message, undo),
+		nextTag: readNextTag,
+		notify: (message, undo) => this.notify(message, undo),
 	});
-	/** What a scanned code does to the open form (#175 registers it as the scan task). */
-	readonly scan = new QuickAddScan(this.form, this.barcode, {
+	private readonly scan = new QuickAddScan(this.form, this.barcode, {
 		assetTag: this.assetTag,
 		lookups: { get: (id) => entities.get(id), holdersOf: (id) => entities.holdersOf(id) },
 		pathOf: (id) => locationStore.pathOf(id),
-		notify: (message, undo) => notify(message, undo),
+		notify: (message, undo) => this.notify(message, undo),
+		show: (result) => cameraResult.show(result),
 	});
 	/** Print tag (#179), Quick-add's: reserves a pair, the number shows on the card, written at Submit all. */
 	readonly printTag = new QuickAddPrintTag(this.form, {
 		reserve: (count) => printerSettings.reserve(count),
 		print: (pairs, options) => tagPrint.print(pairs, options),
 		reprintLastAction: () => tagPrint.reprintLastAction(),
+		printed: () => this.assetTag.clearNotice(),
 		notify: (message, action) => showToast(message, 'success', UNDO_TOAST_MS, { action }),
 	});
 
@@ -125,14 +121,23 @@ export class CardFormSession implements FieldsSession {
 	private committed: string[];
 	private syncRun = 0;
 	private syncing: Promise<void> = Promise.resolve();
-	private _crop = $state<ShelfCardCrop | null>(null);
+	private _crop = $state.raw<ShelfCardCrop | null>(null);
+	/** The crop the card holds in the session now. */
+	private committedCrop: ShelfCardCrop | null;
 	/** The photo on the form that is the crop. */
-	private cropFile: File | null = null;
+	private cropFile = $state.raw<File | null>(null);
 	private _gone = false;
+	private closed = false;
+	private stopWatching: (() => void) | null = null;
+	/** The newest toast whose Undo puts this form back. */
+	private undoToast: number | undefined;
+	/** The card's custom field values as they are now (`deps.card` is how it was opened). */
+	private custom: Record<string, string>;
 
 	constructor(private readonly deps: CardFormDeps) {
+		this.custom = { ...deps.card.customFields };
 		this.committed = [...deps.card.photoIds];
-		this._crop = deps.card.crop ? { ...deps.card.crop } : null;
+		this.committedCrop = this._crop = deps.card.crop ?? null;
 	}
 
 	/** The card's form and photos are loaded: the sheet can show. */
@@ -140,9 +145,15 @@ export class CardFormSession implements FieldsSession {
 		return this._ready;
 	}
 
-	/** Why the form cannot be left yet; '' when it can. Location always has a value (`watch`). */
-	get blocker(): string {
-		return this.form.field('name').value.trim() === '' ? 'Name needed' : '';
+	/** Tell the AI split the card: it is no longer on the list. */
+	get gone(): boolean {
+		return this._gone;
+	}
+
+	/** Open and keep the card in step, unless it is left before its photos are read. */
+	async start(): Promise<void> {
+		await this.open();
+		if (!this.closed) this.watch();
 	}
 
 	/** Put the stored card into the form and read its photos. Resolves when it can show. */
@@ -200,25 +211,56 @@ export class CardFormSession implements FieldsSession {
 				untrack(() => void this.syncPhotos());
 			});
 		});
-		return () => {
+		return (this.stopWatching = () => {
 			stop();
 			stopAi();
-		};
+		});
+	}
+
+	private notify(message: string, undo?: () => void): void {
+		if (this.closed) return;
+		const id = notify(message, undo);
+		if (undo) this.undoToast = id;
+	}
+
+	/** A code scanned while the form is open. */
+	async onCode(code: ScannedCode): Promise<TaskOutcome> {
+		const found = await this.scan.classify(code);
+		if (this.closed) {
+			tellScan('That card is closed: scan again', 'warning');
+			return false;
+		}
+		return this.scan.apply(found);
 	}
 
 	/**
-	 * Done: wait for the tag picker and the photos in flight, store the form. False while the
-	 * name is missing (the sheet stays open).
+	 * Before leaving: wait for the tag picker and the photos in flight, store the form. A name is
+	 * not needed; without one the card needs a look on the list.
 	 */
-	async finish(): Promise<boolean> {
-		// A card Tell the AI split is gone from the list: nothing to store, nothing to hold back.
-		if (this._gone) return true;
-		if (this.blocker) return false;
+	async finish(): Promise<void> {
+		// A card Tell the AI split is gone from the list: nothing to store.
+		if (this._gone) return;
 		await this.form.whenTagsSettled(TAGS_WAIT_MS);
 		this.keepLocation();
 		this.deps.commit({ form: this.form.snapshot() });
-		await this.syncPhotos();
-		return true;
+		// Left while its photos were still being read: the card has them, the form does not.
+		if (this._ready) await this.syncPhotos();
+	}
+
+	/** The form is left (after `finish`): everything still running for it stops. */
+	close(): void {
+		if (this.closed) return;
+		// What changed since `finish` stored it.
+		if (!this._gone) this.deps.commit({ form: this.form.snapshot() });
+		this.closed = true;
+		this.stopWatching?.();
+		this.ai.cancel();
+		this.barcode.cancel();
+		this.assetTag.cancel();
+		this.printTag.cancel();
+		// Its Undo would put back a form that is no longer the card's.
+		if (this.undoToast !== undefined) dismissToast(this.undoToast);
+		for (const { file } of this.photos.items) revokeObjectUrl(file);
 	}
 
 	/** Context for the AI on a several-things card: which of the things in the photos it is about. */
@@ -252,57 +294,79 @@ export class CardFormSession implements FieldsSession {
 		// A newer change follows: it stores the state that counts.
 		if (run !== this.syncRun) return;
 		const ids = files.flatMap((file) => this.ids.get(file) ?? []);
-		const crop = this.settleCrop(files);
+		const crop = this.cropChange(files);
 		const same =
 			ids.length === this.committed.length && ids.every((id, i) => id === this.committed[i]);
-		if (same && !crop) return;
+		if (same && !('crop' in crop)) return;
 		const dropped = this.committed.filter((id) => !ids.includes(id) && this.deps.photos.owns(id));
 		this.committed = ids;
-		this.deps.commit({ photoIds: ids, ...(crop ? { crop: crop.value } : {}) });
+		this.deps.commit({ photoIds: ids, ...crop });
 		if (dropped.length > 0) await this.deps.photos.remove(dropped).catch(() => {});
 	}
 
 	/**
 	 * Keep the crop record in step with the photos: it learns the cropped photo's id once the
-	 * session stored it, follows it through Crop & rotate (the edited copy is still the crop, so
-	 * Use whole photo still restores the shelf photo) and goes when that photo was removed.
-	 * Returns the change to commit.
+	 * session stored it and goes when that photo was removed. Returns the change to commit.
 	 */
-	private settleCrop(files: File[]): { value: ShelfCardCrop | null } | null {
-		const crop = this._crop;
-		if (!crop) return null;
-		const from = this.cropFile;
-		if (from && !files.includes(from))
-			this.cropFile = files.find((f) => this.photos.isReplacementOf(f, from)) ?? null;
-		if (!this.cropFile || !files.includes(this.cropFile)) {
-			this._crop = null;
-			this.cropFile = null;
-			return { value: null };
-		}
-		const photoId = this.ids.get(this.cropFile) ?? null;
-		if (photoId === crop.photoId) return null;
-		this._crop = { ...crop, photoId };
-		return { value: this._crop };
+	private cropChange(files: File[]): { crop?: ShelfCardCrop | null } {
+		if (this._crop && !(this.cropFile && files.includes(this.cropFile))) this.forgetCrop();
+		const photoId = this.cropFile ? this.ids.get(this.cropFile) : undefined;
+		if (this._crop && photoId && photoId !== this._crop.photoId)
+			this._crop = { ...this._crop, photoId };
+		if (this._crop === this.committedCrop) return {};
+		this.committedCrop = this._crop;
+		return { crop: this._crop };
 	}
 
-	/** The card is a several-things card and so has a shelf photo to crop. */
-	get canCrop(): boolean {
-		return this.deps.kind === 'several' && !!this.deps.shelfPhotoId;
+	private forgetCrop(): void {
+		this._crop = null;
+		this.cropFile = null;
 	}
 
-	/** The photo on the form is a crop: Use whole photo shows. */
-	get cropped(): boolean {
-		return this._crop !== null && this.cropFile !== null;
+	/**
+	 * The remembered crop of a several-things card's shelf photo (`PhotoCrops`); null on a
+	 * one-thing card. Any other photo of the card is cropped like Quick-add's.
+	 */
+	get crops(): PhotoCrops | null {
+		return this.deps.kind === 'several' && this.deps.shelfPhotoId ? this.shelfCrops : null;
 	}
 
-	/** Where the editor reopens: the last crop's handles. */
-	get cropTransform(): ThumbnailTransform | undefined {
-		return this._crop ? { ...this._crop.transform, dataUrl: null } : undefined;
-	}
+	private readonly shelfCrops: PhotoCrops = {
+		isCrop: (photo) => this._crop !== null && photo.file === this.cropFile,
+		source: async (photo) => {
+			if (!this.shelfCrops.isCrop(photo)) return { file: photo.file, edit: null };
+			const edit = this._crop?.edit ?? null;
+			const file = await this.wholePhoto();
+			return file && { file, edit };
+		},
+		save: (photo, file, edit) => {
+			const isShelfPhoto = this.ids.get(photo.file) === this.deps.shelfPhotoId;
+			const originalId = this.shelfCrops.isCrop(photo)
+				? this._crop?.originalId
+				: isShelfPhoto
+					? this.deps.shelfPhotoId
+					: null;
+			const id = this.photos.replace(photo.id, file);
+			if (id && originalId) {
+				this.cropFile = file;
+				this._crop = { originalId, photoId: null, edit };
+			}
+			void this.syncPhotos();
+			return id;
+		},
+		useWhole: async (photo) => {
+			const whole = await this.wholePhoto();
+			if (!whole || !this.shelfCrops.isCrop(photo)) return null;
+			const id = this.photos.replace(photo.id, whole);
+			if (id) this.forgetCrop();
+			void this.syncPhotos();
+			return id;
+		},
+	};
 
-	/** The whole shelf photo, what the crop editor works on. */
-	async shelfPhoto(): Promise<File | null> {
-		const id = this.deps.shelfPhotoId;
+	/** The shelf photo the crop was made from. */
+	private async wholePhoto(): Promise<File | null> {
+		const id = this._crop?.originalId;
 		const blob = id ? await this.deps.photos.load(id) : null;
 		if (!id || !blob) return null;
 		const file = new File([blob], `${id}.jpg`, { type: blob.type || 'image/jpeg' });
@@ -310,63 +374,29 @@ export class CardFormSession implements FieldsSession {
 		return file;
 	}
 
-	/** The photo standing for the shelf photo on the form: the crop, or the shelf photo itself. */
-	private shelfSlot() {
-		const crop = this.cropFile;
-		const id = this.deps.shelfPhotoId;
-		return this.photos.items.find((p) => (crop ? p.file === crop : this.ids.get(p.file) === id));
-	}
-
-	/** Crop saved: the cropped photo replaces the shelf photo and is the card's primary. */
-	applyCrop(file: File, transform: ThumbnailTransform): void {
-		const originalId = this.deps.shelfPhotoId;
-		if (!originalId) return;
-		const slot = this.shelfSlot();
-		if (slot) this.photos.replace(slot.id, file);
-		else this.photos.add([file]);
-		const added = this.photos.items.find((p) => p.file === file);
-		if (added) this.photos.makePrimary(added.id);
-		this.cropFile = file;
-		const { scale, rotation, offsetX, offsetY, sourceImageIndex } = transform;
-		this._crop = {
-			originalId,
-			photoId: null,
-			transform: { scale, rotation, offsetX, offsetY, sourceImageIndex },
-		};
-		void this.syncPhotos();
-	}
-
-	/** Use whole photo: the shelf photo stands where the crop was. */
-	async useWholePhoto(): Promise<void> {
-		const original = await this.shelfPhoto();
-		const slot = this.shelfSlot();
-		if (!original || !slot || !this._crop) return;
-		this.photos.replace(slot.id, original);
-		this.cropFile = null;
-		this._crop = null;
-		this.deps.commit({ crop: null });
-		void this.syncPhotos();
-	}
-
 	/**
 	 * Tell the AI (#174): `/correct` with the card's photos, fields and note. One item in the
 	 * answer fills or replaces every field not typed (typed ones get pills), and its custom field
 	 * values go on the card; several replace the card in the list by as many, each with the same
-	 * photos (and an empty note). 'failed' leaves everything as it was.
+	 * photos (and an empty note). 'failed' and 'cancelled' leave everything as it was.
 	 */
 	tellAi(): Promise<TellResult> {
 		return this.ai.tell({
 			before: () => this.syncPhotos(),
 			applied: (item) => {
 				const custom = filledCustomFields(item);
-				if (Object.keys(custom).length > 0) {
-					this.deps.commit({ customFields: { ...this.deps.card.customFields, ...custom } });
+				const changed = Object.keys(custom).filter((name) => custom[name] !== this.custom[name]);
+				if (changed.length > 0) {
+					this.custom = { ...this.custom, ...custom };
+					this.deps.commit({ customFields: this.custom });
 				}
+				return changed;
 			},
 			several: async (items) => {
 				const split = this.deps.split;
 				if (!split) return;
 				const cards = await splitCards(this.storedCard(), items);
+				if (this.closed) return;
 				this._gone = true;
 				split(cards);
 			},

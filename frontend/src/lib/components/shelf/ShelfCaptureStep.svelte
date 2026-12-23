@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Camera, Check, Ellipsis, Images, MapPin, Plus, Search, X } from 'lucide-svelte';
+	import { ArrowRight, Camera, Images, MapPin, Search, X } from 'lucide-svelte';
 	import { getConfig } from '$lib/api/settings';
+	import BottomBar from '$lib/components/BottomBar.svelte';
 	import Button from '$lib/components/Button.svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
@@ -12,21 +13,27 @@
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { addFiles, removeTilePhoto } from '$lib/shelf/capture';
-	import { splitNumber } from '$lib/shelf/review';
+	import { itemsHeading } from '$lib/shelf/review';
 	import { cardsOfTile } from '$lib/shelf/leftOut';
-	import { DEFAULT_LIMITS, pendingTiles, photoCount, type CaptureLimits } from '$lib/shelf/tiles';
+	import {
+		captureBar,
+		DEFAULT_LIMITS,
+		markedTile,
+		photoCount,
+		type CaptureLimits,
+	} from '$lib/shelf/tiles';
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { shelfCapture } from '$lib/workflows/shelfCapture.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import TilePhoto from './TilePhoto.svelte';
-	import TilePrintTag from './TilePrintTag.svelte';
+	import ShelfTile from './ShelfTile.svelte';
 
 	/**
 	 * Capture (spec #46): "Photograph what's here", the shelf's location row and a grid of tiles.
-	 * A tile is one thing by default (first photo, count, + photo, each photo removable) or
-	 * several things (a mark, no + photo). The Take photo tile starts a new tile from the camera
-	 * or the gallery. The sticky Find items button reads the tiles not yet read (#170).
+	 * The tiles are drawn by `ShelfTile`; tapping a photo opens its photos sheet. The Take photo
+	 * tile starts a new tile from the camera or the gallery. The button in the bottom bar reads
+	 * the tiles not yet read (#170), or leads back to Review when there is nothing new (#204).
 	 */
 	interface Props {
 		/** Find items in the tiles not yet read. Unset: the button stays disabled. */
@@ -34,16 +41,16 @@
 		/** Set while Find items runs: tiles read so far and in all. */
 		finding?: { done: number; total: number } | null;
 		oncancel?: () => void;
+		/** Back to Review's cards. */
+		onback?: () => void;
 	}
-	let { onfind, finding = null, oncancel }: Props = $props();
+	let { onfind, finding = null, oncancel, onback }: Props = $props();
 
 	const ACCEPT = 'image/jpeg,image/png,image/jpg,image/webp,image/heic,image/heif';
 
 	let limits = $state<CaptureLimits>({ ...DEFAULT_LIMITS });
 	let pickerOpen = $state(false);
-	let menuTile = $state<string | null>(null);
 	let photosTile = $state<string | null>(null);
-	let menuOpen = $state(false);
 	let photosOpen = $state(false);
 	let cameraInput = $state<HTMLInputElement | null>(null);
 	let galleryInput = $state<HTMLInputElement | null>(null);
@@ -53,16 +60,17 @@
 	let target: string | null = null;
 
 	const tiles = $derived(shelfSession.record?.tiles ?? []);
-	const unread = $derived(shelfSession.record ? pendingTiles(shelfSession.record).length : 0);
+	const bar = $derived(
+		shelfSession.record ? captureBar(shelfSession.record) : ({ kind: 'find', tiles: 0 } as const)
+	);
 	const count = $derived(shelfSession.record ? photoCount(shelfSession.record) : 0);
 	const path = $derived(shelfSession.location ? locationStore.pathOf(shelfSession.location) : null);
 	const full = $derived(count >= limits.maxImages);
-	const menuFor = $derived(tiles.find((t) => t.id === menuTile) ?? null);
 	const photosFor = $derived(tiles.find((t) => t.id === photosTile) ?? null);
 
 	const capture = shelfCapture.scan;
 	const notice = $derived(capture.notice);
-	const markedId = $derived(shelfSession.record?.marks.tile ?? null);
+	const markedId = $derived(shelfSession.record ? markedTile(shelfSession.record)?.id : null);
 
 	async function openHolder(id: string, isLocation: boolean): Promise<void> {
 		if (isLocation) {
@@ -99,22 +107,28 @@
 		});
 	}
 
-	function toggleKind(id: string, kind: 'one' | 'several'): void {
-		shelfCapture.setKind(id, kind);
-		menuOpen = false;
-	}
-
 	/** Removing a photo of a tile that was read also takes the tile's cards: ask first. */
 	let dropAsk = $state<{ tileId: string; cards: number } | null>(null);
+
+	/** A tile's Remove: a read one asks first, its cards go with it. */
+	function removeTileOf(tile: { id: string; analysed: boolean }) {
+		if (tile.analysed) askDrop(tile.id);
+		else shelfCapture.dropTile(tile.id);
+	}
+
+	function askDrop(tileId: string) {
+		if (!shelfSession.record) return;
+		dropAsk = { tileId, cards: cardsOfTile(shelfSession.record, tileId) };
+	}
 
 	function removePhotoOf(
 		tile: { id: string; analysed: boolean; photoIds: string[] },
 		photoId: string
 	) {
-		if (tile.analysed && shelfSession.record) {
+		if (tile.analysed) {
 			// The photos sheet would sit over the question: close it first.
 			photosOpen = false;
-			dropAsk = { tileId: tile.id, cards: cardsOfTile(shelfSession.record, tile.id) };
+			askDrop(tile.id);
 			return;
 		}
 		const last = tile.photoIds.length === 1;
@@ -128,10 +142,6 @@
 		photosOpen = false;
 	}
 
-	function openMenu(id: string): void {
-		menuTile = id;
-		menuOpen = true;
-	}
 	function openPhotos(id: string): void {
 		photosTile = id;
 		photosOpen = true;
@@ -141,7 +151,7 @@
 <div class="space-y-lg font-interface text-ink">
 	<button
 		type="button"
-		class="flex w-full items-center gap-sm rounded-card bg-card-stock px-md py-sm text-left text-body {FOCUS_RING} {TOUCH_HIT_AREA}"
+		class="flex min-h-touch w-full items-center gap-sm rounded-card bg-card-stock px-md py-sm text-left text-body {FOCUS_RING}"
 		onclick={() => (pickerOpen = true)}
 	>
 		<MapPin size={15} class="shrink-0 text-ink-pencil" aria-hidden="true" />
@@ -168,10 +178,12 @@
 					</Button>
 				</span>
 			{:else if notice.kind === 'heldInSession'}
-				Already on tile {notice.position}
-				<span class="mt-xs flex flex-wrap gap-sm">
-					<Button variant="line" size="sm" onclick={() => capture.moveHere()}>Move here</Button>
-				</span>
+				Already on {notice.place}
+				{#if notice.canMove}
+					<span class="mt-xs flex flex-wrap gap-sm">
+						<Button variant="line" size="sm" onclick={() => capture.moveHere()}>Move here</Button>
+					</span>
+				{/if}
 			{:else}
 				{notice.message}
 			{/if}
@@ -180,106 +192,16 @@
 
 	<ul class="grid grid-cols-2 gap-sm sm:grid-cols-3">
 		{#each tiles as tile, i (tile.id)}
-			<li
-				class="relative overflow-hidden rounded-card bg-card-stock {tile.id === markedId &&
-				tile.kind === 'one'
-					? 'border-2 border-brass-ink'
-					: 'border border-card-edge'}"
-			>
-				<button
-					type="button"
-					class="relative block aspect-square w-full bg-oak-raised {FOCUS_RING}"
-					aria-label="Tile {i + 1}: {tile.photoIds.length} photo{tile.photoIds.length === 1
-						? ''
-						: 's'}, manage photos"
-					onclick={() => openPhotos(tile.id)}
-				>
-					{#key tile.photoIds[0]}
-						<TilePhoto load={() => shelfSession.photoBlob(tile.photoIds[0])} />
-					{/key}
-					{#if tile.analysed}
-						<span
-							class="absolute bottom-xs left-xs flex size-6 items-center justify-center rounded-round bg-brass-fill text-ink"
-							role="img"
-							aria-label="Read"
-						>
-							<Check size={14} aria-hidden="true" />
-						</span>
-					{/if}
-					{#if tile.number || tile.photoIds.length > 1}
-						{@const number = tile.number ? splitNumber(tile.number) : null}
-						<span
-							class="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-xs"
-						>
-							{#if number}
-								<span
-									class="min-w-0 flex-1 bg-card-stock/90 px-sm py-xs text-center font-record text-ink"
-								>
-									{#if number.head}<span class="block text-caption text-ink-faded"
-											>{number.head}</span
-										>{/if}
-									<span class="block text-call-number-lg underline">{number.tail}</span>
-								</span>
-							{/if}
-							{#if tile.photoIds.length > 1}
-								<span class="m-xs ml-auto shrink-0 rounded-tag bg-oak-raised/90 px-sm text-caption"
-									>{tile.photoIds.length} photos</span
-								>
-							{/if}
-						</span>
-					{/if}
-				</button>
-				<span
-					class="pointer-events-none absolute left-xs top-xs rounded-tag bg-oak-raised/90 px-sm text-caption"
-					>{i + 1}</span
-				>
-				{#if tile.kind === 'several'}
-					<span
-						class="pointer-events-none absolute left-xs top-1/2 rounded-tag bg-brass-wash px-sm text-caption text-brass-ink"
-						>Several things</span
-					>
-				{/if}
-				<button
-					type="button"
-					class="absolute right-0 top-0 flex min-h-touch min-w-touch items-center justify-center bg-oak-raised/90 text-ink-faded {FOCUS_RING}"
-					aria-label="Tile {i + 1} options"
-					disabled={tile.analysed}
-					onclick={() => openMenu(tile.id)}
-				>
-					<Ellipsis size={18} aria-hidden="true" />
-				</button>
-				{#if tile.kind === 'one' && tile.id === markedId}
-					<p class="border-t border-ruled-line px-sm py-xs text-caption text-brass-ink">
-						Next scan goes here
-					</p>
-				{:else if tile.kind === 'one' && !tile.analysed}
-					<button
-						type="button"
-						class="flex w-full items-center justify-center border-t border-ruled-line py-sm text-label text-brass-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
-						aria-label="Send scans to tile {i + 1}"
-						onclick={() => shelfCapture.markTile(tile.id)}
-					>
-						Send scans here
-					</button>
-				{/if}
-				{#if tile.moveFrom}
-					<p class="px-sm py-xs text-caption text-ink-faded">
-						{tile.number} · moves from {tile.moveFrom.name} on Submit all
-					</p>
-				{/if}
-				{#if tile.kind === 'one' && !tile.analysed}
-					<TilePrintTag tileId={tile.id} />
-					<button
-						type="button"
-						class="flex w-full items-center justify-center gap-xs border-t border-ruled-line py-sm text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING} {TOUCH_HIT_AREA}"
-						disabled={full}
-						aria-label="Add photo to tile {i + 1}"
-						onclick={() => take(tile.id)}
-					>
-						<Plus size={14} aria-hidden="true" /> photo
-					</button>
-				{/if}
-			</li>
+			<ShelfTile
+				{tile}
+				position={i + 1}
+				marked={tile.id === markedId}
+				reading={finding !== null}
+				{full}
+				onphotos={() => openPhotos(tile.id)}
+				onremove={() => removeTileOf(tile)}
+				ontake={() => take(tile.id)}
+			/>
 		{/each}
 		<li>
 			<div
@@ -287,7 +209,7 @@
 			>
 				<button
 					type="button"
-					class="flex flex-1 flex-col items-center justify-center gap-xs px-md disabled:text-ink-pencil {FOCUS_RING} {TOUCH_HIT_AREA}"
+					class="flex flex-1 flex-col items-center justify-center gap-xs px-md disabled:text-ink-pencil {FOCUS_RING}"
 					disabled={full}
 					onclick={() => take(null)}
 				>
@@ -296,7 +218,7 @@
 				</button>
 				<button
 					type="button"
-					class="flex items-center gap-xs pb-sm text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING} {TOUCH_HIT_AREA}"
+					class="flex min-h-touch items-center gap-xs px-sm text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING}"
 					disabled={full}
 					onclick={() => galleryInput?.click()}
 				>
@@ -307,7 +229,7 @@
 	</ul>
 
 	<p class="text-caption text-ink-pencil">
-		{count} / {limits.maxImages} photos &middot; {limits.maxFileSizeMb}MB per file
+		{count} / {limits.maxImages} photos &middot; {limits.maxFileSizeMb} MB per photo
 	</p>
 
 	<input
@@ -335,28 +257,28 @@
 		onchange={(e) => void onFiles(e, photosTile)}
 	/>
 
-	<div
-		class="bottom-nav-offset sticky z-30 -mx-gutter border-t border-card-edge bg-oak-raised px-gutter py-sm lg:bottom-0 lg:mx-0 lg:rounded-card lg:border"
-	>
+	<BottomBar>
 		<Button
 			variant="primary"
 			full
-			disabled={unread === 0 || !onfind}
+			disabled={bar.kind === 'back' ? !onback : bar.tiles === 0 || !onfind}
 			loading={finding !== null}
-			onclick={onfind}
+			onclick={bar.kind === 'back' ? onback : onfind}
 		>
-			<Search size={18} aria-hidden="true" />
 			{#if finding}
-				Reading tile {Math.min(finding.done + 1, finding.total)} of {finding.total}…
+				{finding.done} of {finding.total} {finding.total === 1 ? 'tile' : 'tiles'} read
+			{:else if bar.kind === 'back'}
+				<ArrowRight size={18} aria-hidden="true" />
+				Back to {bar.items > 0 ? itemsHeading(bar.items) : 'Review'}
 			{:else}
-				Find items in {unread}
-				{unread === 1 ? 'tile' : 'tiles'}
+				<Search size={18} aria-hidden="true" />
+				Find items{bar.tiles > 0 ? ` in ${bar.tiles} ${bar.tiles === 1 ? 'tile' : 'tiles'}` : ''}
 			{/if}
 		</Button>
 		{#if finding && oncancel}
 			<Button variant="text" size="sm" full onclick={oncancel}>Cancel</Button>
 		{/if}
-	</div>
+	</BottomBar>
 </div>
 
 <LocationPickerSheet
@@ -371,23 +293,6 @@
 		return true;
 	}}
 />
-
-<Sheet bind:open={menuOpen} title="Tile options">
-	{#if menuFor}
-		<div class="space-y-sm">
-			{#if menuFor.kind === 'one'}
-				<Button variant="line" full onclick={() => toggleKind(menuFor.id, 'several')}>
-					Several things
-				</Button>
-				<p class="text-caption text-ink-pencil">
-					One photo of a shelf with many items: each one gets its own card in Review.
-				</p>
-			{:else}
-				<Button variant="line" full onclick={() => toggleKind(menuFor.id, 'one')}>One thing</Button>
-			{/if}
-		</div>
-	{/if}
-</Sheet>
 
 <Sheet bind:open={photosOpen} title="Photos on this tile">
 	{#if photosFor}

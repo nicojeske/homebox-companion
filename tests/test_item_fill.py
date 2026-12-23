@@ -172,13 +172,13 @@ def test_no_photos_or_nothing_empty_skips_the_model(monkeypatch: pytest.MonkeyPa
 
 
 def test_unconfigured_llm_is_refused() -> None:
-    from server.api import item_fill
+    from server.app import create_app
 
-    app = FastAPI()
-    app.include_router(item_fill.router)
+    # The real app: its handler turns the domain error into the answer.
+    app = create_app()
     app.dependency_overrides[get_client] = lambda: _Client(BARE_ITEM)
     app.dependency_overrides[get_vision_context] = lambda: None
-    response = TestClient(app).post("/items/item-1/fill-from-photos")
+    response = TestClient(app).post("/api/items/item-1/fill-from-photos")
     assert response.status_code == 500
     assert "API key" in response.json()["detail"]
 

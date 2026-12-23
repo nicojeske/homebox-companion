@@ -77,6 +77,11 @@ export interface StateChangeResult {
 	state: ItemState;
 }
 
+/** Move's answer: also how many things went along inside the item (0 when that can't be said). */
+export interface MoveResult extends StateChangeResult {
+	inside: number;
+}
+
 /** Lend: `lentSince` omitted is kept for the same borrower, else today; `dueBack` optional. */
 export interface LendInput {
 	borrower: string;
@@ -131,7 +136,7 @@ export interface ItemQrLookupResult {
 
 /**
  * The draft's text values that can fill an item's empty fields (`server/schemas/item_state.py`
- * `DraftValues`); the one list both the one-call save and This is it carry.
+ * `DraftValues`); the one list both the one-call save and Update this item carry.
  */
 export interface DraftValues {
 	description?: string;
@@ -157,7 +162,7 @@ export interface QuickAddRequest extends DraftValues {
 }
 
 /**
- * The body of `POST /api/items/{id}/state/from-draft` (This is it): `values` and `barcode` fill
+ * The body of `POST /api/items/{id}/state/from-draft` (Update this item): `values` and `barcode` fill
  * empty fields only, `assetId` goes on an item that is not Tagged, `locationId` moves it.
  */
 export interface FromDraftBody {
@@ -211,6 +216,7 @@ export interface DuplicateCandidate {
 	id: string;
 	name: string;
 	assetId: string | null;
+	quantity: number;
 	thumbnailId: string | null;
 	/** Rooms first, the item's own location last. */
 	path: ItemPathSegment[];
@@ -357,7 +363,7 @@ export const items = {
 
 	/** Move to a location: a lent item's loan ends, a gone item comes back (409 when already there). */
 	move: (itemId: string, locationId: string) =>
-		request<StateChangeResult>(`/items/${itemId}/state/move`, {
+		request<MoveResult>(`/items/${itemId}/state/move`, {
 			method: 'POST',
 			body: JSON.stringify({ locationId }),
 		}),
@@ -367,6 +373,13 @@ export const items = {
 		request<StateChangeResult>(`/items/${itemId}/state/relocate`, {
 			method: 'POST',
 			body: JSON.stringify({ locationId }),
+		}),
+
+	/** One more of these: add to the current quantity (409 when the item is gone). */
+	addQuantity: (itemId: string, count: number) =>
+		request<StateChangeResult>(`/items/${itemId}/state/add-quantity`, {
+			method: 'POST',
+			body: JSON.stringify({ count }),
 		}),
 
 	/** Add one Tag, the others stay (409 when the item carries it). Bulk Add tag. */
@@ -390,7 +403,7 @@ export const items = {
 			body: JSON.stringify({ tagId }),
 		}),
 
-	/** This is it: a draft's values, tag and location on an existing item (nothing overwritten). */
+	/** Update this item: a draft's values, tag and location on an existing item (nothing overwritten). */
 	fromDraft: (itemId: string, body: FromDraftBody, signal?: AbortSignal) =>
 		request<StateChangeResult>(`/items/${itemId}/state/from-draft`, {
 			method: 'POST',

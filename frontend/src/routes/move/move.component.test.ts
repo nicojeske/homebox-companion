@@ -1,4 +1,4 @@
-import { render } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -6,12 +6,53 @@ const h = vi.hoisted(() => ({
 	setLocation: vi.fn(),
 	events: [] as string[],
 	replaceState: vi.fn(),
+	done: null as null | (() => void),
+	destination: null as object | null,
+	recent: [] as { id: string; name: string; path: string[] }[],
+	waiting: 0,
+	choices: null as object[] | null,
+	handles: [] as readonly string[],
+	filed: vi.fn(),
+	navigated: (_navigation: unknown): void => {},
+	openedFrom: vi.fn(),
+}));
+
+vi.mock('$lib/api/search', () => ({
+	search: {
+		query: async () => ({
+			hits: [
+				{
+					id: 'old',
+					name: 'Old lamp',
+					assetId: null,
+					path: [],
+					state: { status: 'gone', loan: null },
+				},
+				{
+					id: 'saw',
+					name: 'Saw',
+					assetId: '000-004',
+					path: [],
+					thumbnailId: 'ph',
+					state: { status: 'home', loan: null },
+				},
+				{
+					id: 'tape',
+					name: 'Tape',
+					assetId: null,
+					path: [],
+					thumbnailId: null,
+					state: { status: 'home', loan: null },
+				},
+			].map((hit) => ({ quantity: 1, ...hit })),
+		}),
+	},
 }));
 
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(),
 	replaceState: h.replaceState,
-	afterNavigate: vi.fn(),
+	afterNavigate: (callback: (navigation: unknown) => void) => (h.navigated = callback),
 	beforeNavigate: vi.fn(),
 }));
 vi.mock('$app/state', () => ({
@@ -24,15 +65,22 @@ vi.mock('$app/state', () => ({
 vi.mock('$lib/services/tokenRefresh', () => ({ getInitPromise: () => Promise.resolve() }));
 vi.mock('$lib/utils/routeGuard', () => ({ routeGuards: { move: () => true } }));
 vi.mock('$lib/scan/scanRouter.svelte', () => ({
-	scanRouter: { registerTask: () => () => {} },
+	scanRouter: {
+		registerTask: (scanTask: { done: () => void; handles: string[] }) => {
+			h.done = scanTask.done;
+			h.handles = scanTask.handles;
+			return () => {};
+		},
+	},
 }));
 vi.mock('$lib/workflows/moveTask.svelte', () => ({
 	MoveTask: class {
-		destination = null;
+		destination = h.destination;
+		recentLocations = h.recent;
 		destinationPath = [];
 		destinationText = null;
 		location = null;
-		waitingCount = 0;
+		waitingCount = h.waiting;
 		waitingRows = [];
 		visitRows = [];
 		earlierRows = [];
@@ -40,10 +88,25 @@ vi.mock('$lib/workflows/moveTask.svelte', () => ({
 		doneCount = 0;
 		canUndoLast = false;
 		doneTarget = '/';
+		choices = h.choices;
+		fileItem(item: unknown) {
+			h.filed(item);
+		}
+		closeChoices() {
+			h.events.push('closeChoices');
+		}
 		async start() {
 			h.events.push('start');
 		}
-		openedFrom() {}
+		openedFrom(from: string) {
+			h.openedFrom(from);
+		}
+		async finish() {
+			h.events.push('finish');
+		}
+		async leave() {
+			h.events.push('leave');
+		}
 		async setLocation(id: string) {
 			h.events.push(`set:${id}`);
 			h.setLocation(id);
@@ -57,6 +120,12 @@ import MovePage from './+page.svelte';
 beforeEach(() => {
 	h.to = null;
 	h.events = [];
+	h.done = null;
+	h.destination = null;
+	h.recent = [];
+	h.waiting = 0;
+	h.choices = null;
+	h.filed.mockReset();
 	h.setLocation.mockReset();
 	h.replaceState.mockReset();
 });
@@ -81,5 +150,94 @@ describe('Move page', () => {
 		await vi.waitFor(() => expect(h.events).toEqual(['start']));
 		expect(h.setLocation).not.toHaveBeenCalled();
 		expect(h.replaceState).not.toHaveBeenCalled();
+	});
+});
+
+describe('leaving the Move page', () => {
+	it('Done finishes the task', async () => {
+		const { unmount } = render(MovePage);
+		await vi.waitFor(() => expect(h.done).not.toBeNull());
+		h.done!();
+		unmount();
+		expect(h.events).toEqual(['start', 'finish']);
+	});
+
+	it('any other way out only leaves it', async () => {
+		const { unmount } = render(MovePage);
+		await vi.waitFor(() => expect(h.done).not.toBeNull());
+		unmount();
+		expect(h.events).toEqual(['start', 'leave']);
+	});
+});
+
+describe('the start of a Move', () => {
+	const bench = { id: 'bench', name: 'Workbench', path: ['Home', 'Garage'] };
+
+	it('offers recent locations while there is no Destination; a tap sets it', async () => {
+		h.recent = [bench];
+		render(MovePage);
+		expect(screen.getByText(/tap a recent one, or pick Lend or Gone/)).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: /Workbench/ }));
+		expect(h.setLocation).toHaveBeenCalledWith('bench');
+	});
+
+	it('offers none once there is a Destination', () => {
+		h.recent = [bench];
+		h.destination = { kind: 'location' };
+		render(MovePage);
+		expect(screen.queryByRole('button', { name: /Workbench/ })).not.toBeInTheDocument();
+	});
+});
+
+describe('moving without a tag', () => {
+	it('takes product barcodes too', async () => {
+		render(MovePage);
+		await vi.waitFor(() => expect(h.handles).toContain('barcode'));
+	});
+
+	it('Add by name keeps the picker open, marks what was added and leaves gone items out', async () => {
+		render(MovePage);
+		await fireEvent.click(screen.getByRole('button', { name: 'Add by name' }));
+		const tape = await screen.findByRole('button', { name: /Tape/ });
+		expect(screen.queryByRole('button', { name: /Old lamp/ })).not.toBeInTheDocument();
+		// untagged first
+		const names = screen.getAllByRole('button', { name: /Saw|Tape/ }).map((b) => b.textContent);
+		expect(names[0]).toContain('Tape');
+
+		await fireEvent.click(tape);
+		expect(h.filed).toHaveBeenCalledWith({ itemId: 'tape', name: 'Tape', photoId: null });
+		expect(await screen.findByRole('button', { name: /Tape.*added/s })).toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: /Saw/ }));
+		expect(h.filed).toHaveBeenLastCalledWith({ itemId: 'saw', name: 'Saw', photoId: 'ph' });
+	});
+
+	it('a pick from the items with a barcode files it and closes the list', async () => {
+		h.choices = [
+			{ id: 'a', name: 'Glue A', assetId: null, thumbnailId: 'p', archived: false, path: [] },
+			{ id: 'b', name: 'Glue B', assetId: null, thumbnailId: null, archived: false, path: [] },
+		];
+		render(MovePage);
+		await fireEvent.click(screen.getByRole('button', { name: /Glue A/ }));
+		expect(h.filed).toHaveBeenCalledWith({ itemId: 'a', name: 'Glue A', photoId: 'p' });
+		expect(h.events).toContain('closeChoices');
+	});
+});
+
+describe('where Move was opened from', () => {
+	it('is the page before', () => {
+		render(MovePage);
+		h.navigated({ from: { url: new URL('http://localhost/search?q=drill') } });
+		expect(h.openedFrom).toHaveBeenCalledWith('/search?q=drill');
+	});
+
+	it.each([
+		['no page before', null],
+		['a page before without its address, as after a reload', { url: null }],
+	])('nothing with %s: the page goes on working', (_name, from) => {
+		h.openedFrom.mockClear();
+		render(MovePage);
+		expect(() => h.navigated({ from })).not.toThrow();
+		expect(h.openedFrom).not.toHaveBeenCalled();
 	});
 });

@@ -54,6 +54,9 @@ function setup(count: number, failRow: number | null = null) {
 		settings: {
 			reserve: async (n) => Array.from({ length: n }, () => next++),
 			printDisabledReason: null,
+			loaded: true,
+			loadFailed: false,
+			load: async () => {},
 		},
 		writeAssetId: (id, assetId) => {
 			setCardNumber(record, id, assetId);

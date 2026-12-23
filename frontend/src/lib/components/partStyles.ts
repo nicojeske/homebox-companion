@@ -10,10 +10,11 @@ export const FOCUS_RING =
 /**
  * Grows the hit area of a control drawn smaller than 44px (line and text buttons, chips, small
  * icon buttons) to at least 44 by 44px, centred, without changing how it looks. A control wider
- * than 44px keeps its own width. The element needs `relative`.
+ * than 44px keeps its own width. Not for an absolute or fixed element: it makes the control
+ * `relative`. Controls closer together than 44px take `min-h-touch` instead, or the areas overlap.
  */
 export const TOUCH_HIT_AREA =
-	"after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:min-w-full after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";
+	"relative after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:min-w-full after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";
 
 /**
  * The dashed chip's look (DESIGN.md, AI chip; spec #40): an empty field's "+ Field", a suggested
@@ -23,7 +24,7 @@ export const DASHED_CHIP_LOOK =
 	'inline-flex min-h-9 items-center gap-xs rounded-control border border-dashed border-ink-pencil text-label text-ink-faded';
 
 /** A dashed chip that is itself a button: the look, a 44px hit area, focus ring, hover ink. */
-export const DASHED_CHIP = `${DASHED_CHIP_LOOK} relative px-md font-semibold transition-colors enabled:hover:text-ink disabled:opacity-60 ${FOCUS_RING} ${TOUCH_HIT_AREA}`;
+export const DASHED_CHIP = `${DASHED_CHIP_LOOK} px-md font-semibold transition-colors enabled:hover:text-ink disabled:opacity-60 ${FOCUS_RING} ${TOUCH_HIT_AREA}`;
 
 /**
  * The two buttons of a suggestion pill (`FillPill`, `ReplacePill`), side by side and both really

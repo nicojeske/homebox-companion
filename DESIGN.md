@@ -312,7 +312,7 @@ Both families must be self-hosted in production, with the font files bundled int
 
 A single-column phone layout, checked at 390px wide. Each screen has a fixed header (16px padding, with a Card Edge hairline below), one scrolling main column with a 14px gutter, and a fixed bottom tab bar of five equal columns. The centre slot of the tab bar holds the 62px brass scan disc, raised 30px above the bar.
 
-Section divider tabs set the vertical rhythm: 24px above each tab and 8px between its ledge and the content. Gaps between blocks are small and consistent: 8px between shortcut dividers and between chips, 10px between paired attention cards, and 12px between an entry's photo and its text. On Home, the attention cards sit two across and the shortcut dividers sit in one row of three. Destructive actions sit alone at the bottom of a page, 48px below the last block and behind a hairline.
+Section divider tabs set the vertical rhythm: 24px above each tab and 8px between its ledge and the content. Gaps between blocks are small and consistent: 8px between shortcut dividers and between chips, 10px between paired attention cards, and 12px between an entry's photo and its text. On Home, the attention cards sit two across and the shortcut dividers sit in one row of three. On the phone Home goes Search, the Resume cards (shelf scan and draft, when there is something to resume), Shortcuts, Recently added, Needs attention, Recent places. Destructive actions sit alone at the bottom of a page, 48px below the last block and behind a hairline.
 
 A task mode changes the frame, not the layout. The whole screen gets a 3px brass inset frame, and a brass taskbar under the header says what scans do now and offers Done.
 
@@ -335,7 +335,7 @@ Flat stock with one soft lift. Surfaces are flat colour with 1px Card Edge borde
 ### Shadow Vocabulary
 - **Card lift** (`box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4)`): index cards that stand as objects.
 - **Disc lift** (`box-shadow: 0 0 0 5px #1f1a14, 0 8px 16px rgba(0, 0, 0, 0.55)`): the scan disc. The ring in the tab bar's colour makes the disc read as set into the bar.
-- **Toast lift** (`box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55)`): the cream toast above the tab bar.
+- **Toast lift** (`box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55)`): the cream toast above the bottom bar or tab bar.
 - **Task frame** (`box-shadow: inset 0 0 0 3px #d9b46c`): the screen frame while a task mode runs.
 
 ### Named Rules
@@ -358,6 +358,7 @@ Brass and blunt.
 - **Line:** 1.5px brass outline with brass text, 38px tall (34px for the small size). Used for a secondary action next to a sentence, such as Compare or Undo.
 - **Text:** brass text with no outline, at least 40px tall. Used for quiet actions such as Not a duplicate, Reprint and Undo last.
 - **Danger:** Late Red text with no fill, 44px tall, alone at the foot of the page.
+- **Loading:** a spinner in place of the button's icon, never beside it; the button is disabled.
 - **Focus:** a 2px brass outline, offset 2px, on every button and link.
 
 ### Chips
@@ -384,7 +385,7 @@ The core object.
 - A filled Card Edge tab (30px tall, 7px top corners, 12px side padding, Libre Franklin 800 at 14px) standing on a 3px Card Edge ledge that runs the full width. It is always flush left and stays in place, never staggered. A count can follow the label in 12px Faded Ink ("Needs a look 1"). A drawer's guide words sit at the right end of the ledge in 12px Courier Prime, in Pencil.
 
 ### Shortcut dividers
-- One row of three tab dividers. Each has a card-stock body (at least 64px tall, 4px corners except the top left) and a small tab at the top left with an icon and a 12px Caption label (Move, Shelf, Print). The body names the action in Libre Franklin 700 at 14px ("Move things"). Typed detail goes underneath in 12.5px Courier Prime ("next 001-312").
+- One row of three tab dividers. Each has a card-stock body (at least 64px tall from 1024px and 44px on the phone, its labels on one line, 4px corners except the top left) and a small tab at the top left with an icon and a 12px Caption label (Move, Shelf, Print). The body names the action in Libre Franklin 700 at 14px ("Move things"). Typed detail goes underneath in 12.5px Courier Prime ("next 001-312").
 
 ### Drawer list
 - A card-stock container (4px corners, 2px by 12px padding) of entries divided by 1px Ruled Lines. Each entry has, in order:
@@ -400,7 +401,9 @@ The real-photo rule. A photo is the owner's own picture of the thing, so it is s
 - **Full card:** one square photo of about 96px beside the typed name, top right of the card body. Tapping it opens the gallery. Any further photos go in the photo strip below the field lines.
 - **No photo:** a stand-in tile of the same size and corners with a lucide glyph at about half its size: the section-tab fill (`bg-tab-ledge`) with a Faded Ink glyph, so it is dark in Night and pale in Day. A photo that fails to load falls back to the same tile.
 - **Never tinted or filtered.** No overlay, opacity, blend mode, filter, grayscale or sepia on a real photo, in either theme. The camera view and photo editors stay dark around the photo, not on it.
-- **Big photo (phone, Add item and the shelf card):** the viewed photo at full width, about 4:3, whole (object-contain) in a 1px Card Edge frame with 4px corners, the Primary badge bottom left and the round remove × top right. Under it, Line buttons Make primary (only for a photo that isn't primary) and Crop & rotate, then the strip of 80px thumbs (the viewed one with a 2px Ink border, the primary with its badge) ending in the Camera and Gallery tiles. With no photos the two tiles fill the width. From 1024px the square drop zone with the primary stays, with Crop & rotate under it.
+- **Big photo (phone, Add item and the shelf card):** the viewed photo at full width, about 4:3, whole (object-contain) in a 1px Card Edge frame with 4px corners, the Primary badge bottom left and the round remove × top right. Under it, Line buttons Make primary (only for a photo that isn't primary), Crop & rotate and, on a remembered shelf photo crop, Use whole photo, then the strip of 80px thumbs (the viewed one with a 2px Ink border, the primary with its badge) ending in the Camera and Gallery tiles. Full width until the AI has read the photos; then it shrinks into its thumbnail (only the strip stays, a small enlarge mark on the viewed thumb), so the filled Name is in view. A tap on a thumb makes it big again with its actions, and it stays big until new photos are read. With no photos the two tiles fill the width. From 1024px the square drop zone with the primary stays, with Crop & rotate under it.
+- **Review card row:** photo (56px), name in up to two lines over a one-line sub-line, the tag number on the right (or "no tag"), then two 44px icon buttons: scan (ScanLine, brass; marks the card) and ×. The row itself opens the card form. The marked card has a 2px brass outline, its scan button filled brass, and "Next scan goes here" in brass below. Left out names also wrap to two lines.
+- **Card form:** a full-screen sheet over the list. Header: the card's name (or "No name yet"), Leave out (Text button) and Done (small Primary), no ×. A bar on the bottom edge (Oak Raised, Card Edge hairline above) holds Line buttons Previous and Next with "3 of 9" between them; at the ends the button is disabled.
 - **Add-photo tiles:** on a touch device two dashed tiles side by side, Camera (the lucide Camera, opens the camera for one shot) and Gallery (the lucide Images, picks several), each with a 12px Caption label. They sit at the end of a photo strip at the strip's size (80px on the form, 56px on the item card) or fill the width when there are no photos. On a mouse device one Add a photo tile opens the file picker.
 - **Crop & rotate:** a full-screen editor that stays dark in both themes: Cancel (Text button), the title and Save (small Primary, spinning while the copy is made) along the top; the crop as a 2px brass frame, moved by dragging inside it, with corner marks and side bars on 44px handles (a focused handle nudges with the arrow keys). Below, a line with the Straighten label, the angle read out in the typed face ("12.5°"), and Reset, then the Straighten slider (−45° to 45° in half degrees) between the Rotate left and Rotate right icon buttons. Esc cancels. Opened from the big photo (and the wide primary) on the form, and from the item page's photo viewer for any photo, which shows a busy state while the copy uploads.
 
@@ -411,13 +414,15 @@ The real-photo rule. A photo is the owner's own picture of the thing, so it is s
 - A card-stock block with a 1px dashed Pencil border and 4px corners. It holds a sentence naming the suspected problem, with the other item in bold, and a line button plus a text button.
 
 ### Bottom tabs and search
-- **Tab bar:** raised oak with a Card Edge hairline on top, and five columns at least 48px tall. Each tab has a 22px lucide icon and a 12px Caption label in Pencil, and the active tab turns brass. The centre slot holds the brass scan disc (62px). Badges are a cream count with 3px corners, or a 9px brass dot.
+- **Tab bar:** raised oak with a Card Edge hairline on top, and five columns at least 48px tall. Each tab has a 22px lucide icon and a 12px Caption label in Pencil, and the active tab turns brass. The centre slot holds the brass scan disc (62px). Badges are a cream count with 3px corners, or a 9px brass dot. The problem badge on a location page adds a 12px warning mark before its count.
+- **Bottom bar:** the main action of a task screen (Save, Find items, Submit all) on raised oak with a Card Edge hairline on top. On the phone it is fixed above the tab bar for the whole length of the page, and its foot reaches down behind the scan disc, so nothing shows between the two. The page's bottom padding follows its real height. From 1024px it is a bordered card with 4px corners, stuck to the foot of its column. A screen has at most one.
+- **Toast:** a cream slip (ink fill, oak text) 12px above the bottom bar, or above the scan disc where there is no bar, never on it; over a full-screen panel, above its footer. One shows at a time and a new one takes its place; only a toast with Undo stays for its full time, with the new one below it.
 - **Search field:** raised oak, a 1px Card Edge border, 6px corners and 50px tall, with a search icon, Faded Ink placeholder text and a "/" key hint.
 
 ### Move task
 - **Taskbar:** a brass strip under the header, with oak text at weight 800 and an outlined Done button.
 - **Destination divider:** a brass tab (28px tall, oak text) on a body with a 2px brass border, filled with 16% brass mixed into card stock. The path is typed at 22px, and a 12px Pencil hint explains how to switch.
-- **Filed cards:** each scanned item becomes a card-stock card filed behind the divider. It overlaps the one before by 2px and shows the photo, typed name, a sub-line and a line Undo button. An undone card drops to 45% opacity with its name struck through.
+- **Filed cards:** each scanned item becomes a card-stock card filed behind the divider. It overlaps the one before by 2px and shows the photo, typed name, a sub-line (origin → destination) and a line Undo button. Its item scanned again, the card flashes instead of a second one being filed. An undone card drops to 45% opacity with its name struck through.
 
 ### Selection
 For bulk actions in item lists (drawer lists, the location page's photo grid, Cleanup's lists). A ticked entry gets the brass wash, the same as a selected row.
@@ -429,12 +434,14 @@ For bulk actions in item lists (drawer lists, the location page's photo grid, Cl
 
 ### Camera scan
 - A full-bleed camera view with the scanner status, torch and close buttons along the top. The brass finder corners (4px thick, 28px long) turn Scan Green on a read. On a read, the item's card pulls up from the bottom edge, showing its call number, typed name, photo, path and rod notch. On a failed read, a Late Red hint says what to do ("Hold steady, a hand's width away.").
+- While the camera reads for a task, the card says in one line what became of the read ("Tag 000-107 set", "Looking up…" and then "Bosch drill found", or in Late Red why it was refused). A new read pulls up a new card; a later answer changes the card in place. A message on the card is not shown as a toast as well; only toasts with Undo appear, above the card.
 
 ### Motion
 - **Card pull** (520ms, `cubic-bezier(0.16, 1, 0.3, 1)`): on a scan read, the card slides up from below the frame.
 - **Card file** (560ms, same curve): in a move task, a newly filed card drops in from 34px above at a -2.5deg tilt and settles.
 - **Frame flash** (700ms, same curve): a 10px inset frame around the whole screen fades out. It is green on success. On failure it is red and flickers twice before fading.
-- All three are turned off under `prefers-reduced-motion: reduce`. Motion is short ease-out only, with no bounce and no looping decoration.
+- **Row flash** (1200ms, same curve): the brass wash over a filed card whose item was scanned again fades out.
+- All four are turned off under `prefers-reduced-motion: reduce`. Motion is short ease-out only, with no bounce and no looping decoration.
 
 ### Icons
 - lucide icons at stroke width 2 (2.5 to 2.75 for the scan disc and the Add plus). They are 22px in the tab bar and 14 to 18px inline. Scan-bracket glyphs (ScanLine and its relatives) are reserved for code scanning. AI actions get a plain, descriptive icon such as Images, never a generic sparkles glyph.

@@ -10,7 +10,7 @@ import type { AssetHolders, EntityHolder, HolderRef } from '$lib/api/entities';
 import { ZONE_REFUSAL, assetIdNumber } from '$lib/utils/assetId';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { locationFromCode } from './locationTask';
-import { classifyEmptyAssetId } from './rule';
+import { classifyEmptyAssetId, unprintedTagMessage } from './rule';
 
 export type ShelfCode =
 	| { kind: 'location'; locationId: string }
@@ -89,7 +89,7 @@ async function classifyAsset(assetId: string, lookups: ShelfCodeLookups): Promis
 		// unset: not blocking
 	}
 	if (classifyEmptyAssetId(assetId, nextTag) === 'unprinted') {
-		return { kind: 'refused', assetId, message: `No tag ${assetId} has been printed` };
+		return { kind: 'refused', assetId, message: unprintedTagMessage(assetId) };
 	}
 	return { kind: 'spare', assetId };
 }

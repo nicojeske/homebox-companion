@@ -7,11 +7,15 @@
 	 *
 	 * Features:
 	 * - Escape key to close
-	 * - Header with title, subtitle, and action buttons
+	 * - Header with title, subtitle, and action buttons (`closeButton={false}`: no X, when the
+	 *   header actions already have the way out)
+	 * - `footer`: a bar that stays at the bottom edge; toasts keep clear of it (`--panel-foot-height`)
+	 * - `contentKey`: the content starts afresh, scrolled to the top, when it changes
 	 * - Scrollable content with bottom padding for mobile nav
 	 */
 	import type { Snippet } from 'svelte';
 	import { X } from 'lucide-svelte';
+	import { publishHeight } from '$lib/utils/publishHeight';
 	import { FOCUS_RING } from './partStyles';
 
 	interface Props {
@@ -23,6 +27,12 @@
 		icon?: Snippet;
 		/** Action buttons rendered in the header (right side) */
 		headerActions?: Snippet;
+		/** The X in the header (default); Escape calls `onclose` either way. */
+		closeButton?: boolean;
+		/** Buttons in a bar at the bottom edge */
+		footer?: Snippet;
+		/** What the content is about: a new value draws it anew */
+		contentKey?: unknown;
 		children: Snippet;
 	}
 
@@ -33,8 +43,14 @@
 		onclose,
 		icon,
 		headerActions,
+		closeButton = true,
+		footer,
+		contentKey,
 		children,
 	}: Props = $props();
+
+	let foot = $state<HTMLElement | null>(null);
+	$effect(() => (foot ? publishHeight(foot, '--panel-foot-height') : undefined));
 
 	function handleClose() {
 		open = false;
@@ -73,22 +89,32 @@
 					{#if headerActions}
 						{@render headerActions()}
 					{/if}
-					<button
-						type="button"
-						class="flex min-h-touch min-w-touch items-center justify-center rounded-control text-ink-faded transition-colors hover:text-ink {FOCUS_RING}"
-						onclick={handleClose}
-						title="Close (Escape)"
-						aria-label="Close"
-					>
-						<X size={20} />
-					</button>
+					{#if closeButton}
+						<button
+							type="button"
+							class="flex min-h-touch min-w-touch items-center justify-center rounded-control text-ink-faded transition-colors hover:text-ink {FOCUS_RING}"
+							onclick={handleClose}
+							title="Close (Escape)"
+							aria-label="Close"
+						>
+							<X size={20} />
+						</button>
+					{/if}
 				</div>
 			</div>
 		</div>
 
 		<!-- Content -->
-		<div class="flex-1 overflow-auto p-lg pb-isolate">
-			{@render children()}
-		</div>
+		{#key contentKey}
+			<div class="flex-1 overflow-auto p-lg pb-isolate">
+				{@render children()}
+			</div>
+		{/key}
+
+		{#if footer}
+			<div bind:this={foot} class="pb-safe shrink-0 border-t border-card-edge bg-oak-raised">
+				<div class="px-lg py-sm">{@render footer()}</div>
+			</div>
+		{/if}
 	</div>
 {/if}

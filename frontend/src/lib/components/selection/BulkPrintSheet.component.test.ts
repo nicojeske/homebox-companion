@@ -28,6 +28,9 @@ function service(reason: string | null = null) {
 		settings: {
 			reserve: async (n) => Array.from({ length: n }, () => next++),
 			printDisabledReason: reason,
+			loaded: true,
+			loadFailed: false,
+			load: async () => {},
 		},
 		writeAssetId: async () => {},
 		afterWrites: () => {},

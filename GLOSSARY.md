@@ -53,7 +53,7 @@ A Homebox category name put on items to group them across locations (Electronics
 _Avoid_: Label, category, Homebox tag
 
 **Tag picker**:
-The one control for choosing an item's **Tags**: type to find an existing **Tag**, create a new one (with a warning when it nearly matches one), or pick a recent one.
+The one control for choosing an item's **Tags**: type to find an existing **Tag**, create a new one (with a warning when it nearly matches one), or pick a recent or most used one.
 _Avoid_: Tag selector, label picker
 
 **Room**:
@@ -80,6 +80,10 @@ _Avoid_: Include archived, show deleted
 The last locations opened on this device (at most six), shown on Home so a place is one tap away.
 _Avoid_: History, favourites
 
+**Picked places**:
+The places last picked in any location picker on this device (at most six), listed first in the picker under "Recent". Not **Recent places**: opening a location page does not pick it.
+_Avoid_: Recent places, recent locations
+
 ### Keeping the inventory current
 
 **Upkeep**:
@@ -103,7 +107,7 @@ One thing found on **Review**: a **Quick-add**-shaped form (name, fields, **Tags
 _Avoid_: Row, result, draft item
 
 **Marked tile / marked card**:
-The tile (on **Capture**) or card (on **Review**) the next scanned code goes to, drawn with a brass mark; **Print n** and scans move it on.
+The tile (on **Capture**) or card (on **Review**) the next scanned code goes to, drawn with a brass mark; **Print n** and scans move it on. Any card can be marked, tagged or not; a scanned tag never replaces a card's own.
 _Avoid_: Selected, active
 
 **Left out**:
@@ -115,7 +119,7 @@ The **Review** action that prints one tag for every card still without a **Tag n
 _Avoid_: Bulk print, print all
 
 **Submit all**:
-The one action that creates the items for every card on **Review** (and applies the **This is it** answers of **Left out** cards), four at a time, with Retry for the ones that failed.
+The one action that creates the items for every card on **Review** (and applies the **Update this item** answers of **Left out** cards), four at a time, with Retry for the ones that failed.
 _Avoid_: Save all, confirm all, import
 
 **Quick-add**:
@@ -127,12 +131,12 @@ The one **Quick-add** form kept on this device (fields, photos, lookup result) u
 _Avoid_: Unsaved item, session, autosave
 
 **Big photo**:
-On the phone's **Quick-add** form (Add item and the shelf **card**), the photo shown whole at full width: the viewed photo, which is the primary one until another thumbnail is tapped. Tapping a thumbnail only shows it big; the big photo carries Make primary (when it isn't primary), **Crop & rotate** and Remove. With no photos, the Camera and Gallery tiles stand in its place.
+On the phone's **Quick-add** form (Add item and the shelf **card**), the photo shown whole at full width: the viewed photo, which is the primary one until another thumbnail is tapped. Tapping a thumbnail only shows it big; the big photo carries Make primary (when it isn't primary), **Crop & rotate** and Remove. Once the AI has read the photos it shrinks into its thumbnail so the filled fields are in view; tapping a thumbnail makes it big again, until new photos are read. With no photos, the Camera and Gallery tiles stand in its place.
 _Avoid_: Preview, hero photo, main photo (the primary photo is the one Homebox shows first)
 
 **Crop & rotate**:
-Editing one photo: a free crop, quarter turns and a fine straighten, saved as an edited copy. On the **Quick-add** form (and a shelf **card**) the copy takes the photo's place, keeping its position and primary. In the item page's photo viewer it works on any uploaded photo: the copy is uploaded, made primary when the original was, then the original is deleted. Never opens by itself.
-_Avoid_: Edit photo, Crop (alone: that is the several-things shelf card's square crop of the shelf photo, with Use whole photo)
+Editing one photo: a free crop, quarter turns and a fine straighten, saved as an edited copy. On the **Quick-add** form (and a shelf **card**) the copy takes the photo's place, keeping its position and primary. In the item page's photo viewer it works on any uploaded photo: the copy is uploaded, made primary when the original was, then the original is deleted. On a several-things shelf card's shelf photo the crop is remembered: it reopens where it was, and **Use whole photo** puts the shelf photo back. Never opens by itself.
+_Avoid_: Edit photo, Crop (alone)
 
 **Gone**:
 Said of an item that has left the household for good (sold, given away, thrown away or lost), kept in the inventory as a record of what it was and where it went.
@@ -159,15 +163,15 @@ Whether an item is at home, **Lent out** or **Gone**, with the details that go w
 _Avoid_: Status (unqualified), archived flag
 
 **Item state service**:
-The one place that changes an **Item state** (Lend, **Returned**, **Gone**, **Not gone after all**, Move), and adds or removes one **Tag** (**Bulk actions**' Add tag and Remove tag), the same way for the item page, the chat assistant, the **Move task** and **Bulk actions**. Each change is undoable right after; the **Move task** and a batch Undo force it (they do not check that the item is unchanged since).
+The one place that changes an **Item state** (Lend, **Returned**, **Gone**, **Not gone after all**, Move), and adds or removes one **Tag** (**Bulk actions**' Add tag and Remove tag), and adds to the quantity (**One more of these**), the same way for the item page, the chat assistant, the **Move task** and **Bulk actions**. Each change is undoable right after; the **Move task** and a batch Undo force it (they do not check that the item is unchanged since).
 _Avoid_: Archive logic, state machine
 
 **Move task**:
-Scanning items one after another so each goes to the same **Destination**, without leaving the screen.
+Scanning items one after another (or picking them by name) so each goes to the same **Destination**, without leaving the screen.
 _Avoid_: Relocate, move mode
 
 **Destination**:
-Where a **Move task** or a **Bulk action** sends items: a location, lent to a **Borrower**, or **Gone** for a given reason.
+Where a **Move task** or a **Bulk action** sends items: a location, lent to a **Borrower**, or **Gone** for a given reason. A **Move task**'s ends with Done; left any other way, only a location is kept, for an hour from when it was set.
 _Avoid_: Target, bin
 
 **Bulk action**:
@@ -188,9 +192,13 @@ _Avoid_: Inbox (unqualified), default location
 Two or more items that look like the same physical thing (same **Product barcode**, very similar name, or same serial number) until the user confirms or rejects it.
 _Avoid_: Duplicate (unqualified), match
 
-**This is it**:
+**Update this item**:
 The user's answer, on a **Likely duplicate** found for a **Draft**, that the existing item is the thing being added: the **Draft**'s photos, **Asset tag** and location go onto that item instead of a new one being made, filling only what is empty there.
-_Avoid_: Merge, link, duplicate resolved
+_Avoid_: This is it, Merge, link, duplicate resolved
+
+**One more of these**:
+The user's answer, on a **Likely duplicate** with the same **Product barcode** as the **Draft**, that they own one more of that item: its quantity goes up by 1 and no new item is made. Its location and state stay, and it is not offered for a **Gone** item.
+_Avoid_: Add quantity, restock, increment
 
 **Hint**:
 A **Data-quality problem** of one item read right after it was saved in **Quick-add** (no photo, not **Tagged**, vague name), shown as a chip on the confirmation and never blocking the save.

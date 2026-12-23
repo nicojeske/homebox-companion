@@ -42,6 +42,8 @@ export interface Tag {
 	name: string;
 	description?: string;
 	color?: string;
+	/** Items carrying it (`GET /tags`; absent on a Tag just created). */
+	itemCount?: number;
 }
 
 /** Core item fields shared across all item types */
@@ -68,20 +70,6 @@ export interface ItemExtended {
 export interface Item extends ItemCore, ItemExtended {
 	id?: string;
 	location_id?: string | null;
-}
-
-// =============================================================================
-// WORKFLOW TYPES - Shelf scan
-// =============================================================================
-
-/** Thumbnail editor transform state */
-export interface ThumbnailTransform {
-	scale: number;
-	rotation: number;
-	offsetX: number;
-	offsetY: number;
-	sourceImageIndex: number;
-	dataUrl: string | null;
 }
 
 // =============================================================================

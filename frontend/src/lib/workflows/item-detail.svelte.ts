@@ -23,6 +23,8 @@ import {
 } from '$lib/api/settings';
 import { dismissToast, showToast } from '$lib/stores/ui.svelte';
 import { changeItemState, refreshAfterItemWrite } from '$lib/services/itemStateChange';
+import { recordRecentTags } from '$lib/utils/recentTags';
+import { tagStore } from '$lib/stores/tags.svelte';
 import { createLogger } from '$lib/utils/logger';
 import { itemRow, rowChange } from '$lib/utils/itemRows';
 import {
@@ -32,10 +34,11 @@ import {
 	rowSuggestions,
 	type RowSuggestions,
 } from '$lib/utils/photoFill';
-import { imageFiles, uploadErrorMessage } from '$lib/utils/photoUpload';
+import { addItemPhotos } from '$lib/services/addItemPhotos';
 import { assetIdNumber, formatAssetId, isTagged } from '$lib/utils/assetId';
 import {
 	pairUp,
+	printedWithSpare,
 	tagPrint,
 	TagPrintError,
 	type TagPair,
@@ -45,9 +48,6 @@ import { printerSettings, type PrinterSettingsService } from './printerSettings.
 import type { ItemDetail } from '$lib/types';
 
 const log = createLogger({ prefix: 'ItemDetailWorkflow' });
-
-/** "· spare " held together (non-breaking spaces), so a wrapped toast never splits it. */
-const SPARE = '·\u00a0spare\u00a0';
 
 /** How long the printed toast stays, so there is time to press Reprint last. */
 const PRINTED_TOAST_MS = 10_000;
@@ -324,6 +324,8 @@ export class ItemDetailWorkflow {
 			this._rowError = null;
 			try {
 				await itemsApi.update(item.id, { tagIds: ids });
+				const added = ids.filter((id) => !before.includes(id));
+				recordRecentTags(added.map((id) => ({ id, name: tagStore.getTagName(id) ?? '' })));
 			} catch (error) {
 				log.error('Failed to save tags', error);
 				this._rowError = 'Could not save. Try again.';
@@ -617,7 +619,7 @@ export class ItemDetailWorkflow {
 				}
 				// Tagged now: it leaves Not tagged in Cleanup's counts and lists.
 				refreshAfterItemWrite();
-				this.toastPrinted(`Printed ${assetId} for this item ${SPARE}${formatAssetId(spare)}`);
+				this.toastPrinted(printedWithSpare(`Printed ${assetId} for this item`, spare));
 				return true;
 			}
 		);
@@ -632,7 +634,7 @@ export class ItemDetailWorkflow {
 		return this.runPrint(
 			() => this.#printer.reserve(1).then(([spare]): TagPair[] => [[own, spare]]),
 			async ([, spare]) => {
-				this.toastPrinted(`Printed ${formatAssetId(own)} again ${SPARE}${formatAssetId(spare)}`);
+				this.toastPrinted(printedWithSpare(`Printed ${formatAssetId(own)} again`, spare));
 				return true;
 			}
 		);
@@ -699,30 +701,23 @@ export class ItemDetailWorkflow {
 	 */
 	async addPhotos(files: Iterable<File>, opts: { photoFix?: boolean } = {}): Promise<boolean> {
 		if (!this._item || this._photosUploading) return false;
-		const { images } = imageFiles(files);
-		if (images.length === 0) {
-			this._photoError = 'Only photos can be added.';
-			return false;
-		}
 		const wasBare = fillPhotoCount(this._item) === 0;
 		this._photosUploading = true;
 		this._photoError = null;
 		try {
-			for (const image of images) {
-				await itemsApi.uploadAttachment(this._item.id, image);
-				await this.refresh().catch((error) => log.warn('Reloading the item failed', error));
+			const failure = await addItemPhotos(this._item.id, files, {
+				added: () => this.refresh().catch((error) => log.warn('Reloading the item failed', error)),
+			});
+			if (failure) {
+				this._photoError = failure;
+				return false;
 			}
-			refreshAfterItemWrite();
 			// Only a fix asks for the Photo fix (the No photo fix's Take/Add photo): nothing is
 			// enriched on its own, so a photo added from the strip, dropped or pasted is just a photo.
 			if (opts.photoFix && wasBare && this._item && this._aiUnavailable === null) {
 				void this.runFill(fillPhotoCount(this._item), true);
 			}
 			return true;
-		} catch (error) {
-			log.error('Failed to upload a photo', error);
-			this._photoError = uploadErrorMessage(error);
-			return false;
 		} finally {
 			this._photosUploading = false;
 		}

@@ -4,12 +4,20 @@
  * switch hint there).
  */
 import type { Destination } from '$lib/services/destinationWriter';
+import { sameBorrower } from '$lib/utils/lendForm';
 
 export type MoveDestination = Extract<Destination, { kind: 'location' | 'lend' | 'gone' }>;
 
 /** The Move task takes these Destinations; Returned and Not gone after all are bulk-only. */
 export function isMoveDestination(d: Destination | null | undefined): d is MoveDestination {
 	return d?.kind === 'location' || d?.kind === 'lend' || d?.kind === 'gone';
+}
+
+/** An item filed under one is where the other would put it. */
+export function sameDestination(a: MoveDestination, b: MoveDestination): boolean {
+	if (a.kind === 'location' && b.kind === 'location') return a.id === b.id;
+	if (a.kind === 'lend' && b.kind === 'lend') return sameBorrower(a.borrower, b.borrower);
+	return a.kind === 'gone' && b.kind === 'gone';
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

@@ -238,19 +238,19 @@ describe('QuickAddForm: draft snapshot', () => {
 		expect(b.field('quantity').value).toBe('1');
 	});
 
-	it('is empty until something other than the Last used location is on it', () => {
+	it('has something to keep once more than the Last used location is on it', () => {
 		const f = new QuickAddForm();
-		expect(f.isEmpty).toBe(true);
+		expect(f.hasSomethingToKeep).toBe(false);
 		f.setLocation({ id: 'l', path: 'P' }, 'lastUsed');
-		expect(f.isEmpty).toBe(true);
+		expect(f.hasSomethingToKeep).toBe(false);
 		f.setLocation({ id: 'l', path: 'P' }, 'locationPage');
-		expect(f.isEmpty).toBe(false);
+		expect(f.hasSomethingToKeep).toBe(true);
 		f.reset();
 		f.type('quantity', '2');
-		expect(f.isEmpty).toBe(false);
+		expect(f.hasSomethingToKeep).toBe(true);
 		f.reset();
 		f.setTags([{ id: 't', name: 'T' }]);
-		expect(f.isEmpty).toBe(false);
+		expect(f.hasSomethingToKeep).toBe(true);
 	});
 });
 
@@ -338,7 +338,7 @@ describe('QuickAddForm: a barcode lookup', () => {
 	it('a lookup alone makes the form a draft', () => {
 		const form = new QuickAddForm();
 		form.setLookup({ ...HIT(), status: 'miss', product: null });
-		expect(form.isEmpty).toBe(false);
+		expect(form.hasContent).toBe(true);
 	});
 });
 
@@ -442,7 +442,7 @@ describe('QuickAddForm: AI Tags (#116)', () => {
 		b.restore(a.snapshot());
 		expect(b.isAiTag('t1')).toBe(true);
 		expect(b.tagOffers).toEqual(['Fineliner']);
-		expect(b.isEmpty).toBe(false);
+		expect(b.hasContent).toBe(true);
 		b.reset();
 		expect(b.tagOffers).toEqual([]);
 		expect(b.isAiTag('t1')).toBe(false);
@@ -586,6 +586,17 @@ describe('QuickAddForm.correct (Tell the AI)', () => {
 		expect(form.field('model')).toMatchObject({ value: 'X1', source: 'ai' });
 	});
 
+	it('a value the field already has is no change: chip and value stay, an old AI pill goes', () => {
+		const form = new QuickAddForm();
+		form.set('model', 'X1', 'lookup');
+		form.fill('model', 'X2', 'ai');
+		expect(form.correct('model', ' X1 ')).toBe('ignored');
+		expect(form.field('model')).toMatchObject({ value: 'X1', source: 'lookup', pills: [] });
+		expect(form.correct('quantity', '1')).toBe('ignored');
+		expect(form.field('quantity').source).toBeNull();
+		expect(form.correct('model', 'x1')).toBe('filled');
+	});
+
 	it('takes an untouched quantity of 1 but pills a typed one', () => {
 		const form = new QuickAddForm();
 		expect(form.correct('quantity', '4')).toBe('filled');
@@ -695,7 +706,7 @@ describe('QuickAddForm.aiNote (Tell the AI)', () => {
 	it('alone does not make the form count as filled', () => {
 		const form = new QuickAddForm();
 		form.aiNote = 'x';
-		expect(form.isEmpty).toBe(true);
+		expect(form.hasSomethingToKeep).toBe(false);
 	});
 
 	it('is never part of the item that is written', () => {
@@ -704,5 +715,47 @@ describe('QuickAddForm.aiNote (Tell the AI)', () => {
 		form.setLocation({ id: 'a', path: 'Garage' }, null);
 		form.aiNote = 'secret note';
 		expect(JSON.stringify(form.request())).not.toContain('secret note');
+	});
+});
+
+describe('QuickAddForm.offerAiTags: what it did', () => {
+	const known = [{ id: 't1', name: 'Pens' }];
+
+	it('says whether a Tag was filled, only offered, or nothing was new', () => {
+		const form = new QuickAddForm();
+		expect(form.offerAiTags(['Pens', 'Fineliner'], known)).toBe('filled');
+		expect(form.offerAiTags(['Pens', 'Fineliner'], known)).toBe('ignored');
+		expect(form.offerAiTags(['Office'], known)).toBe('pill');
+	});
+});
+
+describe('QuickAddForm: the name is one line', () => {
+	it('turns line breaks from any source into spaces', () => {
+		const form = new QuickAddForm();
+		form.type('name', 'Bosch\r\nDrill\nGSR');
+		expect(form.field('name').value).toBe('Bosch Drill GSR');
+		form.set('name', 'Cordless\rDrill', 'scan');
+		expect(form.field('name').value).toBe('Cordless Drill');
+		form.fill('name', 'Hammer\ndrill', 'ai');
+		expect(form.field('name').pills[0]?.value).toBe('Hammer drill');
+	});
+
+	it('leaves the line breaks of other fields', () => {
+		const form = new QuickAddForm();
+		form.type('description', 'a\nb');
+		expect(form.field('description').value).toBe('a\nb');
+	});
+});
+
+describe('QuickAddForm: what there is to keep and to tell', () => {
+	it('keeps a picked location without it being content', () => {
+		const form = new QuickAddForm();
+		expect([form.hasSomethingToKeep, form.hasContent]).toEqual([false, false]);
+		form.setLocation({ id: 'l', path: 'Garage' }, 'lastUsed');
+		expect([form.hasSomethingToKeep, form.hasContent]).toEqual([false, false]);
+		form.setLocation({ id: 'l', path: 'Garage' }, null);
+		expect([form.hasSomethingToKeep, form.hasContent]).toEqual([true, false]);
+		form.type('description', 'red');
+		expect([form.hasSomethingToKeep, form.hasContent]).toEqual([true, true]);
 	});
 });

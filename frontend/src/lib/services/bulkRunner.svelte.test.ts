@@ -273,6 +273,131 @@ describe('closing and coming back', () => {
 	});
 });
 
+describe('moveNow (a Move with nothing unusual)', () => {
+	it('writes without a confirm, leaves no result sheet and toasts the count with Undo', async () => {
+		outcomes = { b: noop, c: noop };
+		const runner = make();
+		const settled = vi.fn();
+		await runner.moveNow(spec, ['a', 'b', 'c'].map(target), settled);
+
+		expect(runner.pending).toBeNull();
+		expect(runner.open).toBe(false);
+		expect(settled).toHaveBeenCalledWith([]);
+		expect(mocks.showToast).toHaveBeenCalledWith(
+			'1 moved to Garage · 2 already there',
+			'success',
+			10_000,
+			expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) })
+		);
+	});
+
+	it('the toast Undo puts every moved item back', async () => {
+		const runner = make();
+		await runner.moveNow(spec, ['a', 'b', 'c'].map(target));
+		expect(mocks.showToast.mock.calls[0][0]).toBe('3 moved to Garage');
+		mocks.showToast.mock.calls[0][3].action.run();
+		await vi.waitFor(() => expect(mocks.undoState).toHaveBeenCalledTimes(3));
+	});
+
+	const undoOf = (toast: number) => mocks.showToast.mock.calls[toast][3].action.run as () => void;
+	const undone = () => mocks.undoState.mock.calls.map((c) => c[0]).sort();
+
+	it('Undo opens no sheet when all went back: a toast says so', async () => {
+		const runner = make();
+		await runner.moveNow(spec, ['a', 'b'].map(target));
+		undoOf(0)();
+		await vi.waitFor(() => expect(mocks.showToast).toHaveBeenCalledTimes(2));
+		expect(mocks.showToast).toHaveBeenLastCalledWith('Undone: 2 moved to Garage', 'success');
+		expect(runner.open).toBe(false);
+	});
+
+	it('Undo opens the sheet when an item could not be put back, and Retry failed works', async () => {
+		const runner = make();
+		await runner.moveNow(spec, ['a', 'b'].map(target));
+		mocks.undoState.mockRejectedValueOnce(new Error('Network down'));
+		undoOf(0)();
+		await vi.waitFor(() => expect(runner.open).toBe(true));
+		expect(runner.counts).toEqual({ undone: 1, failed: 1 });
+		expect(mocks.showToast).toHaveBeenCalledTimes(1);
+		await runner.retry();
+		expect(runner.counts).toEqual({ undone: 2, failed: 0 });
+	});
+
+	it('each Undo toast undoes its own move, whatever ran since', async () => {
+		const runner = make();
+		await runner.moveNow(spec, ['a', 'b'].map(target));
+		await runner.moveNow(moveSpec({ id: 'attic', name: 'Attic' }), [target('c')]);
+		undoOf(0)();
+		await vi.waitFor(() => expect(mocks.showToast).toHaveBeenCalledTimes(3));
+		expect(undone()).toEqual(['a', 'b']);
+		expect(mocks.showToast.mock.calls[2][0]).toBe('Undone: 2 moved to Garage');
+		expect(runner.run?.spec.name).toBe('Move to Attic');
+		expect(runner.canUndo).toBe(true);
+		undoOf(1)();
+		await vi.waitFor(() => expect(undone()).toEqual(['a', 'b', 'c']));
+	});
+
+	it('Undo of an older move leaves an item moved again since where it is', async () => {
+		const runner = make();
+		await runner.moveNow(spec, ['a', 'b'].map(target));
+		await runner.moveNow(moveSpec({ id: 'attic', name: 'Attic' }), [target('a')]);
+		undoOf(0)();
+		await vi.waitFor(() => expect(mocks.showToast).toHaveBeenCalledTimes(3));
+		expect(undone()).toEqual(['b']);
+		expect(mocks.showToast.mock.calls[2][0]).toBe(
+			'Undone: 1 moved to Garage · 1 changed again since'
+		);
+	});
+
+	it('Undo of an older move that fails says why and can be tried again', async () => {
+		const runner = make();
+		await runner.moveNow(spec, [target('a')]);
+		await runner.moveNow(moveSpec({ id: 'attic', name: 'Attic' }), [target('c')]);
+		mocks.undoState.mockRejectedValueOnce(new Error('Network down'));
+		undoOf(0)();
+		await vi.waitFor(() => expect(mocks.showToast).toHaveBeenCalledTimes(3));
+		expect(mocks.showToast.mock.calls[2].slice(0, 2)).toEqual([
+			"1 of 1 couldn't be put back: Network down",
+			'error',
+		]);
+		undoOf(2)();
+		await vi.waitFor(() => expect(mocks.undoState).toHaveBeenCalledTimes(2));
+	});
+
+	it('Undo tapped while another action runs waits for it', async () => {
+		const runner = make();
+		await runner.moveNow(spec, [target('a')]);
+		let release!: () => void;
+		outcomes = { c: () => new Promise((r) => (release = () => r(done('c')))) };
+		const second = runner.moveNow(moveSpec({ id: 'attic', name: 'Attic' }), [target('c')]);
+		await vi.waitFor(() => expect(release).toBeDefined());
+		undoOf(0)();
+		release();
+		await second;
+		await vi.waitFor(() => expect(undone()).toEqual(['a']));
+	});
+
+	it('keeps the result sheet open when something failed, and Retry failed works', async () => {
+		outcomes = { b: failed('Network down') };
+		const runner = make();
+		await runner.moveNow(spec, ['a', 'b'].map(target));
+		expect(runner.open).toBe(true);
+		expect(mocks.showToast).not.toHaveBeenCalled();
+
+		outcomes = {};
+		await runner.retry();
+		expect(runner.counts).toEqual({ done: 2, skipped: 0, failed: 0, notDone: 0 });
+	});
+
+	it('says so when the writes all turned out to be already done', async () => {
+		outcomes = { a: noop };
+		const runner = make();
+		await runner.moveNow(spec, [target('a')]);
+		expect(runner.open).toBe(false);
+		expect(mocks.showToast).toHaveBeenCalledWith('Already in Garage', 'info');
+	});
+});
+
 describe('a Delete run', () => {
 	it('counts deleted items as done, keeps no Undo entries and offers no Undo', async () => {
 		outcomes = { a: { kind: 'deleted' }, b: { kind: 'deleted' }, c: failed('Network down') };

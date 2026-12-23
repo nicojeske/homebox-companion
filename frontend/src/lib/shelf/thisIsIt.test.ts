@@ -106,11 +106,11 @@ describe('Likely duplicate on a card', () => {
 		expect(existingOf(r, results, 'a')).toMatchObject({ more: 1 });
 		expect(existingCount(r, results)).toBe(1);
 		expect(blockerLine(submitState(r, results))).toBe(
-			'1 need a look before Submit all (Likely duplicate)'
+			'1 needs a look before Submit all (Likely duplicate)'
 		);
 	});
 
-	it("It's another one clears the warning, for the shown items only", () => {
+	it("It's a different item clears the warning, for the shown items only", () => {
 		const r = record();
 		dismissExisting(r, 'a', ['old', 'old2']);
 		expect(existingOf(r, results, 'a')).toBeNull();
@@ -120,7 +120,7 @@ describe('Likely duplicate on a card', () => {
 	});
 });
 
-describe('This is it on a card, then Submit all', () => {
+describe('Update this item on a card, then Submit all', () => {
 	function flow(r: ShelfSessionRecord, got: ItemDetail = item()) {
 		return new ShelfThisIsIt({
 			getItem: async () => got,

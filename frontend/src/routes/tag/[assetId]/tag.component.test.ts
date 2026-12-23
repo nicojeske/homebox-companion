@@ -82,8 +82,28 @@ describe('/tag/[assetId]', () => {
 		mocks.holdersOf.mockResolvedValue({ assetId: '500-000', holders: [] });
 		render(Page);
 
-		expect(await screen.findByText('No tag 500-000 has been printed.')).toBeInTheDocument();
+		expect(
+			await screen.findByText('No tag 500-000 has been printed; the next one is 001-500.')
+		).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Printer settings' })).toHaveAttribute(
+			'href',
+			'/settings#settings-printer'
+		);
+		expect(
+			screen.queryByRole('button', { name: 'New item with this tag' })
+		).not.toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Search for it' })).toBeInTheDocument();
 		expect(screen.queryByText(/Spare asset tag/)).not.toBeInTheDocument();
+	});
+
+	it('still explains when the Next tag number cannot be read', async () => {
+		mocks.params.assetId = '500-000';
+		mocks.holdersOf.mockResolvedValue({ assetId: '500-000', holders: [] });
+		mocks.printerGet.mockRejectedValue(new Error('offline'));
+		render(Page);
+
+		expect(await screen.findByText(/no telling whether the tag was printed/)).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Printer settings' })).toBeInTheDocument();
 	});
 
 	it('opens the holder when exactly one thing carries the number', async () => {

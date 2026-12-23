@@ -129,3 +129,19 @@ async def test_items_of_a_tag_lists_its_carriers_gone_ones_included(tmp_path: Pa
     assert [(i["id"], i["name"]) for i in r.json()["items"]] == [("a", "A"), ("b", "B")]
     assert [i["id"] for i in http.get("/tags/t2/items").json()["items"]] == ["c"]
     assert http.get("/tags/nope/items").status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_tag_list_counts_the_items_carrying_each_tag(tmp_path: Path) -> None:
+    http, _, _ = await _http(tmp_path)
+
+    r = http.get("/tags")
+
+    assert r.status_code == 200
+    # Gone items count as carrying (as in Messy tags and the only-if-unused delete).
+    assert [(t["id"], t["name"], t["itemCount"]) for t in r.json()] == [
+        ("t1", "Cabels", 2),
+        ("t2", "Cables", 1),
+        ("t3", "Garden", 1),
+        ("t4", "Orphan", 0),
+    ]

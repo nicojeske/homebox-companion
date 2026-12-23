@@ -38,9 +38,13 @@ describe('tagPageView', () => {
 			why: '999-123 is an automatic asset ID on nothing.',
 		});
 		expect(tagPageView('500-000', [], 1_500)).toMatchObject({
-			why: 'No tag 500-000 has been printed.',
+			why: 'No tag 500-000 has been printed; the next one is 001-500.',
+			checkPrinter: true,
 		});
-		expect(tagPageView('500-000', [], null)).toMatchObject({ view: 'not-a-tag' });
+		expect(tagPageView('500-000', [], null)).toMatchObject({
+			view: 'not-a-tag',
+			checkPrinter: true,
+		});
 		expect(tagPageView('000-000', [], 1_500)).toMatchObject({
 			why: '000-000 is not a tag number.',
 		});

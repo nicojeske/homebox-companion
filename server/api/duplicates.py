@@ -46,6 +46,7 @@ def _candidate(index: SearchIndex, candidate: Candidate, today: date) -> Duplica
         id=item.id,
         name=item.name,
         assetId=item.asset_id or None,
+        quantity=item.quantity,
         thumbnailId=item.image_id,
         path=[ItemPathSegment(id=location.id, name=location.name) for location in index.path(item)],
         state=read_item_state(item.as_homebox(), today),

@@ -8,6 +8,7 @@
  */
 import { photoIssueText } from '$lib/shelf/submit';
 import { undoMerge } from '$lib/shelf/mergeCards';
+import { isAdded } from '$lib/shelf/numbers';
 import type {
 	ShelfCardRecord,
 	ShelfLeftOutReason,
@@ -15,14 +16,17 @@ import type {
 	ShelfSessionRecord,
 } from '$lib/services/shelfSessionStore';
 
-/** Leaves a card out; false when it is not on the list. */
+/**
+ * Leaves a card out; false when it is not on the list, or has its item already (a card left out
+ * then would lose the item and the photos it still owes).
+ */
 export function leaveOut(
 	record: ShelfSessionRecord,
 	cardId: string,
 	reason: ShelfLeftOutReason = { kind: 'removed' }
 ): boolean {
 	const at = record.cards.findIndex((c) => c.id === cardId);
-	if (at < 0) return false;
+	if (at < 0 || record.cards[at].submit?.item) return false;
 	const [card] = record.cards.splice(at, 1);
 	const slot = record.cards.slice(0, at).filter((c) => c.tileId === card.tileId).length;
 	// A card left out keeps no number: it is a spare asset tag again (spec). An "already have it"
@@ -49,13 +53,17 @@ function insertAt(record: ShelfSessionRecord, card: ShelfCardRecord, slot: numbe
 	return after < 0 ? record.cards.length : after;
 }
 
-/** Put back: the card returns to its place on the list; false when there is no such entry. */
+/**
+ * Put back: the card returns to its place on the list; false when there is no such entry. What a
+ * Same thing gave the other card stays there once that one is an item.
+ */
 export function putBack(record: ShelfSessionRecord, cardId: string): boolean {
 	const entry = record.leftOut.find((e) => e.id === cardId);
 	if (!entry) return false;
 	record.leftOut = record.leftOut.filter((e) => e !== entry);
-	if (entry.reason.kind === 'same' && entry.reason.merged)
-		undoMerge(record, entry.reason.cardId, entry.reason.merged);
+	const { reason } = entry;
+	if (reason.kind === 'same' && reason.merged && !isAdded(record, reason.cardId))
+		undoMerge(record, reason.cardId, reason.merged);
 	record.cards.splice(insertAt(record, entry.card, entry.slot), 0, entry.card);
 	return true;
 }

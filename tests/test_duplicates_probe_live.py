@@ -46,7 +46,7 @@ look-alike families, no real duplicates; every item's name as a draft against th
 
 **Default: 90** (the spec's suggestion). It catches every same-thing pair the fuzzy route can
 (one-typo names score 95 to 97) and has one false alarm in 46 items, which costs a tap on
-"It's another one". 95 would behave the same on this inventory but drop two-typo names of
+"It's a different item". 95 would behave the same on this inventory but drop two-typo names of
 mid length. Not caught at any threshold: other-language names ("HDMI cable" / "HDMI-Kabel"),
 which only Maybe you meant's meaning search could find.
 

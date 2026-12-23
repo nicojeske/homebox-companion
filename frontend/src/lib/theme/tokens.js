@@ -166,6 +166,11 @@ export const spacing = {
 	'badge-dot': '9px',
 };
 
+/** Layers. `dialog` (a question) lies over `modal` (sheets, 60) and under `overlay` (100). */
+export const zIndex = {
+	dialog: '70',
+};
+
 /** Desk layout widths (DESIGN.md, Desk layout). */
 export const widths = {
 	/** List and detail: the list pane's narrowest and widest. */
@@ -199,6 +204,14 @@ export const motion = {
 			'0%': { transform: 'translateY(-34px) rotate(-2.5deg)', opacity: '0' },
 			'55%': { opacity: '1' },
 			'100%': { transform: 'none', opacity: '1' },
+		},
+	},
+	/** The wash over a filed card whose item was scanned again; its element rests at opacity 0. */
+	'row-flash': {
+		animation: `hb-row-flash 1200ms ${EASE_OUT}`,
+		keyframes: {
+			'0%, 35%': { opacity: '1' },
+			'100%': { opacity: '0' },
 		},
 	},
 	'frame-flash': {

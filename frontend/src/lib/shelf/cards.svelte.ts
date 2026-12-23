@@ -69,3 +69,12 @@ export function buildCards(
 		buildCard(item, { ...ctx, tile: { ...ctx.tile, number: null, barcode: null, moveFrom: null } })
 	);
 }
+
+/**
+ * Add by hand on a tile that gave no items: one card without a name, with the tile's photos, tag
+ * and barcode. It needs a look (No name) like any other nameless card.
+ */
+export function buildHandCard(ctx: Omit<CardContext, 'lookup'>): ShelfCardRecord {
+	const nothing = { name: '', quantity: 1 } as DetectedWithTags;
+	return buildCards([nothing], { ...ctx, lookup: null })[0];
+}

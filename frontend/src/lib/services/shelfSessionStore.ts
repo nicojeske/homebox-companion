@@ -11,7 +11,7 @@
  */
 import { deleteDB, openDB, type IDBPDatabase } from 'idb';
 import type { FormSnapshot } from '$lib/workflows/quickAddForm.svelte';
-import type { ThumbnailTransform } from '$lib/types';
+import type { EditState } from '$lib/photos/cropRotate';
 import type { ThisIsItLine } from '$lib/workflows/quickAddThisIsIt.svelte';
 import { createLogger } from '$lib/utils/logger';
 
@@ -45,14 +45,19 @@ export interface ShelfTileRecord {
 	 * stays false so Find items and Retry read it again) or 'empty' (read, nothing found).
 	 */
 	outcome?: 'failed' | 'empty';
+	/** Why the read failed, in plain words; absent on sessions stored before #205. */
+	reason?: string;
 }
 
 export interface ShelfCardCrop {
 	originalId: string;
 	/** The cropped photo's id; null until the session has stored it. */
 	photoId: string | null;
-	/** Where the crop editor left its handles (without the image data), to reopen it there. */
-	transform: Omit<ThumbnailTransform, 'dataUrl'>;
+	/**
+	 * The crop and turn as saved, in the original's pixels, to reopen the editor there. Absent on a
+	 * square crop stored before #207 (it has a `transform` instead): that one reopens uncropped.
+	 */
+	edit?: EditState;
 }
 
 /**
@@ -75,7 +80,7 @@ export interface ShelfCardRecord {
 	/** The AI's custom field values (display name to text), carried to Submit all (#171). */
 	customFields?: Record<string, string>;
 	/**
-	 * A several-things card the person cropped (#174): `photoId` is the crop, a photo the card
+	 * A several-things card the person cropped (#174, #207): `photoId` is the crop, a photo the card
 	 * owns, which stands where the shelf photo `originalId` (the tile's) was. Use whole photo
 	 * puts the original back.
 	 */
@@ -84,7 +89,7 @@ export interface ShelfCardRecord {
 	submit?: ShelfCardSubmit;
 	/** Earlier cards the person answered "Two of them" to (#178): the pair's warning stays cleared. */
 	differentFrom?: string[];
-	/** Existing items the person answered "It's another one" to (#177): their warning stays cleared. */
+	/** Existing items the person answered "It's a different item" to (#177): their warning stays cleared. */
 	notDuplicateOf?: string[];
 }
 
@@ -144,7 +149,7 @@ export interface ShelfSessionRecord {
 	cards: ShelfCardRecord[];
 	leftOut: ShelfLeftOutRecord[];
 	/** The marked tile (Capture) and card (Review): the next scan goes there. */
-	marks: { tile: string | null; card: string | null };
+	marks: { tile: string | null; card: string | null; chosen?: string | null };
 	createdAt: number;
 	updatedAt: number;
 }

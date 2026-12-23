@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Check, ChevronRight, MapPin, X } from 'lucide-svelte';
+	import { Check, MapPin, ScanLine, X } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
 	import ItemRow from '$lib/components/items/ItemRow.svelte';
@@ -13,8 +13,8 @@
 	/**
 	 * One card on Review's list (spec #46): photo, name (or "No name yet"), its Tags or
 	 * description (or its own path with a pin when it is not on the shelf), the tag number large
-	 * on the right (or "no tag"). The chevron (open the card form) and × (leave it out) show
-	 * only when a handler is given. Submit all adds a red border and a name field on a card with no name (`onname`), "Adding…"
+	 * on the right (or "no tag"). The row (open the card form), the scan button (mark the card)
+	 * and × (leave it out) work only when a handler is given. Submit all adds a red border and a name field on a card with no name (`onname`), "Adding…"
 	 * while it is written, "Couldn't add: reason" after a failure, a check once its item exists,
 	 * and "n of m photos didn't upload · Retry" (`onretryphotos`).
 	 */
@@ -32,15 +32,15 @@
 		lookalike?: CardLookalike | null;
 		onsame?: () => void;
 		ontwo?: () => void;
-		/** An existing item this card looks like (#177): the line with This is it / It's another one. */
+		/** An existing item this card looks like (#177): the line with Update this item / It's a different item. */
 		existing?: CardExisting | null;
 		onthisisit?: () => void;
 		onanother?: () => void;
 		/** "+n more": opens the list of candidates. */
 		onmore?: () => void;
-		/** The marked card (#175): a brass outline, "Next scan goes here". */
+		/** The marked card (#175): a brass outline, a filled scan button, "Next scan goes here". */
 		marked?: boolean;
-		/** Send scans here, on a card without a tag. */
+		/** Send scans here (the scan button, on every card not yet added). */
 		onmark?: () => void;
 	}
 	let {
@@ -62,6 +62,8 @@
 		onmark,
 	}: Props = $props();
 
+	/** Submit all is writing it, or has: nothing on it can change any more. */
+	const fixed = $derived(adding || row.added);
 	const red = $derived(
 		!row.added &&
 			(row.blockers.length > 0 || row.error !== null || lookalike !== null || existing !== null)
@@ -69,7 +71,7 @@
 	/** What was typed in the name field: it stays up while typing, though the name clears the blocker. */
 	let typed = $state('');
 	const nameless = $derived(row.blockers.includes('noName'));
-	const showName = $derived(!row.added && !!onname && (nameless || typed !== ''));
+	const showName = $derived(!fixed && !!onname && (nameless || typed !== ''));
 
 	const number = $derived(row.number ? splitNumber(row.number) : null);
 </script>
@@ -85,9 +87,9 @@
 	</span>
 	<span class="min-w-0 flex-1">
 		<span
-			class="block truncate text-body {row.name
-				? 'font-semibold text-ink'
-				: 'italic text-ink-faded'}">{row.name ?? 'No name yet'}</span
+			class="line-clamp-2 break-words {row.name
+				? 'font-record text-typed-entry text-ink'
+				: 'text-body italic text-ink-faded'}">{row.name ?? 'No name yet'}</span
 		>
 		{#if row.pin}
 			<span class="flex items-center gap-xs text-caption text-ink-faded">
@@ -118,20 +120,32 @@
 	aria-busy={adding}
 >
 	<div class="flex items-stretch">
-		{#if onopen && !row.added}
+		{#if onopen && !fixed}
 			<button
 				type="button"
-				class="flex min-w-0 flex-1 items-center gap-md p-sm text-left {FOCUS_RING} {TOUCH_HIT_AREA}"
+				class="flex min-w-0 flex-1 items-center gap-md p-sm text-left {FOCUS_RING}"
 				aria-label="Edit card {row.position}"
 				onclick={onopen}
 			>
 				{@render content()}
-				<ChevronRight size={16} class="shrink-0 text-ink-pencil" aria-hidden="true" />
 			</button>
 		{:else}
 			<div class="flex min-w-0 flex-1 items-center gap-md p-sm">{@render content()}</div>
 		{/if}
-		{#if onleaveout && !row.added}
+		{#if onmark && !fixed}
+			<button
+				type="button"
+				class="flex min-h-touch min-w-touch items-center justify-center self-center rounded-control {FOCUS_RING} {marked
+					? 'bg-brass-fill text-on-brass'
+					: 'text-brass-ink'}"
+				aria-label="Send scans to card {row.position}"
+				aria-pressed={marked}
+				onclick={onmark}
+			>
+				<ScanLine size={18} aria-hidden="true" />
+			</button>
+		{/if}
+		{#if onleaveout && !fixed}
 			<button
 				type="button"
 				class="flex min-h-touch min-w-touch items-center justify-center text-ink-faded {FOCUS_RING}"
@@ -147,19 +161,10 @@
 			{row.number} · moves from {row.moveFrom} on Submit all
 		</p>
 	{/if}
-	{#if marked && !row.added}
+	{#if marked && !fixed}
 		<p class="border-t border-ruled-line px-sm py-xs text-caption text-brass-ink">
 			Next scan goes here
 		</p>
-	{:else if onmark && !row.added && !row.number}
-		<button
-			type="button"
-			class="flex w-full items-center justify-center border-t border-ruled-line py-sm text-label text-brass-ink {FOCUS_RING} {TOUCH_HIT_AREA}"
-			aria-label="Send scans to card {row.position}"
-			onclick={onmark}
-		>
-			Send scans here
-		</button>
 	{/if}
 	{#if showName}
 		<div class="border-t border-ruled-line px-sm py-xs">
@@ -209,11 +214,11 @@
 				· {reasonLine(existing.candidate.reasons)}
 			</p>
 			<DrawerList ariaLabel={existing.candidate.name}>
-				<ItemRow item={{ ...existing.candidate, quantity: 1 }} />
+				<ItemRow item={existing.candidate} />
 			</DrawerList>
 			<div class="flex flex-wrap items-center gap-sm">
-				<Button variant="line" size="sm" onclick={onthisisit}>This is it</Button>
-				<Button variant="line" size="sm" onclick={onanother}>It's another one</Button>
+				<Button variant="line" size="sm" onclick={onthisisit}>Update this item</Button>
+				<Button variant="line" size="sm" onclick={onanother}>It's a different item</Button>
 				{#if existing.more > 0}
 					<Button variant="text" size="sm" onclick={onmore}>+{existing.more} more</Button>
 				{/if}

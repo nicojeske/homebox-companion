@@ -68,6 +68,7 @@ async def test_candidates_carry_photo_path_asset_id_state_and_reasons() -> None:
             "id": "gone",
             "name": "Bosch Drill",
             "assetId": "000-007",
+            "quantity": 1,
             "thumbnailId": "att-7",
             "path": [{"id": "loc-garage", "name": "Garage"}, {"id": "loc-shelf", "name": "Shelf A"}],
             "state": {
@@ -81,6 +82,7 @@ async def test_candidates_carry_photo_path_asset_id_state_and_reasons() -> None:
             "id": "lent",
             "name": "Akkuschrauber",
             "assetId": None,
+            "quantity": 1,
             "thumbnailId": None,
             "path": [{"id": "loc-garage", "name": "Garage"}],
             "state": {

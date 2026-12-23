@@ -23,6 +23,7 @@ vi.mock('$lib/scan/scanRouter.svelte', () => ({
 	},
 }));
 
+import { cameraResult } from './cameraResult.svelte';
 import { cameraScan } from './cameraScan.svelte';
 
 describe('cameraScan', () => {
@@ -84,6 +85,17 @@ describe('cameraScan', () => {
 		cameraScan.read('4006381333931');
 		expect(cameraScan.mode).toBe('continuous');
 		expect(mocks.submit.mock.calls).toEqual([['a1281'], ['4006381333931']]);
+	});
+
+	it('only a continuous camera shows results, until it closes', () => {
+		const result = { tone: 'ok', text: 'Tag 000-107 set' } as const;
+		cameraScan.open('single');
+		expect(cameraResult.show(result)).toBeNull();
+		cameraScan.open('continuous');
+		expect(cameraResult.show(result)).not.toBeNull();
+		cameraScan.close();
+		expect(cameraResult.current).toBeNull();
+		expect(cameraResult.show(result)).toBeNull();
 	});
 
 	it('a code arriving after close is dropped', () => {

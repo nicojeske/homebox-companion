@@ -72,11 +72,33 @@ export interface Refusal {
 	message: string;
 	/** Offer the link to Settings → Printer. */
 	settingsLink: boolean;
+	/** The printer settings didn't load: offer Retry (`retryLoad`). */
+	retry?: boolean;
+	/** The settings arrived after the click: offer Print tags (`printNow`, a new gesture). */
+	ready?: boolean;
+}
+
+/** The printer settings as bulk Print tags needs them. */
+export type BulkPrintSettings = Pick<PrinterSettingsService, 'reserve' | 'printDisabledReason'> & {
+	/** False until the settings were read once; a direct open may not have read them yet. */
+	readonly loaded: boolean;
+	readonly loadFailed: boolean;
+	load(): Promise<void>;
+};
+
+/** What to print: the items, or how to read them as they are when the printing starts. */
+export type PrintSource = readonly PrintTarget[] | (() => Promise<readonly PrintTarget[]>);
+
+/** A run that waits for the settings to load. */
+interface HeldRun {
+	source: PrintSource;
+	onsettled: ((printedIds: string[]) => void) | undefined;
+	count: number;
 }
 
 export interface BulkPrintDeps {
 	tagPrint: Pick<TagPrintService, 'print' | 'rememberLastPrint' | 'lastPrint'>;
-	settings: Pick<PrinterSettingsService, 'reserve' | 'printDisabledReason'>;
+	settings: BulkPrintSettings;
 	writeAssetId: (itemId: string, assetId: string) => Promise<unknown>;
 	/** Called once a run's writes are over (refreshes Search and counts). */
 	afterWrites: () => void;
@@ -84,7 +106,8 @@ export interface BulkPrintDeps {
 
 export class BulkPrintTagsService {
 	run = $state<BulkPrintRun | null>(null);
-	refusal = $state<Refusal | null>(null);
+	#refused = $state<Refusal | null>(null);
+	#held = $state.raw<HeldRun | null>(null);
 	/** The sheet is showing: a refusal, a run in progress, or the Sticking list. */
 	open = $state(false);
 
@@ -95,6 +118,31 @@ export class BulkPrintTagsService {
 
 	constructor(deps: BulkPrintDeps) {
 		this.#deps = deps;
+	}
+
+	/** Why nothing printed; while the settings load it follows what they turn out to say. */
+	get refusal(): Refusal | null {
+		if (!this.#held) return this.#refused;
+		const reason = this.#deps.settings.printDisabledReason;
+		if (reason === null) {
+			return { message: 'The printer settings are loaded.', settingsLink: false, ready: true };
+		}
+		return {
+			message: reason,
+			settingsLink: reason === PRINT_DISABLED_NOT_SET,
+			retry: this.#deps.settings.loadFailed,
+		};
+	}
+
+	/** Load the printer settings again after a failed load. */
+	retryLoad(): void {
+		void this.#deps.settings.load();
+	}
+
+	/** Start the run that waited for the settings; call from the click. */
+	async printNow(): Promise<void> {
+		const held = this.#held;
+		if (held) await this.start(held.source, held.onsettled, held.count);
 	}
 
 	get printing(): boolean {
@@ -112,29 +160,37 @@ export class BulkPrintTagsService {
 		return run.entries.filter((entry) => entry.row < run.printed);
 	}
 
-	/** Start from the user's click (the printer picker needs the gesture). */
 	/**
-	 * `targets` may be a promise (the items re-read from the server): the printer request still
-	 * starts in the click, and the numbers are counted and reserved once the targets are there.
-	 * Then `count` is the number of items, for the refusals that need no reads.
+	 * Start from the user's click (the printer picker needs the gesture). `source` may read the
+	 * items from the server: that begins with the printing (also after waiting for the settings),
+	 * the printer request still starts in the click, and the numbers are counted and reserved once
+	 * the items are there. Then `count` is the number of items, for the refusals that need no reads.
 	 */
 	async start(
-		targets: readonly PrintTarget[] | Promise<readonly PrintTarget[]>,
+		source: PrintSource,
 		onsettled?: (printedIds: string[]) => void,
-		count: number = Array.isArray(targets) ? targets.length : 0
+		count: number = typeof source === 'function' ? 0 : source.length
 	): Promise<void> {
 		if (this.printing || count === 0) return;
-		this.refusal = null;
+		this.#refused = null;
+		this.#held = null;
 		this.#onsettled = onsettled;
 		if (count > MAX_ITEMS) return this.#refuse(TOO_MANY_MESSAGE, false);
 		const reason = this.#deps.settings.printDisabledReason;
+		if (reason && !this.#deps.settings.loaded) {
+			this.#held = { source, onsettled, count };
+			this.open = true;
+			this.retryLoad();
+			return;
+		}
 		if (reason) return this.#refuse(reason, reason === PRINT_DISABLED_NOT_SET);
 
 		this.run = { phase: 'printing', entries: null, pairs: null, printed: 0, error: null };
 		// Read it back: only the state proxy is reactive.
 		const run = this.run;
 		this.open = true;
-		const pairs = Promise.resolve(targets).then(async (known) => {
+		const targets = typeof source === 'function' ? source() : Promise.resolve(source);
+		const pairs = targets.then(async (known) => {
 			const untagged = known.filter((t) => !isTagged(t.assetId)).length;
 			const spares = known.length % 2;
 			const reserved =
@@ -183,12 +239,13 @@ export class BulkPrintTagsService {
 		// Closing a failed run is Stop here: what was not printed stays selected.
 		if (this.run?.phase === 'failed') this.#settle(this.run);
 		this.open = false;
-		this.refusal = null;
+		this.#refused = null;
+		this.#held = null;
 		this.run = null;
 	}
 
 	#refuse(message: string, settingsLink: boolean): void {
-		this.refusal = { message, settingsLink };
+		this.#refused = { message, settingsLink };
 		this.open = true;
 	}
 
@@ -298,14 +355,24 @@ function entriesFor(targets: readonly PrintTarget[], reserved: readonly number[]
 	return entries;
 }
 
+/** The shared printer settings, for both bulk print services (the sheet's and Print n). */
+export const bulkPrintSettings: BulkPrintSettings = {
+	reserve: (count) => printerSettings.reserve(count),
+	get printDisabledReason() {
+		return printerSettings.printDisabledReason;
+	},
+	get loaded() {
+		return !printerSettings.printingAvailable || printerSettings.state !== null;
+	},
+	get loadFailed() {
+		return printerSettings.loadError !== null;
+	},
+	load: () => printerSettings.ensureLoaded(),
+};
+
 export const bulkPrintTags = new BulkPrintTagsService({
 	tagPrint,
-	settings: {
-		reserve: (count) => printerSettings.reserve(count),
-		get printDisabledReason() {
-			return printerSettings.printDisabledReason;
-		},
-	},
+	settings: bulkPrintSettings,
 	writeAssetId: (itemId, assetId) => itemsApi.putAssetId(itemId, assetId),
 	afterWrites: refreshAfterItemWrite,
 });

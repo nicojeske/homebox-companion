@@ -4,20 +4,21 @@
 	import { entities } from '$lib/api/entities';
 	import { locations as locationsApi } from '$lib/api/locations';
 	import Button from '$lib/components/Button.svelte';
-	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
+	import { FOCUS_RING } from '$lib/components/partStyles';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
 	import {
 		loadRecentPlaces,
 		recentPlaceEntries,
 		type RecentPlace,
 	} from '$lib/locations/recentPlaces';
+	import { tellScan } from '$lib/scan/camera/cameraResult.svelte';
+	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { classifyLocationStepCode } from '$lib/scan/shelfLocationCode';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { locationStore } from '$lib/stores/locations.svelte';
-	import { showToast } from '$lib/stores/ui.svelte';
+	import { readNextTag } from '$lib/scan/lookup';
 	import { defaultLocation, loadLastLocation } from '$lib/utils/quickAddLocation';
-	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 
 	/**
 	 * The Location step (spec #46): "Where are you scanning?". The big card's Continue defaults to
@@ -80,13 +81,10 @@
 			const found = await classifyLocationStepCode(code, {
 				get: (id) => entities.get(id),
 				holdersOf: (id) => entities.holdersOf(id),
-				nextTag: async () => {
-					await printerSettings.ensureLoaded();
-					return printerSettings.state?.next_tag_number ?? null;
-				},
+				nextTag: readNextTag,
 			});
 			if ('toast' in found) {
-				showToast(found.toast, 'info');
+				tellScan(found.toast, 'info');
 				return false;
 			}
 			if ('notForTask' in found) return found;
@@ -118,12 +116,14 @@
 		</div>
 	{/if}
 
-	<div
-		class="flex items-center gap-sm rounded-card border border-dashed border-ink-pencil p-gutter text-body text-ink-faded"
+	<button
+		type="button"
+		class="flex w-full items-center gap-sm rounded-card border border-dashed border-ink-pencil p-gutter text-left text-body text-ink-faded {FOCUS_RING}"
+		onclick={() => cameraScan.open()}
 	>
 		<ScanLine size={18} class="shrink-0" aria-hidden="true" />
 		Scan a location code to use that one
-	</div>
+	</button>
 
 	{#if recent.length > 0}
 		<section aria-labelledby="shelf-recent">
@@ -133,7 +133,7 @@
 					<li class="border-b border-ruled-line">
 						<button
 							type="button"
-							class="flex w-full items-center gap-sm py-md text-left text-body {FOCUS_RING} {TOUCH_HIT_AREA}"
+							class="flex min-h-touch w-full items-center gap-sm py-md text-left text-body {FOCUS_RING}"
 							disabled={busy}
 							onclick={() => void pick(place.id)}
 						>

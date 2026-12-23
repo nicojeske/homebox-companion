@@ -1,26 +1,44 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { CircleCheck, House, Layers, MapPin } from 'lucide-svelte';
+	import { CircleCheck, House, Layers, MapPin, Plus, Printer } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
-	import { FOCUS_RING } from '$lib/components/partStyles';
+	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
+	import DrawerList from '$lib/components/DrawerList.svelte';
+	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
-	import { scanAnotherShelf } from '$lib/shelf/navigate';
+	import { scanAnotherShelf, scanMoreHere } from '$lib/shelf/navigate';
 	import { doneWords, locationName } from '$lib/shelf/done';
+	import { bulkPrintTags } from '$lib/workflows/bulkPrintTags.svelte';
+	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
+	import { ShelfDone } from '$lib/workflows/shelfDone.svelte';
 	import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
 
 	/**
-	 * Done (spec #46, #171): a check mark, "Added n items to path · k tagged", "Updated m you
-	 * already had" when any, the names (each opens its item page), then Scan another shelf (same
-	 * location, empty grid), Open the location and Home. The session was cleared on the way here,
-	 * so a reload (nothing left to show) goes Home.
+	 * Done (spec #46, #171, #192): a check mark, "Added n items to path · k tagged", "Updated m you
+	 * already had" when any, the items as drawer rows (photo, name, tag number; each opens its item
+	 * page), "n not tagged" with Print tags for the added ones without a tag (one run at a time), then Scan another shelf
+	 * (asks for the location), More in this location (Capture, empty grid), Open the location and
+	 * Home. The session was cleared on the way here, so a reload (nothing left to show) goes Home.
 	 */
 	const done = $derived(shelfSubmit.done);
-	const words = $derived(done ? doneWords(done) : { heading: '', detail: null });
+	const shelf = new ShelfDone();
+	const rows = $derived(done ? shelf.rows(done) : []);
+	const untagged = $derived(done ? shelf.untagged(done) : []);
+	const nextPrint = $derived(done ? shelf.nextPrint(done).length : 0);
+	const words = $derived(
+		done ? doneWords({ ...done, tagged: shelf.tagged(done) }) : { heading: '', detail: null }
+	);
 
 	onMount(() => {
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
-		if (!shelfSubmit.done) void goto(resolveNavHref('/'), { replaceState: true });
+		if (!shelfSubmit.done) {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+			void goto(resolveNavHref('/'), { replaceState: true });
+			return;
+		}
+		void shelf.load(shelfSubmit.done);
+		// So that the click on Print tags can start at once.
+		void printerSettings.ensureLoaded();
 	});
 
 	function go(href: string): void {
@@ -38,21 +56,45 @@
 				<p class="text-body text-ink-faded">{words.detail}</p>
 			{/if}
 		</div>
-		<ul class="flex flex-wrap justify-center gap-x-md gap-y-xs text-body" aria-label="Items">
-			{#each [...done.added, ...done.updated] as item (item.id)}
-				<li>
-					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
-					<a
-						href={resolveNavHref(`/items/${item.id}`)}
-						class="rounded-tag text-brass-ink underline {FOCUS_RING}">{item.name}</a
-					>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				</li>
-			{/each}
-		</ul>
+		<div class="w-full text-left">
+			<DrawerList ariaLabel="Items">
+				{#each rows as row (row.id)}
+					<DrawerEntry
+						name={row.name}
+						sub={row.updated ? 'Updated' : undefined}
+						callNumber={row.assetId}
+						photo={thumbnailUrl(row.id, row.photoId)}
+						href={resolveNavHref(`/items/${row.id}`)}
+					/>
+				{/each}
+			</DrawerList>
+		</div>
+		{#if shelf.unread}
+			<div class="flex flex-wrap items-center justify-center gap-x-sm">
+				<p class="text-label text-ink-faded">Couldn't read all the items.</p>
+				<Button variant="text" size="sm" onclick={() => void shelf.load(done)}>Retry</Button>
+			</div>
+		{/if}
+		{#if untagged.length > 0}
+			<div class="w-full space-y-sm">
+				<p class="text-body">{untagged.length} not tagged</p>
+				<Button
+					variant="line"
+					full
+					disabled={bulkPrintTags.printing}
+					onclick={() => void shelf.printTags(done)}
+				>
+					<Printer size={18} aria-hidden="true" />
+					{nextPrint < untagged.length ? `Print the first ${nextPrint} tags` : 'Print tags'}
+				</Button>
+			</div>
+		{/if}
 		<div class="flex w-full flex-col gap-sm">
-			<Button variant="primary" full onclick={() => void scanAnotherShelf(done.location.id)}>
+			<Button variant="primary" full onclick={() => void scanAnotherShelf()}>
 				<Layers size={18} aria-hidden="true" />Scan another shelf
+			</Button>
+			<Button variant="line" full onclick={() => void scanMoreHere(done.location.id)}>
+				<Plus size={18} aria-hidden="true" />More in this location
 			</Button>
 			<Button variant="line" full onclick={() => go(`/locations/${done.location.id}`)}>
 				<MapPin size={18} aria-hidden="true" />Open {locationName(done.location.path)}

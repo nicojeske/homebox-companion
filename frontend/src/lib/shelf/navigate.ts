@@ -5,6 +5,7 @@
  */
 import { goto } from '$app/navigation';
 import { resolveNavHref } from '$lib/navigation/config';
+import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 import type { ShelfStep } from '$lib/services/shelfSessionStore';
 import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
@@ -20,7 +21,8 @@ export async function goToStep(step: ShelfStep, opts: { replace?: boolean } = {}
 export async function pickShelfLocation(locationId: string): Promise<void> {
 	if (shelfSession.exists) await shelfSession.setLocation(locationId);
 	else await shelfSession.start(locationId, 'capture');
-	await goToStep('capture');
+	// A camera that picked the location closes with the move and its history entry is replaced.
+	await goToStep('capture', { replace: cameraScan.mode !== null });
 }
 
 /**
@@ -50,8 +52,14 @@ export async function openDone(): Promise<void> {
 	await shelfSession.discard();
 }
 
-/** Scan another shelf: a new session at the same location, on Capture with an empty grid. */
-export async function scanAnotherShelf(locationId: string): Promise<void> {
+/** Scan another shelf: the finished shelf is done with, and the Location step asks for the next. */
+export async function scanAnotherShelf(): Promise<void> {
+	shelfSubmit.clearDone();
+	await goToStep('location', { replace: true });
+}
+
+/** More in this location: a new session at the same location, on Capture with an empty grid. */
+export async function scanMoreHere(locationId: string): Promise<void> {
 	shelfSubmit.clearDone();
 	await shelfSession.start(locationId, 'capture');
 	await goToStep('capture', { replace: true });

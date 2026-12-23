@@ -6,8 +6,11 @@ import {
 	type ShelfSessionRecord,
 } from '$lib/services/shelfSessionStore';
 import { buildCards } from '$lib/shelf/cards.svelte';
-import { newTile } from '$lib/shelf/tiles';
+import { addTile, newTile } from '$lib/shelf/tiles';
 import { ShelfSubmit, type CardWriter, type SubmitDeps } from './shelfSubmit.svelte';
+
+const recent = vi.hoisted(() => ({ recordRecentTags: vi.fn() }));
+vi.mock('$lib/utils/recentTags', () => recent);
 
 function card(
 	id: string,
@@ -75,6 +78,21 @@ describe('Submit all runner', () => {
 		expect(t.uploads.map((u) => u.primary)).toEqual([true, false, true]);
 		expect(t.deps.refresh).toHaveBeenCalledTimes(1);
 		expect(t.deps.rememberLocation).toHaveBeenCalledWith('shelf');
+	});
+
+	it('counts the Tags of each saved card as recent, not those of a failed one', async () => {
+		recent.recordRecentTags.mockClear();
+		const tagged = (id: string, name: string, tag: string) => {
+			const c = card(id, name);
+			c.form.tags = [{ id: tag, name: tag }];
+			return c;
+		};
+		const t = setup([tagged('a', 'One', 't1'), tagged('b', 'Two', 't2')]);
+		t.failing.create.add('Two');
+
+		await t.submit.run();
+
+		expect(recent.recordRecentTags.mock.calls).toEqual([[[{ id: 't1', name: 't1' }]]]);
 	});
 
 	it('sends Move tag here, the tag number and the AI custom fields in the create call', async () => {
@@ -231,5 +249,56 @@ describe('Submit all runner', () => {
 			updated: [],
 			tagged: 1,
 		});
+	});
+
+	it('a tile without items keeps a run from being done, also after a photo retry', async () => {
+		const { submit, record, failing } = setup([card('a', 'Saw', ['p1'])]);
+		addTile(record, 'p9');
+		failing.photo.add('p1');
+		expect(await submit.run()).toBe('stopped');
+		failing.photo.clear();
+		expect(await submit.retryPhotos('a')).toBe('stopped');
+		record.tiles = [];
+		expect(await submit.run()).toBe('done');
+	});
+});
+
+describe('a card whose form is open', () => {
+	it('is written last, once its form is left, with the edits made in it', async () => {
+		const t = setup([card('a', 'Hinge'), card('b', 'Saw'), card('c', 'Drill')]);
+		const release = t.submit.keepOpen('a');
+		const run = t.submit.run();
+		await vi.waitFor(() => expect(t.calls).toEqual(['create Saw', 'create Drill']));
+		expect(t.submit.busy('a')).toBe(false);
+		t.record.cards[0].form.fields.name.value = 'Long hinge';
+		release();
+		expect(await run).toBe('done');
+		expect(t.calls[2]).toBe('create Long hinge');
+	});
+
+	it('left out or without a name after its form: no item is made', async () => {
+		const t = setup([card('a', 'Hinge'), card('b', 'Saw')]);
+		const releases = [t.submit.keepOpen('a'), t.submit.keepOpen('b')];
+		const run = t.submit.run();
+		t.record.cards[1].form.fields.name.value = '';
+		t.record.cards.splice(0, 1);
+		releases.forEach((release) => release());
+		expect(await run).toBe('stopped');
+		expect(t.calls).toEqual([]);
+	});
+
+	it('busy names the card being written', async () => {
+		const t = setup([card('a', 'Hinge')]);
+		let busy = false;
+		const submit = new ShelfSubmit({
+			...t.deps,
+			quickAdd: async () => {
+				busy = submit.busy('a');
+				throw new Error('No connection');
+			},
+		});
+		await submit.run();
+		expect(busy).toBe(true);
+		expect(submit.busy('a')).toBe(false);
 	});
 });

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '$lib/api/client';
 import type { StateUndo } from '$lib/api/items';
 import type { WriteOutcome } from '$lib/services/destinationWriter';
 import { UndoStore } from '$lib/services/undoStore.svelte';
@@ -39,6 +40,7 @@ const done = (label = 'moved', name = 'Drill'): WriteOutcome => ({
 });
 
 let clock = 1_000_000;
+let describeFails: Error | null = null;
 function makeTask(store = new UndoStore({ now: () => clock })) {
 	return {
 		store,
@@ -47,6 +49,7 @@ function makeTask(store = new UndoStore({ now: () => clock })) {
 			classify,
 			fileUnder,
 			describeLocation: async (id) => {
+				if (describeFails) throw describeFails;
 				const found = locations[id];
 				if (!found) throw new Error('no such location');
 				return found;
@@ -66,6 +69,7 @@ beforeEach(() => {
 		drill: { kind: 'item', itemId: 'i1', name: 'Drill', photoId: 'ph' },
 	};
 	outcomes = [];
+	describeFails = null;
 	classify.mockReset().mockImplementation(async (c: { raw: string }) => codes[c.raw]);
 	fileUnder.mockReset().mockImplementation(async () => outcomes.shift() ?? done());
 	toast.mockReset();
@@ -123,6 +127,20 @@ describe('Destination', () => {
 		await task.handleCode(code('drill'));
 		expect(await task.handleCode(code('drill'))).toBe(true);
 		expect(task.waitingCount).toBe(1);
+	});
+
+	it('drops an item taken off the waiting list: a Destination then files only the rest', async () => {
+		codes.saw = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('drill'));
+		await task.handleCode(code('saw'));
+		task.removeWaiting(task.waitingRows.find((r) => r.name === 'Drill')!.key);
+		expect(task.waitingRows.map((r) => r.name)).toEqual(['Saw']);
+
+		await task.handleCode(code('garage'));
+		await task.whenIdle();
+		expect(fileUnder.mock.calls.map((c) => c[0])).toEqual(['i2']);
 	});
 
 	it('files every waiting item in scan order when the first Destination is set', async () => {
@@ -192,7 +210,7 @@ describe('Destination', () => {
 });
 
 describe('Lend to and Gone Destinations', () => {
-	it('Lend to becomes the Destination, shown as its divider text, and survives a reload', async () => {
+	it('Lend to becomes the Destination, shown as its divider text', async () => {
 		const first = makeTask();
 		await first.task.start();
 		await first.task.setDestination({ kind: 'lend', borrower: 'Jonas', dueBack: '2026-12-01' });
@@ -200,10 +218,25 @@ describe('Lend to and Gone Destinations', () => {
 			title: 'Lend to Jonas',
 			detail: 'since today · due back 1 Dec · items keep their place',
 		});
+	});
 
-		const later = makeTask(first.store);
-		await later.task.start();
-		expect(later.task.destination).toMatchObject({ kind: 'lend', borrower: 'Jonas' });
+	it.each([
+		{ kind: 'lend', borrower: 'Jonas' },
+		{ kind: 'gone', reason: 'Sold' },
+	] as const)('%o never comes back, after leaving or after a reload', async (dest) => {
+		const first = makeTask();
+		await first.task.start();
+		await first.task.setDestination(dest);
+
+		const reloaded = makeTask();
+		await reloaded.task.start();
+		expect(reloaded.task.destination).toBeNull();
+
+		await first.task.leave();
+		expect(first.store.destination).toBeNull();
+		const next = makeTask(first.store);
+		await next.task.start();
+		expect(next.task.destination).toBeNull();
 	});
 
 	it('files a scanned item under it and names the Borrower in the row', async () => {
@@ -333,8 +366,10 @@ describe('filing items', () => {
 		const { task } = await ready();
 		await task.handleCode(code('drill'));
 		await task.whenIdle();
+		refresh.mockClear();
 		await task.undo(task.visitRows[0].key);
 		expect(mocks.undoState).toHaveBeenCalledWith('i1', snapshot, { force: true });
+		expect(refresh).toHaveBeenCalledTimes(1);
 		expect(task.visitRows[0]).toMatchObject({ undone: true, canUndo: false });
 		expect(task.doneCount).toBe(0);
 	});
@@ -344,9 +379,156 @@ describe('filing items', () => {
 		await task.handleCode(code('drill'));
 		await task.whenIdle();
 		mocks.undoState.mockRejectedValueOnce(new Error('nope'));
+		refresh.mockClear();
 		await task.undo(task.visitRows[0].key);
+		expect(refresh).not.toHaveBeenCalled();
 		expect(toast).toHaveBeenCalledWith('nope', 'error');
 		expect(task.visitRows[0]).toMatchObject({ undone: false, canUndo: true });
+	});
+});
+
+describe('where a moved item came from and what went along', () => {
+	const from = (origin: string, inside?: number) => ({ ...done(), origin, inside }) as WriteOutcome;
+
+	it('is on the row, and still there after a reload', async () => {
+		const first = makeTask();
+		await first.task.start();
+		await first.task.handleCode(code('garage'));
+		outcomes = [from('Shed', 6)];
+		await first.task.handleCode(code('drill'));
+		await first.task.whenIdle();
+		expect(first.task.visitRows[0]).toMatchObject({ origin: 'Shed', inside: 6 });
+
+		const second = makeTask();
+		await second.task.start();
+		expect(second.task.earlierRows[0]).toMatchObject({ origin: 'Shed', inside: 6 });
+	});
+
+	it('is empty on a row stored before it was kept', async () => {
+		const { task, store } = makeTask();
+		await store.add('move', {
+			itemId: 'i1',
+			name: 'Drill',
+			photoId: null,
+			label: 'moved',
+			destination: 'Garage',
+			snapshot,
+		});
+		await task.start();
+		expect(task.earlierRows[0]).toMatchObject({ destination: 'Garage', origin: null, inside: 0 });
+	});
+});
+
+describe('scanning an item again', () => {
+	const noop = (label = 'already here'): WriteOutcome => ({
+		kind: 'noop',
+		label,
+		name: 'Drill',
+		photoId: null,
+	});
+	async function ready() {
+		codes.saw = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
+		const made = makeTask();
+		await made.task.start();
+		await made.task.handleCode(code('garage'));
+		return made;
+	}
+	const scan = async (task: MoveTask, raw: string, outcome = done()) => {
+		outcomes.push(outcome);
+		await task.handleCode(code(raw));
+		await task.whenIdle();
+	};
+
+	it('flashes the row it has instead of adding one, and keeps the order', async () => {
+		const { task, store } = await ready();
+		await scan(task, 'drill');
+		await scan(task, 'saw', done('moved', 'Saw'));
+		await scan(task, 'drill', noop());
+		await scan(task, 'drill', noop());
+
+		expect(task.visitRows.map((r) => r.name)).toEqual(['Saw', 'Drill']);
+		expect(task.visitRows[1]).toMatchObject({
+			status: 'done',
+			label: 'moved',
+			canUndo: true,
+			repeat: { label: 'already here', times: 2 },
+		});
+		expect(store.moveLog).toHaveLength(2);
+	});
+
+	it('spins until the write has settled, then turns into the flash', async () => {
+		const { task } = await ready();
+		await scan(task, 'drill');
+		let settle!: (o: WriteOutcome) => void;
+		fileUnder.mockImplementationOnce(() => new Promise((r) => (settle = r)));
+		await task.handleCode(code('drill'));
+		expect(task.visitRows.map((r) => r.status)).toEqual(['queued', 'done']);
+		expect(task.visitRows[1].repeat).toBeNull();
+		await vi.waitFor(() => expect(settle).toBeDefined());
+		settle(noop());
+		await task.whenIdle();
+		expect(task.visitRows).toHaveLength(1);
+		expect(task.visitRows[0].repeat).toMatchObject({ times: 1 });
+	});
+
+	it('leaves one row for three quick scans', async () => {
+		const { task } = await ready();
+		outcomes = [done(), noop(), noop()];
+		for (let n = 0; n < 3; n++) await task.handleCode(code('drill'));
+		await task.whenIdle();
+		expect(task.visitRows).toHaveLength(1);
+		expect(task.visitRows[0].repeat).toMatchObject({ times: 2 });
+	});
+
+	it('gives an item that was there before one grey row, which then flashes', async () => {
+		const { task } = await ready();
+		await scan(task, 'drill', noop());
+		expect(task.visitRows).toMatchObject([{ status: 'noop', repeat: null }]);
+		await scan(task, 'drill', noop());
+		expect(task.visitRows).toMatchObject([{ status: 'noop', repeat: { times: 1 } }]);
+	});
+
+	it('adds rows for a move away and back again', async () => {
+		const { task } = await ready();
+		await scan(task, 'drill');
+		await task.handleCode(code('attic'));
+		await scan(task, 'drill');
+		await task.handleCode(code('garage'));
+		await scan(task, 'drill');
+		expect(task.visitRows.map((r) => r.destination)).toEqual(['Garage', 'Attic', 'Garage']);
+		expect(task.visitRows.every((r) => r.repeat === null)).toBe(true);
+	});
+
+	it('flashes the row that counts again once a move away was undone', async () => {
+		const { task } = await ready();
+		await scan(task, 'drill');
+		await task.handleCode(code('attic'));
+		await scan(task, 'drill');
+		await task.undo(task.visitRows[0].key);
+		await task.handleCode(code('garage'));
+		await scan(task, 'drill', noop());
+		expect(task.visitRows).toHaveLength(2);
+		expect(task.visitRows[1].repeat).toMatchObject({ label: 'already here' });
+	});
+
+	it('does not flash an undone row: the item gets a grey one', async () => {
+		const { task } = await ready();
+		await scan(task, 'drill');
+		await task.undo(task.visitRows[0].key);
+		await scan(task, 'drill', noop());
+		expect(task.visitRows).toMatchObject([
+			{ status: 'noop', repeat: null },
+			{ undone: true, repeat: null },
+		]);
+	});
+
+	it('works the same for Lend to and Gone', async () => {
+		const { task } = await ready();
+		await task.setDestination({ kind: 'lend', borrower: 'Jonas' });
+		await scan(task, 'drill', done('lent'));
+		await scan(task, 'drill', noop('already lent to Jonas'));
+		expect(task.visitRows).toHaveLength(1);
+		expect(task.visitRows[0].repeat).toEqual({ label: 'already lent to Jonas', times: 1 });
 	});
 });
 
@@ -394,7 +576,7 @@ describe('Undo rules', () => {
 		await scanDrill(task);
 		outcomes.push({ kind: 'failed', reason: 'down' });
 		await scanDrill(task);
-		expect(task.visitRows.map((r) => r.canUndo)).toEqual([false, false, true]);
+		expect(task.visitRows.map((r) => r.canUndo)).toEqual([false, true]);
 	});
 
 	it('Undo last undoes the newest row that still has Undo, skipping grey, no-op, failed and undone rows', async () => {
@@ -417,7 +599,7 @@ describe('Undo rules', () => {
 		await task.whenIdle();
 		mocks.undoState.mockClear();
 
-		// Newest to oldest: failed hammer, no-op saw, undone drill, drill (Undo again), hammer, saw.
+		// Newest to oldest: failed hammer, no-op saw (its first row is under Garage), undone drill, drill (Undo again), hammer, saw.
 		expect(task.canUndoLast).toBe(true);
 		await task.undoLast();
 		const undone = task.visitRows.filter((r) => r.undone).map((r) => r.itemId);
@@ -444,8 +626,9 @@ describe('the log after a reload', () => {
 		await first.task.handleCode(code('attic'));
 		await first.task.handleCode(code('drill'));
 		await first.task.whenIdle();
-		outcomes.push({ kind: 'noop', label: 'already here', name: 'Drill', photoId: null });
-		await first.task.handleCode(code('drill'));
+		codes.saw = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
+		outcomes.push({ kind: 'noop', label: 'already here', name: 'Saw', photoId: null });
+		await first.task.handleCode(code('saw'));
 		await first.task.whenIdle();
 		outcomes.push({ kind: 'failed', reason: 'Homebox is down' });
 		await first.task.handleCode(code('drill'));
@@ -523,5 +706,257 @@ describe('leaving', () => {
 		expect(task.doneTarget).toBe('/');
 		task.openedFrom('https://evil.example/');
 		expect(task.doneTarget).toBe('/');
+	});
+});
+
+describe('the Destination after leaving', () => {
+	it('keeps a location for an hour from when it was set, without a reload', async () => {
+		const first = makeTask();
+		await first.task.start();
+		await first.task.handleCode(code('garage'));
+		await first.task.leave();
+
+		clock += 59 * 60 * 1000;
+		const soon = makeTask(first.store);
+		await soon.task.start();
+		expect(soon.task.destinationPath).toBe('Home › Garage');
+		await soon.task.leave();
+
+		clock += 2 * 60 * 1000;
+		const late = makeTask(first.store);
+		await late.task.start();
+		expect(late.task.destination).toBeNull();
+	});
+});
+
+describe('Done', () => {
+	const saw: MoveCode = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
+
+	async function visit() {
+		codes.saw = saw;
+		const made = makeTask();
+		await made.task.start();
+		return made;
+	}
+	const scan = async (task: MoveTask, ...raw: string[]) => {
+		for (const r of raw) {
+			await task.handleCode(code(r));
+			await task.whenIdle();
+		}
+		toast.mockClear();
+	};
+
+	it('clears the Destination, and Undo still works on the rows from before', async () => {
+		const first = await visit();
+		await scan(first.task, 'garage', 'drill');
+		await first.task.finish();
+
+		const next = makeTask(first.store);
+		await next.task.start();
+		expect(next.task.destination).toBeNull();
+		const reloaded = makeTask();
+		await reloaded.task.start();
+		expect(reloaded.task.destination).toBeNull();
+
+		await next.task.undo(next.task.earlierRows[0].key);
+		expect(mocks.undoState).toHaveBeenCalledWith('i1', snapshot, { force: true });
+		expect(next.task.earlierRows[0].undone).toBe(true);
+	});
+
+	it('says how many items moved to one place', async () => {
+		const { task } = await visit();
+		await scan(task, 'garage', 'drill', 'saw');
+		await task.finish();
+		expect(toast.mock.calls).toEqual([['2 moved to Garage', 'success']]);
+	});
+
+	it('counts the places when there are several', async () => {
+		const { task } = await visit();
+		await scan(task, 'garage', 'drill', 'attic', 'saw');
+		await task.finish();
+		expect(toast.mock.calls).toEqual([['2 moved to 2 places', 'success']]);
+	});
+
+	it('counts an item filed twice once, under where it ended up', async () => {
+		const { task } = await visit();
+		await scan(task, 'garage', 'drill', 'attic', 'drill');
+		await task.finish();
+		expect(toast.mock.calls).toEqual([['1 moved to Attic', 'success']]);
+	});
+
+	it.each([
+		[{ kind: 'lend', borrower: 'Jonas' } as const, '2 lent to Jonas'],
+		[{ kind: 'gone', reason: 'Sold' } as const, '2 marked gone'],
+	])('has its own words for %o', async (dest, words) => {
+		const { task } = await visit();
+		await task.setDestination(dest);
+		await scan(task, 'drill', 'saw');
+		await task.finish();
+		expect(toast.mock.calls).toEqual([[words, 'success']]);
+	});
+
+	it('joins the parts of a mixed visit, several Borrowers counted', async () => {
+		codes.axe = { kind: 'item', itemId: 'i3', name: 'Axe', photoId: null };
+		const { task } = await visit();
+		await scan(task, 'garage', 'axe');
+		await task.setDestination({ kind: 'lend', borrower: 'Jonas' });
+		await scan(task, 'drill');
+		await task.setDestination({ kind: 'lend', borrower: 'Ben' });
+		await scan(task, 'saw');
+		await task.finish();
+		expect(toast.mock.calls).toEqual([['1 moved to Garage · 2 lent to 2 people', 'success']]);
+	});
+
+	it('waits for writes still under way', async () => {
+		const { task } = await visit();
+		await scan(task, 'garage');
+		let settle!: (o: WriteOutcome) => void;
+		fileUnder.mockImplementationOnce(() => new Promise((r) => (settle = r)));
+		await task.handleCode(code('drill'));
+		const finished = task.finish();
+		await vi.waitFor(() => expect(settle).toBeDefined());
+		settle(done());
+		await finished;
+		expect(toast.mock.calls).toEqual([['1 moved to Garage', 'success']]);
+	});
+
+	it('says nothing when nothing was moved (no-op, failed and undone rows)', async () => {
+		const { task } = await visit();
+		await scan(task, 'garage', 'drill');
+		await task.undo(task.visitRows[0].key);
+		outcomes.push({ kind: 'noop', label: 'already here', name: 'Saw', photoId: null });
+		await scan(task, 'saw');
+		outcomes.push({ kind: 'failed', reason: 'down' });
+		await scan(task, 'saw');
+		await task.finish();
+		expect(toast).not.toHaveBeenCalled();
+	});
+});
+
+describe('recent locations', () => {
+	async function visit() {
+		for (let n = 1; n <= 7; n++) {
+			locations[`l${n}`] = { name: `Shelf ${n}`, path: ['Home'] };
+			codes[`l${n}`] = { kind: 'location', locationId: `l${n}` };
+		}
+		const made = makeTask();
+		await made.task.start();
+		return made;
+	}
+	const scan = async (task: MoveTask, ...raw: string[]) => {
+		for (const r of raw) {
+			await task.handleCode(code(r));
+			await task.whenIdle();
+		}
+	};
+	const ids = (task: MoveTask) => task.recentLocations.map((l) => l.id);
+
+	it('offers the last six locations moved to, newest first, each once', async () => {
+		const { task } = await visit();
+		for (const l of ['l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'l7', 'l3']) await scan(task, l, 'drill');
+		expect(ids(task)).toEqual(['l3', 'l7', 'l6', 'l5', 'l4', 'l2']);
+		expect(task.recentLocations[0]).toEqual({ id: 'l3', name: 'Shelf 3', path: ['Home'] });
+	});
+
+	it('leaves out Lend, Gone and rows that moved nothing', async () => {
+		const { task } = await visit();
+		await scan(task, 'l1', 'drill');
+		await scan(task, 'l2', 'drill');
+		await task.undo(task.visitRows[0].key);
+		outcomes.push({ kind: 'failed', reason: 'down' });
+		await scan(task, 'l3', 'drill');
+		await task.setDestination({ kind: 'lend', borrower: 'Jonas' });
+		await scan(task, 'drill');
+		await task.setDestination({ kind: 'gone', reason: 'Sold' });
+		await scan(task, 'drill');
+		expect(ids(task)).toEqual(['l1']);
+	});
+
+	it('says so when a tapped location was deleted, and stops offering it', async () => {
+		const { task } = await visit();
+		await scan(task, 'l1', 'drill', 'l2', 'drill');
+		await task.finish();
+		toast.mockClear();
+		describeFails = new ApiError(404, 'No item or location with that ID');
+
+		expect(await task.setLocation('l2')).toBe(false);
+		expect(toast).toHaveBeenCalledWith('Shelf 2 is not there any more', 'error');
+		expect(ids(task)).toEqual(['l1']);
+		expect(task.destination).toBeNull();
+	});
+
+	it('keeps offering a location that only could not be read', async () => {
+		const { task } = await visit();
+		await scan(task, 'l1', 'drill');
+		await task.finish();
+		describeFails = new TypeError('offline');
+		await task.setLocation('l1');
+		expect(toast).toHaveBeenCalledWith('Could not read that location', 'error');
+		expect(ids(task)).toEqual(['l1']);
+	});
+});
+
+describe('filing without a tag', () => {
+	const saw = { itemId: 'i2', name: 'Saw', photoId: null };
+
+	it('files a picked item at once, with Undo', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('garage'));
+		outcomes = [done('moved', 'Saw')];
+		task.fileItem(saw);
+		await task.whenIdle();
+
+		expect(fileUnder).toHaveBeenCalledWith('i2', expect.objectContaining({ id: 'garage' }));
+		const [row] = task.visitRows;
+		expect(row).toMatchObject({ name: 'Saw', status: 'done', canUndo: true });
+		await task.undo(row.key);
+		expect(task.visitRows[0].undone).toBe(true);
+	});
+
+	it('keeps a picked item waiting without a Destination', async () => {
+		const { task } = makeTask();
+		await task.start();
+		task.fileItem(saw);
+		task.fileItem(saw);
+		expect(task.waitingRows.map((r) => r.name)).toEqual(['Saw']);
+		expect(fileUnder).not.toHaveBeenCalled();
+	});
+
+	const match = {
+		id: 'i2',
+		name: 'Saw',
+		assetId: null,
+		thumbnailId: null,
+		archived: false,
+		path: [],
+	};
+
+	it('holds several barcode matches as choices and refuses scans while they are open', async () => {
+		codes.shared = { kind: 'choose', items: [match, { ...match, id: 'i3' }] };
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('garage'));
+		expect(await task.handleCode(code('shared'))).toBe(true);
+		expect(task.choices?.map((m) => m.id)).toEqual(['i2', 'i3']);
+
+		classify.mockClear();
+		expect(await task.handleCode(code('drill'))).toBe(false);
+		expect(classify).not.toHaveBeenCalled();
+		expect(toast).toHaveBeenLastCalledWith('Pick an item from the list first', 'warning');
+		expect(task.visitRows).toEqual([]);
+
+		task.closeChoices();
+		expect(task.choices).toBeNull();
+		expect(await task.handleCode(code('drill'))).toBe(true);
+	});
+
+	it('starts a visit with no choices open', async () => {
+		codes.shared = { kind: 'choose', items: [match] };
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('shared'));
+		await task.start();
+		expect(task.choices).toBeNull();
 	});
 });

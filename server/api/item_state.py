@@ -6,8 +6,9 @@
 - ``POST /items/{id}/state/gone``: the item left the household (sold, given away, thrown away, lost).
 - ``POST /items/{id}/state/not-gone``: Not gone after all.
 - ``POST /items/{id}/state/move``: move to a location; ends a loan, brings a gone item back.
-- ``POST /items/{id}/state/from-draft``: Quick-add's This is it: a draft's values, Asset ID and
+- ``POST /items/{id}/state/from-draft``: Quick-add's Update this item: a draft's values, Asset ID and
   location on an existing item, nothing overwritten (spec #42).
+- ``POST /items/{id}/state/add-quantity``: One more of these, the location and loan kept (spec #192).
 - ``POST /items/{id}/state/add-tag`` / ``remove-tag``: one Tag on or off, the others stay (bulk, spec #44).
 - ``POST /items/{id}/state/relocate``: a new location, the loan or gone state kept (Cleanup's location merge).
 - ``POST /items/{id}/state/merge-tags``: merged Tags off, the survivor on (Cleanup's Tag merge, spec #45).
@@ -25,12 +26,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from homebox_companion import HomeboxClient
+from homebox_companion.search import SearchIndex
 from server.schemas.item_state import (
+    AddQuantityRequest,
     FromDraftRequest,
     GoneRequest,
     LendRequest,
     MergeTagsRequest,
     MoveRequest,
+    MoveResponse,
     StateChangeResponse,
     StateUndo,
     TagRequest,
@@ -39,6 +43,7 @@ from server.services.asset_id_reader import AssetIdReader
 from server.services.asset_id_refusal import check_asset_id
 from server.services.borrowers import Borrowers
 from server.services.item_state import (
+    AddQuantity,
     AddTag,
     FromDraft,
     Gone,
@@ -53,10 +58,11 @@ from server.services.item_state import (
     Undo,
     change_item_state,
     lend_with_borrowers,
+    move_with_contents,
 )
 from server.services.product_barcodes import normalized_or_422
 
-from ..dependencies import get_asset_id_reader, get_borrowers, get_client, get_local_date, get_token
+from ..dependencies import get_asset_id_reader, get_borrowers, get_client, get_local_date, get_search_index, get_token
 
 router = APIRouter()
 
@@ -111,15 +117,28 @@ async def not_gone(item_id: str, ctx: Context) -> StateChangeResponse:
 
 
 @router.post("/items/{item_id}/state/move")
-async def move_item(item_id: str, request: MoveRequest, ctx: Context) -> StateChangeResponse:
-    """Move: sets the location; a lent item's loan ends, a gone item comes back (409 when already there)."""
-    return await ctx.change(item_id, Move(request.location_id))
+async def move_item(
+    item_id: str,
+    request: MoveRequest,
+    ctx: Context,
+    index: Annotated[SearchIndex, Depends(get_search_index)],
+) -> MoveResponse:
+    """Move: sets the location; a lent item's loan ends, a gone item comes back (409 when already there).
+    ``inside`` counts what went along in a container item."""
+    index.ensure_fresh(ctx.client, ctx.token)
+    return await move_with_contents(ctx.client, ctx.token, item_id, Move(request.location_id), index, today=ctx.today)
 
 
 @router.post("/items/{item_id}/state/relocate")
 async def relocate_item(item_id: str, request: MoveRequest, ctx: Context) -> StateChangeResponse:
     """Merge locations: sets the location and keeps the loan or gone state (409 when already there)."""
     return await ctx.change(item_id, Relocate(request.location_id))
+
+
+@router.post("/items/{item_id}/state/add-quantity")
+async def add_quantity(item_id: str, request: AddQuantityRequest, ctx: Context) -> StateChangeResponse:
+    """One more of these: adds to the current quantity (409 when the item is gone)."""
+    return await ctx.change(item_id, AddQuantity(request.count))
 
 
 @router.post("/items/{item_id}/state/add-tag")
@@ -147,7 +166,7 @@ async def update_from_draft(
     ctx: Context,
     asset_ids: Annotated[AssetIdReader, Depends(get_asset_id_reader)],
 ) -> StateChangeResponse:
-    """This is it: fill empty fields, put on the Asset ID, move (409 when there is nothing to write).
+    """Update this item: fill empty fields, put on the Asset ID, move (409 when there is nothing to write).
 
     A held or automatic-zone Asset ID is refused (422) like on every Asset ID write, but one the
     item is Tagged with already is simply left out.

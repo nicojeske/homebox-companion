@@ -9,7 +9,9 @@ from .exceptions import (
     HomeboxConnectionError,
     HomeboxTimeoutError,
     JSONRepairError,
+    LLMNotConfiguredError,
     LLMServiceError,
+    LLMTimeoutError,
 )
 from .field_preferences import (
     FieldPreferences,
@@ -35,6 +37,8 @@ __all__ = [
     "HomeboxTimeoutError",
     "HomeboxAPIError",
     "LLMServiceError",
+    "LLMNotConfiguredError",
+    "LLMTimeoutError",
     "CapabilityNotSupportedError",
     "JSONRepairError",
     # Logging

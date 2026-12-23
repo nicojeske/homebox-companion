@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Printer } from 'lucide-svelte';
+	import BottomBar from '$lib/components/BottomBar.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { printTargets, untaggedCards } from '$lib/shelf/printN';
@@ -18,8 +19,8 @@
 	import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
 
 	/**
-	 * Review's sticky bar (spec #46, #171): Submit all n with progress ("Adding 4 of 12…"), the
-	 * blockers line above it ("2 need a look before Submit all (Likely duplicate, No name)"),
+	 * Review's bottom bar (spec #46, #171): Submit all n with progress ("Adding 4 of 12…"), the
+	 * blockers line above it ("2 need a look before Submit all (No name, Tile without items)"),
 	 * "k failed · Retry failed" after a run that had failures, and Done when every item exists
 	 * or the failed cards were left out; a card with photos owed keeps its own Retry and holds Done back. Print n (#179)
 	 * sits beside it: it numbers the untagged cards in list order; the numbers show on the cards.
@@ -41,9 +42,9 @@
 
 	/** Call straight from the click (the printer picker needs the gesture). */
 	function printN(): void {
-		const record = shelfSession.record;
-		if (!record) return;
-		void shelfPrintN.start(printTargets(record), () => {
+		// Read when it prints: it may wait for the printer settings while cards get tags.
+		const targets = () => (shelfSession.record ? printTargets(shelfSession.record) : []);
+		const settled = () => {
 			const run = shelfPrintN.run;
 			const sent = run?.entries?.filter((e) => e.row < run.printed) ?? [];
 			const spare = sent.find((e) => e.spare);
@@ -57,7 +58,8 @@
 				);
 			}
 			shelfPrintN.close();
-		});
+		};
+		void shelfPrintN.start(async () => targets(), settled, targets().length);
 	}
 
 	async function go(): Promise<void> {
@@ -67,10 +69,8 @@
 	}
 </script>
 
-{#if state && (state.included.length > 0 || state.haveWaiting.length > 0 || state.allAdded)}
-	<div
-		class="bottom-nav-offset sticky z-30 -mx-gutter space-y-xs border-t border-card-edge bg-oak-raised px-gutter py-sm font-interface lg:bottom-0 lg:mx-0 lg:rounded-card lg:border"
-	>
+{#if state && (state.included.length > 0 || state.haveWaiting.length > 0 || state.needLook > 0 || state.allAdded)}
+	<BottomBar class="space-y-xs font-interface">
 		{#if shelfDuplicates.failed && !shelfSubmit.running}
 			<p class="flex items-center justify-center gap-sm text-caption text-ink-faded" role="status">
 				Couldn't check for duplicates ·
@@ -93,22 +93,26 @@
 		{/if}
 		<ShelfPrintRun service={shelfPrintN} />
 		<div class="flex gap-sm">
-			<Button
-				variant="line"
-				disabled={shelfSubmit.running || shelfPrintN.printing || untagged === 0}
-				loading={shelfPrintN.printing}
-				onclick={printN}
-			>
-				<Printer size={18} aria-hidden="true" />
-				{untagged === 0 ? 'All tagged' : `Print ${untagged}`}
-			</Button>
+			{#if state.included.length > 0}
+				<Button
+					variant="line"
+					disabled={shelfSubmit.running || shelfPrintN.printing || untagged === 0}
+					loading={shelfPrintN.printing}
+					onclick={printN}
+				>
+					<Printer size={18} aria-hidden="true" />
+					<span class="whitespace-nowrap"
+						>{untagged === 0 ? 'All tagged' : `Print ${untagged}`}</span
+					>
+				</Button>
+			{/if}
 			<Button
 				variant="primary"
 				full
 				loading={shelfSubmit.running}
 				disabled={shelfSubmit.running ||
 					shelfPrintN.printing ||
-					(!allAdded && state.blocked.length > 0) ||
+					(!allAdded && state.needLook > 0) ||
 					(allAdded && !finished)}
 				onclick={() => void go()}
 			>
@@ -119,9 +123,9 @@
 				{:else if failed > 0}
 					Retry failed
 				{:else}
-					Submit all {total}
+					Submit all{total > 0 ? ` ${total}` : ''}
 				{/if}
 			</Button>
 		</div>
-	</div>
+	</BottomBar>
 {/if}

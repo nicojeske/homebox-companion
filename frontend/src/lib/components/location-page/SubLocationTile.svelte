@@ -34,7 +34,9 @@
 	</span>
 	<span class="flex min-h-touch items-center justify-between gap-sm px-md py-xs">
 		<span class="flex min-w-0 items-center gap-xs">
-			<span class="min-w-0 truncate font-record text-typed-entry text-ink">{tile.name}</span>
+			<span class="line-clamp-2 min-w-0 break-words font-record text-typed-entry text-ink"
+				>{tile.name}</span
+			>
 			{#if tile.catchAll}<CatchAllMark />{/if}
 		</span>
 		<span class="flex shrink-0 items-center gap-xs">

@@ -4,17 +4,19 @@
 	import Button from '$lib/components/Button.svelte';
 	import { DASHED_CHIP, FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { createTag } from '$lib/services/tagCreate';
+	import { device } from '$lib/stores/device.svelte';
 	import { tagStore } from '$lib/stores/tags.svelte';
 	import { loadRecentTags, recordRecentTags } from '$lib/utils/recentTags';
 	import { pickerRows, resolveTagName, type TagLike } from '$lib/utils/tagMatch';
 
 	/**
 	 * The Tag picker (spec #40, Tag picker): removable chips and a type-ahead over the Tags that
-	 * exist in Homebox. The box empty shows Recent (the last 8 picked on this device). A typed name
+	 * exist in Homebox. The box empty shows Recent (the last 8 saved or picked on this device), filled
+	 * up to 8 with Most used (by number of items). A typed name
 	 * that normalises to an existing Tag picks it (no Create row); Create appears only when nothing
 	 * matches, flagged when an existing Tag is close. Create adds a chip only: the new Tags are made
 	 * in Homebox when the picker saves, so Esc leaves nothing behind. Enter picks the top row,
-	 * Backspace in an empty box removes the last chip, Esc cancels. The check, Enter in an empty box
+	 * Backspace in an empty box removes the last chip, Esc cancels (a hint says so on mouse devices). The check, Enter in an empty box
 	 * or a press outside creates the new Tags and calls `onsave` with the exact list of Tag ids.
 	 *
 	 * Offering a suggested Tag name (quick-add, "Suggest from photos" later): pass
@@ -85,10 +87,6 @@
 	const rows = $derived(
 		pickerRows(query, known, chosenIds, recent).filter((row) => !filter || row.kind === 'tag')
 	);
-	/** Recent has Tags, all of them already chips (the empty list then says so). */
-	const recentAllChosen = $derived(
-		recent.some((tag) => tagStore.tags.some((t) => t.id === tag.id))
-	);
 	const openSuggestions = $derived(
 		suggestions.filter((name) => {
 			const r = resolveTagName(name, tagStore.tags);
@@ -101,9 +99,18 @@
 		if (active >= rows.length) active = Math.max(0, rows.length - 1);
 	});
 
+	// Phone: opening and typing bring the box and its rows into view, clear of the header and
+	// the bottom bar (the root's scroll padding, app.css). In a sheet only the sheet scrolls.
+	$effect(() => {
+		void [query, rows.length];
+		if (!device.isWide) root?.scrollIntoView?.({ block: 'nearest' });
+	});
+
 	onMount(() => {
 		input?.focus();
-		if (!tagStore.fetched) void tagStore.fetchTags().catch(() => undefined);
+		if (!tagStore.fetched || tagStore.uncounted) {
+			void tagStore.fetchTags(tagStore.uncounted).catch(() => undefined);
+		}
 		if (initialName) void addByName(initialName);
 		const outside = (event: PointerEvent) => {
 			if (root && event.target instanceof Node && !root.contains(event.target)) void save();
@@ -260,11 +267,14 @@
 
 	{#if rows.length > 0 || (query.trim() === '' && !tagStore.loading) || (filter && query.trim() !== '')}
 		<div class="rounded-card border border-card-edge bg-oak-raised">
-			{#if query.trim() === '' && rows.length > 0}
-				<p class="px-md pt-sm text-caption uppercase text-ink-faded">Recent</p>
-			{/if}
 			<ul id="tag-picker-rows" role="listbox" aria-label="Tags" class="flex flex-col">
 				{#each rows as row, index (row.kind === 'tag' ? row.tag.id : `create:${row.name}`)}
+					{@const before = rows[index - 1]}
+					{#if row.kind === 'tag' && row.group && (before?.kind !== 'tag' || before.group !== row.group)}
+						<li role="presentation" class="px-md pt-sm text-caption uppercase text-ink-faded">
+							{row.group}
+						</li>
+					{/if}
 					<li role="presentation">
 						<button
 							type="button"
@@ -297,8 +307,8 @@
 				<p class="px-md py-sm text-caption text-ink-pencil">No tag matches “{query.trim()}”.</p>
 			{:else if rows.length === 0}
 				<p class="px-md py-sm text-caption text-ink-pencil">
-					{recentAllChosen
-						? 'Every recent tag is on. Type to search.'
+					{tagStore.tags.length > 0
+						? 'Every tag is on. Type to search.'
 						: 'No recent tags yet. Type to search.'}
 				</p>
 			{/if}
@@ -326,9 +336,11 @@
 	<div class="flex items-center justify-between gap-sm">
 		{#if error || createError}
 			<p role="alert" class="text-label text-late-red">{error ?? createError}</p>
-		{:else}
+		{:else if device.isMouse}
 			<p class="text-caption text-ink-pencil">Enter adds · Backspace removes · Esc cancels</p>
 		{/if}
-		<Button variant="text" size="sm" onclick={oncancel} disabled={saving}>Cancel</Button>
+		<div class="ml-auto">
+			<Button variant="text" size="sm" onclick={oncancel} disabled={saving}>Cancel</Button>
+		</div>
 	</div>
 </div>

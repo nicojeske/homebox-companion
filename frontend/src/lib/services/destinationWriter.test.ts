@@ -77,7 +77,23 @@ describe('Destination: a location', () => {
 			state: HOME,
 			name: 'Drill',
 			photoId: 'thumb-1',
+			origin: 'Shed',
 		});
+	});
+
+	it('carries where the item came from and what went along inside it', async () => {
+		itemIs(HOME);
+		mocks.move.mockResolvedValue({ ...answer(), inside: 6 });
+		expect(await fileUnder('item-1', garage)).toMatchObject({ origin: 'Shed', inside: 6 });
+	});
+
+	it('has no origin for an item that keeps its place, or had none', async () => {
+		itemIs(lent('Jonas'), 'loc-b');
+		expect(await fileUnder('item-1', garage)).toHaveProperty('origin', undefined);
+		itemIs(HOME);
+		expect(await fileUnder('item-1', lendTo('Ben'))).toHaveProperty('origin', undefined);
+		mocks.get.mockResolvedValue({ id: 'item-1', name: 'Drill', state: HOME, parent: null });
+		expect(await fileUnder('item-1', garage)).toHaveProperty('origin', undefined);
 	});
 
 	it('ends a loan when it moves a lent item', async () => {

@@ -1,15 +1,23 @@
 /**
  * Print tag on a one-thing tile (spec #46, ticket #169), the Quick-add pattern: reserve two
  * numbers, the first goes onto the tile, the second is a spare asset tag. Homebox only learns the
- * number at Submit all, so a discarded tile leaves a printed spare, which is harmless.
+ * number at Submit all, so a discarded tile leaves a printed spare, which is harmless. A tile that
+ * was read while its tag printed has its card by then: the number goes there.
  */
+import { setCardNumber } from '$lib/shelf/printN';
 import { setTileNumber, canPrintTag } from '$lib/shelf/tiles';
+import { placeOf } from '$lib/shelf/numbers';
 import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import { formatAssetId } from '$lib/utils/assetId';
 import type { ToastAction } from '$lib/stores/ui.svelte';
-import { TagPrintError, pairUp, type TagPair, type TagPrintOptions } from './tagPrint.svelte';
-
-const SPARE = '· spare ';
+import {
+	TagPrintError,
+	bothSpare,
+	pairUp,
+	printedWithSpare,
+	type TagPair,
+	type TagPrintOptions,
+} from './tagPrint.svelte';
 
 export interface ShelfTilePrintTagDeps {
 	record(): ShelfSessionRecord | null;
@@ -60,18 +68,23 @@ export class ShelfTilePrintTag {
 		}
 	}
 
-	private finish(tileId: string, [own, spare]: TagPair): boolean {
-		const record = this.deps.record();
-		const index = record ? record.tiles.findIndex((t) => t.id === tileId) : -1;
+	private finish(tileId: string, pair: TagPair): boolean {
+		const [own, spare] = pair;
 		const assetId = formatAssetId(own);
-		let set = false;
+		let place: string | null = null;
 		this.deps.update((r) => {
-			set = setTileNumber(r, tileId, assetId);
+			if (setTileNumber(r, tileId, assetId)) {
+				place = placeOf(r, tileId);
+				return;
+			}
+			// Print tag is only on a one-thing tile, which gives one card.
+			const card = r.cards.find((c) => c.tileId === tileId);
+			if (card && setCardNumber(r, card.id, assetId)) place = placeOf(r, card.id);
 		});
 		this.deps.notify(
-			`Printed ${assetId} for tile ${index + 1} ${SPARE}${formatAssetId(spare)}`,
+			place ? printedWithSpare(`Printed ${assetId} for ${place}`, spare) : bothSpare(pair),
 			this.deps.reprintLastAction()
 		);
-		return set;
+		return place !== null;
 	}
 }

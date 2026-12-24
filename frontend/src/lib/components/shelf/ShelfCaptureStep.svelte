@@ -7,6 +7,7 @@
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
+	import CameraInput from '$lib/components/photos/CameraInput.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
@@ -32,7 +33,8 @@
 	/**
 	 * Capture (spec #46): "Photograph what's here", the shelf's location row and a grid of tiles.
 	 * The tiles are drawn by `ShelfTile`; tapping a photo opens its photos sheet. The Take photo
-	 * tile starts a new tile from the camera or the gallery. The button in the bottom bar reads
+	 * tile starts a new tile from the camera or the gallery; a camera shot goes through Crop &
+	 * rotate first, and the tile keeps only the crop. The button in the bottom bar reads
 	 * the tiles not yet read (#170), or leads back to Review when there is nothing new (#204).
 	 */
 	interface Props {
@@ -52,7 +54,7 @@
 	let pickerOpen = $state(false);
 	let photosTile = $state<string | null>(null);
 	let photosOpen = $state(false);
-	let cameraInput = $state<HTMLInputElement | null>(null);
+	let camera = $state<CameraInput | null>(null);
 	let galleryInput = $state<HTMLInputElement | null>(null);
 	/** Several gallery files into the open tile (its photos sheet). */
 	let tileGalleryInput = $state<HTMLInputElement | null>(null);
@@ -93,13 +95,17 @@
 
 	function take(tileId: string | null): void {
 		target = tileId;
-		cameraInput?.click();
+		camera?.open();
 	}
 
 	async function onFiles(event: Event, tileId: string | null): Promise<void> {
 		const input = event.currentTarget as HTMLInputElement;
 		const files = Array.from(input.files ?? []);
 		input.value = ''; // the same file can be chosen again
+		await add(files, tileId);
+	}
+
+	async function add(files: File[], tileId: string | null): Promise<void> {
 		await addFiles(shelfSession, files, {
 			limits,
 			tileId: tileId ?? undefined,
@@ -232,14 +238,7 @@
 		{count} / {limits.maxImages} photos &middot; {limits.maxFileSizeMb} MB per photo
 	</p>
 
-	<input
-		type="file"
-		accept={ACCEPT}
-		capture="environment"
-		class="hidden"
-		bind:this={cameraInput}
-		onchange={(e) => void onFiles(e, target)}
-	/>
+	<CameraInput bind:this={camera} accept={ACCEPT} onphoto={(photo) => void add([photo], target)} />
 	<input
 		type="file"
 		accept={ACCEPT}

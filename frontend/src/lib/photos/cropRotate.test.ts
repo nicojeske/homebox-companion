@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
 	dragCrop,
+	drawCrop,
 	fitCrop,
 	fitStage,
 	fullCrop,
+	isWhole,
 	outputPlan,
 	savedFile,
 	turnQuarter,
@@ -229,6 +231,52 @@ describe('dragCrop', () => {
 			const dragged = dragCrop(PHOTO, rotation, start, handle, 3000, -3000);
 			expect(insidePhoto(PHOTO, rotation, dragged)).toBe(true);
 		}
+	});
+});
+
+describe('drawCrop', () => {
+	it('is the rectangle between the two points, whichever way it is drawn', () => {
+		const crop = { x: 500, y: 700, width: 1000, height: 600 };
+		const a = { x: 500, y: 700 };
+		const b = { x: 1500, y: 1300 };
+		expect(drawCrop(PHOTO, NO_ROTATION, a, b)).toEqual(crop);
+		expect(drawCrop(PHOTO, NO_ROTATION, b, a)).toEqual(crop);
+	});
+
+	it('stops at the edge of the photo', () => {
+		expect(drawCrop(PHOTO, NO_ROTATION, { x: 3000, y: 2000 }, { x: 9000, y: 9000 })).toEqual({
+			x: 3000,
+			y: 2000,
+			width: 1000,
+			height: 1000,
+		});
+	});
+
+	it('is never smaller than the smallest crop, also in a corner', () => {
+		expect(drawCrop(PHOTO, NO_ROTATION, { x: 3990, y: 10 }, { x: 3999, y: 5 }, 200)).toEqual({
+			x: 3800,
+			y: 0,
+			width: 200,
+			height: 200,
+		});
+	});
+
+	it('stays inside a straightened photo', () => {
+		const rotation = { quarterTurns: 1, straighten: 15 };
+		const crop = drawCrop(PHOTO, rotation, { x: 0, y: 0 }, { x: 9000, y: 9000 });
+		expect(insidePhoto(PHOTO, rotation, crop)).toBe(true);
+	});
+});
+
+describe('isWhole', () => {
+	it('is true of the whole photo, turned or not, and false of a part', () => {
+		const turned = turnQuarter(
+			PHOTO,
+			{ rotation: NO_ROTATION, crop: fullCrop(PHOTO, NO_ROTATION) },
+			1
+		);
+		expect(isWhole(PHOTO, turned.rotation, turned.crop)).toBe(true);
+		expect(isWhole(PHOTO, NO_ROTATION, { x: 0, y: 0, width: 3000, height: 3000 })).toBe(false);
 	});
 });
 

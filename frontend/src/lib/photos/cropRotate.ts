@@ -269,6 +269,46 @@ export function dragCrop(
 	return furthest(image, rotation, across, handle, 0, dy, minSize);
 }
 
+/** Whether the crop is the whole photo (as opened, and after Reset), whatever the straighten angle. */
+export function isWhole(image: Size, rotation: Rotation, crop: CropRect): boolean {
+	const whole = fullCrop(image, rotation);
+	const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+	return (
+		near(crop.x, whole.x) &&
+		near(crop.y, whole.y) &&
+		near(crop.width, whole.width) &&
+		near(crop.height, whole.height)
+	);
+}
+
+/** One axis of a drawn crop: from where the drag began to where it is, at least `min` long. */
+function drawnSpan(from: number, to: number, start: number, length: number, min: number) {
+	const end = start + length;
+	const clamp = (v: number) => Math.min(Math.max(v, start), end);
+	const a = clamp(from);
+	const b = clamp(to);
+	const size = Math.min(Math.max(Math.abs(b - a), min), length);
+	const low = b >= a ? a : a - size;
+	return { at: Math.min(Math.max(low, start), end - size), size };
+}
+
+/**
+ * A new crop drawn in one drag across the photo, between two frame points. It stays in the area
+ * the whole-photo crop covers at this angle, so it always fits, and no side is under `minSize`.
+ */
+export function drawCrop(
+	image: Size,
+	rotation: Rotation,
+	from: { x: number; y: number },
+	to: { x: number; y: number },
+	minSize = 1
+): CropRect {
+	const area = fitCrop(image, rotation, fullCrop(image, rotation));
+	const across = drawnSpan(from.x, to.x, area.x, area.width, minSize);
+	const down = drawnSpan(from.y, to.y, area.y, area.height, minSize);
+	return { x: across.at, y: down.at, width: across.size, height: down.size };
+}
+
 /** The straighten slider's reach either way, in degrees. */
 export const MAX_STRAIGHTEN = 45;
 

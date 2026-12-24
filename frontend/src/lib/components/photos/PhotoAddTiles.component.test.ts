@@ -1,9 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const device = vi.hoisted(() => ({ isTouch: false }));
 vi.mock('$lib/stores/device.svelte', () => ({ device }));
 
+import { cameraShot } from '$lib/photos/cameraShot.svelte';
 import PhotoAddTiles from './PhotoAddTiles.svelte';
 
 const jpeg = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
@@ -23,6 +25,7 @@ async function openedBy(container: HTMLElement, name: string): Promise<HTMLInput
 
 beforeEach(() => {
 	device.isTouch = false;
+	cameraShot.finish(null);
 });
 
 describe('on touch', () => {
@@ -56,8 +59,43 @@ describe('on touch', () => {
 			await fireEvent.change(input, { target: { files } });
 			expect(input.value).toBe('');
 		}
-		expect(onfiles).toHaveBeenCalledTimes(2);
-		expect(onfiles).toHaveBeenCalledWith(files);
+		// Gallery photos go straight in; the camera's shot waits in Crop & rotate.
+		expect(onfiles).toHaveBeenCalledExactlyOnceWith(files);
+		expect(cameraShot.file).toBe(files[0]);
+	});
+
+	describe('a camera shot', () => {
+		async function shoot(onfiles = vi.fn()) {
+			const { container, unmount } = render(PhotoAddTiles, { onfiles });
+			const camera = container.querySelector('input[capture]')!;
+			await fireEvent.change(camera, { target: { files: [jpeg('shot.jpg')] } });
+			return { onfiles, unmount };
+		}
+
+		it('is handed over once it is accepted, as the cropped copy', async () => {
+			const { onfiles } = await shoot();
+			expect(onfiles).not.toHaveBeenCalled();
+			const cropped = jpeg('shot.jpg');
+			cameraShot.finish(cropped);
+			await vi.waitFor(() => expect(onfiles).toHaveBeenCalledOnce());
+			expect(onfiles.mock.calls[0][0][0]).toBe(cropped);
+		});
+
+		it('is dropped on Discard', async () => {
+			const { onfiles } = await shoot();
+			cameraShot.finish(null);
+			await tick();
+			expect(cameraShot.file).toBeNull();
+			expect(onfiles).not.toHaveBeenCalled();
+		});
+
+		it('is dropped when the tiles go away (another item came up)', async () => {
+			const { onfiles, unmount } = await shoot();
+			unmount();
+			await tick();
+			expect(cameraShot.file).toBeNull();
+			expect(onfiles).not.toHaveBeenCalled();
+		});
 	});
 
 	it('says nothing when the picker is cancelled', async () => {

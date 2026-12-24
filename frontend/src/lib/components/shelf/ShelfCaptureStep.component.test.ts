@@ -46,6 +46,7 @@ vi.mock('$lib/workflows/shelfSession.svelte', async (orig) => {
 });
 
 import { setTileResult } from '$lib/shelf/tiles';
+import { cameraShot } from '$lib/photos/cameraShot.svelte';
 import ShelfCaptureStep from './ShelfCaptureStep.svelte';
 
 function store() {
@@ -73,6 +74,7 @@ beforeEach(async () => {
 const shoot = async (name: string) => {
 	const input = document.querySelector('input[capture]') as HTMLInputElement;
 	await fireEvent.change(input, { target: { files: [new File(['x'], name)] } });
+	cameraShot.finish(cameraShot.file); // Use photo
 };
 
 describe('ShelfCaptureStep', () => {
@@ -91,6 +93,21 @@ describe('ShelfCaptureStep', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Add photo to tile 1' }));
 		await shoot('b.jpg');
 		await screen.findByLabelText(/Tile 1: 2 photos,/);
+	});
+
+	it('a discarded shot makes no tile; a cropped one is all the tile keeps', async () => {
+		render(ShelfCaptureStep);
+		const input = document.querySelector('input[capture]') as HTMLInputElement;
+		await fireEvent.change(input, { target: { files: [new File(['x'], 'bad.jpg')] } });
+		cameraShot.finish(null);
+		await fireEvent.change(input, { target: { files: [new File(['whole'], 'a.jpg')] } });
+		expect(screen.queryByLabelText(/Tile 1: /)).toBeNull();
+		const cropped = new File(['crop'], 'a.jpg');
+		cameraShot.finish(cropped);
+		await screen.findByLabelText(/Tile 1: 1 photo,/);
+		const s = session.current as ShelfSession;
+		expect(s.record!.tiles).toHaveLength(1);
+		expect(await s.photoBlob(s.record!.tiles[0].photoIds[0])).toBe(cropped);
 	});
 
 	it('a new tile is One thing; the switch changes how it is read', async () => {

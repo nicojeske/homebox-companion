@@ -8,16 +8,23 @@ const canvas = vi.hoisted(() => ({
 	encodePhoto: vi.fn(),
 }));
 vi.mock('./photoCanvas', () => canvas);
+const navigation = vi.hoisted(() => ({ leave: () => {} }));
+vi.mock('$app/state', () => import('$lib/components/shelf/tests/pageState.svelte'));
+vi.mock('$app/navigation', () => ({
+	pushState: (_url: string, state: App.PageState) => (page.state = state),
+	beforeNavigate: (run: () => void) => (navigation.leave = run),
+}));
 
+import { page } from '$lib/components/shelf/tests/pageState.svelte';
 import CropRotateEditor from './CropRotateEditor.svelte';
 
 const photo = (name = 'shelf.jpg', type = 'image/jpeg') => new File(['raw'], name, { type });
 
-function setup(file = photo()) {
+function setup(file = photo(), onkeep?: () => void) {
 	const onsave = vi.fn();
 	const oncancel = vi.fn();
-	render(CropRotateEditor, { props: { file, onsave, oncancel } });
-	return { onsave, oncancel };
+	const { unmount } = render(CropRotateEditor, { props: { file, onsave, oncancel, onkeep } });
+	return { onsave, oncancel, unmount };
 }
 
 /** The size of the saved copy the editor asked for. */
@@ -28,6 +35,7 @@ function savedSize(): { width: number; height: number } {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	page.state = {};
 	canvas.decodePhoto.mockResolvedValue({ source: {}, width: 400, height: 300, close: vi.fn() });
 	canvas.encodePhoto.mockImplementation(
 		async (_photo, _plan, type: string) => new Blob(['edited'], { type })
@@ -140,5 +148,128 @@ describe('CropRotateEditor', () => {
 		} finally {
 			window.removeEventListener('keydown', underneath);
 		}
+	});
+
+	describe('Back', () => {
+		it('closes only the editor', async () => {
+			page.state = { cardForm: true };
+			const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+			const { oncancel, unmount } = setup();
+			await screen.findByRole('button', { name: 'Save' });
+			expect(page.state).toEqual({ cardForm: true, cropRotate: true });
+
+			page.state = { cardForm: true };
+			await waitFor(() => expect(oncancel).toHaveBeenCalledOnce());
+			unmount();
+			expect(back).not.toHaveBeenCalled(); // Back already took the entry off
+			back.mockRestore();
+		});
+
+		it('has nothing left to go back through once the editor is closed', async () => {
+			const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+			const { unmount } = setup();
+			await screen.findByRole('button', { name: 'Save' });
+			unmount();
+			expect(back).toHaveBeenCalledOnce();
+			back.mockRestore();
+		});
+
+		it('is left alone when another screen opens, which closes the editor', async () => {
+			const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+			const { oncancel, unmount } = setup();
+			await screen.findByRole('button', { name: 'Save' });
+			navigation.leave();
+			expect(oncancel).toHaveBeenCalledOnce();
+			unmount();
+			expect(back).not.toHaveBeenCalled();
+			back.mockRestore();
+		});
+	});
+
+	describe('drawing the crop', () => {
+		// The 400 x 300 photo at 1:1 on the stage, its top left at (24, 24).
+		beforeEach(() => {
+			vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+				left: 0,
+				top: 0,
+				width: 448,
+				height: 348,
+			} as DOMRect);
+			return () => vi.restoreAllMocks();
+		});
+
+		async function drag(from: [number, number], to: [number, number]): Promise<void> {
+			const area = await screen.findByRole('button', { name: 'Crop area' });
+			await fireEvent.pointerDown(area, { pointerId: 1, clientX: from[0], clientY: from[1] });
+			await fireEvent.pointerMove(area, { pointerId: 1, clientX: to[0], clientY: to[1] });
+			await fireEvent.pointerUp(area, { pointerId: 1, clientX: to[0], clientY: to[1] });
+		}
+
+		async function savedCrop(onsave: ReturnType<typeof vi.fn>) {
+			await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+			await waitFor(() => expect(onsave).toHaveBeenCalledOnce());
+			return onsave.mock.calls[0][1].crop;
+		}
+
+		it('takes one drag across the whole photo; the next one moves the crop', async () => {
+			const { onsave } = setup();
+			await drag([74, 64], [274, 184]);
+			await drag([100, 100], [110, 120]);
+			const crop = await savedCrop(onsave);
+			expect(crop.x).toBeCloseTo(60);
+			expect(crop.y).toBeCloseTo(60);
+			expect(crop.width).toBeCloseTo(200);
+			expect(crop.height).toBeCloseTo(120);
+		});
+
+		it('leaves the whole photo on a tap', async () => {
+			const { onsave } = setup();
+			await drag([100, 100], [103, 102]);
+			expect(await savedCrop(onsave)).toEqual({ x: 0, y: 0, width: 400, height: 300 });
+		});
+
+		it('can be done again after Reset', async () => {
+			const { onsave } = setup();
+			await drag([74, 64], [274, 184]);
+			await fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+			await drag([224, 174], [124, 74]);
+			expect(await savedCrop(onsave)).toEqual({ x: 100, y: 50, width: 100, height: 100 });
+		});
+	});
+
+	describe('on a fresh camera shot', () => {
+		it('uses an untouched shot as it is, without making a copy', async () => {
+			const onkeep = vi.fn();
+			const { onsave } = setup(photo(), onkeep);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Use photo' }));
+			expect(onkeep).toHaveBeenCalledOnce();
+			expect(onsave).not.toHaveBeenCalled();
+			expect(canvas.encodePhoto).not.toHaveBeenCalled();
+		});
+
+		it('saves a turned shot as a copy', async () => {
+			const onkeep = vi.fn();
+			const { onsave } = setup(photo(), onkeep);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Rotate right' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Use photo' }));
+			await waitFor(() => expect(onsave).toHaveBeenCalledOnce());
+			expect(onkeep).not.toHaveBeenCalled();
+		});
+
+		it('discards it', async () => {
+			const onkeep = vi.fn();
+			const { oncancel } = setup(photo(), onkeep);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+			expect(oncancel).toHaveBeenCalledOnce();
+			expect(onkeep).not.toHaveBeenCalled();
+		});
+
+		it("uses a shot the browser can't draw as it is", async () => {
+			canvas.decodePhoto.mockResolvedValue(null);
+			const onkeep = vi.fn();
+			setup(photo('IMG_0042.HEIC', 'image/heic'), onkeep);
+			await waitFor(() => expect(onkeep).toHaveBeenCalledOnce());
+			expect(screen.queryByText(/can't open this photo/)).not.toBeInTheDocument();
+		});
 	});
 });

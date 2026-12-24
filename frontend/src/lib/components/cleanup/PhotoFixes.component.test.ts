@@ -20,6 +20,8 @@ vi.mock('$lib/services/undoableToast', () => ({ undoableToast: vi.fn() }));
 vi.mock('$lib/stores/device.svelte', () => ({ device: mocks.device }));
 vi.mock('$lib/workflows/item-detail.svelte', () => ({ itemDetailWorkflow: mocks.workflow }));
 
+import { tick } from 'svelte';
+import { cameraShot } from '$lib/photos/cameraShot.svelte';
 import NeedsALook from './NeedsALook.svelte';
 
 function setup(opts: {
@@ -87,6 +89,8 @@ describe('No photo', () => {
 		for (const input of container.querySelectorAll('input[type=file]')) {
 			const file = png();
 			await fireEvent.change(input, { target: { files: [file] } });
+			cameraShot.finish(cameraShot.file); // Use photo, for the camera's
+			await tick();
 			expect(mocks.addPhotos).toHaveBeenLastCalledWith([file], { photoFix: true });
 		}
 		expect(mocks.addPhotos).toHaveBeenCalledTimes(2);

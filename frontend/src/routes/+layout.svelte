@@ -23,6 +23,7 @@
 	import FrameFlash from '$lib/components/shell/FrameFlash.svelte';
 	import TaskStrip from '$lib/components/shell/TaskStrip.svelte';
 	import ScanCamera from '$lib/components/camera/ScanCamera.svelte';
+	import CameraShotReview from '$lib/components/photo-edit/CameraShotReview.svelte';
 	import { cameraScan } from '$lib/scan/camera/cameraScan.svelte';
 	import { listenToBleScanner, scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
@@ -426,6 +427,11 @@
 	<!-- The full-screen camera scan (Scan button), over the shell; toasts and the flash stay above -->
 	{#if isAuthenticated && cameraScan.mode}
 		<ScanCamera mode={cameraScan.mode} />
+	{/if}
+
+	<!-- Crop & rotate on a fresh camera shot, over whatever took it -->
+	{#if isAuthenticated}
+		<CameraShotReview />
 	{/if}
 
 	<!-- The bulk runner's confirm and result sheets (spec #44) -->

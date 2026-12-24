@@ -11,9 +11,16 @@ const canvas = vi.hoisted(() => ({
 	encodePhoto: vi.fn(),
 }));
 vi.mock('$lib/components/photo-edit/photoCanvas', () => canvas);
+vi.mock('$app/state', () => import('$lib/components/shelf/tests/pageState.svelte'));
+vi.mock('$app/navigation', () => ({
+	pushState: (_url: string, state: App.PageState) => (page.state = state),
+	beforeNavigate: vi.fn(),
+}));
 const toast = vi.hoisted(() => vi.fn());
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: toast }));
 
+import { page } from '$lib/components/shelf/tests/pageState.svelte';
+import { cameraShot } from '$lib/photos/cameraShot.svelte';
 import { QuickAddPhotos } from '$lib/workflows/quickAddPhotos.svelte';
 import type { PhotoCrops } from './fieldsSession';
 import PhotosField from './PhotosField.svelte';
@@ -118,6 +125,9 @@ describe('PhotosField on the phone: the big photo', () => {
 		expect(screen.getByRole('button', { name: 'Gallery' })).toHaveClass('flex-1');
 		const camera = container.querySelector<HTMLInputElement>('input[capture]')!;
 		await fireEvent.change(camera, { target: { files: [jpeg('shot.jpg')] } });
+		expect(photos.items).toHaveLength(0); // waits in Crop & rotate
+		cameraShot.finish(cameraShot.file);
+		await screen.findByTestId('big-photo');
 		expect(bigPhoto()).toBe('shot.jpg');
 		expect(screen.getByRole('button', { name: 'Camera' })).toHaveClass('size-20');
 	});

@@ -38,6 +38,7 @@ vi.mock('$app/navigation', () => ({
 		page.state = state;
 	},
 	goto: vi.fn(),
+	beforeNavigate: vi.fn(),
 }));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
 vi.mock('$lib/stores/device.svelte', () => ({

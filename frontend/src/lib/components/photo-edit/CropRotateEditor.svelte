@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { beforeNavigate, pushState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { RotateCcw, RotateCw } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Loader from '$lib/components/Loader.svelte';
@@ -8,11 +10,13 @@
 		MAX_STRAIGHTEN,
 		NO_ROTATION,
 		dragCrop,
+		drawCrop,
 		drawMatrix,
 		fitCrop,
 		fitStage,
 		frameSize,
 		fullCrop,
+		isWhole,
 		outputPlan,
 		savedFile,
 		turnQuarter,
@@ -26,10 +30,12 @@
 
 	/**
 	 * Crop & rotate (spec #183, ticket #184): one photo full screen on the dark ground, a free
-	 * crop dragged by its corners and sides (or moved whole), Rotate in quarter turns and a fine
-	 * Straighten. Save hands back an edited copy of the file (same name and type, a JPEG for
-	 * anything else) and the crop and turn it was made with; the caller then closes it and does the
-	 * saving. Cancel and Esc leave it. `edit` opens it at an earlier crop and turn of this file.
+	 * crop drawn in one drag across the whole photo, then dragged by its corners and sides (or
+	 * moved whole), Rotate in quarter turns and a fine Straighten. Save hands back an edited copy of
+	 * the file (same name and type, a JPEG for anything else) and the crop and turn it was made
+	 * with; the caller then closes it and does the saving. Cancel, Esc and the browser's Back leave it, and only it: opening adds one same-page
+	 * history entry. With `onkeep` it is the accept step of a fresh camera shot (Discard and Use
+	 * photo). `edit` opens it at an earlier crop and turn of this file.
 	 * While open it owns the keyboard: Esc is caught before any screen underneath sees it, and no
 	 * key pressed in it reaches their window listeners. The maths is `$lib/photos/cropRotate`;
 	 * decoding, drawing and encoding are `./photoCanvas`.
@@ -40,14 +46,22 @@
 		edit?: EditState | null;
 		onsave: (file: File, edit: EditState) => void;
 		oncancel: () => void;
+		/**
+		 * Set for a fresh camera shot: the buttons read Discard and Use photo, and this is called,
+		 * instead of `onsave`, when the shot is to be used as it is: nothing was changed, or the
+		 * browser can't draw it.
+		 */
+		onkeep?: () => void;
 	}
 
-	let { file, edit = null, onsave, oncancel }: Props = $props();
+	let { file, edit = null, onsave, oncancel, onkeep }: Props = $props();
 
 	/** Room around the frame on the stage, so a handle on its edge is whole and reachable. */
 	const STAGE_INSET = 24;
 	/** The crop's smallest side on screen, in CSS pixels: the handles stay apart. */
 	const MIN_CROP_ON_SCREEN = 48;
+	/** A drag draws a crop once it is this long, in CSS pixels: a tap leaves the whole photo. */
+	const DRAW_AFTER = 8;
 
 	type Load =
 		| { status: 'loading' }
@@ -70,6 +84,10 @@
 	const photo = $derived(load.status === 'ready' ? load.photo : null);
 	const size = $derived(photo ? { width: photo.width, height: photo.height } : null);
 	const crop = $derived(size ? fitCrop(size, rotation, chosen) : chosen);
+
+	/** The crop is the whole photo: a drag inside it draws a new one (there is no room to move it). */
+	const whole = $derived(size !== null && isWhole(size, rotation, chosen));
+	const untouched = $derived(whole && rotation.quarterTurns === 0 && rotation.straighten === 0);
 
 	/** Where the frame sits on the stage (CSS pixels), inside the inset. */
 	const layout = $derived.by(() => {
@@ -112,7 +130,9 @@
 			if (cancelled) return result?.close();
 			decoded = result;
 			if (!result) {
-				load = { status: 'refused' };
+				const keep = untrack(() => onkeep);
+				if (keep) keep();
+				else load = { status: 'refused' };
 				return;
 			}
 			const start = untrack(() => edit);
@@ -158,6 +178,35 @@
 		return () => observer.disconnect();
 	});
 
+	/** The same-page history entry, which Back takes off, is still there. */
+	let ownsEntry = false;
+	let closed = false;
+
+	onMount(() => {
+		pushState('', { ...page.state, cropRotate: true });
+		ownsEntry = true;
+	});
+
+	// Back took the entry off: close.
+	$effect(() => {
+		if (page.state.cropRotate || !ownsEntry) return;
+		ownsEntry = false;
+		untrack(oncancel);
+	});
+
+	// Going elsewhere (a scan that opens an item) closes it too; its entry stays behind.
+	beforeNavigate(() => {
+		ownsEntry = false;
+		oncancel();
+	});
+
+	onDestroy(() => {
+		closed = true;
+		if (!ownsEntry) return;
+		ownsEntry = false;
+		history.back();
+	});
+
 	function rotate(direction: 1 | -1): void {
 		if (!size) return;
 		const next = turnQuarter(size, { rotation, crop: chosen }, direction);
@@ -177,22 +226,48 @@
 	}
 
 	// Dragging a handle (pointer: touch, pen or mouse).
-	let drag: { handle: CropHandle; pointer: number; x: number; y: number; start: CropRect } | null =
-		null;
+	let drag: {
+		handle: CropHandle | 'draw';
+		pointer: number;
+		x: number;
+		y: number;
+		start: CropRect;
+	} | null = null;
 
 	function startDrag(e: PointerEvent, handle: CropHandle): void {
 		if (!size || layout.scale === 0) return;
 		e.stopPropagation();
 		e.preventDefault();
 		(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-		drag = { handle, pointer: e.pointerId, x: e.clientX, y: e.clientY, start: crop };
+		drag = {
+			handle: handle === 'move' && whole ? 'draw' : handle,
+			pointer: e.pointerId,
+			x: e.clientX,
+			y: e.clientY,
+			start: crop,
+		};
 	}
 
 	function moveDrag(e: PointerEvent): void {
 		if (!drag || !size || e.pointerId !== drag.pointer) return;
 		const dx = (e.clientX - drag.x) / layout.scale;
 		const dy = (e.clientY - drag.y) / layout.scale;
-		chosen = dragCrop(size, rotation, drag.start, drag.handle, dx, dy, minSize);
+		if (drag.handle !== 'draw') {
+			chosen = dragCrop(size, rotation, drag.start, drag.handle, dx, dy, minSize);
+			return;
+		}
+		if (whole && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < DRAW_AFTER) return;
+		const from = framePoint(drag.x, drag.y);
+		chosen = drawCrop(size, rotation, from, { x: from.x + dx, y: from.y + dy }, minSize);
+	}
+
+	/** A point on the screen as a point of the frame, in image pixels. */
+	function framePoint(clientX: number, clientY: number): { x: number; y: number } {
+		const at = stage?.getBoundingClientRect();
+		return {
+			x: (clientX - (at?.left ?? 0) - layout.left) / layout.scale,
+			y: (clientY - (at?.top ?? 0) - layout.top) / layout.scale,
+		};
 	}
 
 	function endDrag(e: PointerEvent): void {
@@ -218,12 +293,14 @@
 
 	async function save(): Promise<void> {
 		if (!photo || !size || !canSave) return;
+		if (onkeep && untouched) return onkeep();
 		saving = true;
 		saveError = null;
 		const saved = $state.snapshot({ rotation, crop });
 		const plan = outputPlan(size, saved.rotation, saved.crop);
 		const target = savedFile(file.name, file.type);
 		const blob = await encodePhoto(photo, plan, target.type, JPEG_QUALITY).catch(() => null);
+		if (closed) return; // left while the copy was made
 		saving = false;
 		if (!blob) {
 			saveError = "Couldn't save the edited photo. Try again.";
@@ -279,12 +356,14 @@
 >
 	<div class="pt-safe shrink-0 border-b border-card-edge">
 		<div class="flex min-h-14 items-center justify-between gap-md px-lg py-sm">
-			<Button variant="text" onclick={oncancel}>Cancel</Button>
+			<Button variant="text" onclick={oncancel}>{onkeep ? 'Discard' : 'Cancel'}</Button>
 			<h2 id="crop-rotate-title" class="truncate text-section-tab text-ink">Crop & rotate</h2>
 			{#if load.status === 'refused'}
 				<span class="min-w-touch" aria-hidden="true"></span>
 			{:else}
-				<Button size="sm" onclick={save} disabled={!canSave} loading={saving}>Save</Button>
+				<Button size="sm" onclick={save} disabled={!canSave} loading={saving}>
+					{onkeep ? 'Use photo' : 'Save'}
+				</Button>
 			{/if}
 		</div>
 		{#if saveError}
@@ -304,11 +383,13 @@
 			</div>
 		{:else}
 			<canvas bind:this={canvas} class="absolute inset-0 h-full w-full" aria-hidden="true"></canvas>
-			<!-- The crop: drag inside it to move it, by a corner or side to resize it -->
+			<!-- The crop: drag inside it to draw it (while it is the whole photo) or move it, by a corner or side to resize it -->
 			<button
 				type="button"
 				aria-label="Crop area"
-				class="absolute cursor-move border-2 border-brass-fill focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
+				class="absolute {whole
+					? 'cursor-crosshair'
+					: 'cursor-move'} border-2 border-brass-fill focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
 				style="left: {box.x}px; top: {box.y}px; width: {box.width}px; height: {box.height}px;"
 				onpointerdown={(e) => startDrag(e, 'move')}
 				onpointermove={moveDrag}
@@ -337,6 +418,10 @@
 	{#if load.status === 'ready'}
 		<div class="pb-safe shrink-0 border-t border-card-edge">
 			<div class="px-lg py-sm">
+				<!-- Hidden, not gone, once there is a crop: the stage must not resize under the finger -->
+				<p class="text-center text-label text-ink-faded" class:invisible={!whole}>
+					Drag across the photo to crop
+				</p>
 				<div class="flex items-center justify-between gap-md">
 					<label for="crop-rotate-straighten" class="text-label text-ink-faded">
 						Straighten

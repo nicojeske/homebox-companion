@@ -2,12 +2,14 @@
 	import type { Snippet } from 'svelte';
 	import { Camera, Images, LoaderCircle, Plus } from 'lucide-svelte';
 	import { FOCUS_RING, type PartIcon } from '$lib/components/partStyles';
+	import CameraInput from './CameraInput.svelte';
 	import { device } from '$lib/stores/device.svelte';
 
 	/**
 	 * The add-photo control (spec #183, Camera and Gallery tiles). Touch: Camera (one shot) and
-	 * Gallery (several). Mouse: one choose-files button. The consumer wraps it (an `<li>` in a
-	 * strip) and takes the files; the inputs reset, so the same file can be picked again.
+	 * Gallery (several). Mouse: one choose-files button. A camera shot goes through Crop & rotate
+	 * first (`CameraInput`); gallery photos are handed over as they are. The consumer wraps it (an
+	 * `<li>` in a strip) and takes the files; the inputs reset, so the same file can be picked again.
 	 */
 	interface Props {
 		onfiles: (files: File[]) => void;
@@ -25,12 +27,13 @@
 	/** Photos only, HEIC included (an iPhone's own format, which some browsers don't list as image/*). */
 	const ACCEPT = 'image/*,.heic,.heif';
 
-	let cameraInput = $state<HTMLInputElement | null>(null);
+	let camera = $state<CameraInput | null>(null);
 	let filesInput = $state<HTMLInputElement | null>(null);
 
 	/** Open the camera (touch) or the file picker (mouse). */
 	export function open(): void {
-		(device.isTouch ? cameraInput : filesInput)?.click();
+		if (device.isTouch) camera?.open();
+		else filesInput?.click();
 	}
 
 	function chosen(event: Event): void {
@@ -71,17 +74,10 @@
 
 {#if device.isTouch}
 	<div class="flex gap-sm" class:w-full={size === 'large'}>
-		{@render tile('Camera', Camera, () => cameraInput?.click())}
+		{@render tile('Camera', Camera, () => camera?.open())}
 		{@render tile('Gallery', Images, () => filesInput?.click())}
 	</div>
-	<input
-		bind:this={cameraInput}
-		type="file"
-		accept={ACCEPT}
-		capture="environment"
-		class="hidden"
-		onchange={chosen}
-	/>
+	<CameraInput bind:this={camera} accept={ACCEPT} onphoto={(photo) => onfiles([photo])} />
 {:else if choose}
 	{@render choose(open)}
 {:else}

@@ -135,7 +135,7 @@ On the phone's **Quick-add** form (Add item and the shelf **card**), the photo s
 _Avoid_: Preview, hero photo, main photo (the primary photo is the one Homebox shows first)
 
 **Crop & rotate**:
-Editing one photo: a free crop, quarter turns and a fine straighten, saved as an edited copy. On the **Quick-add** form (and a shelf **card**) the copy takes the photo's place, keeping its position and primary. In the item page's photo viewer it works on any uploaded photo: the copy is uploaded, made primary when the original was, then the original is deleted. On a several-things shelf card's shelf photo the crop is remembered: it reopens where it was, and **Use whole photo** puts the shelf photo back. Never opens by itself.
+Editing one photo: a free crop (one drag across the whole photo draws it), quarter turns and a fine straighten, saved as an edited copy. On the **Quick-add** form (and a shelf **card**) the copy takes the photo's place, keeping its position and primary. In the item page's photo viewer it works on any uploaded photo: the copy is uploaded, made primary when the original was, then the original is deleted. On a several-things shelf card's shelf photo the crop is remembered: it reopens where it was, and **Use whole photo** puts the shelf photo back. It opens by itself on every photo taken with a Camera button, where Use photo adds the photo, cropped or as it is, and Discard drops it; never on photos from the gallery, a drop or a paste.
 _Avoid_: Edit photo, Crop (alone)
 
 **Gone**:

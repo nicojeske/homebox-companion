@@ -53,7 +53,7 @@ export class ShelfDone {
 	/** Some item could not be read: its row has no photo or number. */
 	unread = $state(false);
 	/** Seen on the shelf: an updated item that was never moved there stays where it is. */
-	readonly #onShelf: Record<string, true> = {};
+	#onShelf = $state<Record<string, true>>({});
 
 	readonly #deps: ShelfDoneDeps;
 

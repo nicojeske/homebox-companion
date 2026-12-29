@@ -90,6 +90,13 @@ describe('Done', () => {
 		expect(await screen.findByRole('dialog')).toBeTruthy();
 	});
 
+	it('offers Move all to… for updated items alone once they are read on the shelf', async () => {
+		(shelfSubmit.done as { added: unknown }).added = [];
+		getItem.mockResolvedValue({ name: 'Old drill', assetId: null, parent: { id: 'l' } });
+		render(ShelfDoneStep);
+		expect(await screen.findByRole('button', { name: 'Move all to…' })).toBeTruthy();
+	});
+
 	it('Scan another shelf asks for the location', async () => {
 		render(ShelfDoneStep);
 		await fireEvent.click(screen.getByRole('button', { name: 'Scan another shelf' }));

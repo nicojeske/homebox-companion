@@ -12,7 +12,7 @@
 	 * One value the AI offers for an empty field (spec #40, Suggest from photos): a
 	 * dashed "AI: value · use" pill with an x to dismiss. The "AI" is the source chip (DESIGN.md:
 	 * text, never a sparkles icon). Everything but the x is one button, which saves the value like an
-	 * inline check. `line` is the item page's suggestion line (spec #183): no pill border, the
+	 * inline check. A long value wraps, so it can be told apart from the field's own. `line` is the item page's suggestion line (spec #183): no pill border, the
 	 * value up to two lines.
 	 */
 	interface Props {
@@ -57,7 +57,7 @@
 		<span
 			class="min-w-0 font-record text-typed-entry text-ink {line
 				? 'line-clamp-2 flex-1 break-words'
-				: 'truncate'}"
+				: 'break-words'}"
 			title={value}>{value}</span
 		>
 		<span class={PILL_USE_WORD}>· use</span>

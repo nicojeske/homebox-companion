@@ -20,6 +20,7 @@
 	const telling = $derived(session.ai.telling);
 	let opened = $state(false);
 	let textarea = $state<HTMLTextAreaElement>();
+	let section = $state<HTMLElement>();
 	$effect(() => {
 		if (form.aiNote.trim()) opened = true;
 	});
@@ -29,6 +30,8 @@
 		opened = true;
 		await tick();
 		textarea?.focus();
+		// Clear of the bottom bar (the root's scroll padding), button included.
+		section?.scrollIntoView?.({ block: 'nearest' });
 	}
 
 	async function submit(): Promise<void> {
@@ -44,6 +47,7 @@
 	</Button>
 {:else}
 	<section
+		bind:this={section}
 		class="rounded-card border border-card-edge bg-card-stock p-lg"
 		aria-labelledby="tell-ai"
 	>

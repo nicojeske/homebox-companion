@@ -72,11 +72,12 @@ export class QuickAddAssetTag {
 			return true;
 		}
 		const n = assetIdNumber(trimmed);
+		// Save waits for this entry (`whenTagsSettled`), so a tap on it right after typing keeps the tag.
 		if (n <= 0) {
 			this._notice = { kind: 'refused', message: `${trimmed} is not an asset tag number` };
 			return false;
 		}
-		return this.enter(formatAssetId(n));
+		return this.form.holdSave(this.enter(formatAssetId(n)));
 	}
 
 	/** A tag number (`NNN-NNN`) from a scan or typing. True when the field now holds it. */

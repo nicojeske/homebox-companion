@@ -1,10 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { CircleCheck, House, Layers, MapPin, Plus, Printer } from 'lucide-svelte';
+	import { CircleCheck, House, Layers, MapPin, Move, Plus, Printer } from 'lucide-svelte';
+	import BottomBar from '$lib/components/BottomBar.svelte';
 	import Button from '$lib/components/Button.svelte';
+	import CeilingWarning from '$lib/components/CeilingWarning.svelte';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
+	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
+	import { locationStore } from '$lib/stores/locations.svelte';
 	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { scanAnotherShelf, scanMoreHere } from '$lib/shelf/navigate';
@@ -17,9 +21,10 @@
 	/**
 	 * Done (spec #46, #171, #192): a check mark, "Added n items to path · k tagged", "Updated m you
 	 * already had" when any, the items as drawer rows (photo, name, tag number; each opens its item
-	 * page), "n not tagged" with Print tags for the added ones without a tag (one run at a time), then Scan another shelf
-	 * (asks for the location), More in this location (Capture, empty grid), Open the location and
-	 * Home. The session was cleared on the way here, so a reload (nothing left to show) goes Home.
+	 * page), "n not tagged" with Print tags for the added ones without a tag (one run at a time), then
+	 * More in this location (Capture, empty grid), Open the location, Move all to… (a shelf filed to
+	 * the wrong place) and Home. The next step, Scan another shelf (asks for the location), is in the
+	 * bottom bar, in reach under any list (#213). The session was cleared on the way here, so a reload (nothing left to show) goes Home.
 	 */
 	const done = $derived(shelfSubmit.done);
 	const shelf = new ShelfDone();
@@ -29,6 +34,9 @@
 	const words = $derived(
 		done ? doneWords({ ...done, tagged: shelf.tagged(done) }) : { heading: '', detail: null }
 	);
+
+	let moving = $state(false);
+	const movable = $derived(done ? shelf.movable(done).length : 0);
 
 	onMount(() => {
 		if (!shelfSubmit.done) {
@@ -78,6 +86,7 @@
 		{#if untagged.length > 0}
 			<div class="w-full space-y-sm">
 				<p class="text-body">{untagged.length} not tagged</p>
+				<CeilingWarning class="justify-center" />
 				<Button
 					variant="line"
 					full
@@ -90,18 +99,38 @@
 			</div>
 		{/if}
 		<div class="flex w-full flex-col gap-sm">
-			<Button variant="primary" full onclick={() => void scanAnotherShelf()}>
-				<Layers size={18} aria-hidden="true" />Scan another shelf
-			</Button>
 			<Button variant="line" full onclick={() => void scanMoreHere(done.location.id)}>
 				<Plus size={18} aria-hidden="true" />More in this location
 			</Button>
 			<Button variant="line" full onclick={() => go(`/locations/${done.location.id}`)}>
 				<MapPin size={18} aria-hidden="true" />Open {locationName(done.location.path)}
 			</Button>
+			{#if movable > 0}
+				<Button variant="line" full onclick={() => (moving = true)}>
+					<Move size={18} aria-hidden="true" />Move all to…
+				</Button>
+			{/if}
 			<Button variant="text" full onclick={() => go('/')}>
 				<House size={16} aria-hidden="true" />Home
 			</Button>
 		</div>
 	</div>
+
+	<BottomBar class="font-interface">
+		<Button variant="primary" full onclick={() => void scanAnotherShelf()}>
+			<Layers size={18} aria-hidden="true" />Scan another shelf
+		</Button>
+	</BottomBar>
+
+	<LocationPickerSheet
+		bind:open={moving}
+		itemName="{movable} {movable === 1 ? 'item' : 'items'}"
+		currentId={done.location.id}
+		onpick={async (id) => {
+			const name =
+				locationStore.flatList.find((f) => f.location.id === id)?.location.name ?? 'the location';
+			void shelf.moveAll(done, { id, name });
+			return true;
+		}}
+	/>
 {/if}

@@ -3,6 +3,7 @@
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from server.schemas.item_state import ItemState
+from server.schemas.limits import LongText, Name, PurchaseFrom, ShortText
 from server.services.asset_ids import normalize_asset_id
 
 # Item fields that cannot be cleared via explicit null — Homebox requires them to always
@@ -57,9 +58,9 @@ class ItemUpdateRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str | None = None
+    name: Name | None = None
     quantity: int | None = None
-    description: str | None = None
+    description: LongText | None = None
     asset_id: str | None = Field(default=None, alias="assetId")
     parent_id: str | None = Field(
         default=None,
@@ -67,12 +68,12 @@ class ItemUpdateRequest(BaseModel):
         validation_alias=AliasChoices("parentId", "locationId"),
     )
     tag_ids: list[str] | None = Field(default=None, alias="tagIds")
-    manufacturer: str | None = None
-    model_number: str | None = Field(default=None, alias="modelNumber")
-    serial_number: str | None = Field(default=None, alias="serialNumber")
+    manufacturer: ShortText | None = None
+    model_number: ShortText | None = Field(default=None, alias="modelNumber")
+    serial_number: ShortText | None = Field(default=None, alias="serialNumber")
     purchase_price: float | None = Field(default=None, alias="purchasePrice")
-    purchase_from: str | None = Field(default=None, alias="purchaseFrom")
-    notes: str | None = None
+    purchase_from: PurchaseFrom | None = Field(default=None, alias="purchaseFrom")
+    notes: LongText | None = None
     insured: bool | None = None
     archived: bool | None = None
     # Custom fields keyed by display name. A null (or empty-string) value removes

@@ -28,6 +28,7 @@ class HomeboxCompanionError(Exception):
     status_code: int = 500
     error_code: str = "INTERNAL_ERROR"
     log_level: LogLevel = "error"
+    default_user_message: str = "An unexpected error occurred"
 
     def __init__(
         self,
@@ -36,7 +37,7 @@ class HomeboxCompanionError(Exception):
         context: dict[str, Any] | None = None,
     ):
         super().__init__(message)
-        self.user_message = user_message or "An unexpected error occurred"
+        self.user_message = user_message or self.default_user_message
         self.context = context or {}
 
     def to_dict(self) -> dict[str, Any]:
@@ -102,6 +103,7 @@ class HomeboxAPIError(HomeboxCompanionError):
 
     status_code = 502
     error_code = "HOMEBOX_ERROR"
+    default_user_message = "Homebox failed to do that. Try again"
     log_level: LogLevel = "error"
 
 

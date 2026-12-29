@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
 
+from homebox_companion.core.messages import short_name
 from server.services.entity_writes import get_entity_or_404, is_location, put_entity
 from server.services.item_state import MoveGone, change_item_state
 
@@ -118,7 +119,7 @@ def _refuse_not_empty(name: str, items: int, sub_locations: int, *, kind: str = 
     if sub_locations:
         parts.append(_plural(sub_locations, "sub-location"))
     if parts:
-        raise HTTPException(status_code=409, detail=f"{name} still holds {' and '.join(parts)}")
+        raise HTTPException(status_code=409, detail=f"{short_name(name)} still holds {' and '.join(parts)}")
 
 
 async def set_catch_all(
@@ -159,7 +160,9 @@ async def delete_location(
         if items:
             await _get_location(client, token, move_gone_to, "Destination")
             if move_gone_to in _subtree_ids(await client.get_location_tree(token), location_id):
-                raise HTTPException(status_code=409, detail=f"The gone items cannot move into {name} itself")
+                raise HTTPException(
+                    status_code=409, detail=f"The gone items cannot move into {short_name(name)} itself"
+                )
             gate = asyncio.Semaphore(_PARALLEL_MOVES)
 
             async def move(item: dict[str, Any]) -> None:

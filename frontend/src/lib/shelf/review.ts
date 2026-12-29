@@ -5,6 +5,7 @@
  */
 import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import { cardBlockers, photoIssueText, type BlockerKind } from './submit';
+import type { ThumbBox } from './thumbBox';
 import { isOpenTile } from './tiles';
 
 export interface CardRow {
@@ -16,6 +17,8 @@ export interface CardRow {
 	/** Tags joined, else the description; empty when it has neither. */
 	sub: string;
 	photoId: string | null;
+	/** The part of the photo that shows the card's thing, for its thumbnail only. */
+	photoBox: ThumbBox | null;
 	/** The card's tag number, null: "no tag". */
 	number: string | null;
 	/** Who loses the tag on Submit all (Move tag here), by name. */
@@ -47,6 +50,8 @@ export function cardRows(
 			name: fields.name.value.trim() || null,
 			sub: tagText || fields.description.value.trim(),
 			photoId: card.photoIds[0] ?? null,
+			// The box belongs to the shelf photo, not to a crop the person made of it.
+			photoBox: card.crop ? null : (card.thumbBox ?? null),
 			number: fields.assetTag.value.trim() || null,
 			moveFrom: card.form.moveFrom?.name ?? null,
 			pin:

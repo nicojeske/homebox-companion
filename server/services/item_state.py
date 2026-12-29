@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, get_args
 from fastapi import HTTPException
 from loguru import logger
 
+from homebox_companion.core.messages import short_name
 from homebox_companion.homebox.payloads import entity_update_payload, parent_ref
 from server.schemas.item_state import (
     DRAFT_KEYS,
@@ -301,7 +302,7 @@ def _gone_reason(item: dict[str, Any]) -> str | None:
 
 
 def _name(item: dict[str, Any]) -> str:
-    return item.get("name") or "This item"
+    return short_name(item.get("name") or "This item")
 
 
 def read_item_state(item: dict[str, Any], today: date) -> ItemState:

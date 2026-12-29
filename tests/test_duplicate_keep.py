@@ -226,7 +226,7 @@ def test_a_failure_while_copying_deletes_nothing_and_the_retry_finishes_then_del
         "delete": "skipped",
     }
     assert first.steps[0].copied == ["b1"]
-    assert "upload_attachment failed" in first.steps[0].detail
+    assert first.steps[0].detail == "Homebox failed to do that. Try again"
     assert set(box.items) == {"a", "b", "c"}, "nothing deleted"
 
     again = _run(box, request.model_copy(update={"copied": first.steps[0].copied}))

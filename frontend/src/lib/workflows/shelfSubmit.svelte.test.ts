@@ -196,6 +196,20 @@ describe('Submit all runner', () => {
 		]);
 	});
 
+	it('writes the tagged cards before the untagged ones', async () => {
+		const scanned = card('b', 'Saw');
+		scanned.form.fields.assetTag.value = '000-102';
+		const t = setup([card('a', 'Hinge'), scanned]);
+
+		expect(await t.submit.run()).toBe('done');
+
+		expect(t.calls).toEqual(['create Saw', 'create Hinge']);
+		expect(t.submit.finish()?.added.map((i) => [i.name, i.tagged])).toEqual([
+			['Hinge', false],
+			['Saw', true],
+		]);
+	});
+
 	it('reports progress while it runs', async () => {
 		const t = setup([card('a', 'One'), card('b', 'Two')]);
 		const seen: (string | null)[] = [];
@@ -243,8 +257,8 @@ describe('Submit all runner', () => {
 		expect(t.submit.finish()).toEqual({
 			location: { id: 'shelf', path: 'Garage › Shelf 2' },
 			added: [
-				{ id: 'i-Hinge', name: 'Hinge' },
-				{ id: 'i-Saw', name: 'Saw' },
+				{ id: 'i-Hinge', name: 'Hinge', tagged: true },
+				{ id: 'i-Saw', name: 'Saw', tagged: false },
 			],
 			updated: [],
 			tagged: 1,

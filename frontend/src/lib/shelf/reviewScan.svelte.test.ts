@@ -8,7 +8,7 @@ import {
 } from '$lib/services/shelfSessionStore';
 import { FIELD_NAMES } from '$lib/workflows/quickAddForm.svelte';
 import type { ScannedCode } from '$lib/utils/scanCode';
-import { advanceMark, markCard, markedCardId } from './cardMark';
+import { markCard, markedCardId, tagCardId, tagLanded } from './cardMark';
 import { newTile } from './tiles';
 import { ReviewScan } from './reviewScan.svelte';
 
@@ -112,16 +112,17 @@ describe('the marked card', () => {
 		expect(markedCardId(record)).toBe('b');
 	});
 
-	it('advances to the next untagged card, wrapping; with none left the first is marked', () => {
+	it('stays on the card a scan tagged; the next tag goes to the next untagged one, wrapping', () => {
 		const { record } = setup([card('a'), card('b', { assetTag: 'x' }), card('c')], {
 			marked: 'c',
 		});
 		record.cards[2]!.form.fields.assetTag.value = '000-003';
-		advanceMark(record, 'c');
-		expect(record.marks.card).toBe('a');
+		tagLanded(record, 'c');
+		expect(markedCardId(record)).toBe('c');
+		expect(tagCardId(record)).toBe('a');
 		record.cards[0]!.form.fields.assetTag.value = '000-001';
-		advanceMark(record, 'a');
-		expect(markedCardId(record)).toBe('a');
+		tagLanded(record, 'a');
+		expect(tagCardId(record)).toBe('a');
 	});
 
 	it('never marks a card that is already added; null only when no card can take a scan', () => {
@@ -137,13 +138,41 @@ describe('the marked card', () => {
 });
 
 describe('ReviewScan', () => {
-	it('a spare tag sets the marked card number and moves the mark on', async () => {
+	it('a spare tag sets the marked card number, says so with Undo, and keeps the mark', async () => {
 		const { scan, record, notes } = setup([card('a'), card('b')]);
 		expect(await scan.onCode(asset('000-044'))).toBe(true);
 		expect(tagOf(record.cards[0]!)).toBe('000-044');
 		expect(record.cards[0]!.form.fields.assetTag.source).toBe('scan');
-		expect(markedCardId(record)).toBe('b');
-		expect(notes).toEqual([]);
+		expect(markedCardId(record)).toBe('a');
+		expect(notes.map((n) => n.message)).toEqual(['Tag 000-044 set on card 1']);
+	});
+
+	it('a barcode right after a tag goes to the tagged card; the next tag moves on', async () => {
+		const { scan, record, warns } = setup([card('a'), card('b'), card('c')]);
+		await scan.onCode(asset('000-044'));
+		await scan.onCode(gtin('4006381333931'));
+		expect(record.cards[0]!.form.fields.barcode!.value).toBe('4006381333931');
+		expect(record.cards[1]!.form.fields.barcode!.value).toBe('');
+		// The same tag read twice stays a quiet yes.
+		expect(await scan.onCode(asset('000-044'))).toBe(true);
+		expect(tagOf(record.cards[1]!)).toBe('');
+		expect(await scan.onCode(asset('000-045'))).toBe(true);
+		expect(record.cards.map(tagOf)).toEqual(['000-044', '000-045', '']);
+		await scan.onCode(gtin('5449000000996'));
+		expect(record.cards[1]!.form.fields.barcode!.value).toBe('5449000000996');
+		expect(warns).toEqual([]);
+		expect(scan.notice).toBeNull();
+	});
+
+	it("the tag's Undo takes only the tag: a barcode scanned since stays, the card is marked", async () => {
+		const { scan, record, notes } = setup([card('a'), card('b')]);
+		await scan.onCode(asset('000-044'));
+		await scan.onCode(gtin('4006381333931'));
+		notes[0]!.undo!();
+		expect(tagOf(record.cards[0]!)).toBe('');
+		expect(record.cards[0]!.form.fields.barcode!.value).toBe('4006381333931');
+		await scan.onCode(asset('000-045'));
+		expect(record.cards.map(tagOf)).toEqual(['000-045', '']);
 	});
 
 	it('a spare tag on a marked, tagged card changes nothing and says why', async () => {
@@ -316,9 +345,9 @@ describe('what Review says in the open camera', () => {
 		await scan.onCode(asset('000-044'));
 		expect(said()).toMatchObject({ tone: 'ok', text: 'Tag 000-044 set on card 1' });
 		await scan.onCode(loc('L2'));
-		expect(said()).toMatchObject({ tone: 'ok', text: 'Location of card 2: Shed' });
+		expect(said()).toMatchObject({ tone: 'ok', text: 'Location of card 1: Shed' });
 		await scan.onCode(loc('L2'));
-		expect(said()).toMatchObject({ tone: 'ok', text: 'Location of card 2: Shed' });
+		expect(said()).toMatchObject({ tone: 'ok', text: 'Location of card 1: Shed' });
 	});
 
 	it('a barcode: looking up, then the product', async () => {

@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from functools import lru_cache
 from typing import TYPE_CHECKING, Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model, field_validator
 
 if TYPE_CHECKING:
     from ...core.persistent_settings import CustomFieldDefinition
@@ -37,6 +37,9 @@ class DetectedItem(BaseModel):
     tag_ids: list[str] | None = Field(default=None, alias="tagIds")
     suggested_tags: list[str] | None = Field(default=None, alias="suggestedTags")
 
+    # Several things on one photo: where this one is, for the card's thumbnail only.
+    box: list[float] | None = Field(default=None, description="[left, top, right, bottom] as fractions 0-1, or null")
+
     # Extended fields (can only be set via update, not create)
     manufacturer: Annotated[str, Field(max_length=255)] | None = None
     model_number: Annotated[str, Field(max_length=255)] | None = Field(default=None, alias="modelNumber")
@@ -44,6 +47,20 @@ class DetectedItem(BaseModel):
     purchase_price: float | None = Field(default=None, gt=0, alias="purchasePrice")
     purchase_from: Annotated[str, Field(max_length=255)] | None = Field(default=None, alias="purchaseFrom")
     notes: Annotated[str, Field(max_length=1000)] | None = None
+
+    @field_validator("box", mode="before")
+    @classmethod
+    def _plausible_box(cls, value: object) -> list[float] | None:
+        """A box that can't be believed is dropped; it never fails the detection."""
+        if not isinstance(value, list) or len(value) != 4:
+            return None
+        if not all(isinstance(v, int | float) and 0 <= v <= 1 for v in value):
+            return None
+        left, top, right, bottom = value
+        width, height = right - left, bottom - top
+        if width < 0.03 or height < 0.03 or width * height > 0.9:
+            return None
+        return [float(v) for v in value]
 
     def get_extended_fields_payload(self) -> dict[str, str | float] | None:
         """Get extended fields that require an update after item creation.

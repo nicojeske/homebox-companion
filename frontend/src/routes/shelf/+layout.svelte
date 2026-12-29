@@ -14,6 +14,7 @@
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { getInitPromise } from '$lib/services/tokenRefresh';
 	import { locationStore } from '$lib/stores/locations.svelte';
+	import { formatAge } from '$lib/utils/formatAge';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
 
@@ -22,14 +23,14 @@
 	 * holds what the three steps share: the session (read once here, saved as it changes), the
 	 * step bar and Back, and ONE scan task, "Scanning a shelf", for all steps. A step hands its
 	 * scan handler to `shelfScan.set(step, handler)`; a step without one gets the router's
-	 * warning toast with Open. The Continue / Start new choice shows above the step when a way in
-	 * with a preset location meets an open session.
+	 * warning toast with Open. The Continue / Start new choice shows instead of the step when a way
+	 * in meets an open session without asking to resume it (`entry.ts`).
 	 */
 	let { children }: { children: Snippet } = $props();
 
 	let ready = $state(false);
-	/** The preset a way in named while a session was open: answered by Continue or Start new. */
-	let choicePreset = $state<string | null>(null);
+	/** A way in met an open session: answered by Continue or Start new. `age` as it was then. */
+	let choice = $state<{ preset: string | null; age: string } | null>(null);
 	let destroyed = false;
 
 	const routeStep = $derived(stepOfPath(page.url.pathname));
@@ -59,6 +60,7 @@
 		const decision = decideEntry({
 			routeStep: step,
 			preset,
+			resume: page.url.searchParams.has('resume'),
 			// A session with nothing in it (only a shelf) is no session: no choice, nothing to resume.
 			session: shelfSession.hasWork ? { step: shelfSession.step ?? 'location' } : null,
 		});
@@ -70,7 +72,7 @@
 				await goto(resolveNavHref(shelfPath('capture')), { replaceState: true });
 				break;
 			case 'choice':
-				choicePreset = preset;
+				choice = { preset, age: formatAge(shelfSession.record!.updatedAt) };
 				break;
 			case 'redirect':
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
@@ -103,7 +105,7 @@
 	// choice is open (the session's own step must survive until it is answered).
 	$effect(() => {
 		const step = routeStep;
-		if (!ready || choicePreset !== null || !step) return;
+		if (!ready || choice !== null || !step) return;
 		untrack(() => {
 			if (!shelfSession.exists) {
 				if (step !== 'location') void goToStep('location', { replace: true });
@@ -114,16 +116,16 @@
 	});
 
 	async function continueSession(): Promise<void> {
-		choicePreset = null;
+		choice = null;
 		await goToStep(shelfSession.step ?? 'location', { replace: true });
 	}
 
 	async function startNew(): Promise<void> {
-		const preset = choicePreset;
+		const preset = choice?.preset ?? null;
 		// The choice stays up until the new session stands: with it gone, the URL effect above
 		// would see no session and send the page back to Location.
 		await startNewSession(preset, routeStep === 'location');
-		choicePreset = null;
+		choice = null;
 	}
 
 	async function back(): Promise<void> {
@@ -136,6 +138,7 @@
 	const sessionPath = $derived(
 		shelfSession.location ? (locationStore.pathOf(shelfSession.location) ?? '') : ''
 	);
+	const presetPath = $derived(choice?.preset ? locationStore.pathOf(choice.preset) : undefined);
 </script>
 
 <svelte:document onvisibilitychange={() => document.hidden && void shelfSession.flush()} />
@@ -151,13 +154,16 @@
 			/>
 			<ShelfStepBar step={barStep} />
 		{/if}
-		{#if choicePreset !== null}
+		{#if choice !== null}
 			<ShelfResumeChoice
 				path={sessionPath || 'this shelf'}
+				age={choice.age}
+				newPath={presetPath}
 				oncontinue={() => void continueSession()}
 				onstartnew={() => void startNew()}
 			/>
+		{:else}
+			{@render children()}
 		{/if}
-		{@render children()}
 	{/if}
 </AppContainer>

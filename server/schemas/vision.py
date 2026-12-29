@@ -31,8 +31,6 @@ class DetectedItemResponse(ItemBaseMixin, ItemExtendedFieldsMixin):
     custom_fields: dict[str, str] | None = None
     # AI-suggested new tag names (not yet in Homebox)
     suggested_tags: list[str] | None = None
-    # Several things on one photo: [left, top, right, bottom] 0-1, for the thumbnail only
-    box: list[float] | None = None
 
 
 class CompressedImage(BaseModel):

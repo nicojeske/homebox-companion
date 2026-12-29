@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { CircleCheck, House, Layers, MapPin, Move, Plus, Printer } from 'lucide-svelte';
 	import BottomBar from '$lib/components/BottomBar.svelte';
@@ -11,6 +11,7 @@
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
+	import { itemWriteSignal } from '$lib/services/itemWriteSignal.svelte';
 	import { scanAnotherShelf, scanMoreHere } from '$lib/shelf/navigate';
 	import { doneWords, locationName } from '$lib/shelf/done';
 	import { bulkPrintTags } from '$lib/workflows/bulkPrintTags.svelte';
@@ -47,6 +48,15 @@
 		void shelf.load(shelfSubmit.done);
 		// So that the click on Print tags can start at once.
 		void printerSettings.ensureLoaded();
+	});
+
+	// A move's Undo, or any other write: the items (and so the shelf) may be elsewhere now.
+	let writesSeen = itemWriteSignal.version;
+	$effect(() => {
+		const version = itemWriteSignal.version;
+		if (version === writesSeen) return;
+		writesSeen = version;
+		untrack(() => shelfSubmit.done && void shelf.load(shelfSubmit.done));
 	});
 
 	function go(href: string): void {
@@ -127,9 +137,9 @@
 		itemName="{movable} {movable === 1 ? 'item' : 'items'}"
 		currentId={done.location.id}
 		onpick={async (id) => {
-			const name =
-				locationStore.flatList.find((f) => f.location.id === id)?.location.name ?? 'the location';
-			void shelf.moveAll(done, { id, name });
+			const found = locationStore.flatList.find((f) => f.location.id === id);
+			const name = found?.location.name ?? 'the location';
+			void shelf.moveAll(done, { id, name, path: locationStore.pathOf(id) ?? name });
 			return true;
 		}}
 	/>

@@ -12,11 +12,13 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
 
+from server import dependencies
 from server.services.barcode_lookup import BarcodeLookup, LookupStatus, Product
 
 STABILO = "4006381333931"
@@ -424,3 +426,22 @@ async def test_a_slow_tidy_is_given_up_on(cache_file: Path, monkeypatch: pytest.
     result = await lookup.lookup(STABILO)
 
     assert result.product and result.product.title.startswith("Stabilo")
+
+
+@pytest.mark.asyncio
+async def test_without_a_model_the_title_is_not_tidied(monkeypatch: pytest.MonkeyPatch) -> None:
+    called = False
+
+    async def tidy_product_title(*_args: object, **_kwargs: object) -> str:
+        nonlocal called
+        called = True
+        return "never"
+
+    monkeypatch.setattr(dependencies, "tidy_product_title", tidy_product_title)
+    monkeypatch.setattr(
+        "homebox_companion.core.llm_utils.resolve_llm_credentials",
+        lambda: SimpleNamespace(api_key=""),
+    )
+
+    assert await dependencies._tidy_lookup_title(Product(title="Stabilo Marker")) == ""
+    assert not called

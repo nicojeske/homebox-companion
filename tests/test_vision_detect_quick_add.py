@@ -9,12 +9,10 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from homebox_companion.tools.vision.models import DetectedItem
-from homebox_companion.tools.vision.prompts import build_detection_system_prompt
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 
@@ -89,30 +87,3 @@ def test_compress_images_false_returns_every_item_and_no_compressed_copies(monke
     assert len(body["items"]) == 2
     assert body["compressed_images"] == []
     assert calls[0]["single_item"] is False
-
-
-def test_several_things_on_one_photo_keep_their_boxes(monkeypatch: Any) -> None:
-    items = [DetectedItem(name="Saw", box=[0.1, 0.2, 0.5, 0.6])]
-    client, _ = _app(monkeypatch, items)
-    one_photo: dict[str, Any] = {"files": [("image", ("a.png", PNG, "image/png"))]}
-
-    several = client.post("/api/tools/vision/detect", data={"compress_images": "false"}, **one_photo)
-    single = client.post("/api/tools/vision/detect", data={"single_item": "true"}, **one_photo)
-
-    assert several.json()["items"][0]["box"] == [0.1, 0.2, 0.5, 0.6]
-    assert single.json()["items"][0]["box"] is None
-    # More than one photo: the box can't say which one it means.
-    assert _post(client)["items"][0]["box"] is None
-
-
-@pytest.mark.parametrize(
-    "box",
-    [None, "left", [0.1, 0.2, 0.5], [10, 20, 500, 600], [0.5, 0.2, 0.1, 0.6], [0, 0, 1, 1], [0.1, 0.1, 0.11, 0.5]],
-)
-def test_an_implausible_box_is_dropped_and_the_item_stays(box: Any) -> None:
-    assert DetectedItem.model_validate({"name": "Saw", "box": box}).box is None
-
-
-def test_the_box_is_asked_for_only_with_several_things() -> None:
-    assert "box:" in build_detection_system_prompt(single_item=False)
-    assert "box:" not in build_detection_system_prompt(single_item=True)

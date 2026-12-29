@@ -60,6 +60,12 @@ export interface SavedItem {
 	undoing?: boolean;
 }
 
+/** What the card put on the saved item, so that Undo brings it back to the form. */
+export interface CardAdditions {
+	photos: File[];
+	tag: { assetId: string; printed: boolean } | null;
+}
+
 export interface QuickAddSavedDeps extends Pick<
 	QuickAddPrintTagDeps,
 	'reserve' | 'print' | 'reprintLastAction' | 'notify'
@@ -85,8 +91,8 @@ export interface QuickAddSavedDeps extends Pick<
 	remove(id: string): Promise<void>;
 	/** Put a moved tag back on its old holder. */
 	giveTagBack(assetId: string, holderId: string): Promise<unknown>;
-	/** The saved item is deleted. */
-	removed(item: SavedItem): void;
+	/** The saved item is deleted; `added` is what the card put on it. */
+	removed(item: SavedItem, added: CardAdditions): void;
 }
 
 export class QuickAddSaved {
@@ -95,6 +101,11 @@ export class QuickAddSaved {
 	private hintsRun = 0;
 	/** Items that got a tag from here: a print's later retry leaves their number alone. */
 	private readonly tagged = new SvelteSet<string>();
+
+	/** The photos the card added to the item it shows. */
+	private photos: File[] = [];
+	/** The number the card printed for its item. */
+	private printed: string | null = null;
 
 	/** What the item looked like when the card last wrote it. */
 	private baseline: { id: string; stamp: string } | null = null;
@@ -107,6 +118,7 @@ export class QuickAddSaved {
 	}
 
 	show(item: SavedItem): void {
+		if (this._item?.id !== item.id) this.forgetAdditions();
 		this._item = item;
 	}
 
@@ -114,6 +126,12 @@ export class QuickAddSaved {
 	clear(): void {
 		this._item = null;
 		this.baseline = null;
+		this.forgetAdditions();
+	}
+
+	private forgetAdditions(): void {
+		this.photos = [];
+		this.printed = null;
 	}
 
 	/** Change what the card says about item `id`; nothing when that item's card is gone. */
@@ -177,15 +195,32 @@ export class QuickAddSaved {
 				);
 				return;
 			}
-			const from = item.movedFrom;
-			if (from && item.assetId === from.assetId) await this.deps.giveTagBack(from.assetId, from.id);
+			await this.giveBack(item);
 			await this.deps.remove(item.id);
-			if (this._item?.id === item.id) this.deps.removed(this._item);
+			if (this._item?.id === item.id) this.deps.removed(this._item, this.additions(this._item));
 		} catch (err) {
 			this.deps.say(`Could not undo: ${errorMessage(err, 'something went wrong')}`, 'error');
 		} finally {
 			this.update(item.id, { undoing: false });
 		}
+	}
+
+	/**
+	 * A moved tag goes back first. The card then holds the item without it, and notes how it looks
+	 * now, so a delete that fails can be tried again.
+	 */
+	private async giveBack({ id, assetId, movedFrom }: SavedItem): Promise<void> {
+		if (!movedFrom || assetId !== movedFrom.assetId) return;
+		await this.deps.giveTagBack(movedFrom.assetId, movedFrom.id);
+		this.update(id, { assetId: null, movedFrom: undefined });
+		if (this._item?.id === id) this.deps.tagChanged(this._item);
+		await this.watchChanges(id);
+	}
+
+	private additions({ id, assetId }: SavedItem): CardAdditions {
+		const tag =
+			this.tagged.has(id) && assetId ? { assetId, printed: assetId === this.printed } : null;
+		return { photos: [...this.photos], tag };
 	}
 
 	/** A scanned code the form can use, scanned while the card shows. */
@@ -231,6 +266,7 @@ export class QuickAddSaved {
 			addItemPhotos(item.id, files, {
 				primaryFirst: !shown,
 				added: (file) => {
+					if (this._item?.id === item.id) this.photos.push(file);
 					if (shown) return;
 					shown = file;
 					this.update(item.id, { photo: file });
@@ -280,6 +316,7 @@ export class QuickAddSaved {
 			(reason) => `Printed ${assetId}, but it was not saved to ${name()}: ${reason}`
 		);
 		if (!written) return;
+		if (this._item?.id === item.id) this.printed = assetId;
 		this.deps.notify(
 			printedWithSpare(`Printed ${assetId} for ${name()}`, spare),
 			this.deps.reprintLastAction()

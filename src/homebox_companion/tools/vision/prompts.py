@@ -19,12 +19,6 @@ if TYPE_CHECKING:
     from ...core.persistent_settings import CustomFieldDefinition
 
 
-BOX_INSTRUCTION = (
-    "- box: [left, top, right, bottom] of the item in the photo, each a fraction of the photo's "
-    "width or height from 0 to 1 (top-left is 0,0); null if you can't tell"
-)
-
-
 def build_detection_system_prompt(
     tags: list[dict[str, str]] | None = None,
     single_item: bool = False,
@@ -65,8 +59,6 @@ def build_detection_system_prompt(
     custom_schema = build_custom_fields_schema(custom_fields or [])
     naming_examples = build_naming_examples(field_preferences, output_language)
     tag_prompt = build_tag_prompt(tags)
-    # Not a field preference: it only cuts each thing's thumbnail out of a photo of several.
-    box_schema = "" if single_item else f"\n{BOX_INSTRUCTION}"
 
     return (
         # 1. Role + output format
@@ -79,8 +71,7 @@ def build_detection_system_prompt(
         # 4. Schema
         f"{item_schema}"
         f"{extended_schema}"
-        f"{custom_schema}"
-        f"{box_schema}\n\n"
+        f"{custom_schema}\n\n"
         # 5. Naming examples
         f"{naming_examples}\n\n"
         # 6. Tags

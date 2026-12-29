@@ -101,10 +101,17 @@ export interface SubmitDeps {
 }
 
 export interface DoneSummary {
+	/** Where the run's items are: the shelf, or where Move all to… took them all. */
 	location: ShelfPlace;
-	/** `tagged`: this session gave it a tag (Done never goes by the number alone). */
-	added: { id: string; name: string; tagged: boolean }[];
-	updated: { id: string; name: string }[];
+	/** The shelf and everywhere Move all to… was pointed at; set by the first move. */
+	places?: ShelfPlace[];
+	/**
+	 * `tagged`: this session gave it a tag (Done never goes by the number alone). `seen`: the
+	 * number Done read first, so a later different one counts as given.
+	 */
+	added: { id: string; name: string; tagged: boolean; seen?: string | null }[];
+	/** `onShelf`: Done saw it on the shelf, so Move all to… takes it. */
+	updated: { id: string; name: string; onShelf?: boolean }[];
 	/** Added items that carry a tag number. */
 	tagged: number;
 }

@@ -85,7 +85,7 @@
 		{#if row.photoId}
 			{@const photoId = row.photoId}
 			{#key photoId}
-				<TilePhoto load={() => shelfSession.photoBlob(photoId)} box={row.photoBox} />
+				<TilePhoto load={() => shelfSession.photoBlob(photoId)} />
 			{/key}
 		{/if}
 	</span>

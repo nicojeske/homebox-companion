@@ -29,6 +29,7 @@ vi.mock('$lib/workflows/shelfSubmit.svelte', () => {
 	return { shelfSubmit };
 });
 
+import { itemWriteSignal } from '$lib/services/itemWriteSignal.svelte';
 import { shelfSubmit } from '$lib/workflows/shelfSubmit.svelte';
 import ShelfDoneStep from './ShelfDoneStep.svelte';
 
@@ -95,6 +96,14 @@ describe('Done', () => {
 		getItem.mockResolvedValue({ name: 'Old drill', assetId: null, parent: { id: 'l' } });
 		render(ShelfDoneStep);
 		expect(await screen.findByRole('button', { name: 'Move all to…' })).toBeTruthy();
+	});
+
+	it('reads the items again after a write elsewhere, such as the Undo of a move', async () => {
+		render(ShelfDoneStep);
+		await screen.findByText('1 not tagged');
+		getItem.mockClear();
+		itemWriteSignal.bump();
+		await vi.waitFor(() => expect(getItem).toHaveBeenCalledTimes(2));
 	});
 
 	it('Scan another shelf asks for the location', async () => {

@@ -6,7 +6,7 @@
 	import { ChevronRight, ImagePlus } from 'lucide-svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
-	import { markedCardId } from '$lib/shelf/cardMark';
+	import { markedCardId, tagCardId } from '$lib/shelf/cardMark';
 	import { ShelfCardPager } from '$lib/workflows/shelfCardPager.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { locationStore } from '$lib/stores/locations.svelte';
@@ -46,6 +46,13 @@
 	/** The card whose form is open (a full-screen sheet over the list): scans go to it. */
 	const cards = new ShelfCardPager({ leaveOut: (id) => shelfReview.leaveCardOut(id) });
 	const markedId = $derived(record ? markedCardId(record) : null);
+	/** After a scanned tag the mark stays for the barcode; the next tag goes further. */
+	const markNote = $derived.by(() => {
+		const next = record ? tagCardId(record) : null;
+		if (next === markedId) return 'Next scan goes here';
+		const at = record?.cards.findIndex((c) => c.id === next) ?? -1;
+		return `Barcode goes here · next tag: card ${at + 1}`;
+	});
 
 	const review = shelfReview.scan;
 	const notice = $derived(review.notice);
@@ -133,6 +140,7 @@
 					onanother={() => shelfReview.dismissExisting(row.id)}
 					onmore={() => shelfReview.openExisting(row.id)}
 					marked={row.id === markedId}
+					{markNote}
 					onmark={() => shelfReview.markCard(row.id)}
 					adding={shelfSubmit.busy(row.id)}
 					retryingPhotos={shelfSubmit.retrying.includes(row.id)}

@@ -93,6 +93,12 @@ export interface ScanTask {
 	 * any other scanner.
 	 */
 	openCamera?: () => void;
+	/**
+	 * The next code is handed over without waiting for this one's answer, so a slow lookup does
+	 * not hold back the next one's row (the Move task, #213 M12). The task then keeps scan order
+	 * itself.
+	 */
+	overlaps?: boolean;
 }
 
 /** A queued code; `rule` codes skip the task (Open on the foreign-code warning). */
@@ -223,7 +229,12 @@ export class ScanRouter {
 			const code = await this.deps.resolve(raw);
 			task = rule ? undefined : this.activeTask;
 			if (task) {
-				await this.giveToTask(task, code, raw);
+				const given = this.giveToTask(task, code, raw);
+				if (!task.overlaps) await given;
+				else {
+					const taker = task;
+					void given.catch((err) => this.fail(err, taker));
+				}
 				return;
 			}
 
@@ -240,11 +251,15 @@ export class ScanRouter {
 			this.deps.feedback(scanSucceeded(decision));
 			await this.deps.open(decision);
 		} catch (err) {
-			const message = `Scan error: ${errorMessage(err)}`;
-			const shown = task && this.deps.card?.show({ tone: 'fail', text: message });
-			if (!shown) this.deps.toast(message, 'error');
-			this.deps.feedback(false);
+			this.fail(err, task);
 		}
+	}
+
+	private fail(err: unknown, task: ScanTask | undefined): void {
+		const message = `Scan error: ${errorMessage(err)}`;
+		const shown = task && this.deps.card?.show({ tone: 'fail', text: message });
+		if (!shown) this.deps.toast(message, 'error');
+		this.deps.feedback(false);
 	}
 
 	private async giveToTask(task: ScanTask, code: ScannedCode, raw: string): Promise<void> {

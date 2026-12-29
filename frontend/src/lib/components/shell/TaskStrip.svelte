@@ -8,12 +8,18 @@
 	import { ScanLine } from 'lucide-svelte';
 	import type { ScanTask } from '$lib/scan/router.svelte';
 	import { taskStripText } from '$lib/scan/task';
+	import { publishHeight } from '$lib/utils/publishHeight';
 	import { TOUCH_HIT_AREA } from '$lib/components/partStyles';
 
 	let { task, class: className = '' }: { task: ScanTask; class?: string } = $props();
+
+	// What a screen pins under the strip starts below it (`.below-task-strip`, app.css).
+	let strip = $state<HTMLElement | null>(null);
+	$effect(() => (strip ? publishHeight(strip, '--task-strip-height') : undefined));
 </script>
 
 <div
+	bind:this={strip}
 	data-testid="task-strip"
 	role="status"
 	class="z-30 flex items-center gap-sm bg-brass-fill px-lg py-sm font-interface text-label font-extrabold text-on-brass {className}"

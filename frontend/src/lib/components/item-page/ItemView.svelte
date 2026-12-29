@@ -28,6 +28,7 @@
 	import FillFromPhotosLink from './FillFromPhotosLink.svelte';
 	import ItemActions from './ItemActions.svelte';
 	import ItemCard from './ItemCard.svelte';
+	import ItemContents from './ItemContents.svelte';
 	import ItemDetails from './ItemDetails.svelte';
 	import ItemFoot from './ItemFoot.svelte';
 	import ItemStatusCard from './ItemStatusCard.svelte';
@@ -232,6 +233,7 @@
 		<div class="flex min-w-0 flex-col gap-section">
 			<ItemDetails {item} oneColumn={layout === 'pane'} />
 			<ItemTagRow {item} printWhenUntagged={notTaggedDismissed} />
+			<ItemContents itemId={item.id} />
 			<ItemFoot {item} {homeboxUrl} ondelete={() => (deleteOpen = true)} />
 		</div>
 	</div>

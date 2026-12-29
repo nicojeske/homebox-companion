@@ -107,7 +107,7 @@ One thing found on **Review**: a **Quick-add**-shaped form (name, fields, **Tags
 _Avoid_: Row, result, draft item
 
 **Marked tile / marked card**:
-The tile (on **Capture**) or card (on **Review**) the next scanned code goes to, drawn with a brass mark; **Print n** and scans move it on. Any card can be marked, tagged or not; a scanned tag never replaces a card's own.
+The tile (on **Capture**) or card (on **Review**) the next scanned code goes to, drawn with a brass mark; **Print n** and scans move it on (on Review a scanned tag leaves it on that card for the barcode, and the next tag moves it on). Any card can be marked, tagged or not; a scanned tag never replaces a card's own.
 _Avoid_: Selected, active
 
 **Left out**:
@@ -171,7 +171,7 @@ Scanning items one after another (or picking them by name) so each goes to the s
 _Avoid_: Relocate, move mode
 
 **Destination**:
-Where a **Move task** or a **Bulk action** sends items: a location, lent to a **Borrower**, or **Gone** for a given reason. A **Move task**'s ends with Done; left any other way, only a location is kept, for an hour from when it was set, and coming back within it asks Keep or Clear. A detour to an item, location, product barcode or tag page does not leave the visit.
+Where a **Move task** or a **Bulk action** sends items: a location, lent to a **Borrower**, or **Gone** for a given reason. For a **Move task** it can also be inside an item (a toolbox), except the item itself, one inside it or a **Gone** one. A **Move task**'s ends with Done; left any other way, only a location is kept, for an hour from when it was set, and coming back within it asks Keep or Clear. A detour to an item, location, product barcode or tag page does not leave the visit. Done first shows what the visit did (its finish screen), where **Next box** starts a new one. A collection switch or a logout forgets the Destination, the visit and the log.
 _Avoid_: Target, bin
 
 **Bulk action**:

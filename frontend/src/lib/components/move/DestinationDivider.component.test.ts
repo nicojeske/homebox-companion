@@ -13,4 +13,13 @@ describe('DestinationDivider', () => {
 		expect(screen.getByText('since today · due back 1 Dec · items keep their place')).toBeTruthy();
 		expect(screen.queryByText(/tap to switch/)).toBeNull();
 	});
+
+	it.each([
+		['location', 'Scanned items go to'],
+		['lend', 'Scanned items are lent out'],
+		['gone', 'Scanned items are marked Gone'],
+	] as const)('says what a scan does for %s', (kind, sentence) => {
+		render(DestinationDivider, { path: 'Somewhere', kind, onclick: () => {} });
+		expect(screen.getByText(sentence)).toBeTruthy();
+	});
 });

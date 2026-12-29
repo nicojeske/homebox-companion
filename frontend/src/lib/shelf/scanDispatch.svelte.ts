@@ -43,6 +43,8 @@ export interface ShelfScanTarget {
 	record(): ShelfSessionRecord | null;
 	/** The marked tile or card. */
 	markedId(): string | null;
+	/** A second one that may hold a number without being "another" (Review: just tagged). */
+	alsoOwn?(): string | null;
 	location(locationId: string): TaskOutcome | Promise<TaskOutcome>;
 	barcode(gtin: string): TaskOutcome;
 	/** The number goes on the marked tile or card; `from` is the item it moves from (Move tag here). */
@@ -145,7 +147,9 @@ export class ShelfScanDispatch {
 	#heldByOther(assetId: string): string | null {
 		const record = this.target.record();
 		const holder = record && numberHolder(record, assetId);
-		if (!holder || holder === this.target.markedId() || isAdded(record, holder)) return null;
+		if (!holder || holder === this.target.markedId() || holder === this.target.alsoOwn?.())
+			return null;
+		if (isAdded(record, holder)) return null;
 		return holder;
 	}
 

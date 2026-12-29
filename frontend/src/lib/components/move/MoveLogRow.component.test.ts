@@ -53,6 +53,14 @@ describe('MoveLogRow', () => {
 		expect(onundo).toHaveBeenCalled();
 	});
 
+	it('opens the item on tap; a code still looked up opens nothing', () => {
+		renderRow({});
+		expect(screen.getByRole('link', { name: /Drill/ })).toHaveAttribute('href', '/items/i1');
+		cleanup();
+		renderRow({ itemId: '', name: '000-022', status: 'looking' });
+		expect(screen.queryByRole('link')).not.toBeInTheDocument();
+	});
+
 	it('gives the name up to two lines', () => {
 		renderRow({});
 		expect(screen.getByText('Drill')).toHaveClass('line-clamp-2');

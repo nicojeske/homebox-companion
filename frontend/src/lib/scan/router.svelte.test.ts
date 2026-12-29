@@ -515,3 +515,22 @@ describe('a task that signals later', () => {
 		expect(feedback).toEqual([]);
 	});
 });
+
+describe('a task that takes codes while an earlier one is open', () => {
+	it('gets the next code at once', async () => {
+		const { router } = makeRouter();
+		const got: string[] = [];
+		router.registerTask(
+			movingTask(
+				(_code, raw) => {
+					got.push(raw);
+					return new Promise<never>(() => {});
+				},
+				{ overlaps: true }
+			)
+		);
+		await router.submit('a1001');
+		await router.submit('a1002');
+		expect(got).toEqual(['a1001', 'a1002']);
+	});
+});

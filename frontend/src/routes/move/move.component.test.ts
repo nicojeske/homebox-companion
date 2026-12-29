@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
 	filed: vi.fn(),
 	resumed: null as { name: string; minutesAgo: number } | null,
 	notFiled: { count: 0, offline: false },
+	rows: [] as object[],
 	navigated: (_navigation: unknown): void => {},
 	openedFrom: vi.fn(),
 }));
@@ -100,8 +101,19 @@ vi.mock('$lib/workflows/moveTask.svelte', () => ({
 		async retryAll() {
 			h.events.push('retryAll');
 		}
-		visitRows = [];
+		visitRows = h.rows;
 		earlierRows = [];
+		earlierVisits = [];
+		lastRow = h.rows[0] ?? null;
+		scanned = { count: 0, row: null };
+		finishing = false;
+		finishGroups = [];
+		finishLine = null;
+		busy = false;
+		showFinish() {
+			h.events.push('showFinish');
+		}
+		backToList() {}
 		queuedCount = 0;
 		doneCount = 0;
 		canUndoLast = false;
@@ -149,6 +161,7 @@ beforeEach(() => {
 	h.recent = [];
 	h.waiting = 0;
 	h.choices = null;
+	h.rows = [];
 	h.filed.mockReset();
 	h.setLocation.mockReset();
 	h.replaceState.mockReset();
@@ -185,6 +198,15 @@ describe('leaving the Move page', () => {
 		unmount();
 		await leaveFor('/');
 		expect(h.events).toEqual(['start', 'finish']);
+	});
+
+	it('Done with something to show opens the finish screen instead of leaving', async () => {
+		h.rows = [{ key: 'r1', itemId: 'i1', name: 'Drill', status: 'done', destination: 'Garage' }];
+		render(MovePage);
+		await vi.waitFor(() => expect(h.done).not.toBeNull());
+		h.done!();
+		expect(h.events).toContain('showFinish');
+		expect(h.events).not.toContain('finish');
 	});
 
 	it('any other way out only leaves it', async () => {
@@ -234,7 +256,9 @@ describe('the start of a Move', () => {
 	it('offers recent locations while there is no Destination; a tap sets it', async () => {
 		h.recent = [bench];
 		render(MovePage);
-		expect(screen.getByText(/tap a recent one, or pick Lend or Gone/)).toBeInTheDocument();
+		// The divider says how to start; nothing says it a second time.
+		expect(screen.queryByText(/pick Lend or Gone/)).not.toBeInTheDocument();
+		expect(screen.getByText('Recent')).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: /Workbench/ }));
 		expect(h.setLocation).toHaveBeenCalledWith('bench');
 	});

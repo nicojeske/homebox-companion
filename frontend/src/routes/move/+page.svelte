@@ -69,6 +69,7 @@
 				})),
 			toast: (message, type) => showToast(message, type),
 			signal: (outcome) => scanFeedback.signal(outcome),
+			checkPlace: (id) => entities.get(id),
 			refresh: refreshAfterItemWrite,
 		});
 	}
@@ -90,6 +91,8 @@
 		await getInitPromise();
 		if (!routeGuards.move()) return;
 		if (!kept) await task.start();
+		// Back from a detour: the Destination may have been deleted there.
+		else void task.checkDestination();
 		// Move here (a location page) opens this with that location as the Destination.
 		const to = page.url.searchParams.get('to');
 		if (to) {

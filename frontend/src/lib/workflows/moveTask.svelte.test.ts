@@ -43,6 +43,7 @@ const done = (label = 'moved', name = 'Drill'): WriteOutcome => ({
 
 let clock = 1_000_000;
 let describeFails: Error | null = null;
+const checkPlace = vi.fn();
 function makeTask(store = new UndoStore({ now: () => clock })) {
 	return {
 		store,
@@ -56,6 +57,7 @@ function makeTask(store = new UndoStore({ now: () => clock })) {
 				if (!found) throw new Error('no such location');
 				return found;
 			},
+			checkPlace,
 			toast,
 			signal,
 			refresh,
@@ -73,6 +75,7 @@ beforeEach(() => {
 	};
 	outcomes = [];
 	describeFails = null;
+	checkPlace.mockReset().mockResolvedValue({});
 	classify.mockReset().mockImplementation(async (c: { raw: string }) => codes[c.raw]);
 	fileUnder.mockReset().mockImplementation(async () => outcomes.shift() ?? done());
 	toast.mockReset();
@@ -1383,6 +1386,7 @@ describe('names that do not say which place (M9)', () => {
 				{ id: 'shelf', name: 'Shelf A', path: ['Workbench'] },
 				{ id: 'old', name: 'Shelf A', path: ['Basement'] },
 			],
+			checkPlace,
 			toast,
 			signal,
 			refresh,
@@ -1448,7 +1452,7 @@ describe('codes as the scanner parses them', () => {
 });
 
 describe('Retry of an earlier visit (#213 review)', () => {
-	const offline = () => new NetworkError('No connection');
+	const offline = () => new NetworkError('No connection', new Error('offline'));
 	const DAY = 24 * 60 * 60 * 1000;
 	const drillCode = parseScannedCode('000-012')!;
 	const atticCode = parseScannedCode('https://hb.example/location/aaaaaaaa-1111')!;
@@ -1524,7 +1528,7 @@ describe('Retry of an earlier visit (#213 review)', () => {
 });
 
 describe('a location scanned again after its scan failed (#213 review)', () => {
-	const offline = () => new NetworkError('No connection');
+	const offline = () => new NetworkError('No connection', new Error('offline'));
 
 	async function failedGarage() {
 		codes.saw = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
@@ -1570,5 +1574,59 @@ describe('a location scanned again after its scan failed (#213 review)', () => {
 			['i1', 'garage'],
 			['i2', 'attic'],
 		]);
+	});
+});
+
+describe('a refusal that can never work (#213 review)', () => {
+	it('says why, has no Retry and is not counted', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('garage'));
+		outcomes = [{ kind: 'failed', reason: "Box can't go inside itself", final: true }];
+		await task.handleCode(code('drill'));
+		await task.whenIdle();
+		expect(task.visitRows[0]).toMatchObject({
+			status: 'failed',
+			reason: "Box can't go inside itself",
+			final: true,
+			canRetry: false,
+		});
+		expect(task.notFiled.count).toBe(0);
+		expect(task.notMovedCount).toBe(0);
+		expect(signal).toHaveBeenLastCalledWith('failed');
+	});
+});
+
+describe('a restored Destination that is gone (#213 review)', () => {
+	async function restored() {
+		const first = makeTask();
+		await first.task.start();
+		await first.task.setDestination({
+			kind: 'location',
+			id: 'box',
+			name: 'Toolbox',
+			path: [],
+			container: true,
+		});
+		return makeTask();
+	}
+
+	it('is dropped with a sentence', async () => {
+		const later = await restored();
+		checkPlace.mockRejectedValue(new ApiError(404, 'That is no longer there'));
+		await later.task.start();
+		await vi.waitFor(() => expect(later.task.destination).toBeNull());
+		expect(checkPlace).toHaveBeenCalledWith('box');
+		expect(toast).toHaveBeenCalledWith('Toolbox is not there any more', 'error');
+		expect(later.task.resumed).toBeNull();
+	});
+
+	it('is kept when it cannot be checked without a connection', async () => {
+		const later = await restored();
+		checkPlace.mockRejectedValue(new NetworkError('No connection', new Error('offline')));
+		await later.task.start();
+		await later.task.checkDestination();
+		expect(later.task.destination).toMatchObject({ id: 'box' });
+		expect(toast).not.toHaveBeenCalledWith(expect.stringContaining('not there'), 'error');
 	});
 });

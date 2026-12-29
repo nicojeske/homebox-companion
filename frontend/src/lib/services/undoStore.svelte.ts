@@ -71,6 +71,8 @@ export interface UndoEntryInput {
 	code?: ScannedCode;
 	/** A failed row failed for want of a connection. */
 	offline?: boolean;
+	/** A failed row the server refused for good: it has no Retry and is not counted. */
+	final?: boolean;
 	/** The Move visit the row was filed in (epoch ms when it began): the log groups by it. */
 	visit?: number;
 	/** A Move row's place in its visit's scans. */

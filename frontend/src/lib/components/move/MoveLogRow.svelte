@@ -13,7 +13,7 @@
 	 * sub-line (`rowLine`) and a line Undo. Looking-up and queued rows spin; a no-op row, or one
 	 * changed again by a newer row (above) of the item, is grey without Undo; a failed row names
 	 * its Destination and gives its reason in Late Red with Retry, or in grey without once the item
-	 * has a newer row; an undone card is 45% with its name struck. A row scanned again flashes.
+	 * has a newer row or the refusal is final; an undone card is 45% with its name struck. A row scanned again flashes.
 	 * Tapping the photo or words of a row with an item opens that item; Back returns to the visit.
 	 */
 	interface Props {
@@ -27,7 +27,8 @@
 	let { row, fresh = false, onundo, onretry }: Props = $props();
 
 	const line = $derived(rowLine(row));
-	const failed = $derived(row.status === 'failed');
+	/** Failed and still to be dealt with: the reason is in Late Red. */
+	const failed = $derived(row.status === 'failed' && !row.retired && !row.final);
 </script>
 
 <li
@@ -60,12 +61,12 @@
 			{#if row.status !== 'looking'}
 				<p
 					data-testid="row-line"
-					class="break-words font-interface text-label {failed && !row.retired
+					class="break-words font-interface text-label {failed
 						? 'text-late-red'
 						: 'text-ink-faded'}"
 				>
 					{line.before}<span
-						class={failed && !row.retired
+						class={failed
 							? 'text-late-red'
 							: row.highlight && row.status === 'done' && !row.undone && !row.changedAgain
 								? 'font-bold text-brass-ink'

@@ -18,6 +18,7 @@ const row: LogRow = {
 	highlight: false,
 	reason: '',
 	retired: false,
+	final: false,
 	undone: false,
 	changedAgain: false,
 	canUndo: true,

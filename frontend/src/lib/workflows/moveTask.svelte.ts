@@ -10,7 +10,7 @@
  * "earlier" log work), a grey no-op row (nothing written) or a failed row (reason, Retry). A code
  * that can't be looked up is a failed row too, holding the code; Retry looks it up and files it
  * under the Destination of scan time. A failed row is retired (no Retry) once the item has a newer
- * row. A no-op scan of an item this visit already filed there leaves no row of its own: the row it
+ * row. A write the server refuses for good (422) has no Retry and is not counted as not filed. A no-op scan of an item this visit already filed there leaves no row of its own: the row it
  * has flashes (`#standingRow`). Every settled row is held in the undo store (so the log survives a
  * reload); only an item's newest live row can be undone (`#changedAgain`). Undo last and a forced
  * Undo are for this visit's rows; an earlier row asks first when the item changed since
@@ -60,6 +60,8 @@ export interface MoveTaskDeps {
 	toast: (message: string, type: 'success' | 'warning' | 'error') => void;
 	/** The scan's physical signal, once its outcome is known. */
 	signal: (outcome: ScanSignal) => void;
+	/** Rejects with a 404 when there is no such location or item any more. */
+	checkPlace?: (id: string) => Promise<unknown>;
 	/** Re-read counts and Search after a run of writes. */
 	refresh: () => void;
 	now?: () => number;
@@ -91,6 +93,8 @@ export interface LogRow {
 	reason: string;
 	/** A failed row the item has a newer row than: it has no Retry. */
 	retired: boolean;
+	/** A failed row the server refused for good: it has no Retry. */
+	final: boolean;
 	undone: boolean;
 	/** A newer row of the same item can still be undone: this one is grey and has no Undo. */
 	changedAgain: boolean;
@@ -481,6 +485,30 @@ export class MoveTask {
 		if (current) await this.#deps.store.setDestination($state.snapshot(current));
 	}
 
+	/**
+	 * A Destination kept from earlier (a reload, a detour) may have been deleted since: then it is
+	 * dropped, and said. It stays when that cannot be checked.
+	 */
+	async checkDestination(): Promise<void> {
+		const kept = this.location;
+		if (!kept) return;
+		const generation = this.#generation;
+		const choice = this.#choice;
+		try {
+			await this.#deps.checkPlace?.(kept.id);
+		} catch (error) {
+			if (!(error instanceof ApiError && error.status === 404)) return;
+			// Another Destination was chosen meanwhile.
+			if (generation !== this.#generation || choice !== this.#choice) return;
+			if (this.location?.id !== kept.id) return;
+			const name = this.#nameOf(this.location);
+			this.#resumed = null;
+			this.#deleted = [...this.#deleted, kept.id];
+			await this.#deps.store.setDestination(null);
+			this.#deps.toast(`${name} is not there any more`, 'error');
+		}
+	}
+
 	async clearDestination(): Promise<void> {
 		this.#resumed = null;
 		this.#choice++;
@@ -582,6 +610,8 @@ export class MoveTask {
 		this.#resumed = this.destination
 			? { minutesAgo: Math.floor((this.#now() - this.#deps.store.destinationSetAt) / 60_000) }
 			: null;
+		// Not awaited: scans must not wait for it.
+		void this.checkDestination();
 	}
 
 	/** The screen was left (tab, Back, a link): only a location is kept, for its hour. */
@@ -1067,7 +1097,7 @@ export class MoveTask {
 		const same = (other: MoveDestination | null) =>
 			before && other ? sameDestination(before, other) : before === other;
 		for (const entry of log.slice(0, at)) {
-			if (entry.status !== 'failed') continue;
+			if (entry.status !== 'failed' || entry.final) continue;
 			if (entry.visit !== location.visit || entry.choice !== location.choice) continue;
 			// A write scanned earlier can settle later.
 			if ((entry.scan ?? 0) < (location.scan ?? 0)) continue;
@@ -1190,7 +1220,12 @@ export class MoveTask {
 			if (outcome.kind === 'failed') {
 				row.reason = outcome.reason;
 				row.offline = outcome.offline ?? false;
-				await this.#settle(row, { status: 'failed', reason: outcome.reason, label: '' });
+				await this.#settle(row, {
+					status: 'failed',
+					reason: outcome.reason,
+					label: '',
+					final: outcome.final,
+				});
 				row.status = 'failed';
 				return 'failed';
 			}
@@ -1236,7 +1271,7 @@ export class MoveTask {
 		row: SessionRow,
 		outcome: Pick<
 			UndoEntryInput,
-			'status' | 'reason' | 'label' | 'highlight' | 'snapshot' | 'origin' | 'inside'
+			'status' | 'reason' | 'label' | 'highlight' | 'snapshot' | 'origin' | 'inside' | 'final'
 		>
 	): Promise<void> {
 		const fields = {
@@ -1247,6 +1282,7 @@ export class MoveTask {
 			under: row.under ? ($state.snapshot(row.under) as Destination) : undefined,
 			code: row.code ? $state.snapshot(row.code) : undefined,
 			offline: outcome.status === 'failed' && row.offline,
+			final: false,
 			reason: '',
 			scan: row.scan,
 			choice: row.choice,
@@ -1294,7 +1330,8 @@ export class MoveTask {
 	}
 
 	#canRetry(row: SessionRow): boolean {
-		return row.status === 'failed' && !this.#hasNewer(row);
+		if (row.status !== 'failed' || this.#hasNewer(row)) return false;
+		return !(row.entryId && this.#entry(row.entryId)?.final);
 	}
 
 	#retriable(): (LogRow & { offline: boolean })[] {
@@ -1337,6 +1374,7 @@ export class MoveTask {
 				highlight: row.highlight,
 				reason: row.reason,
 				retired: false,
+				final: false,
 				undone: false,
 				changedAgain: false,
 				canUndo: false,
@@ -1372,10 +1410,11 @@ export class MoveTask {
 			highlight: entry.highlight ?? false,
 			reason: entry.reason ?? '',
 			retired,
+			final: entry.final ?? false,
 			undone: entry.undone,
 			changedAgain,
 			canUndo: isLive(entry) && !changedAgain,
-			canRetry: status === 'failed' && !retired,
+			canRetry: status === 'failed' && !retired && !entry.final,
 		};
 	}
 }

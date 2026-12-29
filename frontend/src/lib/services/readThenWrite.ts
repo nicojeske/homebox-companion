@@ -30,8 +30,11 @@ export type WriteOutcome =
 	  }
 	/** Nothing to write (already there): no service call was made. */
 	| { kind: 'noop'; label: string; name: string; photoId: string | null }
-	/** `offline`: it failed for want of a connection. */
-	| { kind: 'failed'; reason: string; offline?: boolean };
+	/**
+	 * `offline`: it failed for want of a connection. `final`: the server refused it for good (422),
+	 * so trying again cannot work.
+	 */
+	| { kind: 'failed'; reason: string; offline?: boolean; final?: boolean };
 
 /** What to do with one item: write it, or leave it (`noop`, the label to show). */
 export type Plan =
@@ -46,6 +49,9 @@ export type Plan =
 
 function failed(error: unknown): WriteOutcome {
 	const reason = errorMessage(error, 'Something went wrong');
+	if (error instanceof ApiError && error.status === 422) {
+		return { kind: 'failed', reason, final: true };
+	}
 	return isOffline(error) ? { kind: 'failed', reason, offline: true } : { kind: 'failed', reason };
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ShelfSession } from '$lib/workflows/shelfSession.svelte';
 import type { ShelfSessionRecord, ShelfStore } from '$lib/services/shelfSessionStore';
-import { addFiles, removeTilePhoto } from './capture';
+import { addFiles } from './capture';
 
 let saved: ShelfSessionRecord | null = null;
 function memoryStore(): ShelfStore & { photos: Map<string, Blob> } {
@@ -60,15 +60,6 @@ describe('addFiles', () => {
 		expect(session.record!.tiles).toHaveLength(3);
 		expect(store.photos.size).toBe(3);
 		expect(notes).toEqual(['File big is too large (max 1 MB)', 'Maximum 3 images allowed']);
-	});
-
-	it('drops the stored blob when a photo is removed', async () => {
-		const { session, store } = await setup();
-		await addFiles(session, [file('a')], { limits, notify: vi.fn() });
-		const t = session.record!.tiles[0];
-		await removeTilePhoto(session, t.id, t.photoIds[0]);
-		expect(session.record!.tiles).toEqual([]);
-		expect(store.photos.size).toBe(0);
 	});
 
 	it('a reload restores tiles and their photos', async () => {

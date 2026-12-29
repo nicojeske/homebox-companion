@@ -3,14 +3,7 @@
  * in the record. Limits are checked here so a file never reaches the store past them.
  */
 import type { ShelfSession } from '$lib/workflows/shelfSession.svelte';
-import {
-	addPhotoToTile,
-	addTile,
-	checkFile,
-	photoCount,
-	removePhoto,
-	type CaptureLimits,
-} from './tiles';
+import { addPhotoToTile, addTile, checkFile, photoCount, type CaptureLimits } from './tiles';
 
 export interface AddFilesOptions {
 	limits: CaptureLimits;
@@ -51,16 +44,4 @@ export async function addFiles(
 		}
 		count++;
 	}
-}
-
-export async function removeTilePhoto(
-	session: ShelfSession,
-	tileId: string,
-	photoId: string
-): Promise<void> {
-	let gone: string[] = [];
-	session.update((r) => {
-		gone = removePhoto(r, tileId, photoId);
-	});
-	await session.removePhotos(gone);
 }

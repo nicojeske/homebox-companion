@@ -186,7 +186,7 @@ describe('ReviewScan', () => {
 		await scan.onCode(asset('000-010'));
 		scan.moveHere();
 		expect(record.cards.map(tagOf)).toEqual(['000-010', '000-011']);
-		expect(warns[1]).toBe('Card 2 already has a tag: open the card to change it');
+		expect(warns[0]).toBe('Card 2 already has a tag: open the card to change it');
 	});
 
 	it('refuses zone numbers and numbers at or above the Next tag number', async () => {
@@ -194,14 +194,14 @@ describe('ReviewScan', () => {
 		expect(await scan.onCode(asset('999-001'))).toBe(false);
 		expect(await scan.onCode(asset('000-100'))).toBe(false);
 		expect(tagOf(record.cards[0]!)).toBe('');
-		expect(warns).toHaveLength(2);
-		expect(scan.notice?.kind).toBe('refused');
+		expect(warns).toEqual([]);
+		expect(scan.notice).toMatchObject({ kind: 'refused', targetId: 'a' });
 	});
 
 	it('a tag held by an item is blocked; Move tag here records who loses it', async () => {
 		const { scan, record, warns } = setup([card('a')], { holders: held });
 		expect(await scan.onCode(asset('000-010'))).toBe(false);
-		expect(warns).toEqual(['Already on Drill']);
+		expect(warns).toEqual([]);
 		expect(tagOf(record.cards[0]!)).toBe('');
 		scan.moveTagHere();
 		expect(tagOf(record.cards[0]!)).toBe('000-010');
@@ -212,7 +212,7 @@ describe('ReviewScan', () => {
 		const { scan, record, notes, warns } = setup([card('a', { assetTag: '000-010' }), card('b')]);
 		record.marks.card = 'b';
 		expect(await scan.onCode(asset('000-010'))).toBe(false);
-		expect(warns).toEqual(['Already on card 1']);
+		expect(warns).toEqual([]);
 		scan.moveHere();
 		expect(tagOf(record.cards[0]!)).toBe('');
 		expect(tagOf(record.cards[1]!)).toBe('000-010');
@@ -254,7 +254,7 @@ describe('ReviewScan', () => {
 		const { scan, record, notes, warns } = setup([card('a')]);
 		record.tiles = [{ ...newTile('t1', 'p'), number: '000-010' }];
 		expect(await scan.onCode(asset('000-010'))).toBe(false);
-		expect(warns).toEqual(['Already on tile 1']);
+		expect(warns).toEqual([]);
 		scan.moveHere();
 		expect(tagOf(record.cards[0]!)).toBe('000-010');
 		expect(record.tiles[0]!.number).toBeNull();
@@ -271,7 +271,7 @@ describe('ReviewScan', () => {
 		await scan.onCode(asset('000-010'));
 		scan.moveHere();
 		expect(record.cards.map(tagOf)).toEqual(['000-010', '']);
-		expect(warns[1]).toBe('Card 1 is being added');
+		expect(warns).toEqual(['Card 1 is being added']);
 	});
 
 	it('a barcode rescan replaces with Undo and drops a lookup still running', async () => {

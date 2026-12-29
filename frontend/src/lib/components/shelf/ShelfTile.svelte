@@ -11,9 +11,10 @@
 	import TilePrintTag from './TilePrintTag.svelte';
 
 	/**
-	 * One tile of Capture (spec #46): its photo (tap: the photos sheet), Remove, what it is (a
-	 * switch until it is read, then text), the codes scanned onto it, Print tag and + photo. A
-	 * several-things tile holds one photo and no code.
+	 * One tile of Capture (spec #46): its photo (tap: the photos sheet), Remove and the codes
+	 * scanned onto it. Only the marked tile carries its actions (what it is, Print tag or Remove
+	 * tag, + photo), so two rows fit on a phone; another unread tile has one button that marks it.
+	 * A read tile says what it was. A several-things tile holds one photo and no code.
 	 */
 	interface Props {
 		tile: ShelfTileRecord;
@@ -41,13 +42,14 @@
 </script>
 
 <li
+	data-tile={tile.id}
 	class="relative overflow-hidden rounded-card bg-card-stock {marked
 		? 'border-2 border-brass-ink'
 		: 'border border-card-edge'}"
 >
 	<button
 		type="button"
-		class="relative block aspect-square w-full bg-oak-raised {FOCUS_RING}"
+		class="relative block aspect-[3/2] w-full bg-oak-raised {FOCUS_RING}"
 		aria-label="Tile {position}: {tile.photoIds.length} photo{tile.photoIds.length === 1
 			? ''
 			: 's'}, manage photos"
@@ -102,7 +104,34 @@
 		<p class="border-t border-ruled-line px-sm py-xs text-caption text-ink-faded">
 			{KINDS.find((k) => k.kind === tile.kind)?.label}
 		</p>
-	{:else}
+	{/if}
+	{#if tile.barcode}
+		<p class="flex items-center gap-xs border-t border-ruled-line pl-sm text-caption">
+			<Barcode size={14} class="shrink-0 text-ink-pencil" aria-hidden="true" />
+			<span class="sr-only">Product barcode</span>
+			<span class="min-w-0 flex-1 break-all py-xs font-record">{tile.barcode}</span>
+			{#if marked}
+				<button
+					type="button"
+					class="flex min-h-touch min-w-touch shrink-0 items-center justify-center text-ink-faded {FOCUS_RING}"
+					aria-label="Remove product barcode from tile {position}"
+					disabled={reading}
+					onclick={() => shelfCapture.removeBarcode(tile.id)}
+				>
+					<X size={14} aria-hidden="true" />
+				</button>
+			{/if}
+		</p>
+	{/if}
+	{#if tag.number && tag.moveFrom}
+		<p class="border-t border-ruled-line px-sm py-xs text-caption text-ink-faded">
+			{tag.number} · moves from {tag.moveFrom.name} on Submit all
+		</p>
+	{/if}
+	{#if marked}
+		<p class="border-t border-ruled-line px-sm py-xs text-caption text-brass-ink">
+			{tile.kind === 'one' ? 'Next scan goes here' : 'Takes no tag'}
+		</p>
 		<div
 			class="grid grid-cols-2 border-t border-ruled-line"
 			role="group"
@@ -122,54 +151,40 @@
 				</button>
 			{/each}
 		</div>
-	{/if}
-	{#if tile.barcode}
-		<p class="flex items-center gap-xs border-t border-ruled-line pl-sm text-caption">
-			<Barcode size={14} class="shrink-0 text-ink-pencil" aria-hidden="true" />
-			<span class="sr-only">Product barcode</span>
-			<span class="min-w-0 flex-1 break-all py-xs font-record">{tile.barcode}</span>
-			{#if !tile.analysed}
+		{#if tile.kind === 'one'}
+			<div class="grid grid-cols-2 items-start border-t border-ruled-line">
+				{#if tile.number}
+					<button
+						type="button"
+						class="flex min-h-touch items-center justify-center gap-xs px-xs text-label text-brass-ink disabled:opacity-60 {FOCUS_RING}"
+						aria-label="Remove tag {tile.number} from tile {position}"
+						disabled={reading}
+						onclick={() => shelfCapture.removeTag(tile.id)}
+					>
+						<X size={14} aria-hidden="true" /> Tag
+					</button>
+				{:else}
+					<TilePrintTag tileId={tile.id} />
+				{/if}
 				<button
 					type="button"
-					class="flex min-h-touch min-w-touch shrink-0 items-center justify-center text-ink-faded {FOCUS_RING}"
-					aria-label="Remove product barcode from tile {position}"
-					disabled={reading}
-					onclick={() => shelfCapture.removeBarcode(tile.id)}
+					class="flex min-h-touch items-center justify-center gap-xs text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING}"
+					disabled={full}
+					aria-label="Add photo to tile {position}"
+					onclick={ontake}
 				>
-					<X size={14} aria-hidden="true" />
+					<Plus size={14} aria-hidden="true" /> photo
 				</button>
-			{/if}
-		</p>
-	{/if}
-	{#if marked}
-		<p class="border-t border-ruled-line px-sm py-xs text-caption text-brass-ink">
-			Next scan goes here
-		</p>
-	{:else if takesScans(tile)}
+			</div>
+		{/if}
+	{:else if !tile.analysed}
 		<button
 			type="button"
 			class="flex min-h-touch w-full items-center justify-center border-t border-ruled-line text-label text-brass-ink {FOCUS_RING}"
-			aria-label="Send scans to tile {position}"
+			aria-label={takesScans(tile) ? `Send scans to tile ${position}` : `Select tile ${position}`}
 			onclick={() => shelfCapture.markTile(tile.id)}
 		>
-			Send scans here
-		</button>
-	{/if}
-	{#if tag.number && tag.moveFrom}
-		<p class="px-sm py-xs text-caption text-ink-faded">
-			{tag.number} · moves from {tag.moveFrom.name} on Submit all
-		</p>
-	{/if}
-	{#if tile.kind === 'one' && !tile.analysed}
-		<TilePrintTag tileId={tile.id} />
-		<button
-			type="button"
-			class="flex min-h-touch w-full items-center justify-center gap-xs border-t border-ruled-line text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING}"
-			disabled={full}
-			aria-label="Add photo to tile {position}"
-			onclick={ontake}
-		>
-			<Plus size={14} aria-hidden="true" /> photo
+			{takesScans(tile) ? 'Send scans here' : 'Change'}
 		</button>
 	{/if}
 </li>

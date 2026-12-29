@@ -27,6 +27,7 @@ from ..core.exceptions import (
     HomeboxForbiddenError,
     HomeboxTimeoutError,
 )
+from ..core.messages import HOMEBOX_FORBIDDEN, SESSION_EXPIRED, homebox_sentence
 from .models import Attachment, Group, Item, ItemCreate, Location, Tag
 
 
@@ -1444,12 +1445,15 @@ class HomeboxClient:
         # Don't log 401s as errors - they're expected when session expires
         if response.status_code == 401:
             logger.debug(f"{context}: {request_info}-> 401 (unauthenticated)")
-            raise HomeboxAuthError(f"{context} failed: {detail}")
+            raise HomeboxAuthError(
+                f"{context} failed: {detail}",
+                user_message="Wrong email or password" if context == "Login" else SESSION_EXPIRED,
+            )
         if response.status_code == 403:
             logger.warning(f"{context}: {request_info}-> 403 (forbidden)")
             raise HomeboxForbiddenError(
                 message=f"{context} failed with 403: {detail}",
-                user_message=f"Homebox refused this: {context}",
+                user_message=HOMEBOX_FORBIDDEN,
                 context={"status_code": 403, "detail": str(detail)[:200]},
             )
 
@@ -1459,6 +1463,6 @@ class HomeboxClient:
         logger.debug(f"Response detail: {detail}")
         raise HomeboxAPIError(
             message=f"{context} failed with {response.status_code}: {detail}",
-            user_message=f"Homebox API error: {context} failed",
+            user_message=homebox_sentence(response.status_code),
             context={"status_code": response.status_code, "detail": str(detail)[:200]},
         )

@@ -106,18 +106,35 @@ export type TagOfferResult = 'added' | 'pick' | 'failed' | 'ignored';
 
 const DEFAULT_QUANTITY = '1';
 
-/** The longest value the server's one-call save takes (`server/schemas/quick_add.py`). */
+/** The longest text Homebox takes per field (`server/schemas/limits.py`). */
 export const FIELD_MAX_LENGTH: Partial<Record<FieldName, number>> = {
 	name: 255,
 	description: 1000,
+	manufacturer: 255,
+	model: 255,
+	serial: 255,
+	purchasedFrom: 255,
+	notes: 1000,
 };
 
 /** The name is one line: a pasted or sent line break becomes a space. */
 const oneLine = (name: FieldName, text: string): string =>
 	name === 'name' ? text.replace(/\r\n|\r|\n/g, ' ') : text;
 
-const clip = (name: FieldName, text: string): string =>
-	oneLine(name, text).slice(0, FIELD_MAX_LENGTH[name]);
+/**
+ * `text` as field `name` can hold it. Homebox counts the UTF-8 bytes of these (an umlaut is two),
+ * except Purchased from, where it counts characters.
+ */
+function clip(name: FieldName, text: string): string {
+	const line = oneLine(name, text);
+	const limit = FIELD_MAX_LENGTH[name];
+	if (limit === undefined) return line;
+	if (name === 'purchasedFrom') return line.slice(0, limit);
+	const bytes = new TextEncoder().encode(line);
+	if (bytes.length <= limit) return line;
+	// A character cut in half decodes to U+FFFD: drop it.
+	return new TextDecoder().decode(bytes.slice(0, limit)).replace(/\uFFFD+$/, '');
+}
 
 /**
  * Everything the form holds, as plain data: what the draft stores (#111). Later pieces of form
@@ -229,8 +246,21 @@ export class QuickAddForm {
 		untrack(() => this.releaseTagWaiters());
 	}
 
+	/** Something on its way onto the form that a Save waits for, like a typed tag being checked. */
+	private _held = 0;
+
+	async holdSave<T>(pending: Promise<T>): Promise<T> {
+		this._held++;
+		try {
+			return await pending;
+		} finally {
+			this._held--;
+			this.releaseTagWaiters();
+		}
+	}
+
 	private get tagsPending(): boolean {
-		return this._tagsEditing || this._creatingTags.length > 0;
+		return this._tagsEditing || this._creatingTags.length > 0 || this._held > 0;
 	}
 
 	private releaseTagWaiters(): void {
@@ -427,7 +457,7 @@ export class QuickAddForm {
 	/** The user typing: sets the value and drops the chip. */
 	type(name: FieldName, value: string): void {
 		const f = this.fields[name];
-		f.value = oneLine(name, value);
+		f.value = clip(name, value);
 		f.source = null;
 		if (name === 'assetTag') this._moveFrom = null;
 		if (name === 'quantity') this._quantityTouched = true;
@@ -474,7 +504,7 @@ export class QuickAddForm {
 	/** A scan or a print: always sets the field, with its chip. */
 	set(name: FieldName, value: string, source: FieldSource | null): void {
 		const f = this.fields[name];
-		f.value = oneLine(name, value);
+		f.value = clip(name, value);
 		f.source = source;
 		if (name === 'assetTag') this._moveFrom = null;
 		if (name === 'quantity') this._quantityTouched = true;

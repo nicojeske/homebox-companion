@@ -6,7 +6,7 @@
 	 * preview. State lives in `printerDevice` (per browser) and `printerSettings` (shared);
 	 * this is only the view.
 	 */
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { TriangleAlert } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
@@ -45,8 +45,15 @@
 			: 'Numbers you skip back over may already be printed.'
 	);
 
-	onMount(() => {
-		printerSettings.load();
+	let nextTagInput = $state<HTMLInputElement>();
+
+	onMount(async () => {
+		await printerSettings.load();
+		// A link to the field (`/settings#next-tag-number`): the input takes focus once it is usable.
+		if (window.location.hash !== '#next-tag-number') return;
+		await tick();
+		nextTagInput?.scrollIntoView({ block: 'center' });
+		nextTagInput?.focus({ preventScroll: true });
 	});
 
 	const paired = $derived(printerDevice.paired);
@@ -202,6 +209,7 @@
 			</label>
 			<div class="flex items-start gap-sm">
 				<input
+					bind:this={nextTagInput}
 					id="next-tag-number"
 					type="text"
 					inputmode="numeric"

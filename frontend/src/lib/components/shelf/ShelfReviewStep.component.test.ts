@@ -238,7 +238,7 @@ describe('ShelfReviewStep', () => {
 		});
 		render(ShelfReviewStep);
 		expect(screen.getByText('1 needs a look before Submit all (No name)')).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: /Submit all/ })).toBeDisabled();
+		expect(screen.getByRole('button', { name: /^Submit all/ })).toBeDisabled();
 
 		const field = screen.getByPlaceholderText('brass hinge');
 		await fireEvent.input(field, { target: { value: 'Hinge' } });
@@ -302,14 +302,46 @@ describe('ShelfReviewStep', () => {
 		expect(row('Read').querySelector('.text-late-red')).toBeNull();
 	});
 
-	it('names take up to two lines, on cards and in Left out', async () => {
+	it('"need a look" goes to each blocker in turn, tiles first, and rings it', async () => {
+		s.update((r) => {
+			const a = addTile(r, 'p1');
+			setTileResult(r, a.id, { cards: [card(a.id, ''), card(a.id, 'Screw')] });
+			const b = addTile(r, 'p2');
+			setTileResult(r, b.id, { failed: true });
+		});
+		const scrolled: string[] = [];
+		Element.prototype.scrollIntoView = function () {
+			scrolled.push((this as HTMLElement).dataset.look!);
+		};
+		render(ShelfReviewStep);
+		const line = screen.getByRole('button', { name: /2 need a look/ });
+		const tile = s.record!.tiles[1]!.id;
+		await fireEvent.click(line);
+		await fireEvent.click(line);
+		await fireEvent.click(line);
+		expect(scrolled).toEqual([tile, 'c-', tile]);
+		expect(document.querySelectorAll('[data-flagged]')).toHaveLength(1);
+	});
+
+	it('no disabled "All tagged" once a card is added', async () => {
+		s.update((r) => {
+			const a = addTile(r, 'p1');
+			const added = card(a.id, 'Hinge');
+			added.submit = { item: { id: 'i', name: 'Hinge', assetId: null } };
+			setTileResult(r, a.id, { cards: [added, card(a.id, 'Screw', { number: '000-004' })] });
+		});
+		render(ShelfReviewStep);
+		expect(screen.queryByRole('button', { name: 'All tagged' })).toBeNull();
+	});
+
+	it('names take up to three lines on cards, two in Left out', async () => {
 		s.update((r) => {
 			const a = addTile(r, 'p1');
 			setTileResult(r, a.id, { cards: [card(a.id, 'Hinge'), card(a.id, 'Screw')] });
 		});
 		render(ShelfReviewStep);
 		expect(screen.getByText('Screw')).toHaveClass(
-			'line-clamp-2',
+			'line-clamp-3',
 			'font-record',
 			'text-typed-entry'
 		);

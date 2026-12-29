@@ -64,7 +64,7 @@
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve() -->
 				<a
 					class="flex min-h-touch w-fit items-center text-brass-ink underline {FOCUS_RING}"
-					href="{resolveNavHref('/settings')}#settings-printer">Settings → Printer</a
+					href="{resolveNavHref('/settings')}#next-tag-number">Settings → Printer</a
 				>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			{/if}

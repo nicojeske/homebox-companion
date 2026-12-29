@@ -49,8 +49,11 @@
 	const inputClass =
 		'input w-full min-w-0 lg:flex-1 border-none bg-transparent px-0 font-record text-typed-entry focus:ring-0';
 
-	/** Pasted breaks reach the box before the form turns them into spaces: put its value back. */
-	function typeOneLine(box: HTMLTextAreaElement): void {
+	/**
+	 * The form may hold less than the box (a pasted line break, or more than Homebox takes): put
+	 * its value back.
+	 */
+	function type(box: HTMLInputElement | HTMLTextAreaElement): void {
 		const { selectionStart, selectionEnd } = box;
 		form.type(name, box.value);
 		if (box.value === field.value) return;
@@ -78,7 +81,7 @@
 						{placeholder}
 						class="{inputClass} col-start-1 row-start-1 h-full resize-none overflow-hidden break-words"
 						value={field.value}
-						oninput={(e) => typeOneLine(e.currentTarget)}
+						oninput={(e) => type(e.currentTarget)}
 						onkeydown={(e) => {
 							// Ctrl+Enter still reaches the view's Save.
 							if (e.key === 'Enter') e.preventDefault();
@@ -92,7 +95,7 @@
 					maxlength={FIELD_MAX_LENGTH[name]}
 					class="{inputClass} resize-y"
 					value={field.value}
-					oninput={(e) => form.type(name, e.currentTarget.value)}
+					oninput={(e) => type(e.currentTarget)}
 				></textarea>
 			{:else}
 				<input
@@ -103,7 +106,7 @@
 					maxlength={FIELD_MAX_LENGTH[name]}
 					class={inputClass}
 					value={field.value}
-					oninput={(e) => form.type(name, e.currentTarget.value)}
+					oninput={(e) => type(e.currentTarget)}
 					aria-invalid={error ? 'true' : undefined}
 					onblur={oncommit}
 					onkeydown={(e) => {

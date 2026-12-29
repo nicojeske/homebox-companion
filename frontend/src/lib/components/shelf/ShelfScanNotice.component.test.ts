@@ -40,7 +40,7 @@ describe('ShelfScanNotice', () => {
 		});
 		expect(screen.getByRole('link', { name: 'Settings → Printer' })).toHaveAttribute(
 			'href',
-			expect.stringContaining('/settings#settings-printer')
+			expect.stringContaining('/settings#next-tag-number')
 		);
 	});
 

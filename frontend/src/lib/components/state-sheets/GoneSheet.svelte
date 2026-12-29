@@ -6,6 +6,7 @@
 	import { GONE_REASONS, goneInput, parsePrice } from '$lib/utils/goneForm';
 	import { localDate } from '$lib/utils/itemState';
 	import type { GoneReason } from '$lib/types';
+	import { insideLine, insideOf } from './inside.svelte';
 
 	/**
 	 * The Gone sheet (spec #40, Gone sheet): Reason (Sold / Given away / Thrown away / Lost,
@@ -13,12 +14,15 @@
 	 * for every reason; Mark gone. On a lent item a line says the loan ends. Standalone like the
 	 * Lend sheet: it knows the item by `itemName` and who has it (`lentTo`), and hands the request
 	 * to `ongone`, which makes the change (the item page through its workflow, bulk actions per
-	 * item). `ongone` resolves true when it was made: the sheet closes then, else stays open.
+	 * item). `ongone` resolves true when it was made: the sheet closes then, else stays open. A
+	 * container item's sheet warns that what is inside stays there and is not marked Gone (#213 M14).
 	 */
 	interface Props {
 		open: boolean;
 		/** The item's name, shown under the title. */
 		itemName: string;
+		/** The items to mark, to warn about what is inside them. */
+		ids?: string[];
 		/** Who has the item now, if it is lent: the sheet says the loan ends. */
 		lentTo?: string | null;
 		/** Mark it gone; resolves true when it succeeded. */
@@ -32,11 +36,17 @@
 	let {
 		open = $bindable(),
 		itemName,
+		ids = [],
 		lentTo = null,
 		ongone,
 		busy = false,
 		withPrice = true,
 	}: Props = $props();
+
+	const inside = insideOf(
+		() => open,
+		() => ids
+	);
 
 	let reason = $state<GoneReason | null>(null);
 	let date = $state('');
@@ -158,6 +168,14 @@
 
 		{#if lentTo}
 			<p class="text-label text-ink-faded">This ends the loan to {lentTo}.</p>
+		{/if}
+
+		{#if inside.count}
+			<p class="text-label text-late-red" role="status">
+				{insideLine(inside.count, ids.length === 1 ? 'it' : 'these items')}
+				{inside.count === 1 ? 'It stays' : 'They stay'} inside and
+				{inside.count === 1 ? 'is' : 'are'} not marked Gone.
+			</p>
 		{/if}
 
 		{#if failed}

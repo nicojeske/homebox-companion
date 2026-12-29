@@ -17,6 +17,7 @@ const row = (fields: Partial<LogRow>): LogRow => ({
 	highlight: false,
 	reason: '',
 	retired: false,
+	final: false,
 	undone: false,
 	changedAgain: false,
 	canUndo: true,

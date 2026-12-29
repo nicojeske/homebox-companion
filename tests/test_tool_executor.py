@@ -218,6 +218,15 @@ class TestGetDisplayInfo:
         assert info.location == "Kitchen"
 
     @pytest.mark.asyncio
+    async def test_delete_item_says_what_is_inside(self, executor: ToolExecutor, mock_client: MagicMock):
+        """Deleting a container leaves its contents without a location: the card says so."""
+        mock_client.list_items = AsyncMock(return_value={"items": [{"id": "a"}], "total": 3})
+        info = await executor.get_display_info("delete_item", {"item_id": "item1"}, "test-token")
+
+        assert info.summary == "Delete Test Item: the 3 things inside it will be left without a location"
+        mock_client.list_items.assert_awaited_once_with("test-token", location_id="item1", page_size=1)
+
+    @pytest.mark.asyncio
     async def test_get_display_info_for_create_item(self, executor: ToolExecutor):
         """get_display_info should use params name for create_item."""
         info = await executor.get_display_info("create_item", {"name": "New Item", "location_id": "loc1"}, "test-token")

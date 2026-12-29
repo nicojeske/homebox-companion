@@ -289,6 +289,15 @@ describe('ScanRouter with a task registered', () => {
 		expect(opened).toEqual([{ open: 'item', itemId: 'item-001-281' }]);
 	});
 
+	it('says that a decision came from Open on the warning, past the task (#213 G5)', async () => {
+		const open = vi.fn(async () => {});
+		const { router, actions } = makeRouter({ open });
+		router.registerTask(movingTask(vi.fn()));
+		await router.submit('hello shelf');
+		await actions[0].run();
+		expect(open).toHaveBeenCalledWith({ open: 'search', query: 'hello shelf' }, true);
+	});
+
 	it('a turned-down code without words gets the usual warning', async () => {
 		const { router, toasts } = makeRouter();
 		router.registerTask(movingTask(() => ({ notForTask: null })));

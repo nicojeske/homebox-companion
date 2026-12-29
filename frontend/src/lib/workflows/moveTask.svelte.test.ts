@@ -1,12 +1,12 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '$lib/api/client';
+import { ApiError, NetworkError } from '$lib/api/client';
 import type { StateUndo } from '$lib/api/items';
 import type { WriteOutcome } from '$lib/services/destinationWriter';
 import { UndoStore } from '$lib/services/undoStore.svelte';
 import type { MoveCode } from '$lib/scan/moveCode';
-import { parseScannedCode } from '$lib/utils/scanCode';
+import { parseScannedCode, type ScannedCode } from '$lib/utils/scanCode';
 import { MoveTask } from './moveTask.svelte';
 
 const mocks = vi.hoisted(() => ({ undoState: vi.fn() }));
@@ -43,6 +43,7 @@ const done = (label = 'moved', name = 'Drill'): WriteOutcome => ({
 
 let clock = 1_000_000;
 let describeFails: Error | null = null;
+const checkPlace = vi.fn();
 function makeTask(store = new UndoStore({ now: () => clock })) {
 	return {
 		store,
@@ -56,6 +57,7 @@ function makeTask(store = new UndoStore({ now: () => clock })) {
 				if (!found) throw new Error('no such location');
 				return found;
 			},
+			checkPlace,
 			toast,
 			signal,
 			refresh,
@@ -73,6 +75,7 @@ beforeEach(() => {
 	};
 	outcomes = [];
 	describeFails = null;
+	checkPlace.mockReset().mockResolvedValue({});
 	classify.mockReset().mockImplementation(async (c: { raw: string }) => codes[c.raw]);
 	fileUnder.mockReset().mockImplementation(async () => outcomes.shift() ?? done());
 	toast.mockReset();
@@ -659,6 +662,8 @@ describe('the log after a reload', () => {
 		await second.task.start();
 		await second.task.handleCode(code('attic'));
 		await second.task.retry(second.task.earlierRows[0].key);
+		expect(second.task.retryQuestion?.message).toBe('File Drill under Garage?');
+		await second.task.retryAnyway();
 		await second.task.whenIdle();
 		expect(fileUnder).toHaveBeenLastCalledWith('i1', expect.objectContaining({ id: 'garage' }));
 		expect(second.task.visitRows[0]).toMatchObject({ status: 'done', destination: 'Garage' });
@@ -1146,7 +1151,8 @@ describe('a lookup under way or without a connection (M12, M3, M15)', () => {
 
 		const next = makeTask();
 		await next.task.start();
-		expect(next.task.notFiled).toEqual({ count: 3, offline: true });
+		// Retry all is for the new visit's own rows: these are retried one by one.
+		expect(next.task.notFiled.count).toBe(0);
 		expect(next.task.earlierRows.every((r) => r.canRetry)).toBe(true);
 	});
 
@@ -1380,6 +1386,7 @@ describe('names that do not say which place (M9)', () => {
 				{ id: 'shelf', name: 'Shelf A', path: ['Workbench'] },
 				{ id: 'old', name: 'Shelf A', path: ['Basement'] },
 			],
+			checkPlace,
 			toast,
 			signal,
 			refresh,
@@ -1441,5 +1448,185 @@ describe('codes as the scanner parses them', () => {
 		await task.handleCode(parseScannedCode('000-021'));
 		await task.whenIdle();
 		expect(task.visitRows.filter((r) => r.status === 'failed')).toHaveLength(2);
+	});
+});
+
+describe('Retry of an earlier visit (#213 review)', () => {
+	const offline = () => new NetworkError('No connection', new Error('offline'));
+	const DAY = 24 * 60 * 60 * 1000;
+	const drillCode = parseScannedCode('000-012')!;
+	const atticCode = parseScannedCode('https://hb.example/location/aaaaaaaa-1111')!;
+
+	/** A visit that left `failing` unfiled under the Attic, five days ago; then Garage is set. */
+	async function laterVisit(failing: ReturnType<typeof code> | typeof drillCode) {
+		const first = makeTask();
+		await first.task.start();
+		await first.task.handleCode(code('attic'));
+		classify.mockRejectedValueOnce(offline());
+		await first.task.handleCode(failing);
+		await first.task.whenIdle();
+		clock += 5 * DAY;
+		const later = makeTask();
+		await later.task.start();
+		await later.task.handleCode(code('garage'));
+		return later;
+	}
+
+	beforeEach(() => {
+		codes['000-012'] = codes.drill;
+		classify.mockImplementation(async (c: ScannedCode) =>
+			c.kind === 'location'
+				? { kind: 'location', locationId: 'attic' }
+				: codes[c.kind === 'asset' ? c.assetId : (c as { raw: string }).raw]
+		);
+	});
+
+	it('Retry all and its count leave earlier visits alone', async () => {
+		const { task } = await laterVisit(drillCode);
+		expect(task.earlierRows).toHaveLength(1);
+		expect(task.notFiled.count).toBe(0);
+		await task.retryAll();
+		expect(fileUnder).not.toHaveBeenCalled();
+	});
+
+	it('Retry on an earlier row asks first, naming where it would go', async () => {
+		const { task } = await laterVisit(drillCode);
+		await task.retry(task.earlierRows[0].key);
+		expect(task.retryQuestion?.message).toBe('File Drill under Attic?');
+		expect(fileUnder).not.toHaveBeenCalled();
+
+		task.cancelRetry();
+		expect(task.retryQuestion).toBeNull();
+		expect(task.earlierRows).toHaveLength(1);
+
+		await task.retry(task.earlierRows[0].key);
+		await task.retryAnyway();
+		expect(fileUnder).toHaveBeenCalledWith('i1', expect.objectContaining({ id: 'attic' }));
+		expect(task.destination).toMatchObject({ id: 'garage' });
+	});
+
+	it('an earlier location row never changes the Destination without the question', async () => {
+		const { task } = await laterVisit(atticCode);
+		await task.retry(task.earlierRows[0].key);
+		expect(task.retryQuestion?.message).toBe('Make Attic the Destination?');
+		expect(task.destination).toMatchObject({ id: 'garage' });
+
+		await task.retryAnyway();
+		expect(task.destination).toMatchObject({ id: 'attic' });
+	});
+
+	it('an earlier row that fails again stays out of Retry all and asks again', async () => {
+		const { task } = await laterVisit(drillCode);
+		outcomes = [{ kind: 'failed', reason: 'Homebox is busy' }];
+		await task.retry(task.earlierRows[0].key);
+		await task.retryAnyway();
+		expect(task.notFiled.count).toBe(0);
+		await task.retry(task.visitRows[0].key);
+		expect(task.retryQuestion).not.toBeNull();
+		expect(fileUnder).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('a location scanned again after its scan failed (#213 review)', () => {
+	const offline = () => new NetworkError('No connection', new Error('offline'));
+
+	async function failedGarage() {
+		codes.saw = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
+		const made = makeTask();
+		await made.task.start();
+		await made.task.handleCode(code('attic'));
+		classify.mockRejectedValueOnce(offline()).mockRejectedValueOnce(offline());
+		await made.task.handleCode(code('garage'));
+		await made.task.handleCode(code('drill'));
+		return made;
+	}
+	const filedUnder = () => fileUnder.mock.calls.map((c) => [c[0], c[1].id]);
+
+	it('takes the unfiled rows scanned after the failed one', async () => {
+		const { task } = await failedGarage();
+		await task.handleCode(code('garage'));
+		await task.retryAll();
+		expect(filedUnder()).toEqual([['i1', 'garage']]);
+	});
+
+	it('takes a failed write scanned after it too', async () => {
+		const { task } = await failedGarage();
+		outcomes = [{ kind: 'failed', reason: 'No connection', offline: true }];
+		await task.handleCode(code('saw'));
+		await task.whenIdle();
+		await task.handleCode(code('garage'));
+		fileUnder.mockClear();
+		await task.retryAll();
+		expect(filedUnder()).toEqual([
+			['i1', 'garage'],
+			['i2', 'garage'],
+		]);
+	});
+
+	it('stops where another Destination was chosen, even the old one again', async () => {
+		const { task } = await failedGarage();
+		await task.handleCode(code('attic'));
+		classify.mockRejectedValueOnce(offline());
+		await task.handleCode(code('saw'));
+		await task.handleCode(code('garage'));
+		await task.retryAll();
+		expect(filedUnder()).toEqual([
+			['i1', 'garage'],
+			['i2', 'attic'],
+		]);
+	});
+});
+
+describe('a refusal that can never work (#213 review)', () => {
+	it('says why, has no Retry and is not counted', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('garage'));
+		outcomes = [{ kind: 'failed', reason: "Box can't go inside itself", final: true }];
+		await task.handleCode(code('drill'));
+		await task.whenIdle();
+		expect(task.visitRows[0]).toMatchObject({
+			status: 'failed',
+			reason: "Box can't go inside itself",
+			final: true,
+			canRetry: false,
+		});
+		expect(task.notFiled.count).toBe(0);
+		expect(task.notMovedCount).toBe(0);
+		expect(signal).toHaveBeenLastCalledWith('failed');
+	});
+});
+
+describe('a restored Destination that is gone (#213 review)', () => {
+	async function restored() {
+		const first = makeTask();
+		await first.task.start();
+		await first.task.setDestination({
+			kind: 'location',
+			id: 'box',
+			name: 'Toolbox',
+			path: [],
+			container: true,
+		});
+		return makeTask();
+	}
+
+	it('is dropped with a sentence', async () => {
+		const later = await restored();
+		checkPlace.mockRejectedValue(new ApiError(404, 'That is no longer there'));
+		await later.task.start();
+		await vi.waitFor(() => expect(later.task.destination).toBeNull());
+		expect(checkPlace).toHaveBeenCalledWith('box');
+		expect(toast).toHaveBeenCalledWith('Toolbox is not there any more', 'error');
+		expect(later.task.resumed).toBeNull();
+	});
+
+	it('is kept when it cannot be checked without a connection', async () => {
+		const later = await restored();
+		checkPlace.mockRejectedValue(new NetworkError('No connection', new Error('offline')));
+		await later.task.start();
+		await later.task.checkDestination();
+		expect(later.task.destination).toMatchObject({ id: 'box' });
+		expect(toast).not.toHaveBeenCalledWith(expect.stringContaining('not there'), 'error');
 	});
 });

@@ -77,3 +77,42 @@ describe('a collection switch or a logout', () => {
 		moveVisit.discard();
 	});
 });
+
+describe('Open on a refused code that leads to Search (#213 review)', () => {
+	async function opened() {
+		const made = held();
+		made.visit.openingSearch();
+		await made.visit.navigated(go('/move', '/search', 'goto'));
+		return made;
+	}
+
+	it('keeps the visit, through a result and back, until Move', async () => {
+		const { visit, task } = await opened();
+		expect(visit.task).toBe(task);
+		expect(visit.searching).toBe(true);
+		await visit.navigated(go('/search', '/items/1'));
+		await visit.navigated(go('/items/1', '/search', 'popstate'));
+		expect(visit.task).toBe(task);
+		await visit.navigated(go('/search', '/move', 'popstate'));
+		expect(visit.searching).toBe(false);
+		expect(task.leave).not.toHaveBeenCalled();
+	});
+
+	it.each([go('/search', '/'), go('/items/1', '/search')])(
+		'still ends on the way elsewhere: %o',
+		async (navigation) => {
+			const { visit, task } = await opened();
+			await visit.navigated(navigation);
+			expect(visit.task).toBeNull();
+			expect(task.leave).toHaveBeenCalled();
+			expect(visit.searching).toBe(false);
+		}
+	);
+
+	it('Search opened any other way ends the visit', async () => {
+		const { visit, task } = held();
+		await visit.navigated(go('/move', '/search'));
+		expect(task.leave).toHaveBeenCalled();
+		expect(visit.task).toBeNull();
+	});
+});

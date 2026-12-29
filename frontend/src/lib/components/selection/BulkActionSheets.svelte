@@ -62,6 +62,7 @@
 <BulkDeleteSheet
 	bind:open={bulk.deleting}
 	names={bulk.targets.map((t) => t.name)}
+	ids={bulk.targets.map((t) => t.id)}
 	taggedCount={bulk.targets.filter((t) => isTagged(t.assetId)).length}
 	onmarkgone={() => (bulk.goneOpen = true)}
 	ondelete={async () => {
@@ -74,5 +75,6 @@
 	bind:lend={bulk.lendOpen}
 	bind:gone={bulk.goneOpen}
 	count={selection.count}
+	ids={bulk.targets.map((t) => t.id)}
 	onpropose={bulk.propose}
 />

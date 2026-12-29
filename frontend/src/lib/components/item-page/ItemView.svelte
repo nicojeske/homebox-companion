@@ -256,6 +256,7 @@
 	<GoneSheet
 		bind:open={goneOpen}
 		itemName={item.name}
+		ids={[item.id]}
 		lentTo={item.state.loan?.lentTo ?? null}
 		busy={itemDetailWorkflow.stateChanging}
 		ongone={(input) => itemDetailWorkflow.markGone(input)}
@@ -263,6 +264,7 @@
 	<DeleteSheet
 		bind:open={deleteOpen}
 		itemName={item.name}
+		itemId={item.id}
 		busy={deleting}
 		onmarkgone={item.state.status === 'gone' ? undefined : () => (goneOpen = true)}
 		ondelete={deleteItem}

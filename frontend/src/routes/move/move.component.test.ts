@@ -128,6 +128,9 @@ vi.mock('$lib/workflows/moveTask.svelte', () => ({
 		async start() {
 			h.events.push('start');
 		}
+		async checkDestination() {
+			h.events.push('check');
+		}
 		openedFrom(from: string) {
 			h.openedFrom(from);
 		}
@@ -227,7 +230,8 @@ describe('a detour', () => {
 		h.done = null;
 		render(MovePage);
 		await vi.waitFor(() => expect(h.done).not.toBeNull());
-		expect(h.events).toEqual(['start']);
+		// Not started again, but the Destination is looked at: the item page may have deleted it.
+		expect(h.events).toEqual(['start', 'check']);
 	});
 });
 

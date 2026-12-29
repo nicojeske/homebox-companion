@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Printer } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
+	import CeilingWarning from '$lib/components/CeilingWarning.svelte';
 	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import PrinterReason from '$lib/components/PrinterReason.svelte';
@@ -38,4 +39,5 @@
 		Print tag
 	</Button>
 	{#if reason}<PrinterReason class="px-sm pb-xs" />{/if}
+	<CeilingWarning class="px-sm pb-xs" />
 {/if}

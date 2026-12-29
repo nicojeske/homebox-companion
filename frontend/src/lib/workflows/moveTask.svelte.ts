@@ -34,6 +34,7 @@ import {
 	isMoveDestination,
 	sameDestination,
 	type MoveDestination,
+	type SetDestination,
 } from '$lib/move/destinationText';
 import type { Destination, WriteOutcome } from '$lib/services/destinationWriter';
 import type { UndoEntry, UndoEntryInput, UndoStore } from '$lib/services/undoStore.svelte';
@@ -493,8 +494,8 @@ export class MoveTask {
 		}
 	}
 
-	/** Make Lend to a Borrower or Gone for a reason the Destination (the picker's other tabs). */
-	async setDestination(destination: Exclude<MoveDestination, LocationDestination>): Promise<void> {
+	/** Make Lend to, Gone or a container item the Destination (all from the picker). */
+	async setDestination(destination: SetDestination): Promise<void> {
 		this.#resumed = null;
 		await this.#deps.store.setDestination(destination);
 		this.#fileWaiting();

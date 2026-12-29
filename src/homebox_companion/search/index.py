@@ -222,6 +222,11 @@ class SearchIndex:
                 count += not item.gone
         return count
 
+    def contents(self, item_id: str) -> list[IndexedItem]:
+        """The items directly inside this one, by name (gone ones not)."""
+        inside = (item for item in self.items.values() if item.parent_id == item_id and not item.gone)
+        return sorted(inside, key=lambda item: item.name.casefold())
+
     def location_path(self, location_id: str | None) -> list[IndexedLocation]:
         """A location's path, Rooms first, itself last; ``[]`` for an unknown location."""
         path: list[IndexedLocation] = []

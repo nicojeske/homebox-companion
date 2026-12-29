@@ -210,4 +210,20 @@ describe('BulkActions', () => {
 			expect(selection.active).toBe(false);
 		});
 	});
+
+	it('select mode ends after a run with a result sheet once nothing is unresolved (M20)', async () => {
+		const { selection, bulk } = setup();
+		await bulk.propose(moveSpec({ id: 'garage', name: 'Garage' }));
+		h.propose.mock.calls[0][2](['b']);
+		expect(selection.active).toBe(true);
+		h.propose.mock.calls[0][2]([]);
+		expect(selection.active).toBe(false);
+	});
+
+	it('printing every ticked item ends select mode too', async () => {
+		const { selection, bulk } = setup();
+		await bulk.handle('print');
+		h.start.mock.calls[0][1](['a', 'b', 'c']);
+		expect(selection.active).toBe(false);
+	});
 });

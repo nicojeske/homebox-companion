@@ -103,16 +103,69 @@ def test_undo_of_a_move_on_a_gone_item_makes_it_gone_again() -> None:
     assert _texts(stub.item)["Gone reason"] == "Lost"
 
 
-def test_move_refuses_a_destination_that_is_not_a_location_or_the_current_one() -> None:
+def test_move_refuses_the_current_location() -> None:
     stub = _Place(_item())
-    with pytest.raises(HTTPException) as not_location:
-        _run(stub, Move("item-2"))
     with pytest.raises(HTTPException) as same:
         _run(stub, Move("loc-a"))
 
-    assert not_location.value.status_code == 422
     assert same.value.status_code == 409
     assert stub.update_calls == []
+
+
+class _Containers(_Place):
+    """The other item (``item-2``, a drill case) and where it sits."""
+
+    def __init__(self, item: dict[str, Any], *, above_case: list[str] | None = None, gone: bool = False) -> None:
+        super().__init__(item)
+        self.above_case = above_case or ["loc-a"]
+        self.case = {**OTHER_ITEM, "archived": gone}
+
+    async def get_item(self, token: str, item_id: str) -> dict[str, Any]:
+        return self.case if item_id == "item-2" else await super().get_item(token, item_id)
+
+    async def get_item_path(self, token: str, item_id: str) -> list[dict[str, Any]]:
+        above = self.above_case if item_id == "item-2" else []
+        return [{"id": i, "name": i} for i in [*above, item_id]]
+
+
+def test_move_into_a_container_item() -> None:
+    stub = _Containers(_item())
+
+    result = _run(stub, Move("item-2"))
+
+    assert stub.update_calls[0]["parentId"] == "item-2"
+    assert result.message == "Moved to Drill"
+
+
+@pytest.mark.parametrize(
+    ("destination", "stub"),
+    [
+        ("item-1", _Containers(_item())),
+        ("item-2", _Containers(_item(), above_case=["loc-a", "item-1"])),
+        ("item-2", _Containers(_item(), above_case=["loc-a", "item-1", "item-3"])),
+        ("item-2", _Containers(_item(), gone=True)),
+    ],
+    ids=["itself", "a child", "deeper inside", "a gone item"],
+)
+def test_move_refuses_a_container_that_cannot_take_the_item(destination: str, stub: _Containers) -> None:
+    with pytest.raises(HTTPException) as refused:
+        _run(stub, Move(destination))
+
+    assert refused.value.status_code == 422
+    assert stub.update_calls == []
+
+
+def test_undo_does_not_put_an_item_back_into_something_that_is_inside_it_now() -> None:
+    stub = _Containers(_item())
+    stub.item = {**stub.item, "parent": {"id": "item-2", "name": "Drill"}}
+    moved = _run(stub, Move("loc-b"))
+    stub.above_case = ["loc-b", "item-1"]  # the case has gone into the item meanwhile
+
+    with pytest.raises(HTTPException) as refused:
+        _run(stub, Undo(moved.undo, force=True))
+
+    assert refused.value.status_code == 409
+    assert len(stub.update_calls) == 1
 
 
 def test_move_to_where_a_lent_item_sits_ends_the_loan() -> None:

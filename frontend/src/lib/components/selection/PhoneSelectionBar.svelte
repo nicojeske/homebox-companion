@@ -4,7 +4,7 @@
 	 * the place of the bottom tabs. Brass wash, 2px brass top border, at least 56px: × (leave select
 	 * mode), the count in Libre Franklin 800 at 16px, then icon-over-label buttons (Move, Lend, Gone,
 	 * Print) and ⋯, which opens a sheet with the rest (Delete in Late Red at the foot). Buttons
-	 * report `onaction(id)`; the ⋯ sheet closes first.
+	 * report `onaction(id)`; the ⋯ sheet closes first. With nothing ticked only × works.
 	 */
 	import { Ellipsis, X } from 'lucide-svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -37,7 +37,7 @@
 		onaction?.(id);
 	}
 
-	const BUTTON = `flex min-h-touch min-w-0 flex-1 flex-col items-center justify-center gap-xs rounded-control text-caption text-brass-ink ${FOCUS_RING}`;
+	const BUTTON = `flex min-h-touch min-w-0 flex-1 flex-col items-center justify-center gap-xs rounded-control text-caption text-brass-ink disabled:opacity-40 ${FOCUS_RING}`;
 </script>
 
 <div
@@ -58,12 +58,12 @@
 		<strong class="mx-xs shrink-0 text-button-label text-ink">{selectedLabel(count)}</strong>
 		{#each PHONE_BAR_ACTIONS as id (id)}
 			{@const Icon = ACTION_ICONS[id]}
-			<button type="button" class={BUTTON} onclick={() => press(id)}>
+			<button type="button" class={BUTTON} disabled={count === 0} onclick={() => press(id)}>
 				<Icon size={20} aria-hidden="true" />
 				<span>{actionLabel(id, 'phone')}</span>
 			</button>
 		{/each}
-		<button type="button" class={BUTTON} onclick={() => (more = true)}>
+		<button type="button" class={BUTTON} disabled={count === 0} onclick={() => (more = true)}>
 			<Ellipsis size={20} aria-hidden="true" />
 			<span>More</span>
 		</button>

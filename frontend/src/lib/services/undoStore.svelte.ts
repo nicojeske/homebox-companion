@@ -68,6 +68,8 @@ export interface UndoEntryInput {
 	code?: ScannedCode;
 	/** A failed row failed for want of a connection. */
 	offline?: boolean;
+	/** The Move visit the row was filed in (epoch ms when it began): the log groups by it. */
+	visit?: number;
 }
 
 export interface UndoEntry extends UndoEntryInput {
@@ -238,6 +240,18 @@ export class UndoStore {
 		await this.load();
 		this.destination = destination;
 		this.#destinationSetAt = this.#now();
+		await this.#save();
+	}
+
+	/**
+	 * Forget everything (a collection switch, a logout): the log, the last batch and the
+	 * Destination belong to the collection they were made in.
+	 */
+	async clear(): Promise<void> {
+		await this.load();
+		this.moveLog = [];
+		this.bulkBatch = null;
+		this.destination = null;
 		await this.#save();
 	}
 

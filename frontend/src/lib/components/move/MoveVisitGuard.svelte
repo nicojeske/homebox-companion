@@ -39,6 +39,8 @@
 		const task = moveVisit.task;
 		const move = moveOf(navigation);
 		if (approved || !task || !move || navigation.willUnload || moveVisit.keeps(move)) return;
+		// The finish screen already says what is left over: no second question (#213 M24).
+		if (task.finishing && move.from === '/move') return;
 		const { waitingCount, notMovedCount } = task;
 		if (waitingCount === 0 && notMovedCount === 0) return;
 		navigation.cancel();

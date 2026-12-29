@@ -11,6 +11,7 @@
 	import BarcodeChoiceSheet from '$lib/components/move/BarcodeChoiceSheet.svelte';
 	import DestinationDivider from '$lib/components/move/DestinationDivider.svelte';
 	import DestinationPickerSheet from '$lib/components/move/DestinationPickerSheet.svelte';
+	import MoveFinish from '$lib/components/move/MoveFinish.svelte';
 	import MoveLogRow from '$lib/components/move/MoveLogRow.svelte';
 	import RecentLocations from '$lib/components/move/RecentLocations.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
@@ -18,6 +19,8 @@
 	import WaitingRow from '$lib/components/move/WaitingRow.svelte';
 	import SectionTab from '$lib/components/SectionTab.svelte';
 	import { entities } from '$lib/api/entities';
+	import { locations } from '$lib/api/locations';
+	import { visitLabel } from '$lib/move/history';
 	import { destinationText } from '$lib/move/destinationText';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { scanFeedback } from '$lib/scan/feedback.svelte';
@@ -58,6 +61,12 @@
 				if (!found.isLocation) throw new Error('Not a location');
 				return { name: found.name, path: found.path.map((p) => p.name) };
 			},
+			loadPlaces: async () =>
+				(await locations.overview()).locations.map(({ id, name, path }) => ({
+					id,
+					name,
+					path: path.slice(0, -1).map((p) => p.name),
+				})),
 			toast: (message, type) => showToast(message, type),
 			signal: (outcome) => scanFeedback.signal(outcome),
 			refresh: refreshAfterItemWrite,
@@ -84,6 +93,7 @@
 		// Move here (a location page) opens this with that location as the Destination.
 		const to = page.url.searchParams.get('to');
 		if (to) {
+			task.backToList();
 			await task.setLocation(to);
 			// Applied once: a reload must not override a Destination picked since.
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
@@ -95,12 +105,17 @@
 			label: 'Moving',
 			handles: ['asset', 'location', 'entity', 'barcode'],
 			onCode: (code) => task.handleCode(code),
+			// A slow lookup must not hold back the next code's row; the task keeps the order.
+			overlaps: true,
 			// The header's Scan button opens the strip, not the full-screen camera.
 			openCamera: () => (stripOpen = true),
 			done: () => {
-				moveVisit.done();
-				// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
-				void goto(resolveNavHref(task.doneTarget));
+				// Done shows the finish screen first, when there is something to show.
+				if (!task.finishing && (task.visitRows.length > 0 || task.waitingCount > 0)) {
+					stripOpen = false;
+					task.showFinish();
+					window.scrollTo({ top: 0 });
+				} else leaveMove();
 			},
 		});
 	});
@@ -108,6 +123,21 @@
 	onDestroy(() => {
 		destroyed = true;
 		unregister?.();
+	});
+
+	function leaveMove(): void {
+		moveVisit.done();
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
+		void goto(resolveNavHref(task.doneTarget));
+	}
+
+	/** The row kept in view; the log below lists the rest. */
+	const last = $derived(task.lastRow);
+	const older = $derived(task.visitRows.filter((r) => r.key !== last?.key));
+	const addTitle = $derived.by(() => {
+		const kind = task.destination?.kind;
+		if (!kind) return 'Add by name';
+		return kind === 'location' ? `Add to ${task.destinationPath}` : task.destinationPath;
 	});
 
 	async function set(destination: Parameters<MoveTask['setDestination']>[0]): Promise<boolean> {
@@ -121,121 +151,148 @@
 	<div class="flex flex-col gap-lg pb-section pt-sm">
 		<h1 class="sr-only">Move things</h1>
 
-		<DestinationDivider
-			path={task.destinationPath}
-			detail={task.destinationText?.detail}
-			onclick={() => (pickerOpen = true)}
-		/>
-
-		{#if stripOpen}
-			<CameraStrip queued={task.queuedCount} onclose={() => (stripOpen = false)} />
-		{/if}
-
-		<Button variant="secondary" full onclick={() => (addByNameOpen = true)}>
-			<Search size={16} aria-hidden="true" /> Add by name
-		</Button>
-
-		{#if task.resumed}
-			{@const { name, minutesAgo } = task.resumed}
+		{#if task.finishing}
+			<MoveFinish {task} onleave={leaveMove} />
+		{:else}
+			<!-- Stays in view while the log scrolls (#213 M5): where scans go and what the last did -->
 			<div
-				class="flex flex-col gap-sm rounded-card border border-brass-fill bg-brass-wash px-md py-md"
-				role="status"
+				class="below-task-strip sticky z-20 -mx-gutter flex flex-col gap-sm bg-oak px-gutter py-sm"
+				data-testid="move-pinned"
 			>
-				<p class="font-interface text-body text-ink">
-					Still moving to {name} ({minutesAgo < 1 ? 'set just now' : `set ${minutesAgo} min ago`})
-				</p>
-				<div class="flex gap-sm">
-					<Button variant="secondary" full onclick={() => void task.keepDestination()}>Keep</Button>
-					<Button variant="secondary" full onclick={() => void task.clearDestination()}>
-						Clear
+				<DestinationDivider
+					path={task.destinationPath}
+					detail={task.destinationText?.detail}
+					kind={task.destination?.kind}
+					onclick={() => (pickerOpen = true)}
+				/>
+
+				{#if stripOpen}
+					<CameraStrip queued={task.queuedCount} onclose={() => (stripOpen = false)} />
+				{/if}
+
+				{#if last}
+					<ul class="flex flex-col" aria-label="Last scanned">
+						{#key last.key}
+							<MoveLogRow
+								row={last}
+								fresh
+								onundo={() => void task.undo(last.key)}
+								onretry={() => void task.retry(last.key)}
+							/>
+						{/key}
+					</ul>
+				{/if}
+			</div>
+
+			<Button variant="secondary" full onclick={() => (addByNameOpen = true)}>
+				<Search size={16} aria-hidden="true" /> Add by name
+			</Button>
+
+			{#if task.resumed}
+				{@const { name, minutesAgo } = task.resumed}
+				<div
+					class="flex flex-col gap-sm rounded-card border border-brass-fill bg-brass-wash px-md py-md"
+					role="status"
+				>
+					<p class="font-interface text-body text-ink">
+						Still moving to {name} ({minutesAgo < 1 ? 'set just now' : `set ${minutesAgo} min ago`})
+					</p>
+					<div class="flex gap-sm">
+						<Button variant="secondary" full onclick={() => void task.keepDestination()}
+							>Keep</Button
+						>
+						<Button variant="secondary" full onclick={() => void task.clearDestination()}>
+							Clear
+						</Button>
+					</div>
+				</div>
+			{/if}
+
+			{#if task.notFiled.count > 0}
+				{@const { count, offline } = task.notFiled}
+				<div class="flex flex-col gap-sm">
+					<p class="font-interface text-body text-late-red" role="status">
+						{#if offline}
+							No connection · {count} {count === 1 ? 'scan' : 'scans'} not filed
+						{:else}
+							{count} not filed
+						{/if}
+					</p>
+					<Button variant="secondary" full onclick={() => void task.retryAll()}>
+						<RotateCcw size={16} aria-hidden="true" /> Retry all failed
 					</Button>
 				</div>
-			</div>
-		{/if}
+			{/if}
 
-		{#if task.notFiled.count > 0}
-			{@const { count, offline } = task.notFiled}
-			<div class="flex flex-col gap-sm">
-				<p class="font-interface text-body text-late-red" role="status">
-					{#if offline}
-						No connection · {count} {count === 1 ? 'scan' : 'scans'} not filed
-					{:else}
-						{count} not filed
+			{#if !task.destination && task.recentLocations.length > 0}
+				<div class="flex flex-col gap-sm">
+					<p class="font-interface text-label text-ink-faded">Recent</p>
+					<RecentLocations
+						locations={task.recentLocations}
+						onpick={(id) => void task.setLocation(id)}
+					/>
+				</div>
+			{/if}
+
+			{#if task.waitingCount > 0}
+				<div>
+					<SectionTab label="Waiting for a destination" flush />
+					<ul class="flex flex-col" aria-label="Waiting for a destination">
+						{#each task.waitingRows as row (row.key)}
+							<WaitingRow {row} onremove={() => task.removeWaiting(row.key)} />
+						{/each}
+					</ul>
+				</div>
+			{/if}
+
+			{#if task.visitRows.length > 0}
+				<div>
+					<SectionTab label="{task.doneCount} done this session" flush>
+						{#snippet actions()}
+							<button
+								type="button"
+								disabled={!task.canUndoLast}
+								onclick={() => void task.undoLast()}
+								class="relative flex items-center gap-xs rounded-control px-sm py-xs font-interface text-label font-bold text-brass-ink disabled:opacity-45 {FOCUS_RING} {TOUCH_HIT_AREA}"
+							>
+								<RotateCcw size={12} aria-hidden="true" /> Undo last
+							</button>
+						{/snippet}
+					</SectionTab>
+					{#if older.length > 0}
+						<ul class="flex flex-col" aria-label="Filed this visit">
+							{#each older as row (row.key)}
+								<MoveLogRow
+									{row}
+									onundo={() => void task.undo(row.key)}
+									onretry={() => void task.retry(row.key)}
+								/>
+							{/each}
+						</ul>
 					{/if}
-				</p>
-				<Button variant="secondary" full onclick={() => void task.retryAll()}>
-					<RotateCcw size={16} aria-hidden="true" /> Retry all failed
-				</Button>
-			</div>
-		{/if}
+				</div>
+			{:else if task.destination && task.earlierRows.length === 0}
+				<p class="font-interface text-body text-ink-faded">Scan an item to file it here.</p>
+			{/if}
 
-		{#if !task.destination}
-			<div class="flex flex-col gap-sm">
-				<p class="font-interface text-body text-ink-faded">
-					{task.recentLocations.length > 0
-						? 'Scan a location code, tap a recent one, or pick Lend or Gone.'
-						: 'Scan a location code, or pick a location, Lend or Gone.'}
-				</p>
-				<RecentLocations
-					locations={task.recentLocations}
-					onpick={(id) => void task.setLocation(id)}
-				/>
-			</div>
-		{/if}
-
-		{#if task.waitingCount > 0}
-			<div>
-				<SectionTab label="Waiting for a destination" flush />
-				<ul class="flex flex-col" aria-label="Waiting for a destination">
-					{#each task.waitingRows as row (row.key)}
-						<WaitingRow {row} onremove={() => task.removeWaiting(row.key)} />
+			{#if task.earlierRows.length > 0}
+				<div>
+					<SectionTab label="earlier" flush />
+					{#each task.earlierVisits as visit (visit.rows[0].key)}
+						{@const when = visitLabel(visit.at, Date.now())}
+						<h3 class="mt-sm pb-xs font-interface text-label text-ink-faded">{when}</h3>
+						<ul class="flex flex-col" aria-label="Filed {when}">
+							{#each visit.rows as row (row.key)}
+								<MoveLogRow
+									{row}
+									onundo={() => void task.undo(row.key)}
+									onretry={() => void task.retry(row.key)}
+								/>
+							{/each}
+						</ul>
 					{/each}
-				</ul>
-			</div>
-		{/if}
-
-		{#if task.visitRows.length > 0}
-			<div>
-				<SectionTab label="{task.doneCount} done this session" flush>
-					{#snippet actions()}
-						<button
-							type="button"
-							disabled={!task.canUndoLast}
-							onclick={() => void task.undoLast()}
-							class="relative flex items-center gap-xs rounded-control px-sm py-xs font-interface text-label font-bold text-brass-ink disabled:opacity-45 {FOCUS_RING} {TOUCH_HIT_AREA}"
-						>
-							<RotateCcw size={12} aria-hidden="true" /> Undo last
-						</button>
-					{/snippet}
-				</SectionTab>
-				<ul class="flex flex-col" aria-label="Filed this visit">
-					{#each task.visitRows as row (row.key)}
-						<MoveLogRow
-							{row}
-							fresh
-							onundo={() => void task.undo(row.key)}
-							onretry={() => void task.retry(row.key)}
-						/>
-					{/each}
-				</ul>
-			</div>
-		{:else if task.destination && task.earlierRows.length === 0}
-			<p class="font-interface text-body text-ink-faded">Scan an item to file it here.</p>
-		{/if}
-
-		{#if task.earlierRows.length > 0}
-			<div>
-				<SectionTab label="earlier" flush />
-				<ul class="flex flex-col" aria-label="Filed earlier">
-					{#each task.earlierRows as row (row.key)}
-						<MoveLogRow
-							{row}
-							onundo={() => void task.undo(row.key)}
-							onretry={() => void task.retry(row.key)}
-						/>
-					{/each}
-				</ul>
-			</div>
+				</div>
+			{/if}
 		{/if}
 	</div>
 </AppContainer>
@@ -248,7 +305,12 @@
 	onset={set}
 />
 
-<AddByNameSheet bind:open={addByNameOpen} onpick={(item) => task.fileItem(item)} />
+<AddByNameSheet
+	bind:open={addByNameOpen}
+	title={addTitle}
+	scanned={task.scanned}
+	onpick={(item) => task.fileItem(item)}
+/>
 
 <BarcodeChoiceSheet
 	items={task.choices}

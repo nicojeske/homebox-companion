@@ -45,6 +45,14 @@ describe('leaving a Move visit', () => {
 		expect(h.goto).toHaveBeenCalledWith('/search');
 	});
 
+	it('does not ask again when the finish screen already said it (M24)', () => {
+		moveVisit.hold({ waitingCount: 1, notMovedCount: 1, finishing: true } as MoveTask);
+		render(MoveVisitGuard);
+		const leaving = navigation('/search');
+		h.before(leaving);
+		expect(leaving.cancel).not.toHaveBeenCalled();
+	});
+
 	it.each([
 		['a detour', { waitingCount: 1, notMovedCount: 1 }, '/items/1'],
 		['nothing is left over', { waitingCount: 0, notMovedCount: 0 }, '/search'],

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MoveTask } from './moveTask.svelte';
-import { MoveVisit } from './moveVisit.svelte';
+
+const h = vi.hoisted(() => ({ clear: vi.fn() }));
+vi.mock('$lib/services/undoStore.svelte', () => ({ undoStore: { clear: h.clear } }));
+import { forgetMoves, MoveVisit, moveVisit } from './moveVisit.svelte';
 
 function held() {
 	const visit = new MoveVisit();
@@ -50,5 +53,27 @@ describe('the Move visit across a detour (G5)', () => {
 		await visit.navigated(go('/move', '/items/1'));
 		expect(task.finish).not.toHaveBeenCalled();
 		expect(visit.task).toBe(task);
+	});
+});
+
+describe('leaving the finish screen', () => {
+	it('by any way is Done', async () => {
+		const visit = new MoveVisit();
+		const task = { finishing: true, finish: vi.fn(), leave: vi.fn() };
+		visit.hold(task as unknown as MoveTask);
+		await visit.navigated(go('/move', '/search'));
+		expect(task.finish).toHaveBeenCalled();
+		expect(task.leave).not.toHaveBeenCalled();
+	});
+});
+
+describe('a collection switch or a logout', () => {
+	it('empties the held task and the store', async () => {
+		const task = { reset: vi.fn() };
+		moveVisit.hold(task as unknown as MoveTask);
+		await forgetMoves();
+		expect(task.reset).toHaveBeenCalled();
+		expect(h.clear).toHaveBeenCalled();
+		moveVisit.discard();
 	});
 });

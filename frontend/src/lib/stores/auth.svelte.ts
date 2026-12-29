@@ -303,6 +303,9 @@ class AuthStore {
 			import('../workflows/shelfSession.svelte.ts')
 				.then(({ shelfSession }) => shelfSession.discard())
 				.catch((err) => log.warn('Failed to clear the shelf session:', err)),
+			import('../workflows/moveVisit.svelte.ts')
+				.then(({ forgetMoves }) => forgetMoves())
+				.catch((err) => log.warn('Failed to clear the Move task:', err)),
 			import('./collection.svelte.ts')
 				.then(({ collectionStore }) => collectionStore.clear())
 				.catch((err) => log.warn('Failed to clear collection state:', err)),

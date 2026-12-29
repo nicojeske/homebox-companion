@@ -620,7 +620,7 @@ describe('Undo rules', () => {
 });
 
 describe('the log after a reload', () => {
-	it('brings back every kind of row, with grey and undone state and the same buttons', async () => {
+	it('brings back failed and moved rows with the same buttons, and leaves no-ops out', async () => {
 		const first = makeTask();
 		await first.task.start();
 		await first.task.handleCode(code('garage'));
@@ -641,7 +641,6 @@ describe('the log after a reload', () => {
 		await second.task.start();
 		expect(second.task.earlierRows).toMatchObject([
 			{ status: 'failed', reason: 'Homebox is down', canRetry: true, canUndo: false },
-			{ status: 'noop', label: 'already here', canUndo: false, canRetry: false },
 			{ status: 'done', destination: 'Attic', canUndo: true },
 			{ status: 'done', destination: 'Garage', canUndo: false, changedAgain: true },
 		]);
@@ -665,7 +664,7 @@ describe('the log after a reload', () => {
 		expect(second.store.moveLog).toHaveLength(1);
 	});
 
-	it('keeps an undone row undone', async () => {
+	it('leaves an undone row out, and keeps it undone in the store', async () => {
 		const first = makeTask();
 		await first.task.start();
 		await first.task.handleCode(code('garage'));
@@ -674,7 +673,8 @@ describe('the log after a reload', () => {
 		await first.task.undo(first.task.visitRows[0].key);
 		const second = makeTask();
 		await second.task.start();
-		expect(second.task.earlierRows[0]).toMatchObject({ undone: true, canUndo: false });
+		expect(second.task.earlierRows).toEqual([]);
+		expect(second.store.moveLog[0]).toMatchObject({ undone: true });
 	});
 });
 
@@ -695,7 +695,8 @@ describe('the next visit', () => {
 		]);
 
 		await second.task.undo(second.task.earlierRows[0].key);
-		expect(second.task.earlierRows[0].undone).toBe(true);
+		expect(second.task.earlierRows).toEqual([]);
+		expect(toast).toHaveBeenCalledWith('Undone: Drill', 'success');
 	});
 });
 
@@ -763,7 +764,7 @@ describe('Done', () => {
 
 		await next.task.undo(next.task.earlierRows[0].key);
 		expect(mocks.undoState).toHaveBeenCalledWith('i1', snapshot, { force: false });
-		expect(next.task.earlierRows[0].undone).toBe(true);
+		expect(next.task.earlierRows).toEqual([]);
 	});
 
 	it('says how many items moved to one place', async () => {
@@ -1074,7 +1075,7 @@ describe('Undo of this visit and earlier ones (M2, M8)', () => {
 		await task.undoAnyway();
 		expect(mocks.undoState).toHaveBeenLastCalledWith('i1', snapshot, { force: true });
 		expect(task.undoQuestion).toBeNull();
-		expect(task.earlierRows[0].undone).toBe(true);
+		expect(task.earlierRows).toEqual([]);
 	});
 
 	it('can leave it as it is', async () => {
@@ -1238,5 +1239,162 @@ describe('coming back within the hour (M21)', () => {
 		await scanIn(task, 'drill');
 		expect(task.resumed).toBeNull();
 		expect(fileUnder).toHaveBeenCalledWith('i1', expect.objectContaining({ id: 'garage' }));
+	});
+});
+
+describe('scans behind a slow lookup (M12)', () => {
+	/** Holds the lookup of one code until `release`. */
+	function slow(raw: string) {
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		classify.mockImplementation(async (c: { raw: string }) => {
+			if (c.raw === raw) await held;
+			return codes[c.raw];
+		});
+		return { release };
+	}
+
+	beforeEach(() => {
+		codes.saw = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
+	});
+
+	it('shows each row at once and files in scan order', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('garage'));
+		const { release } = slow('drill');
+		const first = task.handleCode(code('drill'));
+		const second = task.handleCode(code('saw'));
+		expect(task.visitRows.map((r) => [r.name, r.status])).toEqual([
+			['saw', 'looking'],
+			['drill', 'looking'],
+		]);
+		expect(fileUnder).not.toHaveBeenCalled();
+		release();
+		await Promise.all([first, second]);
+		await task.whenIdle();
+		expect(fileUnder.mock.calls.map((c) => c[0])).toEqual(['i1', 'i2']);
+	});
+
+	it('a location code changes the Destination of the codes after it only', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('garage'));
+		const { release } = slow('drill');
+		const scans = [code('drill'), code('attic'), code('saw')].map((c) => task.handleCode(c));
+		release();
+		await Promise.all(scans);
+		await task.whenIdle();
+		expect(fileUnder.mock.calls.map((c) => [c[0], c[1].id])).toEqual([
+			['i1', 'garage'],
+			['i2', 'attic'],
+		]);
+	});
+});
+
+describe('a collection switch or a logout', () => {
+	it('drops waiting items, held codes and lookups still out, and nothing of them is written', async () => {
+		const { task, store } = makeTask();
+		await task.start();
+		await task.handleCode(code('drill'));
+		let release!: () => void;
+		classify.mockImplementation(async () => {
+			await new Promise<void>((resolve) => (release = resolve));
+			return codes.drill;
+		});
+		const pending = task.handleCode(code('drill'));
+		task.reset();
+		await store.clear();
+		release();
+		await pending;
+		await task.whenIdle();
+		expect(task.waitingCount).toBe(0);
+		expect(task.visitRows).toEqual([]);
+		expect(fileUnder).not.toHaveBeenCalled();
+		expect(store.moveLog).toEqual([]);
+	});
+
+	it('the stored log and Destination do not come back', async () => {
+		const { task, store } = makeTask();
+		await task.start();
+		await task.handleCode(code('garage'));
+		await task.handleCode(code('drill'));
+		await task.whenIdle();
+		task.reset();
+		await store.clear();
+		const next = makeTask();
+		await next.task.start();
+		expect(next.task.destination).toBeNull();
+		expect(next.task.earlierRows).toEqual([]);
+		expect(next.task.recentLocations).toEqual([]);
+	});
+});
+
+describe('the finish screen (M24)', () => {
+	it('lists what moved where, and Undo all takes it back newest first', async () => {
+		codes.saw = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('garage'));
+		await task.handleCode(code('drill'));
+		await task.whenIdle();
+		await task.handleCode(code('attic'));
+		await task.handleCode(code('saw'));
+		outcomes.push(done(), { kind: 'failed', reason: 'down' });
+		await task.whenIdle();
+		task.showFinish();
+		expect(task.finishing).toBe(true);
+		expect(task.finishGroups.map((g) => [g.title, g.rows.map((r) => r.name)])).toEqual([
+			['Attic', ['Drill']],
+			['Garage', ['Drill']],
+		]);
+		await task.undoAll();
+		expect(mocks.undoState).toHaveBeenCalledTimes(2);
+		expect(task.finishGroups).toEqual([]);
+	});
+
+	it('Next box starts a new visit without a Destination and keeps what still waits', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.handleCode(code('drill'));
+		task.showFinish();
+		expect(task.finishLine).toBe('1 still waiting');
+		await task.nextBox();
+		expect(task.finishing).toBe(false);
+		expect(task.destination).toBeNull();
+		expect(task.waitingCount).toBe(1);
+	});
+});
+
+describe('names that do not say which place (M9)', () => {
+	it('adds the parent in the toast and on both ends of a row', async () => {
+		locations.shelf = { name: 'Shelf A', path: ['Workbench'] };
+		const store = new UndoStore({ now: () => clock });
+		const task = new MoveTask({
+			store,
+			classify,
+			fileUnder,
+			describeLocation: async (id) => locations[id],
+			loadPlaces: async () => [
+				{ id: 'shelf', name: 'Shelf A', path: ['Workbench'] },
+				{ id: 'old', name: 'Shelf A', path: ['Basement'] },
+			],
+			toast,
+			signal,
+			refresh,
+			now: () => clock,
+		});
+		codes.shelf = { kind: 'location', locationId: 'shelf' };
+		outcomes.push({ ...(done() as Extract<WriteOutcome, { kind: 'done' }>), origin: 'Shelf A' });
+		await task.start();
+		await task.handleCode(code('shelf'));
+		await task.handleCode(code('drill'));
+		await task.whenIdle();
+		expect(toast).toHaveBeenCalledWith('Destination: Workbench › Shelf A', 'success');
+		expect(task.visitRows[0]).toMatchObject({
+			origin: 'Basement › Shelf A',
+			destination: 'Workbench › Shelf A',
+		});
+		delete locations.shelf;
 	});
 });

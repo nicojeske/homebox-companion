@@ -4,6 +4,7 @@
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { clearTagsCache, fetchTags } from '$lib/stores/tags.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
+	import { forgetMoves } from '$lib/workflows/moveVisit.svelte';
 	import { locationNavigator } from '$lib/services/locationNavigator.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 
@@ -46,6 +47,7 @@
 			locationStore.clear();
 			clearTagsCache();
 			void shelfSession.discard();
+			void forgetMoves();
 			// Reload data for the new collection
 			try {
 				await Promise.all([locationNavigator.loadTree(), fetchTags(true)]);

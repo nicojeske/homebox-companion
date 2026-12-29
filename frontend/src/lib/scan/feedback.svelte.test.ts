@@ -60,3 +60,23 @@ describe('Beep on scan', () => {
 		expect(storage.store.has(BEEP_STORAGE_KEY)).toBe(false);
 	});
 });
+
+describe('the Move outcomes', () => {
+	it('each buzzes its own way and beeps its own tone when Beep is on', () => {
+		const vibrate = vi.fn();
+		Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
+		const tone = vi.fn();
+		const feedback = new ScanFeedback({
+			storage: memoryStorage({ [BEEP_STORAGE_KEY]: 'on' }),
+			tone,
+		});
+		const outcomes = ['moved', 'already', 'returned', 'failed'] as const;
+		const flashes = outcomes.map((outcome) => {
+			feedback.signal(outcome);
+			return feedback.flash?.ok;
+		});
+		expect(new Set(vibrate.mock.calls.map((c) => JSON.stringify(c[0]))).size).toBe(4);
+		expect(tone.mock.calls.map((c) => c[0])).toEqual([...outcomes]);
+		expect(flashes).toEqual([true, true, true, false]);
+	});
+});

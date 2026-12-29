@@ -1,7 +1,9 @@
 /**
  * The item page's back link: where it says it goes, from the app path the user opened the item
  * from. A named origin is stepped back to in history, so its query and scroll return; anything
- * else (opened directly, another item, a redirect) links to Search.
+ * else (opened directly, another item, a redirect) links to Search. The Move task and the shelf
+ * scan's steps are origins too (#213 G5), and the product barcode page both is one and uses this
+ * for its own back link.
  */
 
 export interface ItemBack {
@@ -21,7 +23,12 @@ function originName(pathname: string, locationName: string | undefined): string 
 	if (pathname === '/') return 'Home';
 	if (originLocationId(pathname)) return locationName ?? 'location';
 	if (pathname === '/cleanup' || pathname.startsWith('/cleanup/')) return 'Cleanup';
+	if (pathname === '/shelf/location') return 'Location';
+	if (pathname === '/shelf/capture') return 'Capture';
+	if (pathname === '/shelf/review') return 'Review';
 	if (pathname === '/shelf/done') return 'Done';
+	if (pathname === '/move') return 'Move things';
+	if (/^\/barcode\/[^/]+$/.test(pathname)) return 'product barcode';
 	if (pathname === '/search') return 'Search';
 	return null;
 }

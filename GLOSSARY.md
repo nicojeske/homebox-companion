@@ -163,7 +163,7 @@ Whether an item is at home, **Lent out** or **Gone**, with the details that go w
 _Avoid_: Status (unqualified), archived flag
 
 **Item state service**:
-The one place that changes an **Item state** (Lend, **Returned**, **Gone**, **Not gone after all**, Move), and adds or removes one **Tag** (**Bulk actions**' Add tag and Remove tag), and adds to the quantity (**One more of these**), the same way for the item page, the chat assistant, the **Move task** and **Bulk actions**. Each change is undoable right after; the **Move task** and a batch Undo force it (they do not check that the item is unchanged since).
+The one place that changes an **Item state** (Lend, **Returned**, **Gone**, **Not gone after all**, Move), and adds or removes one **Tag** (**Bulk actions**' Add tag and Remove tag), and adds to the quantity (**One more of these**), the same way for the item page, the chat assistant, the **Move task** and **Bulk actions**. Each change is undoable right after; a batch Undo and the **Move task** (for the current visit's changes) force it (they do not check that the item is unchanged since); the **Move task** asks before undoing an earlier visit's change to an item that changed since.
 _Avoid_: Archive logic, state machine
 
 **Move task**:
@@ -171,7 +171,7 @@ Scanning items one after another (or picking them by name) so each goes to the s
 _Avoid_: Relocate, move mode
 
 **Destination**:
-Where a **Move task** or a **Bulk action** sends items: a location, lent to a **Borrower**, or **Gone** for a given reason. A **Move task**'s ends with Done; left any other way, only a location is kept, for an hour from when it was set.
+Where a **Move task** or a **Bulk action** sends items: a location, lent to a **Borrower**, or **Gone** for a given reason. A **Move task**'s ends with Done; left any other way, only a location is kept, for an hour from when it was set, and coming back within it asks Keep or Clear. A detour to an item, location, product barcode or tag page does not leave the visit.
 _Avoid_: Target, bin
 
 **Bulk action**:

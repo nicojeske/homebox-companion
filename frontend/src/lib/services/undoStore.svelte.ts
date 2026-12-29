@@ -5,7 +5,7 @@
  * An entry is one item's change: what the log shows (name, photo, label) and the snapshot the item
  * state service returned. Undo writes that snapshot back through the service with `force`, so it
  * touches only the snapshot's fields and does not check whether anything else changed the item
- * since. Everything is persisted in IndexedDB (`hbc-move`) after every change. Items waiting for a
+ * since (the Move task turns that off for a row of an earlier visit). Everything is persisted in IndexedDB (`hbc-move`) after every change. Items waiting for a
  * destination live elsewhere and are never stored here.
  *
  * Retention: the move log keeps entries 7 days (dropped when the store loads); the last bulk batch
@@ -17,6 +17,8 @@ import { deleteDB, openDB, type IDBPDatabase } from 'idb';
 import { cleanup, type Dismissal } from '$lib/api/cleanup';
 import { items, type StateUndo } from '$lib/api/items';
 import { createLogger } from '$lib/utils/logger';
+import { ApiError } from '$lib/api/client';
+import type { ScannedCode } from '$lib/utils/scanCode';
 import type { Destination } from './destinationWriter';
 import type { BulkActionSpec } from './bulkActions';
 
@@ -59,6 +61,13 @@ export interface UndoEntryInput {
 	reason?: string;
 	/** The Destination a Move row was filed under, so Retry works after a reload. */
 	under?: Destination;
+	/**
+	 * A Move row for a code that could not be looked up (`itemId` is then ''): Retry looks it up
+	 * and files what it finds.
+	 */
+	code?: ScannedCode;
+	/** A failed row failed for want of a connection. */
+	offline?: boolean;
 }
 
 export interface UndoEntry extends UndoEntryInput {
@@ -105,7 +114,8 @@ export interface BulkBatch {
 	run?: BulkRunRecord;
 }
 
-export type UndoResult = { ok: true } | { ok: false; reason: string };
+/** `changed`: not written because the item changed since (only an unforced Undo). */
+export type UndoResult = { ok: true } | { ok: false; reason: string; changed?: boolean };
 
 interface Persisted {
 	moveLog: UndoEntry[];
@@ -133,6 +143,18 @@ export class UndoStore {
 
 	constructor(options: UndoStoreOptions = {}) {
 		this.#now = options.now ?? Date.now;
+	}
+
+	/** Epoch ms when the Destination was set. */
+	get destinationSetAt(): number {
+		return this.#destinationSetAt;
+	}
+
+	/** Take a row out of the move log: one that wrote nothing and has nothing left to say. */
+	async remove(entryId: string): Promise<void> {
+		await this.load();
+		this.moveLog = this.moveLog.filter((e) => e.id !== entryId);
+		await this.#save();
 	}
 
 	/** Open the database and restore the state. Safe to call again; later calls share the first. */
@@ -177,9 +199,13 @@ export class UndoStore {
 
 	/**
 	 * Write the entry's snapshot back. A failure leaves the entry as it was. A caller that holds an
-	 * entry of a bulk batch replaced since passes the entry itself.
+	 * entry of a bulk batch replaced since passes the entry itself. `force: false` checks first
+	 * that the item is unchanged since, and answers `changed` when it is not.
 	 */
-	async undo(which: string | UndoEntry): Promise<UndoResult> {
+	async undo(
+		which: string | UndoEntry,
+		{ force = true }: { force?: boolean } = {}
+	): Promise<UndoResult> {
 		await this.load();
 		const entry = typeof which === 'string' ? this.#find(which) : which;
 		if (!entry) return { ok: false, reason: 'That entry is gone' };
@@ -187,8 +213,11 @@ export class UndoStore {
 		if (!entry.snapshot && !entry.dismissals) return { ok: false, reason: 'Nothing to undo' };
 		try {
 			if (entry.dismissals) await cleanup.dismissals.remove($state.snapshot(entry.dismissals));
-			else await items.undoState(entry.itemId, $state.snapshot(entry.snapshot!), { force: true });
+			else await items.undoState(entry.itemId, $state.snapshot(entry.snapshot!), { force });
 		} catch (error) {
+			if (!force && error instanceof ApiError && error.status === 409) {
+				return { ok: false, reason: 'Changed since', changed: true };
+			}
 			return { ok: false, reason: errorMessage(error, 'Undo failed') };
 		}
 		entry.undone = true;

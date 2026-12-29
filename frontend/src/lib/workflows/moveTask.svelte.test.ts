@@ -26,6 +26,7 @@ let outcomes: WriteOutcome[];
 const fileUnder = vi.fn();
 const classify = vi.fn();
 const toast = vi.fn();
+const signal = vi.fn();
 const refresh = vi.fn();
 
 const code = (raw: string) => ({ kind: 'entity' as const, entityId: raw, raw });
@@ -55,6 +56,7 @@ function makeTask(store = new UndoStore({ now: () => clock })) {
 				return found;
 			},
 			toast,
+			signal,
 			refresh,
 			now: () => clock,
 		}),
@@ -74,6 +76,7 @@ beforeEach(() => {
 	fileUnder.mockReset().mockImplementation(async () => outcomes.shift() ?? done());
 	toast.mockReset();
 	refresh.mockReset();
+	signal.mockReset();
 	mocks.undoState.mockReset().mockResolvedValue({});
 });
 
@@ -244,7 +247,7 @@ describe('Lend to and Gone Destinations', () => {
 		await task.start();
 		await task.setDestination({ kind: 'lend', borrower: 'Jonas' });
 		outcomes = [done('lent')];
-		expect(await task.handleCode(code('drill'))).toBe(true);
+		expect(await task.handleCode(code('drill'))).toBe('deferred');
 		await task.whenIdle();
 		expect(fileUnder).toHaveBeenCalledWith('i1', { kind: 'lend', borrower: 'Jonas' });
 		expect(task.visitRows[0]).toMatchObject({ destination: 'Jonas', label: 'lent', canUndo: true });
@@ -300,7 +303,7 @@ describe('filing items', () => {
 		let finish!: (o: WriteOutcome) => void;
 		fileUnder.mockImplementationOnce(() => new Promise((r) => (finish = r)));
 
-		expect(await task.handleCode(code('drill'))).toBe(true);
+		expect(await task.handleCode(code('drill'))).toBe('deferred');
 		expect(task.visitRows).toMatchObject([
 			{ name: 'Drill', status: 'queued', destination: 'Garage' },
 		]);
@@ -759,7 +762,7 @@ describe('Done', () => {
 		expect(reloaded.task.destination).toBeNull();
 
 		await next.task.undo(next.task.earlierRows[0].key);
-		expect(mocks.undoState).toHaveBeenCalledWith('i1', snapshot, { force: true });
+		expect(mocks.undoState).toHaveBeenCalledWith('i1', snapshot, { force: false });
 		expect(next.task.earlierRows[0].undone).toBe(true);
 	});
 
@@ -820,13 +823,11 @@ describe('Done', () => {
 		expect(toast.mock.calls).toEqual([['1 moved to Garage', 'success']]);
 	});
 
-	it('says nothing when nothing was moved (no-op, failed and undone rows)', async () => {
+	it('says nothing when nothing was moved (no-op and undone rows)', async () => {
 		const { task } = await visit();
 		await scan(task, 'garage', 'drill');
 		await task.undo(task.visitRows[0].key);
 		outcomes.push({ kind: 'noop', label: 'already here', name: 'Saw', photoId: null });
-		await scan(task, 'saw');
-		outcomes.push({ kind: 'failed', reason: 'down' });
 		await scan(task, 'saw');
 		await task.finish();
 		expect(toast).not.toHaveBeenCalled();
@@ -932,23 +933,43 @@ describe('filing without a tag', () => {
 		path: [],
 	};
 
-	it('holds several barcode matches as choices and refuses scans while they are open', async () => {
+	async function choosing() {
 		codes.shared = { kind: 'choose', items: [match, { ...match, id: 'i3' }] };
-		const { task } = makeTask();
-		await task.start();
-		await task.handleCode(code('garage'));
-		expect(await task.handleCode(code('shared'))).toBe(true);
-		expect(task.choices?.map((m) => m.id)).toEqual(['i2', 'i3']);
+		codes.saw = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
+		const made = makeTask();
+		await made.task.start();
+		await made.task.handleCode(code('garage'));
+		expect(await made.task.handleCode(code('shared'))).toBe(true);
+		expect(made.task.choices?.map((m) => m.id)).toEqual(['i2', 'i3']);
+		return made;
+	}
 
-		classify.mockClear();
-		expect(await task.handleCode(code('drill'))).toBe(false);
-		expect(classify).not.toHaveBeenCalled();
-		expect(toast).toHaveBeenLastCalledWith('Pick an item from the list first', 'warning');
-		expect(task.visitRows).toEqual([]);
-
-		task.closeChoices();
+	it('takes a listed item tag as the pick (M6)', async () => {
+		const { task } = await choosing();
+		expect(await task.handleCode(code('saw'))).toBe('deferred');
+		await task.whenIdle();
 		expect(task.choices).toBeNull();
-		expect(await task.handleCode(code('drill'))).toBe(true);
+		expect(fileUnder).toHaveBeenCalledWith('i2', expect.objectContaining({ id: 'garage' }));
+		expect(signal.mock.calls).toEqual([['moved']]);
+	});
+
+	it('holds other scans until the list closes, then handles them in order (M6)', async () => {
+		const { task } = await choosing();
+		await task.handleCode(code('drill'));
+		await task.handleCode(code('attic'));
+		expect(task.heldCount).toBe(2);
+		expect(fileUnder).not.toHaveBeenCalled();
+
+		task.pick({ itemId: 'i3', name: 'Saw', photoId: null });
+		task.closeChoices();
+		await vi.waitFor(() => expect(task.destination).toMatchObject({ id: 'attic' }));
+		await task.whenIdle();
+		expect(task.heldCount).toBe(0);
+		// The held drill was scanned before the attic code: it goes to the garage.
+		expect(fileUnder.mock.calls.map((c) => [c[0], c[1].id])).toEqual([
+			['i3', 'garage'],
+			['i1', 'garage'],
+		]);
 	});
 
 	it('starts a visit with no choices open', async () => {
@@ -958,5 +979,264 @@ describe('filing without a tag', () => {
 		await task.handleCode(code('shared'));
 		await task.start();
 		expect(task.choices).toBeNull();
+	});
+});
+
+/** A request that never got an answer, as the API client throws it. */
+const offline = () =>
+	Object.assign(new Error('Network error'), { name: 'NetworkError', isTimeout: false });
+
+/** A visit with the garage as its Destination, and a saw and an axe to scan. */
+async function inGarage() {
+	codes.saw = { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null };
+	codes.axe = { kind: 'item', itemId: 'i3', name: 'Axe', photoId: null };
+	const made = makeTask();
+	await made.task.start();
+	await made.task.handleCode(code('garage'));
+	return made;
+}
+const scanIn = async (task: MoveTask, raw: string, outcome?: WriteOutcome) => {
+	if (outcome) outcomes.push(outcome);
+	await task.handleCode(code(raw));
+	await task.whenIdle();
+};
+const failed: WriteOutcome = { kind: 'failed', reason: 'Homebox failed' };
+const already: WriteOutcome = { kind: 'noop', label: 'already here', name: 'Drill', photoId: null };
+
+describe('a failed row and what was filed since (M1)', () => {
+	it('is retired once the item has a newer row, and names its Destination', async () => {
+		const { task } = await inGarage();
+		await task.handleCode(code('attic'));
+		await scanIn(task, 'drill', failed);
+		await task.handleCode(code('garage'));
+		await scanIn(task, 'drill');
+
+		expect(task.visitRows[1]).toMatchObject({
+			status: 'failed',
+			destination: 'Attic',
+			retired: true,
+			canRetry: false,
+		});
+		await task.retry(task.visitRows[1].key);
+		expect(fileUnder).toHaveBeenCalledTimes(2);
+		expect(task.notMovedCount).toBe(0);
+	});
+
+	it('is retired by a scan that finds the item already there', async () => {
+		const { task } = await inGarage();
+		await scanIn(task, 'drill');
+		await task.handleCode(code('attic'));
+		await scanIn(task, 'drill', failed);
+		await task.handleCode(code('garage'));
+		await scanIn(task, 'drill', already);
+
+		expect(task.visitRows.map((r) => [r.status, r.canRetry])).toEqual([
+			['noop', false],
+			['failed', false],
+			['done', false],
+		]);
+	});
+
+	it('stays retired after a reload', async () => {
+		const first = await inGarage();
+		await scanIn(first.task, 'drill', failed);
+		await scanIn(first.task, 'drill');
+		const next = makeTask();
+		await next.task.start();
+		expect(next.task.earlierRows.map((r) => r.canRetry)).toEqual([false, false]);
+		expect(next.task.notFiled.count).toBe(0);
+	});
+});
+
+describe('Undo of this visit and earlier ones (M2, M8)', () => {
+	async function later() {
+		const first = await inGarage();
+		await scanIn(first.task, 'drill');
+		const next = makeTask(first.store);
+		await next.task.start();
+		return next;
+	}
+
+	it('Undo last leaves earlier visits alone and is off at none done', async () => {
+		const { task } = await later();
+		expect(task.canUndoLast).toBe(false);
+		await task.undoLast();
+		expect(mocks.undoState).not.toHaveBeenCalled();
+	});
+
+	it('asks before undoing an earlier row whose item changed since', async () => {
+		const { task } = await later();
+		mocks.undoState.mockRejectedValueOnce(new ApiError(409, 'changed'));
+		await task.undo(task.earlierRows[0].key);
+		expect(task.undoQuestion).toMatchObject({ name: 'Drill' });
+		expect(task.earlierRows[0].undone).toBe(false);
+
+		await task.undoAnyway();
+		expect(mocks.undoState).toHaveBeenLastCalledWith('i1', snapshot, { force: true });
+		expect(task.undoQuestion).toBeNull();
+		expect(task.earlierRows[0].undone).toBe(true);
+	});
+
+	it('can leave it as it is', async () => {
+		const { task } = await later();
+		mocks.undoState.mockRejectedValueOnce(new ApiError(409, 'changed'));
+		await task.undo(task.earlierRows[0].key);
+		task.cancelUndo();
+		expect(task.undoQuestion).toBeNull();
+		expect(mocks.undoState).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('the scan signal (M4)', () => {
+	it.each([
+		['moved', done()],
+		['already', already],
+		['returned', { ...done('returned from Jonas'), highlight: true } as WriteOutcome],
+		['failed', failed],
+	])('is %s once the write settles', async (kind, outcome) => {
+		const { task } = await inGarage();
+		let settle!: (o: WriteOutcome) => void;
+		fileUnder.mockImplementationOnce(() => new Promise((r) => (settle = r)));
+		expect(await task.handleCode(code('drill'))).toBe('deferred');
+		await vi.waitFor(() => expect(settle).toBeDefined());
+		expect(signal).not.toHaveBeenCalled();
+		settle(outcome);
+		await vi.waitFor(() => expect(signal.mock.calls).toEqual([[kind]]));
+	});
+
+	it('is already there too when the row only flashes', async () => {
+		const { task } = await inGarage();
+		await scanIn(task, 'drill');
+		await scanIn(task, 'drill', already);
+		await vi.waitFor(() => expect(signal.mock.calls).toEqual([['moved'], ['already']]));
+	});
+});
+
+describe('a lookup under way or without a connection (M12, M3, M15)', () => {
+	it('shows a Looking up row at once', async () => {
+		const { task } = await inGarage();
+		let found!: (c: MoveCode) => void;
+		classify.mockImplementationOnce(() => new Promise((r) => (found = r)));
+		const handled = task.handleCode(code('000-022'));
+		expect(task.visitRows).toMatchObject([{ status: 'looking', name: '000-022' }]);
+		found(codes.drill);
+		await handled;
+		await task.whenIdle();
+		expect(task.visitRows).toMatchObject([{ status: 'done', name: 'Drill' }]);
+	});
+
+	const lost = () => {
+		throw offline();
+	};
+
+	it('keeps each lost scan as a failed row, through a reload', async () => {
+		const { task } = await inGarage();
+		classify.mockImplementation(async () => lost());
+		for (const c of ['drill', 'saw', 'axe', 'axe']) await task.handleCode(code(c));
+		expect(task.visitRows.map((r) => [r.name, r.status, r.destination])).toEqual([
+			['axe', 'failed', 'Garage'],
+			['saw', 'failed', 'Garage'],
+			['drill', 'failed', 'Garage'],
+		]);
+		expect(task.notFiled).toEqual({ count: 3, offline: true });
+		expect(task.notMovedCount).toBe(3);
+		expect(signal).toHaveBeenLastCalledWith('failed');
+
+		const next = makeTask();
+		await next.task.start();
+		expect(next.task.notFiled).toEqual({ count: 3, offline: true });
+		expect(next.task.earlierRows.every((r) => r.canRetry)).toBe(true);
+	});
+
+	it('Retry looks the code up and files under the Destination of scan time', async () => {
+		const { task } = await inGarage();
+		classify.mockImplementationOnce(async () => lost());
+		await task.handleCode(code('drill'));
+		await task.handleCode(code('attic'));
+		await task.retry(task.visitRows[0].key);
+		expect(fileUnder).toHaveBeenCalledWith('i1', expect.objectContaining({ id: 'garage' }));
+		expect(task.visitRows).toMatchObject([{ name: 'Drill', status: 'done' }]);
+		expect(task.notFiled.count).toBe(0);
+	});
+
+	it('Retry all files them oldest first, and a location among them takes the later ones', async () => {
+		const { task } = await inGarage();
+		classify.mockImplementation(async () => lost());
+		for (const c of ['drill', 'attic', 'saw']) await task.handleCode(code(c));
+		classify.mockImplementation(async (c: { raw: string }) => codes[c.raw]);
+
+		await task.retryAll();
+		expect(fileUnder.mock.calls.map((c) => [c[0], c[1].id])).toEqual([
+			['i1', 'garage'],
+			['i2', 'attic'],
+		]);
+		expect(task.destination).toMatchObject({ id: 'attic' });
+		expect(task.visitRows.map((r) => r.status)).toEqual(['done', 'done']);
+	});
+
+	it('Retry all redoes failed writes too', async () => {
+		const { task } = await inGarage();
+		await scanIn(task, 'drill', failed);
+		await scanIn(task, 'saw', failed);
+		await task.retryAll();
+		expect(task.visitRows.map((r) => r.status)).toEqual(['done', 'done']);
+	});
+
+	it('a location that cannot be read without a connection is kept too', async () => {
+		const { task } = await inGarage();
+		describeFails = offline();
+		await task.handleCode(code('attic'));
+		expect(task.visitRows).toMatchObject([{ status: 'failed', name: 'attic' }]);
+	});
+});
+
+describe('Done with rows that failed (M7) and counting things (M17)', () => {
+	it('says how many were not moved', async () => {
+		const { task } = await inGarage();
+		await scanIn(task, 'drill');
+		await scanIn(task, 'saw', failed);
+		toast.mockClear();
+		await task.finish();
+		expect(toast.mock.calls).toEqual([['1 moved to Garage · 1 not moved', 'warning']]);
+	});
+
+	it('counts an item filed twice as one thing done', async () => {
+		const { task } = await inGarage();
+		await scanIn(task, 'drill');
+		await task.handleCode(code('attic'));
+		await scanIn(task, 'drill');
+		expect(task.doneCount).toBe(1);
+	});
+});
+
+describe('coming back within the hour (M21)', () => {
+	async function back(minutes = 40) {
+		await inGarage();
+		clock += minutes * 60_000;
+		const next = makeTask();
+		await next.task.start();
+		return next;
+	}
+
+	it('says where it is still moving to until answered', async () => {
+		const { task } = await back();
+		expect(task.resumed).toEqual({ name: 'Garage', minutesAgo: 40 });
+		await task.keepDestination();
+		expect(task.resumed).toBeNull();
+		expect(task.destination).toMatchObject({ id: 'garage' });
+	});
+
+	it('Clear drops it', async () => {
+		const { task, store } = await back();
+		await task.clearDestination();
+		expect(task.resumed).toBeNull();
+		expect(store.destination).toBeNull();
+	});
+
+	it('a scan before the answer files as if Keep was tapped', async () => {
+		const { task } = await back();
+		await scanIn(task, 'drill');
+		expect(task.resumed).toBeNull();
+		expect(fileUnder).toHaveBeenCalledWith('i1', expect.objectContaining({ id: 'garage' }));
 	});
 });

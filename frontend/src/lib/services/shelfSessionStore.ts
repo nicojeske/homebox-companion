@@ -12,6 +12,7 @@
 import { deleteDB, openDB, type IDBPDatabase } from 'idb';
 import type { FormSnapshot } from '$lib/workflows/quickAddForm.svelte';
 import type { EditState } from '$lib/photos/cropRotate';
+import type { ThumbBox } from '$lib/shelf/thumbBox';
 import type { ThisIsItLine } from '$lib/workflows/quickAddThisIsIt.svelte';
 import { createLogger } from '$lib/utils/logger';
 
@@ -77,6 +78,8 @@ export interface ShelfCardRecord {
 	 * tile's cards all point at its one photo): a card never deletes them, removing the tile does.
 	 */
 	photoIds: string[];
+	/** Where the AI saw this card's thing on a several-things photo: only the thumbnail is cut. */
+	thumbBox?: ThumbBox;
 	/** The AI's custom field values (display name to text), carried to Submit all (#171). */
 	customFields?: Record<string, string>;
 	/**
@@ -149,7 +152,12 @@ export interface ShelfSessionRecord {
 	cards: ShelfCardRecord[];
 	leftOut: ShelfLeftOutRecord[];
 	/** The marked tile (Capture) and card (Review): the next scan goes there. */
-	marks: { tile: string | null; card: string | null; chosen?: string | null };
+	marks: {
+		tile: string | null;
+		card: string | null;
+		chosen?: string | null;
+		tagged?: string | null;
+	};
 	createdAt: number;
 	updatedAt: number;
 }

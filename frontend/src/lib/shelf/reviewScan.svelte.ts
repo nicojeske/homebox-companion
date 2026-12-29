@@ -3,8 +3,9 @@
  * the task table says. The target is the marked card ("Next scan goes here", `cardMark.ts`):
  *
  * - **Location code**: sets the card's location (toast with Undo).
- * - **Spare asset tag**: sets the card's number and moves the mark to the next untagged card. A
- *   marked card that has a tag keeps it (change it in the card's form).
+ * - **Spare asset tag**: sets the card's number (toast with Undo, camera or not). The mark stays,
+ *   so a barcode or location right after goes to the same card; the next tag moves on to the next
+ *   untagged card (#213). A card chosen by hand that has a tag keeps it (change it in the form).
  * - **Tag held by an item**: blocked (`notice`: Open that item, Move tag here; the old holder
  *   changes on Submit all). **Held by another card, or a tile that waits on Review**: "Already
  *   on card 4 · Move here".
@@ -30,7 +31,7 @@ import type { ShelfCodeLookups } from '$lib/scan/shelfCode';
 import type { ShelfCardRecord, ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
 import type { ScannedCode } from '$lib/utils/scanCode';
-import { advanceMark, cardNumber, markedCardId } from './cardMark';
+import { cardNumber, markCard, markedCardId, tagCardId, tagLanded } from './cardMark';
 import { clearNumber, isAdded, placeOf, rememberNumber } from './numbers';
 import { ShelfScanDispatch, type ShelfScanNotice } from './scanDispatch.svelte';
 
@@ -57,7 +58,12 @@ export interface ReviewScanDeps {
 	busy(cardId: string): boolean;
 }
 
-type Saved = { cardId: string; form: ShelfCardRecord['form']; mark: string | null };
+type Saved = {
+	cardId: string;
+	form: ShelfCardRecord['form'];
+	mark: string | null;
+	tagged: string | null;
+};
 
 export class ReviewScan {
 	readonly #dispatch: ShelfScanDispatch;
@@ -68,7 +74,8 @@ export class ReviewScan {
 		this.#dispatch = new ShelfScanDispatch({
 			lookups: deps.lookups,
 			record: () => deps.record(),
-			markedId: () => this.#markedId(),
+			markedId: () => this.#tagId(),
+			alsoOwn: () => this.#markedId(),
 			location: (id) => this.#location(id),
 			barcode: (gtin) => this.#barcode(gtin),
 			number: (assetId, from) => this.#number(assetId, from),
@@ -103,7 +110,7 @@ export class ReviewScan {
 
 	#moveHere(notice: Extract<ReviewNotice, { kind: 'heldInSession' }>): void {
 		const record = this.deps.record();
-		const marked = this.#needMarked();
+		const marked = this.#needMarked(this.#tagId());
 		if (!record || !marked || this.#keepsTag(marked) || this.#isBusy(notice.holderId)) return;
 		const saved = this.#save(marked);
 		const giveBack = rememberNumber(record, notice.holderId);
@@ -116,12 +123,11 @@ export class ReviewScan {
 			form.set('assetTag', notice.assetId, 'scan');
 			form.setMoveFrom(moveFrom);
 		});
-		this.deps.update((r) => advanceMark(r, marked));
+		this.deps.update((r) => tagLanded(r, marked));
 		this.deps.notify(
 			`${notice.assetId} moved from ${from} to card ${this.#position(marked)}`,
 			() => {
-				this.#restore(saved);
-				this.deps.update(giveBack);
+				if (this.#untag(saved, notice.assetId)) this.deps.update(giveBack);
 			}
 		);
 	}
@@ -135,6 +141,12 @@ export class ReviewScan {
 		return record ? markedCardId(record) : null;
 	}
 
+	/** Where the next spare tag goes: past the card that just got one. */
+	#tagId(): string | null {
+		const record = this.deps.record();
+		return record ? tagCardId(record) : null;
+	}
+
 	#position(cardId: string): number {
 		return this.#cards().findIndex((c) => c.id === cardId) + 1;
 	}
@@ -146,22 +158,46 @@ export class ReviewScan {
 			cardId,
 			form: structuredClone($state.snapshot(card?.form)) as ShelfCardRecord['form'],
 			mark: this.deps.record()?.marks.card ?? null,
+			tagged: this.deps.record()?.marks.tagged ?? null,
 		};
 	}
 
 	#restore({ cardId, form, mark }: Saved): void {
-		if (this.#isBusy(cardId)) return;
-		const record = this.deps.record();
-		if (record && isAdded(record, cardId)) {
-			this.deps.warn(`Card ${this.#position(cardId)} is added: change it on the item`);
-			return;
-		}
+		if (this.#isFixed(cardId)) return;
 		this.#runs[cardId] = (this.#runs[cardId] ?? 0) + 1;
 		this.deps.update((r) => {
 			const card = r.cards.find((c) => c.id === cardId);
 			if (card) card.form = structuredClone(form);
 			r.marks.card = mark;
 		});
+	}
+
+	/**
+	 * A tag's Undo: only the tag goes (a barcode or edit made since stays) and the card is marked
+	 * again. False when the card can't change any more.
+	 */
+	#untag({ cardId, form: before, tagged }: Saved, assetId: string): boolean {
+		if (this.#isFixed(cardId)) return false;
+		this.#edit(cardId, (form) => {
+			if (form.field('assetTag').value.trim() !== assetId) return;
+			const was = before.fields.assetTag;
+			form.set('assetTag', was?.value ?? '', was?.source ?? null);
+			form.setMoveFrom(before.moveFrom ?? null);
+		});
+		this.deps.update((r) => {
+			r.marks.tagged = tagged;
+			markCard(r, cardId);
+		});
+		return true;
+	}
+
+	/** The card is added or being added: true, with a toast. */
+	#isFixed(cardId: string): boolean {
+		if (this.#isBusy(cardId)) return true;
+		const record = this.deps.record();
+		if (!record || !isAdded(record, cardId)) return false;
+		this.deps.warn(`Card ${this.#position(cardId)} is added: change it on the item`);
+		return true;
 	}
 
 	/** Submit all is writing the card: true, with a toast. */
@@ -192,8 +228,7 @@ export class ReviewScan {
 	}
 
 	/** The marked card, or a toast and a failed scan when there is none. */
-	#needMarked(): string | null {
-		const marked = this.#markedId();
+	#needMarked(marked = this.#markedId()): string | null {
 		if (!marked) {
 			const why = this.#cards().length ? 'every card is added' : 'the list has no cards';
 			this.deps.warn(`Nothing to scan onto: ${why}`);
@@ -218,25 +253,28 @@ export class ReviewScan {
 	}
 
 	#number(assetId: string, from: HolderRef | null = null): TaskOutcome {
-		const id = this.#needMarked();
-		if (!id) return false;
-		const card = this.#cards().find((c) => c.id === id);
-		const already = !!card && cardNumber(card) === assetId;
-		if (!already && this.#keepsTag(id)) return false;
-		const done: ScanResult = {
+		const said = (cardId: string): ScanResult => ({
 			tone: 'ok',
-			text: `Tag ${assetId} set on card ${this.#position(id)}`,
-		};
-		if (already) {
-			this.deps.show(done);
+			text: `Tag ${assetId} set on card ${this.#position(cardId)}`,
+		});
+		// The marked card's own tag read again (a double read): a quiet yes.
+		const marked = this.#markedId();
+		const own = this.#cards().find((c) => c.id === marked);
+		if (own && cardNumber(own) === assetId) {
+			if (this.#isBusy(own.id)) return false;
+			this.deps.show(said(own.id));
 			return true;
 		}
+		const id = this.#needMarked(this.#tagId());
+		if (!id || this.#keepsTag(id)) return false;
+		const saved = this.#save(id);
 		this.#edit(id, (form) => {
 			form.set('assetTag', assetId, 'scan');
 			form.setMoveFrom(from);
 		});
-		this.deps.update((r) => advanceMark(r, id));
-		this.deps.show(done);
+		this.deps.update((r) => tagLanded(r, id));
+		this.deps.show(said(id));
+		this.deps.notify(said(id).text, () => void this.#untag(saved, assetId));
 		return true;
 	}
 

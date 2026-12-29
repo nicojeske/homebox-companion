@@ -1,4 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
+
+const bulk = vi.hoisted(() => ({
+	moveNow: vi.fn(async (_spec: unknown, _targets: { id: string }[]) => {}),
+	propose: vi.fn(),
+	parents: {} as Record<string, string>,
+}));
+vi.mock('$lib/services/bulkRunner.svelte', () => ({
+	bulkRunner: { running: false, moveNow: bulk.moveNow, propose: bulk.propose },
+}));
+vi.mock('$lib/services/bulkActions', async (orig) => ({
+	...(await orig<typeof import('$lib/services/bulkActions')>()),
+	readTarget: async (id: string) => ({
+		state: { status: 'home' },
+		parentId: bulk.parents[id] ?? 'l',
+	}),
+}));
 import type { PrintTarget } from './bulkPrintTags.svelte';
 import { ShelfDone, type ReadItem } from './shelfDone.svelte';
 
@@ -118,5 +134,23 @@ describe('ShelfDone', () => {
 		await t.done.load(summary);
 		expect(t.done.unread).toBe(false);
 		expect(t.done.untagged(summary)).toHaveLength(1);
+	});
+});
+
+describe('Move all to…', () => {
+	it('moves the added items and the updated ones that are on this shelf', async () => {
+		const { done, server } = setup();
+		server.u.parent = { id: 'elsewhere' };
+		await done.load(summary);
+		expect(done.movable(summary).map((i) => i.id)).toEqual(['a', 'b']);
+		server.u.parent = { id: 'l' };
+		await done.load(summary);
+
+		await done.moveAll(summary, { id: 'attic', name: 'Attic' });
+
+		expect(bulk.moveNow).toHaveBeenCalledOnce();
+		const [spec, targets] = bulk.moveNow.mock.calls[0]!;
+		expect(spec).toMatchObject({ name: 'Move to Attic' });
+		expect(targets.map((t) => t.id)).toEqual(['a', 'b', 'u']);
 	});
 });

@@ -394,6 +394,7 @@ The core object.
   - a one-line Label sub-line (the path) that truncates;
   - the call number on the right.
 - On the item page, the details drawer uses the same shell for key and value rows (a 110px label column and 46px rows).
+- An item with things inside lists them on its page under an "Inside" section tab with their count: photo, name and quantity pill, each row opening that item. Gone ones are left out.
 
 ### Item photos
 The real-photo rule. A photo is the owner's own picture of the thing, so it is shown as taken.
@@ -425,7 +426,7 @@ The real-photo rule. A photo is the owner's own picture of the thing, so it is s
 - **Filed cards:** each scanned item becomes a card-stock card filed behind the divider. It overlaps the one before by 2px and shows the photo, typed name, a sub-line ("origin → destination", "to Garage" without a known origin, "Already in Garage" when nothing was written) and a line Undo button. A scan being looked up is a card with a spinner; a failed one names its destination with Retry until the item has a newer card. Its item scanned again, the card flashes instead of a second one being filed. An undone card drops to 45% opacity with its name struck through.
 
 ### Selection
-For bulk actions in item lists (drawer lists, the location page's photo grid, Cleanup's lists). A ticked entry gets the brass wash, the same as a selected row.
+For bulk actions in item lists (drawer lists, the location page's photo grid, Cleanup's lists). A ticked entry gets the brass wash, the same as a selected row. With nothing ticked the bar's actions are dimmed (only × works), and a run that leaves nothing unresolved ends select mode.
 - **Phone check:** in select mode each entry shows a round 22px check at its left edge with a 1.5px Card Edge ring. Ticked, it fills brass with an oak check mark. In the photo grid it sits in the cell's top-left corner on a 60% oak disc.
 - **Phone selection bar:** while select mode is on, it takes the place of the bottom tabs. It has a brass wash fill, a 2px brass top border, at least 56px tall, and holds, in order: × (leave select mode), the count in Libre Franklin 800 at 16px ("12 selected"), then icon-over-label buttons in brass (Move, Lend, Gone, Print) and a ⋯ button that opens a sheet with the rest (Returned, Not gone after all, Add tag, Remove tag, and Delete in Late Red at the foot). **Select all** is a text button on the list's section header.
 - **Desk checkbox:** a 16px checkbox column first in the list, with brass as its accent colour. The header cell holds Select all. Clicking the row itself still opens the detail pane, and shift-click on a checkbox ticks the range.

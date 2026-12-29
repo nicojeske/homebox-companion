@@ -40,6 +40,23 @@ describe('PhoneSelectionBar', () => {
 	});
 });
 
+describe('With nothing ticked (M19)', () => {
+	it('the phone bar offers only ×', () => {
+		render(PhoneSelectionBar, { count: 0, onleave: () => {} });
+		for (const name of ['Move', 'Lend', 'Gone', 'Print', 'More']) {
+			expect(screen.getByRole('button', { name })).toBeDisabled();
+		}
+		expect(screen.getByRole('button', { name: 'Leave select mode' })).toBeEnabled();
+	});
+
+	it('the desk bar offers only Clear', () => {
+		render(DeskSelectionBar, { count: 0, onclear: () => {} });
+		for (const name of ['Move', 'Lend', 'Gone', 'Delete']) {
+			expect(screen.getByRole('button', { name })).toBeDisabled();
+		}
+	});
+});
+
 describe('DeskSelectionBar', () => {
 	it('keeps a long dismiss label short on the bar and whole in its name (the bar stays two rows)', () => {
 		render(DeskSelectionBar, {

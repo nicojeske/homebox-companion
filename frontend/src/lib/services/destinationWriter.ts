@@ -17,8 +17,11 @@ export type { WriteOutcome };
 
 /** Where an item is filed. `returned` and `notGone` are the bulk Returned / Not gone after all actions. */
 export type Destination =
-	/** `path`: the names above `name`, top level first, for the Move task's divider. */
-	| { kind: 'location'; id: string; name: string; path?: string[] }
+	/**
+	 * `path`: the names above `name`, top level first, for the Move task's divider. `container`: an
+	 * item things go inside, not a location (the move is the same; the Move task only).
+	 */
+	| { kind: 'location'; id: string; name: string; path?: string[]; container?: boolean }
 	| { kind: 'lend'; borrower: string; dueBack?: string | null }
 	/** `input`: the whole Gone sheet (date, buyer, recipient, note), filled once for a bulk Gone. */
 	| { kind: 'gone'; reason: GoneReason; input?: GoneInput }

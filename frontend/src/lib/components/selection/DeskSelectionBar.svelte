@@ -26,7 +26,7 @@
 
 	/** How many action buttons share the count's row in the list column. */
 	const FIRST_ROW = 4;
-	const BUTTON = `inline-flex min-h-8 items-center rounded-control px-xs text-caption font-bold ${FOCUS_RING}`;
+	const BUTTON = `inline-flex min-h-8 items-center rounded-control px-xs text-caption font-bold disabled:opacity-40 ${FOCUS_RING}`;
 </script>
 
 <div
@@ -40,6 +40,7 @@
 		<button
 			type="button"
 			class="{BUTTON} border border-brass-ink text-brass-ink {i >= FIRST_ROW ? 'order-1' : ''}"
+			disabled={count === 0}
 			onclick={() => onaction?.(id)}
 		>
 			{actionLabel(id, 'desk')}
@@ -51,13 +52,19 @@
 			class="{BUTTON} order-1 border border-brass-ink text-brass-ink"
 			aria-label={dismissLabel}
 			title={dismissLabel}
+			disabled={count === 0}
 			onclick={() => onaction?.('dismiss')}
 		>
 			{dismissLabel.split(' · ')[0]}
 		</button>
 	{/if}
 	<span class="flex-1"></span>
-	<button type="button" class="{BUTTON} text-late-red" onclick={() => onaction?.('delete')}>
+	<button
+		type="button"
+		class="{BUTTON} text-late-red"
+		disabled={count === 0}
+		onclick={() => onaction?.('delete')}
+	>
 		Delete
 	</button>
 	<button

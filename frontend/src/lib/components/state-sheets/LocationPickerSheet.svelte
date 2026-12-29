@@ -67,6 +67,8 @@
 		ontoplevel?: () => Promise<boolean>;
 		/** Rendered above the body (the Move task's Location / Lend to / Gone tabs). */
 		tabs?: Snippet;
+		/** Rendered under the locations while something is typed (the Move task finds items too). */
+		matches?: Snippet<[string]>;
 		/** Replaces the picker body while set (another tab's form); the sheet and its scan task stay. */
 		alternate?: Snippet;
 	}
@@ -86,6 +88,7 @@
 		excludeCatchAll = false,
 		ontoplevel,
 		tabs,
+		matches,
 		alternate,
 	}: Props = $props();
 
@@ -128,7 +131,9 @@
 
 	function startCreate(): void {
 		newName = query.trim();
-		insideId = null;
+		// Inside the selected location, unless the picker leaves that one out.
+		const offered = pickerRows(locationStore.flatList, '', currentId, excludeId, flagged);
+		insideId = offered.some((row) => row.id === currentId) ? currentId : null;
 		creating = true;
 	}
 
@@ -320,6 +325,9 @@
 						{@render placeRow(row, !query.trim())}
 					{/each}
 				</ul>
+			{/if}
+			{#if matches && query.trim()}
+				{@render matches(query)}
 			{/if}
 			{#if canCreate}
 				<button

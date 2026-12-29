@@ -84,7 +84,8 @@ export class BulkActions<T extends { id: string }> {
 	}
 
 	/**
-	 * Propose the action to the runner; the failed and not done items stay selected. A move to a
+	 * Propose the action to the runner; the failed and not done items stay selected, and with none
+	 * of them select mode ends. A move to a
 	 * location with nothing unusual does not wait for the confirm sheet.
 	 */
 	propose = async (spec: BulkActionSpec): Promise<void> => {
@@ -96,23 +97,19 @@ export class BulkActions<T extends { id: string }> {
 			const targets = this.targets.map((t) => (picked.includes(t.id) ? t : { ...t, unread: true }));
 			if (targets.length === 0 || bulkRunner.running) return;
 			const gate = moveGate(id, targets);
-			if (gate === 'start') return bulkRunner.moveNow(spec, targets, this.#moved);
+			if (gate === 'start') return bulkRunner.moveNow(spec, targets, this.#settled);
 			if (gate === 'nothing') {
 				showToast(alreadyIn(targets.length, name), 'info');
-				return this.#moved([]);
+				return this.#settled([]);
 			}
 		}
 		bulkRunner.propose(spec, this.targets, this.#settled);
 	};
 
+	/** A run is over: nothing left to act on ends select mode. */
 	#settled = (unresolved: string[]): void => {
 		this.selection.retain(unresolved);
 		this.options.onsettled?.();
-	};
-
-	/** After a move without sheets: nothing left to act on ends select mode. */
-	#moved = (unresolved: string[]): void => {
-		this.#settled(unresolved);
 		if (unresolved.length === 0) this.selection.leave();
 	};
 
@@ -136,6 +133,7 @@ export class BulkActions<T extends { id: string }> {
 			(printed) => {
 				this.selection.retain(this.selection.ids.filter((x) => !printed.includes(x)));
 				this.options.onsettled?.();
+				if (this.selection.count === 0) this.selection.leave();
 			},
 			count
 		);

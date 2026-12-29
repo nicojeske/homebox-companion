@@ -171,7 +171,7 @@ Scanning items one after another (or picking them by name) so each goes to the s
 _Avoid_: Relocate, move mode
 
 **Destination**:
-Where a **Move task** or a **Bulk action** sends items: a location, lent to a **Borrower**, or **Gone** for a given reason. A **Move task**'s ends with Done; left any other way, only a location is kept, for an hour from when it was set, and coming back within it asks Keep or Clear. A detour to an item, location, product barcode or tag page does not leave the visit.
+Where a **Move task** or a **Bulk action** sends items: a location, lent to a **Borrower**, or **Gone** for a given reason. For a **Move task** it can also be inside an item (a toolbox), except the item itself, one inside it or a **Gone** one. A **Move task**'s ends with Done; left any other way, only a location is kept, for an hour from when it was set, and coming back within it asks Keep or Clear. A detour to an item, location, product barcode or tag page does not leave the visit.
 _Avoid_: Target, bin
 
 **Bulk action**:

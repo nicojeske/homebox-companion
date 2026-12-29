@@ -34,3 +34,12 @@ describe('the divider text of a Destination', () => {
 		expect(shortDate('2027-01-09')).toBe('9 Jan');
 	});
 });
+
+describe('an item as the Destination (#213 M14)', () => {
+	const box = { kind: 'location', container: true, id: 't', name: 'Red Toolbox' } as const;
+
+	it('reads "Inside …" after where it is, and names it alone in the log', () => {
+		expect(destinationText({ ...box, path: ['Shelf'] }).title).toBe('Shelf › Inside Red Toolbox');
+		expect(destinationShort(box)).toBe('Red Toolbox');
+	});
+});

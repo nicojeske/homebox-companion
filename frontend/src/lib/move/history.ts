@@ -14,11 +14,11 @@ export interface RecentLocation {
 
 const RECENT_MAX = 6;
 
-/** The locations of the log's (newest first) moves, each once. Lend and Gone are not places. */
+/** The locations of the log's (newest first) moves, each once. Lend, Gone and items are not places. */
 export function recentLocations(log: UndoEntry[], without: string[]): RecentLocation[] {
 	const found: RecentLocation[] = [];
 	for (const { under, status = 'done', undone } of log) {
-		if (under?.kind !== 'location' || status !== 'done' || undone) continue;
+		if (under?.kind !== 'location' || under.container || status !== 'done' || undone) continue;
 		if (without.includes(under.id) || found.some((l) => l.id === under.id)) continue;
 		found.push({ id: under.id, name: under.name, path: under.path ?? [] });
 		if (found.length === RECENT_MAX) break;

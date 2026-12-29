@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from homebox_companion.core.persistent_settings import CustomFieldDefinition
     from homebox_companion.mcp.executor import ToolExecutor
 
+from homebox_companion.ai.product_title import tidy_product_title
 from homebox_companion.core.config import Settings
 from homebox_companion.core.exceptions import LLMNotConfiguredError
 from homebox_companion.core.field_preferences import FieldPreferences, load_field_preferences
@@ -35,7 +36,7 @@ from homebox_companion.search.embedding_model import default_model_dir
 from homebox_companion.search.indexes import SearchIndexes
 from homebox_companion.search.snapshot import SNAPSHOT_DIR
 from server.services.asset_id_reader import AssetIdReader
-from server.services.barcode_lookup import BARCODE_LOOKUP_CACHE_FILE, BarcodeLookup
+from server.services.barcode_lookup import BARCODE_LOOKUP_CACHE_FILE, BarcodeLookup, Product
 from server.services.borrowers import BORROWERS_FILE, Borrowers
 from server.services.catch_all import CATCH_ALL_FILE, CatchAllLocations
 from server.services.cleanup import Cleanup
@@ -384,7 +385,19 @@ def get_barcode_lookup() -> BarcodeLookup:
 
     Can be overridden in tests using app.dependency_overrides[get_barcode_lookup].
     """
-    return BarcodeLookup(DATA_DIR / BARCODE_LOOKUP_CACHE_FILE)
+    return BarcodeLookup(DATA_DIR / BARCODE_LOOKUP_CACHE_FILE, tidy=_tidy_lookup_title)
+
+
+async def _tidy_lookup_title(product: Product) -> str:
+    """A looked-up product title as the AI would name the item, with the person's preferences."""
+    preferences = load_field_preferences()
+    language = preferences.output_language
+    return await tidy_product_title(
+        product.title,
+        brand=product.brand,
+        customizations=preferences.get_effective_customizations(),
+        output_language=None if language.lower() == "english" else language,
+    )
 
 
 @lru_cache(maxsize=1)

@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
 
+from homebox_companion.core.messages import short_name
+
 if TYPE_CHECKING:
     from homebox_companion import HomeboxClient
     from homebox_companion.search import SearchIndex
@@ -53,7 +55,7 @@ async def update_tag(
             None,
         )
         if taken is not None:
-            raise HTTPException(status_code=409, detail=f"There is already a Tag called {taken['name']}")
+            raise HTTPException(status_code=409, detail=f"There is already a Tag called {short_name(taken['name'])}")
     current = await client.get_tag(token, tag_id)
     return await client.update_tag(
         token,

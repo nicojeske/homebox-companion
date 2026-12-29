@@ -15,9 +15,11 @@ from fastapi import HTTPException
 from loguru import logger
 
 from homebox_companion import HomeboxAuthError, HomeboxClient
+from homebox_companion.core.messages import plain_reason, short_name
 from homebox_companion.homebox import ItemCreate
 from server.schemas.item_state import DraftValues
 from server.schemas.items import ItemUpdateRequest
+from server.schemas.limits import CUSTOM_FIELD_MAX_BYTES, clip_bytes
 from server.schemas.quick_add import MovedFrom, QuickAddRequest, QuickAddResponse
 from server.services.asset_id_reader import AssetIdReader
 from server.services.asset_id_refusal import ZONE_MESSAGE, check_asset_id
@@ -46,9 +48,7 @@ async def _holder_to_move_from(
         raise HTTPException(status_code=422, detail=ZONE_MESSAGE)
     holder = await reader.holder(token, number)
     if holder is None or holder.id != request.move_tag_from:
-        raise HTTPException(
-            status_code=409, detail=f"{request.move_tag_from} does not hold {request.asset_id} any more"
-        )
+        raise HTTPException(status_code=409, detail=f"The tag {request.asset_id} has moved since: scan it again")
     old = await get_entity_or_404(client, token, holder.id, "The current holder")
     return old, MovedFrom(id=holder.id, name=holder.name, isLocation=holder.is_location)
 
@@ -60,7 +60,12 @@ def _changes(request: QuickAddRequest, tag_ids: list[str]) -> ItemUpdateRequest:
         include={"asset_id", *DraftValues.model_fields},
     )
     barcode = normalized_or_422(request.barcode) if request.barcode else None
-    fields = {name: value for name, value in request.custom_fields.items() if value.strip()}
+    # The AI's values: nobody can shorten them on screen, so they are cut to what Homebox takes.
+    fields = {
+        name: clip_bytes(value, CUSTOM_FIELD_MAX_BYTES)
+        for name, value in request.custom_fields.items()
+        if value.strip()
+    }
     if barcode:
         fields[BARCODE_FIELD] = barcode
     return ItemUpdateRequest.model_validate({**given, "tagIds": tag_ids, **({"fields": fields} if fields else {})})
@@ -115,7 +120,9 @@ async def save_quick_add(
         await _roll_back(client, token, created_id, old, old_number)
         if isinstance(error, HomeboxAuthError | HTTPException):
             raise
+        reason = plain_reason(error).rstrip(".")
         raise HTTPException(
-            status_code=502, detail=f"Could not save '{request.name}': {error}. Nothing was saved."
+            status_code=502,
+            detail=f"Could not save '{short_name(request.name)}': {reason}. Nothing was saved.",
         ) from error
     return QuickAddResponse(item=item, movedFrom=moving[1] if moving else None)

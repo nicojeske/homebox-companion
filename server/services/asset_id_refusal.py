@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass
 
+from homebox_companion.core.messages import short_name
 from server.services.asset_id_reader import AssetIdHolder, AssetIdReader
 from server.services.asset_ids import AUTOMATIC_ZONE_START, asset_id_number, format_asset_id
 
@@ -51,7 +52,7 @@ async def check_asset_id(
         kind = "location" if holder.is_location else "item"
         return AssetIdRefusal(
             code="held",
-            message=f"Asset ID {format_asset_id(number)} is already on {kind} '{holder.name}'",
+            message=f"Asset ID {format_asset_id(number)} is already on {kind} '{short_name(holder.name)}'",
             holder=holder,
         )
     return None
@@ -83,5 +84,5 @@ async def restore_refusal(
     for holder in await reader.holders_of(token, previous, exclude_id=item_id):
         if holder.id not in shared_before:
             kind = "location" if holder.is_location else "item"
-            return f"Asset ID {format_asset_id(previous)} is already on {kind} '{holder.name}'"
+            return f"Asset ID {format_asset_id(previous)} is already on {kind} '{short_name(holder.name)}'"
     return None

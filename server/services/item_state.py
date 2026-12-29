@@ -148,9 +148,10 @@ class NotGone:
 
 @dataclass(frozen=True)
 class Move:
-    """Move the item to a location. The destination always wins: a lent item's loan ends, a gone
-    item comes back. ``location_name`` is filled in by ``change_item_state`` (it looks the
-    destination up: 404 when missing, 422 when it is not a location)."""
+    """Move the item to a location, or into a container item (Homebox lets an item's parent be an
+    item). The destination always wins: a lent item's loan ends, a gone item comes back.
+    ``location_name`` is filled in by ``change_item_state`` (it looks the destination up: 404 when
+    missing; 422 for the item itself, an item inside it or a gone item)."""
 
     location_id: str
     location_name: str = ""
@@ -633,14 +634,45 @@ def _values_of(item: dict[str, Any], write: StateWrite) -> tuple[dict[str, Any],
     return _values_of_write(_current(item, write))
 
 
+async def _is_inside(client: HomeboxClient, token: str, entity_id: str, item_id: str) -> bool:
+    """``entity_id`` sits in ``item_id``, at any depth. Read from Homebox, never the search index."""
+    path = await client.get_item_path(token, entity_id)
+    return any(segment.get("id") == item_id for segment in path)
+
+
+async def _check_container(
+    client: HomeboxClient, token: str, item: dict[str, Any], item_id: str, container: dict[str, Any]
+) -> None:
+    """422 unless ``item`` can go into the item ``container``: Homebox itself refuses no cycle."""
+    if container.get("id") == item_id:
+        raise HTTPException(status_code=422, detail=f"{_name(item)} can't go inside itself")
+    inside = container.get("name") or "That item"
+    if container.get("archived"):
+        raise HTTPException(status_code=422, detail=f"{inside} is gone, so nothing can go inside it")
+    if await _is_inside(client, token, container["id"], item_id):
+        raise HTTPException(status_code=422, detail=f"{inside} is inside {_name(item)} already")
+
+
 async def _with_destination[C: Move | MoveGone | Relocate | FromDraft](
-    client: HomeboxClient, token: str, change: C, location_id: str
+    client: HomeboxClient, token: str, item: dict[str, Any], item_id: str, change: C, location_id: str
 ) -> C:
-    """``change`` with the destination's name, read from Homebox (404 when it is missing, 422 for an item)."""
+    """``change`` with the destination's name, read from Homebox (404 when it is missing). Only
+    ``Move`` (and a ``Relocate`` that says ``container``) takes an item as the destination."""
     destination = await get_entity_or_404(client, token, location_id, "Location")
-    if not is_location(destination) and not getattr(change, "container", False):
-        raise HTTPException(status_code=422, detail="That is not a location")
+    if not is_location(destination):
+        if isinstance(change, Move):
+            await _check_container(client, token, item, item_id, destination)
+        elif not getattr(change, "container", False):
+            raise HTTPException(status_code=422, detail="That is not a location")
     return replace(change, location_name=destination.get("name") or "")
+
+
+async def _check_undo_parent(client: HomeboxClient, token: str, item: dict[str, Any], item_id: str, undo: Undo) -> None:
+    """409 when putting the item back where it was would now put it inside itself (its old
+    container has been moved into it since)."""
+    before = undo.snapshot.before.entity.get("parentId")
+    if before and before != parent_ref(item).get("id") and await _is_inside(client, token, before, item_id):
+        raise HTTPException(status_code=409, detail=f"That place is inside {_name(item)} now; nothing was undone")
 
 
 async def change_item_state(
@@ -658,7 +690,9 @@ async def _change_and_read(
     """``change_item_state``, with the item as it was read before the write."""
     item = await get_entity_or_404(client, token, item_id)
     if isinstance(change, Move | MoveGone | Relocate | FromDraft) and change.location_id:
-        change = await _with_destination(client, token, change, change.location_id)
+        change = await _with_destination(client, token, item, item_id, change, change.location_id)
+    if isinstance(change, Undo):
+        await _check_undo_parent(client, token, item, item_id, change)
     write, message = _plan(item, change, today)
     before = _current(item, write)
     payload = entity_update_payload(item)

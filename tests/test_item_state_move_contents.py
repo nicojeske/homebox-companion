@@ -85,3 +85,23 @@ async def test_a_container_inside_itself_is_counted_once() -> None:
     http = await _http(homebox)
 
     assert _inside(http, "toolbox") == 4
+
+
+@pytest.mark.asyncio
+async def test_the_item_page_lists_what_is_directly_inside_by_name() -> None:
+    from server.api import items
+    from server.dependencies import get_client, get_search_index, get_token
+
+    homebox = _toolbox_homebox()
+    index = SearchIndex("group-1")
+    await index.refresh(homebox, "token")
+    app = FastAPI()
+    app.include_router(items.router)
+    app.dependency_overrides[get_client] = lambda: homebox
+    app.dependency_overrides[get_token] = lambda: "token"
+    app.dependency_overrides[get_search_index] = lambda: index
+
+    body = TestClient(app).get("/items/toolbox/contents").json()
+
+    assert [(item["id"], item["name"]) for item in body["items"]] == [("case", "Bit case"), ("hammer", "Hammer")]
+    assert body["complete"] is True

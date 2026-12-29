@@ -135,6 +135,23 @@ class ItemPathSegment(BaseModel):
     name: str
 
 
+class ItemContent(BaseModel):
+    """One item directly inside a container item."""
+
+    id: str
+    name: str
+    quantity: int
+    thumbnailId: str | None = None
+
+
+class ItemContentsResponse(BaseModel):
+    """What is inside an item, by name (`GET /api/items/{item_id}/contents`). ``complete``: the
+    search index holds every item, so an empty list means nothing is inside."""
+
+    items: list[ItemContent]
+    complete: bool
+
+
 class ItemDetailResponse(BaseModel):
     """Full item projection for the detail/edit page (`GET /api/items/{item_id}`).
 

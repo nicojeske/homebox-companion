@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { clipboardImages } from '$lib/utils/photoUpload';
@@ -30,6 +31,11 @@
 	function toFault(): void {
 		if (add.fault) fields?.reveal(add.fault);
 	}
+
+	// A typed tag stopped the save (it may answer after the tap).
+	$effect(() => {
+		if (add.tagStopped) untrack(() => fields?.reveal('assetTag'));
+	});
 
 	function save(): void {
 		// The save checks the values before it first waits, so the fault is known right after.

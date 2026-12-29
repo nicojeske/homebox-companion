@@ -139,9 +139,11 @@ describe('QuickAddView: the form', () => {
 
 	it('while the AI reads, offers "Save without AI" and keeps the missing text neutral', async () => {
 		mocks.detect.mockImplementation(() => new Promise(() => {}));
+		mocks.touch = true;
 		setup(false);
 		add.photos.add([jpeg('a.jpg')]);
 		const button = await screen.findByRole('button', { name: 'Save without AI' });
+		if (mocks.touch) screen.getByRole('button', { name: 'Photograph next without AI' });
 		expect(button).not.toHaveClass('btn-primary');
 		expect(screen.getByText('Name and location needed')).toHaveClass('text-ink-faded');
 		add.ai.cancel();

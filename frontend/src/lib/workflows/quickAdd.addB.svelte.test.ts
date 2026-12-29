@@ -16,7 +16,11 @@ const mocks = vi.hoisted(() => ({
 	addQuantity: vi.fn(),
 	undoState: vi.fn(),
 	toast: vi.fn(),
+	holdersOf: vi.fn(),
+	restoreAssetId: vi.fn(),
 }));
+vi.mock('$lib/api/entities', () => ({ entities: { holdersOf: mocks.holdersOf, get: vi.fn() } }));
+vi.mock('$lib/scan/lookup', () => ({ readNextTag: async () => 2000, lookupScan: vi.fn() }));
 vi.mock('$lib/api/barcode', () => ({ barcode: { items: vi.fn(), lookup: vi.fn() } }));
 vi.mock('$lib/api/items', () => ({
 	items: {
@@ -28,6 +32,7 @@ vi.mock('$lib/api/items', () => ({
 		delete: mocks.remove,
 		moveAssetId: mocks.moveAssetId,
 		putAssetId: mocks.putAssetId,
+		restoreAssetId: mocks.restoreAssetId,
 		addQuantity: mocks.addQuantity,
 		undoState: mocks.undoState,
 	},
@@ -81,6 +86,12 @@ beforeEach(() => {
 	mocks.get.mockResolvedValue({ updatedAt: 't1', attachments: [] });
 	mocks.remove.mockResolvedValue({});
 	mocks.moveAssetId.mockResolvedValue({});
+	mocks.holdersOf.mockImplementation(async (assetId: string) => ({ assetId, holders: [] }));
+	mocks.putAssetId.mockResolvedValue({
+		assetId: '000-101',
+		previousAssetId: 0,
+		previousSharedWith: [],
+	});
 });
 
 describe('a typed value that cannot be saved (A7)', () => {
@@ -255,5 +266,95 @@ describe('the Undo of One more of these (A19)', () => {
 		await add.oneMore.choose({ id: 'd', name: 'Drill' } as never);
 		await mocks.toast.mock.calls.at(-1)![3].action.run();
 		expect(messages().at(-1)).toBe('Back to 1 of Drill');
+	});
+});
+
+describe('a typed tag that Save waited for (G4)', () => {
+	const drill = { id: 'd', name: 'Drill', isLocation: false };
+
+	it.each([
+		['held', '000-101', [drill]],
+		['never printed', '002-500', []],
+		['not a number', 'abc', []],
+	])('stops Save when it is %s, once', async (_, typed, holders) => {
+		mocks.holdersOf.mockImplementation(async (assetId: string) => ({ assetId, holders }));
+		const add = ready();
+		// The blur of the tap on Save, then the Save itself.
+		const checking = add.assetTag.typed(typed);
+		await add.save();
+		await checking;
+		expect(mocks.quickAdd).not.toHaveBeenCalled();
+		expect(add.tagStopped).toBe(true);
+		expect(add.assetTag.notice).not.toBeNull();
+		expect(add.error).toBe('Check the Asset tag, then save again');
+		// Seen now: the next Save goes on.
+		await add.save();
+		expect(mocks.quickAdd).toHaveBeenCalledOnce();
+		expect(add.tagStopped).toBe(false);
+	});
+
+	it('does not open the camera over a refusal', () => {
+		const add = ready();
+		void add.assetTag.typed('abc');
+		expect(add.photographNext()).toBe(false);
+		expect(add.tagStopped).toBe(true);
+		expect(mocks.quickAdd).not.toHaveBeenCalled();
+	});
+
+	it('saves with a spare one', async () => {
+		const add = ready();
+		void add.assetTag.typed('101');
+		await add.save();
+		expect(mocks.quickAdd.mock.calls[0][0].assetId).toBe('000-101');
+	});
+});
+
+describe('Undo keeps what was added on the card (A12)', () => {
+	it('brings back the card photo and tag', async () => {
+		const add = ready();
+		await add.save();
+		await settle();
+		await add.savedCard.addPhotos([photo('card.jpg')]);
+		await add.savedCard.putTag('000-101');
+		await add.savedCard.undo();
+		expect(add.phase).toBe('form');
+		expect(add.photos.items.map((p) => p.file.name)).toEqual(['card.jpg']);
+		expect(add.form.field('assetTag')).toMatchObject({ value: '000-101', source: 'scan' });
+	});
+
+	it("leaves off a tag its toast's Undo took back", async () => {
+		const add = ready();
+		await add.save();
+		await settle();
+		await add.savedCard.putTag('000-101');
+		await mocks.toast.mock.calls.at(-1)![3].action.run();
+		await settle();
+		await add.savedCard.undo();
+		expect(add.form.field('assetTag').value).toBe('');
+	});
+
+	it('can be tried again after the delete failed with a moved tag given back', async () => {
+		mocks.quickAdd.mockResolvedValue({
+			item: { id: 'i1', name: 'Kabel', assetId: '000-101' },
+			movedFrom: { id: 'old', name: 'Drill', isLocation: false },
+		});
+		let stamp = 't1';
+		mocks.get.mockImplementation(async () => ({ updatedAt: stamp, attachments: [] }));
+		mocks.moveAssetId.mockImplementation(async () => {
+			stamp = 't2';
+		});
+		mocks.remove.mockRejectedValueOnce(new Error('No connection'));
+		const add = ready();
+		add.form.set('assetTag', '000-101', 'scan');
+		add.form.setMoveFrom({ id: 'old', name: 'Drill', isLocation: false });
+		await add.save();
+		await settle();
+		await add.savedCard.undo();
+		expect(add.saved).toMatchObject({ assetId: null, undoable: true });
+		await add.savedCard.undo();
+		expect(mocks.moveAssetId).toHaveBeenCalledOnce();
+		expect(mocks.remove).toHaveBeenCalledTimes(2);
+		expect(add.phase).toBe('form');
+		expect(add.form.moveFrom?.id).toBe('old');
 	});
 });

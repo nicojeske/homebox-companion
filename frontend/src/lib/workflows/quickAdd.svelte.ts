@@ -30,7 +30,7 @@ import { QuickAddOneMore } from './quickAddOneMore.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
 import { PRESETS, type AppliedPreset, type PendingPreset } from './quickAddPresets';
 import { QuickAddPrintTag } from './quickAddPrintTag.svelte';
-import { QuickAddSaved, type SavedItem } from './quickAddSaved.svelte';
+import { QuickAddSaved, type CardAdditions, type SavedItem } from './quickAddSaved.svelte';
 import { QuickAddScan, QUICK_ADD_HANDLES } from './quickAddScan.svelte';
 import { QuickAddScanTask } from './quickAddScanTask.svelte';
 import { ThisIsIt } from './quickAddThisIsIt.svelte';
@@ -118,7 +118,7 @@ export class QuickAdd {
 			refreshAfterItemWrite();
 		},
 		giveTagBack: (assetId, holderId) => items.moveAssetId(assetId, holderId),
-		removed: (item) => this.bringBack(item.name),
+		removed: (item, added) => this.bringBack(item.name, added),
 		reserve: (count) => printerSettings.reserve(count),
 		print: (pairs, options) => tagPrint.print(pairs, options),
 		reprintLastAction: () => tagPrint.reprintLastAction(),
@@ -129,6 +129,7 @@ export class QuickAdd {
 	private _scanning = $state(false);
 	private _saving = $state(false);
 	private _error = $state<string | null>(null);
+	private _tagStopped = $state(false);
 	private _itemRun = 0;
 	/**
 	 * The open duplicate sheet: its candidates, what asked (a barcode match or Save's check) and the
@@ -169,6 +170,10 @@ export class QuickAdd {
 	/** The save bar's error, until the next try. */
 	get error(): string | null {
 		return this._error;
+	}
+	/** A refused or held typed tag stopped the last save: the view shows the field. */
+	get tagStopped(): boolean {
+		return this._tagStopped;
 	}
 	get saved(): SavedItem | null {
 		return this.savedCard.item;
@@ -433,6 +438,7 @@ export class QuickAdd {
 		if (this._saving || this.oneMore.busy || !this.form.canSave || !this.form.location) return;
 		this._saving = true;
 		this._error = null;
+		this._tagStopped = false;
 		try {
 			await task();
 		} finally {
@@ -444,17 +450,19 @@ export class QuickAdd {
 	/** Show the card for what was saved, or (asked for) go on to the next item at once. */
 	private afterSave(): void {
 		const saved = this.saved;
-		// Photos still to retry need the card.
-		const on = this.advance && saved !== null && this.photos.items.length === 0;
+		const own = this.advance ? saved : null;
+		// Photos still to retry need the card, and so does a scan made meanwhile: it is this item's.
+		const on = own !== null && this.photos.items.length === 0 && !this.scanTask.holding;
+		let ready: Promise<void> | undefined;
 		// A duplicate question keeps the wish for its answer.
 		if (!this._duplicates) this.advance = false;
 		if (on) {
 			this.addAnother();
-			showToast(`Saved ${saved.name}`, 'success');
+			showToast(`Saved ${own.name}`, 'success');
 		} else if (saved) {
-			void this.savedCard.watchChanges(saved.id);
+			ready = this.savedCard.watchChanges(saved.id);
 		}
-		this.scanTask.settled({ saved: saved !== null });
+		this.scanTask.settled({ saved: saved !== null, own, ready });
 	}
 
 	/**
@@ -465,7 +473,7 @@ export class QuickAdd {
 	 */
 	photographNext(signal?: AbortSignal): boolean {
 		if (this._saving || this.oneMore.busy || !this.form.canSave) return false;
-		if (!this.barcode.validate() || this.fault) return false;
+		if (!this.barcode.validate() || this.fault || this.stopsForTag()) return false;
 		this.next ??= [];
 		this.advance = true;
 		// The camera app can take the tab down with it: the draft goes first.
@@ -507,6 +515,7 @@ export class QuickAdd {
 				this._error = 'Finish choosing the Tags first';
 				return;
 			}
+			if (this.stopsForTag()) return;
 			const found = await this.findDuplicates(signal);
 			if (found.length > 0) {
 				this.askDuplicates(found, 'save');
@@ -514,6 +523,14 @@ export class QuickAdd {
 			}
 			await this.write(signal);
 		});
+	}
+
+	/** The typed tag was held or refused and is not on the form: no save without saying so. */
+	private stopsForTag(): boolean {
+		if (!this.assetTag.takeUnsaid()) return false;
+		this._error = 'Check the Asset tag, then save again';
+		this._tagStopped = true;
+		return true;
 	}
 
 	/** Open the duplicate sheet. It needs an answer: an open camera closes, so it can be seen. */
@@ -589,14 +606,23 @@ export class QuickAdd {
 	}
 
 	/** The saved item was deleted by the card's Undo: its draft is the form again. */
-	private bringBack(name: string): void {
+	private bringBack(name: string, added: CardAdditions): void {
 		const { entered, next } = this;
 		this.next = null;
 		this.newItem();
 		this.next = next;
 		if (entered) {
 			this.form.restore(entered.form);
-			this.photos.restore(entered.photos, entered);
+			if (added.tag) {
+				const { assetId, printed } = added.tag;
+				this.form.set('assetTag', assetId, printed ? 'printed' : 'scan');
+				this.form.setMoveFrom(null);
+			}
+			this.photos.restore([...entered.photos, ...added.photos], {
+				primaryPending: entered.primaryPending,
+				// The AI has not seen what the card added.
+				read: [...entered.read, ...added.photos.map(() => false)],
+			});
 			this.ai.settle();
 		}
 		showToast(`Deleted ${name}. It is back on the form.`, 'success');

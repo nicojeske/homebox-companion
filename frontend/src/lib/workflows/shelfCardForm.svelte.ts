@@ -21,6 +21,7 @@ import { entities } from '$lib/api/entities';
 import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
 import type { FieldsSession, PhotoCrops } from '$lib/components/quick-add/fieldsSession';
 import { splitCards, replaceCard } from '$lib/shelf/cardSplit';
+import { isAdded, numberHolder, placeOf } from '$lib/shelf/numbers';
 import type { ShelfCardCrop, ShelfCardRecord, ShelfPlace } from '$lib/services/shelfSessionStore';
 import { UNDO_TOAST_MS, notify } from '$lib/services/undoableToast';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
@@ -72,6 +73,8 @@ export interface CardFormDeps {
 		crop?: ShelfCardCrop | null;
 		customFields?: Record<string, string>;
 	}): void;
+	/** Another tile or card of the session holds the number, as words ("card 4"); null otherwise. */
+	heldInSession?(assetId: string): string | null;
 	/** Replace the card in the list by these cards (Tell the AI answered with several items). */
 	split?(cards: ShelfCardRecord[]): void;
 }
@@ -92,6 +95,7 @@ export class CardFormSession implements FieldsSession {
 	readonly assetTag = new QuickAddAssetTag(this.form, {
 		holdersOf: (id) => entities.holdersOf(id),
 		nextTag: readNextTag,
+		heldInSession: (assetId) => this.deps.heldInSession?.(assetId) ?? null,
 		notify: (message, undo) => this.notify(message, undo),
 	});
 	private readonly scan = new QuickAddScan(this.form, this.barcode, {
@@ -245,10 +249,25 @@ export class CardFormSession implements FieldsSession {
 		// A card Tell the AI split is gone from the list: nothing to store.
 		if (this._gone) return;
 		await this.form.whenTagsSettled(TAGS_WAIT_MS);
+		this.sayDroppedTag();
 		this.keepLocation();
 		this.deps.commit({ form: this.form.snapshot() });
 		// Left while its photos were still being read: the card has them, the form does not.
 		if (this._ready) await this.syncPhotos();
+	}
+
+	/** The sheet goes, and with it the field's notice: a typed tag that did not go on is said. */
+	private sayDroppedTag(): void {
+		const notice = this.assetTag.takeUnsaid();
+		const { checking } = this.assetTag;
+		if (!notice && !checking) return;
+		const why = !notice
+			? `checking ${checking} took too long`
+			: notice.kind === 'held'
+				? `${notice.assetId} is already on ${notice.holder.name}`
+				: notice.message;
+		const name = this.form.field('name').value.trim() || 'the card';
+		showToast(`Tag not set on ${name}: ${why}`, 'warning');
 	}
 
 	/** The form is left (after `finish`): everything still running for it stops. */
@@ -479,6 +498,14 @@ export function cardFormFor(
 			return id && path ? { id, path } : null;
 		},
 		shelfPhotoId: kind === 'several' ? (tileOf?.photoIds[0] ?? null) : null,
+		heldInSession: (assetId) => {
+			const r = session.record;
+			if (!r) return null;
+			const others = { ...r, cards: r.cards.filter((c) => c.id !== cardId) };
+			const holder = numberHolder(others, assetId);
+			// Once it is an item, Homebox says who has it.
+			return holder && !isAdded(r, holder) ? placeOf(r, holder) : null;
+		},
 		photos: {
 			load: (id) => session.photoBlob(id),
 			add: (blob) => session.addPhoto(blob),

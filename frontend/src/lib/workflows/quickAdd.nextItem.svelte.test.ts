@@ -650,6 +650,67 @@ describe('a scan while saving', () => {
 	});
 });
 
+describe('a scan during Save and photograph next (A21)', () => {
+	async function during(raw: string[], assetId: string | null = null): Promise<void> {
+		const answer = later<unknown>();
+		mocks.quickAdd.mockReturnValue(answer.promise);
+		expect(add.photographNext()).toBe(true);
+		add.takeShot(photo('next.jpg'));
+		await settle();
+		for (const code of raw) await scan(code);
+		answer.resolve(created(assetId));
+		await vi.waitFor(() => expect(add.saving).toBe(false));
+		await settle();
+		await settle();
+	}
+
+	it('a spare tag goes on the saved item, which keeps the card; the shot waits', async () => {
+		await during(['001-044']);
+		expect(mocks.putAssetId).toHaveBeenCalledWith('i1', '001-044');
+		expect(add.phase).toBe('saved');
+		expect(add.saved?.assetId).toBe('001-044');
+		add.addAnother();
+		expect(add.form.field('assetTag').value).toBe('');
+		expect(add.photos.items.map((p) => p.file.name)).toEqual(['next.jpg']);
+	});
+
+	it.each([
+		['barcode', EAN_A, `Barcode ${EAN_A} was not added to Pen: add it on its item page`],
+		['location', LOCATION_B, 'Pen is already saved: its location was not changed to Attic'],
+	])('a %s is not carried to the next item', async (_, raw, message) => {
+		await during([raw]);
+		expect(messages()).toContain(message);
+		expect(add.phase).toBe('saved');
+		add.addAnother();
+		expect(add.form.field('barcode').value).toBe('');
+		expect(add.form.location?.id).toBe('a');
+	});
+
+	it('a second tag says the item has one', async () => {
+		await during(['001-044', '001-045']);
+		expect(mocks.putAssetId).toHaveBeenCalledOnce();
+		expect(messages()).toContain('Tag 001-045 was not set: Pen already has a tag');
+		expect(add.phase).toBe('saved');
+	});
+
+	it('a tag still being read when the next item starts says where it did not go', async () => {
+		const holders = later<unknown>();
+		const answer = later<unknown>();
+		mocks.quickAdd.mockReturnValue(answer.promise);
+		add.photographNext();
+		await settle();
+		mocks.holdersOf.mockReturnValue(holders.promise);
+		void scanRouter.submit('001-044');
+		await settle();
+		answer.resolve(created());
+		await vi.waitFor(() => expect(add.form.field('name').value).toBe(''));
+		holders.resolve({ holders: [] });
+		await settle();
+		expect(messages().at(-1)).toBe('Not set on Pen: add it on its item page');
+		expect(add.form.field('assetTag').value).toBe('');
+	});
+});
+
 describe('what the open camera says about a scan', () => {
 	const card = () => cameraResult.current;
 	const holder = { id: 'i2', name: 'Drill', isLocation: false };

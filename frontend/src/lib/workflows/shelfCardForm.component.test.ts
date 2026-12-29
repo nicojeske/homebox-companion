@@ -30,7 +30,9 @@ vi.mock('$lib/stores/locations.svelte', () => ({ locationStore: { pathOf: () => 
 
 import type { ShelfCardRecord } from '$lib/services/shelfSessionStore';
 import { QuickAddForm, type FormSnapshot } from './quickAddForm.svelte';
-import { CardFormSession, type CardFormDeps } from './shelfCardForm.svelte';
+import { CardFormSession, cardFormFor, type CardFormDeps } from './shelfCardForm.svelte';
+import type { ShelfSession } from './shelfSession.svelte';
+import { parseScannedCode } from '$lib/utils/scanCode';
 
 const blob = () => new Blob(['x'], { type: 'image/jpeg' });
 const file = (name: string) => new File(['y'], name, { type: 'image/jpeg' });
@@ -632,5 +634,74 @@ describe('CardFormSession: Print tag', () => {
 		expect(session.printTag.visible).toBe(true);
 		session.form.set('assetTag', '001-281', 'printed');
 		expect(session.printTag.visible).toBe(false);
+	});
+});
+
+describe('CardFormSession: a tag the session already has (G4)', () => {
+	function open() {
+		const other = makeCard('Saw', []);
+		other.id = 'c2';
+		other.form.fields.assetTag.value = '000-101';
+		const record = {
+			step: 'review',
+			tiles: [
+				{ id: 'open', kind: 'one', photoIds: [], analysed: false, number: '000-102' },
+				{ id: 't', kind: 'one', photoIds: [], analysed: true },
+			],
+			cards: [makeCard('Stabilo', []), other],
+			leftOut: [],
+		};
+		const shelf = {
+			record,
+			location: 'shelf',
+			photoBlob: async () => null,
+			addPhoto: async () => 'x',
+			removePhotos: async () => {},
+			update: (change: (r: typeof record) => void) => change(record),
+		};
+		return cardFormFor('c1', shelf as unknown as ShelfSession)!;
+	}
+
+	it.each([
+		['000-101', 'Already on card 2'],
+		['000-102', 'Already on tile 1'],
+	])('refuses %s typed or scanned: %s', async (assetId, message) => {
+		const session = open();
+		await session.open();
+		await session.assetTag.typed(assetId);
+		expect(session.assetTag.notice).toEqual({ kind: 'refused', message });
+		expect(session.form.field('assetTag').value).toBe('');
+		session.assetTag.clearNotice();
+		expect(await session.onCode(parseScannedCode(assetId))).toBe(false);
+		expect(session.form.field('assetTag').value).toBe('');
+		session.close();
+	});
+
+	it('says on leaving that a typed tag did not go on', async () => {
+		const session = open();
+		await session.open();
+		// The blur of the tap on Done.
+		void session.assetTag.typed('101');
+		await session.finish();
+		expect(mocks.toast).toHaveBeenCalledWith(
+			'Tag not set on Stabilo: Already on card 2',
+			'warning'
+		);
+		session.close();
+	});
+
+	it('names the holder of a held one', async () => {
+		mocks.holdersOf.mockResolvedValue({
+			holders: [{ id: 'd', name: 'Drill', isLocation: false }],
+		});
+		const session = open();
+		await session.open();
+		void session.assetTag.typed('005');
+		await session.finish();
+		expect(mocks.toast).toHaveBeenCalledWith(
+			'Tag not set on Stabilo: 000-005 is already on Drill',
+			'warning'
+		);
+		session.close();
 	});
 });

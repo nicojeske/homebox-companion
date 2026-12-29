@@ -33,6 +33,8 @@ export interface QuickAddAssetTagDeps {
 	holdersOf(assetId: string): Promise<AssetHolders>;
 	/** The Next tag number, null while unset or unreadable. */
 	nextTag(): Promise<number | null>;
+	/** Another tile or card of the shelf session holds it, as words ("card 4"); null otherwise. */
+	heldInSession?(assetId: string): string | null;
 	/** Tell the person what a scan replaced; `undo` puts the form back as it was. */
 	notify(message: string, undo?: () => void): void;
 }
@@ -41,6 +43,10 @@ export class QuickAddAssetTag {
 	private _notice = $state<AssetTagNotice | null>(null);
 	/** The newest entry: an older one's answer is dropped. */
 	private run = 0;
+	/** A typed entry ended in a notice that no Save has stopped at yet. */
+	private unsaid = false;
+	/** The typed number being checked. */
+	private _checking: string | null = null;
 
 	constructor(
 		private readonly form: QuickAddForm,
@@ -50,6 +56,21 @@ export class QuickAddAssetTag {
 	/** Why the last entry did not go in (the block or the refusal under the field). */
 	get notice(): AssetTagNotice | null {
 		return this._notice;
+	}
+
+	/** The typed number still being checked. */
+	get checking(): string | null {
+		return this._checking;
+	}
+
+	/**
+	 * The notice a typed entry ended in, once: whoever writes the item stops (or says it) instead of
+	 * silently leaving the tag off. Asked again, it is null: the person has seen it.
+	 */
+	takeUnsaid(): AssetTagNotice | null {
+		const notice = this.unsaid ? this._notice : null;
+		this.unsaid = false;
+		return notice;
 	}
 
 	clearNotice(): void {
@@ -68,6 +89,7 @@ export class QuickAddAssetTag {
 		if (!trimmed) {
 			this.run++;
 			this._notice = null;
+			this._checking = null;
 			this.form.set('assetTag', '', null);
 			return true;
 		}
@@ -75,9 +97,18 @@ export class QuickAddAssetTag {
 		// Save waits for this entry (`whenTagsSettled`), so a tap on it right after typing keeps the tag.
 		if (n <= 0) {
 			this._notice = { kind: 'refused', message: `${trimmed} is not an asset tag number` };
+			this.unsaid = true;
 			return false;
 		}
-		return this.form.holdSave(this.enter(formatAssetId(n)));
+		const assetId = formatAssetId(n);
+		this._checking = assetId;
+		return this.form.holdSave(
+			this.enter(assetId).then((taken) => {
+				if (this._checking === assetId) this._checking = null;
+				if (!taken && this._notice) this.unsaid = true;
+				return taken;
+			})
+		);
 	}
 
 	/** A tag number (`NNN-NNN`) from a scan or typing. True when the field now holds it. */
@@ -94,6 +125,8 @@ export class QuickAddAssetTag {
 
 	/** Why the tag cannot go on a new item (held or refused); null for a spare tag. */
 	async check(assetId: string): Promise<AssetTagNotice | null> {
+		const place = this.deps.heldInSession?.(assetId);
+		if (place) return { kind: 'refused', message: `Already on ${place}` };
 		const holder = await this.holder(assetId);
 		if (assetIdNumber(assetId) >= AUTOMATIC_ZONE_START) {
 			return {

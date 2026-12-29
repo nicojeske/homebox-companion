@@ -18,10 +18,16 @@
  * once one is set. Items come from scans, from Add by name and from the list of a barcode several
  * items carry (`choices`, `pick`); while that list is open, a listed item's tag is the pick and
  * every other code is held until it closes.
+ *
+ * Codes are looked up as they come (each shows its row at once) and applied one after another in
+ * scan order (`#turn`), so a location code changes the Destination of the codes after it only.
+ * Done shows the finish screen (`finishing`, `finishGroups`, `undoAll`, `nextBox`). `reset`
+ * empties the task for a collection switch or a logout; work still in flight is then dropped.
  */
 import type { BarcodeMatch } from '$lib/api/barcode';
 import { ApiError } from '$lib/api/client';
-import { moveSummary, recentLocations, type RecentLocation } from '$lib/move/history';
+import { byVisit, moveSummary, recentLocations, type RecentLocation } from '$lib/move/history';
+import { placeName, type Place } from '$lib/move/placeName';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { errorMessage, isOffline } from '$lib/utils/errorMessage';
 import { safeReturnTo } from '$lib/navigation/returnTo';
@@ -46,6 +52,8 @@ export interface MoveTaskDeps {
 	fileUnder: (itemId: string, destination: Destination) => Promise<WriteOutcome>;
 	/** A location's name and the names above it (top level first); rejects when it is none. */
 	describeLocation: (id: string) => Promise<{ name: string; path: string[] }>;
+	/** Every location, to tell which names need their parent added. */
+	loadPlaces?: () => Promise<Place[]>;
 	toast: (message: string, type: 'success' | 'warning' | 'error') => void;
 	/** The scan's physical signal, once its outcome is known. */
 	signal: (outcome: ScanSignal) => void;
@@ -133,6 +141,22 @@ export interface UndoQuestion {
 	name: string;
 }
 
+/** What a lookup came to, kept until the code's turn. */
+type Looked = { found: MoveCode } | { error: unknown };
+
+/** The finish screen's list of what went to one Destination. */
+export interface FinishGroup {
+	key: string;
+	title: string;
+	rows: LogRow[];
+}
+
+/** One earlier visit's rows. */
+export interface EarlierVisit {
+	at: number;
+	rows: LogRow[];
+}
+
 /** How a code is named in its row. */
 const codeLabel = (code: ScannedCode): string => (code.kind === 'asset' ? code.assetId : code.raw);
 
@@ -174,7 +198,22 @@ export class MoveTask {
 	#draining = false;
 	/** Why the last location read failed (other than a deleted location). */
 	#lastLocationError: unknown = null;
-	#resumed = $state.raw<ResumedDestination | null>(null);
+	#resumed = $state.raw<{ minutesAgo: number } | null>(null);
+	/** The last code's turn: the next one is applied after it. */
+	#turn: Promise<unknown> = Promise.resolve();
+	/** Rows of codes whose turn has not come or not ended, in scan order. */
+	#inLine: SessionRow[] = [];
+	/** Goes up on `reset`: work begun before it is dropped. */
+	#generation = 0;
+	#places = $state.raw<Place[]>([]);
+	/** Epoch ms when this visit began. */
+	#visit = 0;
+	#finishing = $state(false);
+	/** The row the screen keeps in view: the one last added or flashed. */
+	#lastKey = $state<string | null>(null);
+	/** The row of the last scan, and how many scans there were. */
+	#lastScanKey = $state<string | null>(null);
+	#scans = $state(0);
 	#undoQuestion = $state.raw<UndoQuestion | null>(null);
 
 	constructor(deps: MoveTaskDeps) {
@@ -191,6 +230,20 @@ export class MoveTask {
 	get location(): LocationDestination | null {
 		const d = this.destination;
 		return d?.kind === 'location' ? d : null;
+	}
+
+	/** The row to keep in view (#213 M5): the one last added or flashed. */
+	get lastRow(): LogRow | null {
+		const rows = this.visitRows;
+		return rows.find((r) => r.key === this.#lastKey) ?? rows[0] ?? null;
+	}
+
+	/** How many codes were scanned, and the last one's row while it has one (#213 M13). */
+	get scanned(): { count: number; row: LogRow | null } {
+		return {
+			count: this.#scans,
+			row: this.visitRows.find((r) => r.key === this.#lastScanKey) ?? null,
+		};
 	}
 
 	/** "Home › Garage": the full path of the Destination. */
@@ -220,6 +273,156 @@ export class MoveTask {
 		return this.#held.length;
 	}
 
+	/** A code is being looked up or an item filed. */
+	get busy(): boolean {
+		return this.#session.some((r) => r.status === 'looking' || r.status === 'queued');
+	}
+
+	/** Done was tapped: the screen shows what the visit did. */
+	get finishing(): boolean {
+		return this.#finishing;
+	}
+
+	/** Where this visit's things went, one group per Destination, latest first. */
+	get finishGroups(): FinishGroup[] {
+		const groups: FinishGroup[] = [];
+		for (const { view, under } of this.#moved()) {
+			const key =
+				under.kind === 'location'
+					? under.id
+					: under.kind === 'lend'
+						? `lend:${under.borrower.trim().toLowerCase()}`
+						: 'gone';
+			const found = groups.find((g) => g.key === key);
+			if (found) found.rows.push(view);
+			else {
+				const title =
+					under.kind === 'location'
+						? this.#nameOf(under)
+						: under.kind === 'lend'
+							? `Lent to ${under.borrower.trim()}`
+							: 'Marked Gone';
+				groups.push({ key, title, rows: [view] });
+			}
+		}
+		return groups;
+	}
+
+	/** "6 moved to Workbench · 2 not moved · 1 still waiting"; null when there is nothing to say. */
+	get finishLine(): string | null {
+		const moved = this.#moved().map((m) => m.under);
+		const left = this.notMovedCount;
+		const parts = [
+			moveSummary(moved, (d) => this.#nameOf(d)),
+			left ? `${left} not moved` : null,
+			this.waitingCount ? `${this.waitingCount} still waiting` : null,
+		];
+		return parts.filter(Boolean).join(' · ') || null;
+	}
+
+	/** Done: show what happened. Nothing is written or forgotten yet. */
+	showFinish(): void {
+		this.#finishing = true;
+		this.#resumed = null;
+	}
+
+	/** Back from the finish screen to the visit. */
+	backToList(): void {
+		this.#finishing = false;
+	}
+
+	/**
+	 * A new visit from the finish screen, without a Destination. Waiting items come along; rows
+	 * not filed stay retriable under "earlier".
+	 */
+	async nextBox(): Promise<void> {
+		await this.#deps.store.setDestination(null);
+		const waiting = this.#waiting;
+		this.#newVisit();
+		this.#waiting = waiting;
+	}
+
+	/** Undo everything this visit filed, newest first. */
+	async undoAll(): Promise<void> {
+		await this.whenIdle();
+		const failed: string[] = [];
+		let reason = '';
+		let wrote = false;
+		for (const entry of [...this.#deps.store.moveLog]) {
+			if (!this.#inSession(entry.id) || !isLive(entry) || failed.includes(entry.itemId)) continue;
+			const result = await this.#deps.store.undo(entry.id);
+			if (result.ok) wrote = true;
+			else {
+				failed.push(entry.itemId);
+				reason = result.reason;
+			}
+		}
+		if (wrote) this.#deps.refresh();
+		if (failed.length) this.#deps.toast(`${failed.length} not undone: ${reason}`, 'error');
+	}
+
+	/**
+	 * A collection switch or a logout: forget everything of this visit, and drop whatever is still
+	 * in flight. The store is cleared by the caller (`forgetMoves`).
+	 */
+	reset(): void {
+		this.#generation++;
+		this.#newVisit();
+		this.#earlierIds = [];
+		this.#places = [];
+		this.#deleted = [];
+		this.#from = null;
+		this.#turn = Promise.resolve();
+		this.#chains.clear();
+		this.#wroteSinceRefresh = false;
+	}
+
+	#newVisit(): void {
+		this.#session = [];
+		this.#waiting = [];
+		this.#choices = null;
+		this.#choiceCode = null;
+		this.#choiceRow = null;
+		this.#held = [];
+		this.#inLine = [];
+		this.#resumed = null;
+		this.#undoQuestion = null;
+		this.#finishing = false;
+		this.#lastKey = null;
+		this.#lastScanKey = null;
+		this.#visit = this.#now();
+		this.#earlierIds = this.#deps.store.moveLog.map((e) => e.id);
+	}
+
+	#now(): number {
+		return this.#deps.now?.() ?? Date.now();
+	}
+
+	async #refreshPlaces(): Promise<void> {
+		const generation = this.#generation;
+		try {
+			const places = await this.#deps.loadPlaces?.();
+			if (places && generation === this.#generation) this.#places = places;
+		} catch {
+			// Names then stay short unless both ends of a move share one.
+		}
+	}
+
+	/** This visit's moved rows with where each went. */
+	#moved(): { view: LogRow; under: MoveDestination }[] {
+		return this.#session.flatMap((row) => {
+			const view = this.#view(row);
+			return row.under && view.status === 'done' && !view.undone && !view.changedAgain
+				? [{ view, under: row.under }]
+				: [];
+		});
+	}
+
+	#nameOf(destination: MoveDestination, other?: Place | null): string {
+		if (destination.kind !== 'location') return destinationShort(destination);
+		return placeName({ ...destination, path: destination.path ?? [] }, this.#places, other);
+	}
+
 	/** The list's pick: filed like a scan of that item, signalled when the write settles. */
 	pick(item: FiledItem): void {
 		const row = this.#choiceRow;
@@ -241,7 +444,10 @@ export class MoveTask {
 
 	/** Restored from an earlier visit; null once answered, or once anything is scanned or set. */
 	get resumed(): ResumedDestination | null {
-		return this.#resumed;
+		const current = this.destination;
+		return this.#resumed && current
+			? { name: this.#nameOf(current), minutesAgo: this.#resumed.minutesAgo }
+			: null;
 	}
 
 	/** Keep: the Destination stays, for another hour. */
@@ -265,11 +471,30 @@ export class MoveTask {
 		return this.#session.map((row) => this.#view(row));
 	}
 
-	/** Rows from earlier visits (within their 7 days), newest first. */
+	/**
+	 * Rows from earlier visits (within their 7 days), newest first. No-op and undone rows are
+	 * left out (#213 M16).
+	 */
 	get earlierRows(): LogRow[] {
-		return this.#deps.store.moveLog
-			.filter((entry) => this.#earlierIds.includes(entry.id) && !this.#inSession(entry.id))
-			.map((entry) => this.#viewEntry(entry));
+		return this.#earlierEntries().map((entry) => this.#viewEntry(entry));
+	}
+
+	/** The same rows by the visit they were filed in, newest first. */
+	get earlierVisits(): EarlierVisit[] {
+		return byVisit(this.#earlierEntries()).map(({ at, entries }) => ({
+			at,
+			rows: entries.map((entry) => this.#viewEntry(entry)),
+		}));
+	}
+
+	#earlierEntries(): UndoEntry[] {
+		return this.#deps.store.moveLog.filter(
+			(entry) =>
+				this.#earlierIds.includes(entry.id) &&
+				!this.#inSession(entry.id) &&
+				entry.status !== 'noop' &&
+				!entry.undone
+		);
 	}
 
 	/** Offered while there is no Destination: where things were last moved to. */
@@ -317,6 +542,7 @@ export class MoveTask {
 
 	/** Resolves when every queued write has settled. */
 	async whenIdle(): Promise<void> {
+		await this.#turn;
 		await Promise.all([...this.#chains.values()]);
 	}
 
@@ -327,19 +553,10 @@ export class MoveTask {
 	/** A new visit: restore the store and put everything already logged under "earlier". */
 	async start(): Promise<void> {
 		await this.#deps.store.expireDestination();
-		this.#session = [];
-		this.#waiting = [];
-		this.#choices = null;
-		this.#held = [];
-		this.#undoQuestion = null;
-		this.#earlierIds = this.#deps.store.moveLog.map((e) => e.id);
-		const restored = this.destination;
-		const now = this.#deps.now?.() ?? Date.now();
-		this.#resumed = restored
-			? {
-					name: destinationShort(restored),
-					minutesAgo: Math.floor((now - this.#deps.store.destinationSetAt) / 60_000),
-				}
+		this.#newVisit();
+		void this.#refreshPlaces();
+		this.#resumed = this.destination
+			? { minutesAgo: Math.floor((this.#now() - this.#deps.store.destinationSetAt) / 60_000) }
 			: null;
 	}
 
@@ -348,54 +565,100 @@ export class MoveTask {
 		if (this.destination && !this.location) await this.#deps.store.setDestination(null);
 	}
 
-	/** Done: forget the Destination, then say what this visit moved once its writes are through. */
+	/** Done: forget the Destination; without a finish screen, say what moved once it is written. */
 	async finish(): Promise<void> {
+		const said = this.#finishing;
 		await this.#deps.store.setDestination(null);
 		await this.whenIdle();
-		const moved = this.#session.flatMap((row) => {
-			const view = this.#view(row);
-			return row.under && view.status === 'done' && !view.undone && !view.changedAgain
-				? [row.under]
-				: [];
-		});
-		const left = this.notMovedCount;
-		const summary = [moveSummary(moved), left ? `${left} not moved` : null]
-			.filter(Boolean)
-			.join(' · ');
-		if (summary) this.#deps.toast(summary, left ? 'warning' : 'success');
+		const summary = this.finishLine;
+		if (summary && !said) {
+			this.#deps.toast(summary, this.notMovedCount ? 'warning' : 'success');
+		}
 	}
 
 	/** One code from the scan router. Returns what the router does with it. */
 	async handleCode(code: ScannedCode): Promise<TaskOutcome> {
+		// A scan on the finish screen goes on with the visit.
+		this.#finishing = false;
+		this.#scans++;
 		// A scan before Keep or Clear files as if Keep was tapped.
 		void this.keepDestination();
-		if (this.#choices) return this.#whileChoosing(code);
-		if (this.#draining) {
-			this.#held = [...this.#held, code];
-			return 'deferred';
-		}
+		// The same barcode again: its list is already up.
+		if (this.#choices && code.kind === 'barcode' && code.raw === this.#choiceCode) return true;
 		return this.#handle(code);
 	}
 
+	/**
+	 * Show the code's row and start its lookup at once, then apply the answer after the codes
+	 * scanned before it. `drained`: a code held while a list was open, taken up again.
+	 */
+	#handle(code: ScannedCode, drained = false): Promise<TaskOutcome> {
+		const generation = this.#generation;
+		const row = this.#choices ? null : this.#lookingRow(code);
+		if (row) {
+			this.#inLine.push(row);
+			this.#lastScanKey = row.key;
+		}
+		const lookup: Promise<Looked> = this.#deps.classify(code).then(
+			(found) => ({ found }),
+			(error: unknown) => ({ error })
+		);
+		const turn = this.#turn.then(async () => {
+			try {
+				const looked = await lookup;
+				if (generation !== this.#generation) return 'deferred' as const;
+				return await this.#take(code, row, looked, drained);
+			} finally {
+				this.#inLine = this.#inLine.filter((r) => r !== row);
+			}
+		});
+		this.#turn = turn.catch(() => {});
+		return turn;
+	}
+
+	#lookingRow(code: ScannedCode): SessionRow {
+		return this.#unshift({
+			name: codeLabel(code),
+			under: this.destination,
+			code,
+			status: 'looking',
+		});
+	}
+
+	/** The code's turn: a list is open, held codes go first, or it applies. */
+	async #take(
+		code: ScannedCode,
+		shown: SessionRow | null,
+		looked: Looked,
+		drained: boolean
+	): Promise<TaskOutcome> {
+		if (this.#choices) {
+			if (shown) this.#drop(shown);
+			return this.#answerChoice(code, looked);
+		}
+		if (!drained && (this.#draining || this.#held.length > 0)) {
+			if (shown) this.#drop(shown);
+			this.#held = [...this.#held, code];
+			void this.#drainHeld();
+			return 'deferred';
+		}
+		return this.#apply(code, shown ?? this.#lookingRow(code), looked);
+	}
+
 	/** A listed item's tag is the pick; any other code waits for the list to close. */
-	async #whileChoosing(code: ScannedCode): Promise<TaskOutcome> {
+	#answerChoice(code: ScannedCode, looked: Looked): TaskOutcome {
 		// The same barcode again: its list is already up.
 		if (code.kind === 'barcode' && code.raw === this.#choiceCode) return true;
-		let found: MoveCode | null = null;
-		try {
-			found = await this.#deps.classify(code);
-		} catch {
-			// Looked up again (and made a failed row) once the list closes.
-		}
-		if (!this.#choices) return this.#handle(code);
+		const found = 'found' in looked ? looked.found : null;
 		if (found && 'kind' in found && found.kind === 'item') {
 			const { itemId } = found;
-			if (this.#choices.some((match) => match.id === itemId)) {
+			if (this.#choices?.some((match) => match.id === itemId)) {
 				this.pick(found);
 				this.closeChoices();
 				return 'deferred';
 			}
 		}
+		// A failed lookup too: looked up again once the list closes.
 		this.#held = [...this.#held, code];
 		return 'deferred';
 	}
@@ -408,7 +671,7 @@ export class MoveTask {
 			while (!this.#choices && this.#held.length > 0) {
 				const [code, ...rest] = this.#held;
 				this.#held = rest;
-				const outcome = await this.#handle(code);
+				const outcome = await this.#handle(code, true);
 				if (typeof outcome === 'object') {
 					const message = outcome.notForTask ?? `${codeLabel(code)} can't be used while moving`;
 					this.#deps.toast(message, 'warning');
@@ -422,27 +685,29 @@ export class MoveTask {
 		}
 	}
 
-	async #handle(code: ScannedCode): Promise<TaskOutcome> {
-		const scanned = this.destination;
-		const row = this.#unshift({ name: codeLabel(code), under: scanned, code, status: 'looking' });
-		let found: MoveCode;
-		try {
-			found = await this.#deps.classify(code);
-		} catch (error) {
-			return this.#notLookedUp(row, error);
-		}
+	async #apply(code: ScannedCode, row: SessionRow, looked: Looked): Promise<TaskOutcome> {
+		if ('error' in looked) return this.#notLookedUp(row, looked.error);
+		const { found } = looked;
+		const scanned = row.under;
 		if ('notForTask' in found) {
 			this.#drop(row);
 			return found;
 		}
 		if (found.kind === 'location') {
+			const generation = this.#generation;
 			const read = await this.#setLocation(found.locationId);
+			if (generation !== this.#generation) return 'deferred';
 			const error = this.#lastLocationError;
 			const down = isOffline(error) || (error instanceof ApiError && error.status >= 500);
 			if (read === 'unread' && down) return this.#notLookedUp(row, error);
 			if (read === 'unread') this.#deps.toast('Could not read that location', 'error');
 			this.#drop(row);
 			if (read !== 'set') return false;
+			// The codes scanned after this one go here.
+			const here = this.destination;
+			for (const later of this.#inLine) {
+				if (later !== row && here) later.under = { ...here };
+			}
 			await this.#discardUnfiled(code.raw);
 			return true;
 		}
@@ -460,7 +725,7 @@ export class MoveTask {
 			return true;
 		}
 		this.#fill(row, found, under);
-		// The router waits for onCode before the next code: file in the background.
+		// The next code must not wait for the write: file in the background.
 		void this.#write(row).then(this.#deps.signal);
 		return 'deferred';
 	}
@@ -473,12 +738,17 @@ export class MoveTask {
 	}
 
 	/** `gone`: deleted (said here); `unread`: it could not be read, the caller says so. */
-	async #setLocation(locationId: string): Promise<'set' | 'gone' | 'unread'> {
+	async #setLocation(locationId: string): Promise<'set' | 'gone' | 'unread' | 'stale'> {
+		const generation = this.#generation;
 		try {
 			const { name, path } = await this.#deps.describeLocation(locationId);
+			if (generation !== this.#generation) return 'stale';
 			this.#resumed = null;
 			await this.#deps.store.setDestination({ kind: 'location', id: locationId, name, path });
-			this.#deps.toast(`Destination: ${name}`, 'success');
+			const place = { id: locationId, name, path };
+			this.#deps.toast(`Destination: ${placeName(place, this.#places)}`, 'success');
+			// A location made since the list was read.
+			if (!this.#places.some((p) => p.id === locationId)) void this.#refreshPlaces();
 			this.#fileWaiting();
 			return 'set';
 		} catch (error) {
@@ -534,8 +804,10 @@ export class MoveTask {
 		const entryId = row?.entryId ?? key;
 		const force = row !== undefined;
 		const result = await this.#deps.store.undo(entryId, { force });
-		if (result.ok) this.#deps.refresh();
-		else if (result.changed) {
+		if (result.ok) {
+			this.#deps.refresh();
+			if (!row) this.#sayUndone(entryId);
+		} else if (result.changed) {
 			const name = this.#entry(entryId)?.name ?? '';
 			this.#undoQuestion = { entryId, name };
 		} else this.#deps.toast(result.reason, 'error');
@@ -546,8 +818,15 @@ export class MoveTask {
 		if (!question) return;
 		this.#undoQuestion = null;
 		const result = await this.#deps.store.undo(question.entryId);
-		if (result.ok) this.#deps.refresh();
-		else this.#deps.toast(result.reason, 'error');
+		if (result.ok) {
+			this.#deps.refresh();
+			if (!this.#inSession(question.entryId)) this.#sayUndone(question.entryId);
+		} else this.#deps.toast(result.reason, 'error');
+	}
+
+	/** An undone row leaves the earlier log, so it is said (#213 M16). */
+	#sayUndone(entryId: string): void {
+		this.#deps.toast(`Undone: ${this.#entry(entryId)?.name ?? ''}`, 'success');
 	}
 
 	cancelUndo(): void {
@@ -622,13 +901,15 @@ export class MoveTask {
 	async #lookUpAgain(row: SessionRow): Promise<{ done?: Promise<unknown> }> {
 		const code = row.code!;
 		row.status = 'looking';
+		const generation = this.#generation;
 		let found: MoveCode;
 		try {
 			found = await this.#deps.classify(code);
 		} catch (error) {
-			await this.#notLookedUp(row, error, false);
+			if (generation === this.#generation) await this.#notLookedUp(row, error, false);
 			return {};
 		}
+		if (generation !== this.#generation) return {};
 		if ('notForTask' in found) {
 			await this.#forget(row);
 			this.#deps.toast(found.notForTask ?? `${codeLabel(code)} can't be moved`, 'warning');
@@ -718,9 +999,11 @@ export class MoveTask {
 	#unshift(
 		fields: Partial<SessionRow> & Pick<SessionRow, 'name' | 'under' | 'status'>
 	): SessionRow {
+		const key = `row-${++this.#seq}`;
+		this.#lastKey = key;
 		this.#session = [
 			{
-				key: `row-${++this.#seq}`,
+				key,
 				itemId: '',
 				photoId: null,
 				code: null,
@@ -775,7 +1058,8 @@ export class MoveTask {
 	#write(row: SessionRow): Promise<ScanSignal> {
 		this.#pending++;
 		const previous = this.#chains.get(row.itemId) ?? Promise.resolve();
-		const run = previous.then(() => this.#run(row));
+		const generation = this.#generation;
+		const run = previous.then(() => this.#run(row, generation));
 		this.#chains.set(
 			row.itemId,
 			run.then(() => {})
@@ -783,9 +1067,12 @@ export class MoveTask {
 		return run;
 	}
 
-	async #run(row: SessionRow): Promise<ScanSignal> {
+	async #run(row: SessionRow, generation: number): Promise<ScanSignal> {
 		try {
+			// Scanned in another collection: nothing is written.
+			if (generation !== this.#generation) return 'failed';
 			const outcome = await this.#deps.fileUnder(row.itemId, row.under!);
+			if (generation !== this.#generation) return 'failed';
 			if (outcome.kind === 'failed') {
 				row.reason = outcome.reason;
 				row.offline = outcome.offline ?? false;
@@ -800,6 +1087,8 @@ export class MoveTask {
 				const standing = row.entryId ? undefined : this.#standingRow(row);
 				if (standing) {
 					standing.repeat = { label: outcome.label, times: (standing.repeat?.times ?? 0) + 1 };
+					if (this.#lastKey === row.key) this.#lastKey = standing.key;
+					if (this.#lastScanKey === row.key) this.#lastScanKey = standing.key;
 					this.#drop(row);
 					return 'already';
 				}
@@ -850,7 +1139,7 @@ export class MoveTask {
 		if (row.entryId) {
 			await this.#deps.store.update(row.entryId, fields);
 		} else {
-			row.entryId = (await this.#deps.store.add('move', fields)).id;
+			row.entryId = (await this.#deps.store.add('move', { ...fields, visit: this.#visit })).id;
 		}
 	}
 
@@ -922,7 +1211,7 @@ export class MoveTask {
 				itemId: row.itemId,
 				name: row.name,
 				photoId: row.photoId,
-				destination: row.under ? destinationShort(row.under) : '',
+				destination: row.under ? this.#nameOf(row.under) : '',
 				kind: row.under?.kind ?? null,
 				origin: null,
 				inside: 0,
@@ -946,14 +1235,20 @@ export class MoveTask {
 		const changedAgain = status === 'done' && !entry.undone && this.#changedAgain(entry);
 		const retired =
 			status === 'failed' && this.#hasNewer({ itemId: entry.itemId, entryId: entry.id });
+		const under = isMoveDestination(entry.under) ? entry.under : null;
+		// Both ends of a move are named, so a shared name gets its parent (#213 M9).
+		const fromId = entry.snapshot?.before.entity?.parentId;
+		const from = entry.origin ? this.#places.find((p) => p.id === fromId) : undefined;
+		const to =
+			under?.kind === 'location' ? { ...under, path: under.path ?? [] } : (null as Place | null);
 		return {
 			key: entry.id,
 			itemId: entry.itemId,
 			name: entry.name,
 			photoId: entry.photoId,
-			destination: entry.destination ?? '',
-			kind: isMoveDestination(entry.under) ? entry.under.kind : null,
-			origin: entry.origin ?? null,
+			destination: under ? this.#nameOf(under, from) : (entry.destination ?? ''),
+			kind: under?.kind ?? null,
+			origin: from ? placeName(from, this.#places, to) : (entry.origin ?? null),
 			inside: entry.inside ?? 0,
 			repeat: null,
 			status,

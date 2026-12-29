@@ -36,6 +36,8 @@
 		--bottom-bar-clear: 0px;
 		/* Set by FullscreenPanel.svelte while it shows a footer; unset, var() takes its fallback */
 		--panel-foot-height: initial;
+		/* Set by TaskStrip.svelte while a task holds the scans */
+		--task-strip-height: 0px;
 		/* Set by ScanCamera.svelte while it is open: its result card and hint, safe area included */
 		--camera-foot-height: 0px;
 		/* Set by Sheet.svelte while one is open on the phone (the on-screen keyboard included) */
@@ -410,6 +412,16 @@
 	/* Sticks just under the fixed phone header (h-14 plus the safe area): the task strip */
 	.top-below-header {
 		top: calc(3.5rem + env(safe-area-inset-top, 0px));
+	}
+
+	/* Pinned under the header and the task strip (the Move task's Destination and last row) */
+	.below-task-strip {
+		top: calc(3.5rem + env(safe-area-inset-top, 0px) + var(--task-strip-height, 0px));
+	}
+	@screen lg {
+		.below-task-strip {
+			top: calc(theme('spacing.top-bar-clearance') + var(--task-strip-height, 0px));
+		}
 	}
 
 	/* Bottom padding for the main column so the last content scrolls clear of the tab bar

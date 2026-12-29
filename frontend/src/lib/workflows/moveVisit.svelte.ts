@@ -3,7 +3,9 @@
  * barcode or tag page keeps it (rows, count, Destination, waiting items), and coming back resumes
  * it. It ends with Done, or on leaving for anywhere else. `MoveVisitGuard` (root layout) reports
  * every navigation here and asks before one that would drop waiting or unfiled items.
+ * A collection switch and a logout forget it (`forgetMoves`).
  */
+import { undoStore } from '$lib/services/undoStore.svelte';
 import type { MoveTask } from './moveTask.svelte';
 
 /** One navigation, by pathname; `type` is SvelteKit's ('popstate' is Back or Forward). */
@@ -55,7 +57,8 @@ export class MoveVisit {
 	async navigated(navigation: Move): Promise<void> {
 		const task = this.#task;
 		if (!task || this.keeps(navigation)) return;
-		const done = this.#ending === 'done';
+		// Leaving the finish screen by any way is Done.
+		const done = this.#ending === 'done' || task.finishing;
 		this.discard();
 		await (done ? task.finish() : task.leave());
 	}
@@ -67,3 +70,13 @@ export class MoveVisit {
 }
 
 export const moveVisit = new MoveVisit();
+
+/**
+ * A collection switch or a logout: waiting items, held codes, the log and the Destination of one
+ * collection must never be used in another. The task is emptied in place, as the Move screen may
+ * be on it.
+ */
+export async function forgetMoves(): Promise<void> {
+	moveVisit.task?.reset();
+	await undoStore.clear();
+}

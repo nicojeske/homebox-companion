@@ -4,6 +4,7 @@
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
 	import { rowLine } from '$lib/move/rowText';
+	import { resolveNavHref } from '$lib/navigation/config';
 	import type { LogRow } from '$lib/workflows/moveTask.svelte';
 
 	/**
@@ -13,6 +14,7 @@
 	 * changed again by a newer row (above) of the item, is grey without Undo; a failed row names
 	 * its Destination and gives its reason in Late Red with Retry, or in grey without once the item
 	 * has a newer row; an undone card is 45% with its name struck. A row scanned again flashes.
+	 * Tapping the photo or words of a row with an item opens that item; Back returns to the visit.
 	 */
 	interface Props {
 		row: LogRow;
@@ -43,36 +45,49 @@
 			></span>
 		{/if}
 	{/key}
-	<ItemPhoto src={thumbnailUrl(row.itemId, row.photoId)} alt={row.name} size="entry" />
-	<div class="min-w-0 flex-1">
-		<p
-			class="line-clamp-2 break-words font-record text-typed-entry {row.undone
-				? 'text-ink-faded line-through'
-				: row.status === 'noop' || row.changedAgain
-					? 'text-ink-faded'
-					: 'text-ink'}"
-		>
-			{row.status === 'looking' ? `Looking up ${row.name}…` : row.name}
-		</p>
-		{#if row.status !== 'looking'}
+	{#snippet face()}
+		<ItemPhoto src={thumbnailUrl(row.itemId, row.photoId)} alt={row.name} size="entry" />
+		<div class="min-w-0 flex-1">
 			<p
-				data-testid="row-line"
-				class="break-words font-interface text-label {failed && !row.retired
-					? 'text-late-red'
-					: 'text-ink-faded'}"
+				class="line-clamp-2 break-words font-record text-typed-entry {row.undone
+					? 'text-ink-faded line-through'
+					: row.status === 'noop' || row.changedAgain
+						? 'text-ink-faded'
+						: 'text-ink'}"
 			>
-				{line.before}<span
-					class={failed && !row.retired
-						? 'text-late-red'
-						: row.highlight && row.status === 'done' && !row.undone && !row.changedAgain
-							? 'font-bold text-brass-ink'
-							: ''}
-				>
-					{line.what}
-				</span>{line.after}
+				{row.status === 'looking' ? `Looking up ${row.name}…` : row.name}
 			</p>
-		{/if}
-	</div>
+			{#if row.status !== 'looking'}
+				<p
+					data-testid="row-line"
+					class="break-words font-interface text-label {failed && !row.retired
+						? 'text-late-red'
+						: 'text-ink-faded'}"
+				>
+					{line.before}<span
+						class={failed && !row.retired
+							? 'text-late-red'
+							: row.highlight && row.status === 'done' && !row.undone && !row.changedAgain
+								? 'font-bold text-brass-ink'
+								: ''}
+					>
+						{line.what}
+					</span>{line.after}
+				</p>
+			{/if}
+		</div>
+	{/snippet}
+	{#if row.itemId && row.status !== 'looking'}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved via resolveNavHref() -->
+		<a
+			href={resolveNavHref(`/items/${row.itemId}`)}
+			class="flex min-h-touch min-w-0 flex-1 items-center gap-md rounded-control {FOCUS_RING}"
+		>
+			{@render face()}
+		</a>
+	{:else}
+		<div class="flex min-w-0 flex-1 items-center gap-md">{@render face()}</div>
+	{/if}
 	{#if row.status === 'queued' || row.status === 'looking'}
 		<LoaderCircle
 			size={18}

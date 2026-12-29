@@ -229,7 +229,7 @@ A warm, near-monochrome cabinet of oak and card stock, written in cream ink. It 
 - **Library-Slip Blue** (#8fb8e8): lent or due, and nothing else. It colours the due-date stamp and the border of a lent slip. It is deliberately cool so it never reads as brass.
 - **Late Red** (#ff6b57): overdue, failure and delete. It colours the overdue stamp and mini stamp, overdue counts, the overdue slip border, the failed-scan frame flash and hint, the message when any action fails (a scan, a save, a request to Homebox or the AI), and the Delete item action.
 - **Scan Green** (#78d49e): success, as a fill only (never text). It colours the success frame flash and the finder corners once a code is read, and fills the mark of any finished action, such as a completed analysis, the success check and a done status dot.
-- **Withdrawn Grey** (#a8a090): withdrawn (sold, given away, thrown out). It colours the WITHDRAWN stamp and the strike-through on a withdrawn card's name.
+- **Withdrawn Grey** (#a8a090): withdrawn (sold, given away, thrown out). It colours the WITHDRAWN stamp, the strike-through on a withdrawn card's name and the Move task's divider while the Destination is Gone.
 
 ### Tertiary
 - **Card Red Rule** (#c0503f): the decorative rule under an index card's head line, and nothing else. It is not a status colour and never carries meaning. At about 3.2:1 on card stock it is also too dark for text.
@@ -421,8 +421,13 @@ The real-photo rule. A photo is the owner's own picture of the thing, so it is s
 
 ### Move task
 - **Taskbar:** a brass strip under the header, with oak text at weight 800 and an outlined Done button.
-- **Destination divider:** a brass tab (28px tall, oak text) on a body with a 2px brass border, filled with 16% brass mixed into card stock. The path is typed at 22px, and a 12px Pencil hint explains how to switch.
-- **Filed cards:** each scanned item becomes a card-stock card filed behind the divider. It overlaps the one before by 2px and shows the photo, typed name, a sub-line ("origin → destination", "to Garage" without a known origin, "Already in Garage" when nothing was written) and a line Undo button. A scan being looked up is a card with a spinner; a failed one names its destination with Retry until the item has a newer card. Its item scanned again, the card flashes instead of a second one being filed. An undone card drops to 45% opacity with its name struck through.
+- **Pinned block:** stays under the taskbar while the log scrolls, on the screen ground: the Destination divider, the camera strip while it is open, and the card of the last thing scanned (photo, "from → to", outcome, Undo or Retry). The log below lists the rest.
+- **Destination divider:** a tab (28px tall) on a body with a 2px border of the tab's colour. A location is brass with a 16% brass wash, "Scanned items go to". Lend to is Due Blue, "Scanned items are lent out"; Gone is Withdrawn Grey, "Scanned items are marked Gone"; both on card stock with oak text in the tab. The path is typed at 22px on up to two lines, and a 12px Pencil hint explains how to switch.
+- **Place names:** a location is named by its own name, with its parent's added ("Basement › Shelf A") when another location has that name or both ends of a move do.
+- **Filed cards:** each scanned item becomes a card-stock card filed behind the divider. It overlaps the one before by 2px and shows the photo, typed name, a sub-line ("origin → destination", "to Garage" without a known origin, "Already in Garage" when nothing was written) and a line Undo button. Tapping the photo or words opens the item. A scan being looked up is a card with a spinner, shown at once even behind a slower one; a failed one names its destination with Retry until the item has a newer card. Its item scanned again, the card flashes instead of a second one being filed. An undone card drops to 45% opacity with its name struck through.
+- **Earlier log:** rows of earlier visits under "earlier", grouped by visit with its day and time ("Yesterday 18:30"). No-op and undone rows are left out; undoing one there says "Undone: Drill".
+- **Add by name:** the sheet's title says where a pick goes ("Add to Workbench › Shelf A"), and a line in it says what was scanned while it is open.
+- **Finish screen:** after Done, when the visit has rows or waiting items: the summary line, the moved things grouped by Destination, Not moved (with Retry), Still waiting, Undo all (asks first), and a bottom bar with Leave Move and Next box (a new visit, waiting items come along). Leaving from it asks nothing. A scan on it goes on with the visit.
 
 ### Selection
 For bulk actions in item lists (drawer lists, the location page's photo grid, Cleanup's lists). A ticked entry gets the brass wash, the same as a selected row.

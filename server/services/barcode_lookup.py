@@ -44,7 +44,7 @@ UPCITEMDB_TRIAL_URL = "https://api.upcitemdb.com/prod/trial/lookup"
 MISS_TTL_SECONDS = 30 * 24 * 60 * 60
 """How long a miss is kept before UPCitemdb is asked again."""
 REQUEST_TIMEOUT_SECONDS = 10.0
-TIDY_TIMEOUT_SECONDS = 6.0
+TIDY_TIMEOUT_SECONDS = 10.0
 CACHE_VERSION = 2
 """2: a hit also has ``model`` and ``description``. Older hits lack the keys and are asked again (see ``_cached``)."""
 

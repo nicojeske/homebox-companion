@@ -389,7 +389,14 @@ def get_barcode_lookup() -> BarcodeLookup:
 
 
 async def _tidy_lookup_title(product: Product) -> str:
-    """A looked-up product title as the AI would name the item, with the person's preferences."""
+    """A looked-up product title as the AI would name the item, with the person's preferences.
+
+    Empty without an API key (no model is configured): the lookup answers at once with the raw title.
+    """
+    from homebox_companion.core.llm_utils import resolve_llm_credentials
+
+    if not resolve_llm_credentials().api_key:
+        return ""
     preferences = load_field_preferences()
     language = preferences.output_language
     return await tidy_product_title(

@@ -14,10 +14,18 @@
 		gone?: boolean;
 		/** How many items are selected. */
 		count: number;
+		/** Their ids, for Gone's warning about what is inside them. */
+		ids?: string[];
 		onpropose: (spec: BulkActionSpec) => void;
 	}
 
-	let { lend = $bindable(false), gone = $bindable(false), count, onpropose }: Props = $props();
+	let {
+		lend = $bindable(false),
+		gone = $bindable(false),
+		count,
+		ids = [],
+		onpropose,
+	}: Props = $props();
 	const label = $derived(`${count} ${count === 1 ? 'item' : 'items'}`);
 </script>
 
@@ -32,6 +40,7 @@
 <GoneSheet
 	bind:open={gone}
 	itemName={label}
+	{ids}
 	withPrice={false}
 	ongone={async (input) => {
 		onpropose(goneSpec(input));

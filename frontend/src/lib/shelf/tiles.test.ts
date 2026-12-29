@@ -73,12 +73,14 @@ describe('tiles', () => {
 		expect(addPhotoToTile(r, t.id, 'p2')).toBe(true);
 	});
 
-	it('several things moves the mark away from the tile', () => {
+	it('several things keeps the mark: a scan must not land on an earlier tile', () => {
 		const r = rec();
 		const a = addTile(r, 'p1');
 		const b = addTile(r, 'p2');
 		setTileKind(r, b.id, 'several');
-		expect(r.marks.tile).toBe(a.id);
+		expect(r.marks.tile).toBe(b.id);
+		expect(markedTile(r)?.id).toBe(b.id);
+		expect(a.id).not.toBe(b.id);
 	});
 
 	it('refuses to switch with more than one photo, or once analysed', () => {
@@ -104,7 +106,7 @@ describe('tiles', () => {
 });
 
 describe('markTile', () => {
-	it('moves the mark to a one-thing tile only', async () => {
+	it('moves the mark to any unread tile, not to a read one', async () => {
 		const { markTile, addTile, setTileKind } = await import('./tiles');
 		const r = {
 			tiles: [],
@@ -116,6 +118,9 @@ describe('markTile', () => {
 		expect(markTile(r, a.id)).toBe(true);
 		expect(r.marks.tile).toBe(a.id);
 		setTileKind(r, b.id, 'several');
+		expect(markTile(r, b.id)).toBe(true);
+		b.analysed = true;
+		expect(markTile(r, a.id)).toBe(true);
 		expect(markTile(r, b.id)).toBe(false);
 		expect(r.marks.tile).toBe(a.id);
 	});

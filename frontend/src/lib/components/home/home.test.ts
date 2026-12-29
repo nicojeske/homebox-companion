@@ -131,13 +131,13 @@ describe('resumeShelfCard', () => {
 			count: '3 tiles',
 			age: '2 minutes ago',
 			photo: null,
-			href: '/shelf/capture',
+			href: '/shelf/capture?resume',
 		});
 	});
 
 	it('counts cards on Review, singular for one', () => {
 		const card = resumeShelfCard({ ...base, step: 'review', cards: 1 }, pathOf, now);
-		expect(card).toMatchObject({ count: '1 card', href: '/shelf/review' });
+		expect(card).toMatchObject({ count: '1 card', href: '/shelf/review?resume' });
 	});
 
 	it('has no card without a session', () => {

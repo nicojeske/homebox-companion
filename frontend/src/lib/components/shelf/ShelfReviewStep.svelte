@@ -26,6 +26,7 @@
 	import ShelfThisIsItSheet from './ShelfThisIsItSheet.svelte';
 	import DuplicateSheet from '$lib/components/quick-add/DuplicateSheet.svelte';
 	import { shelfThisIsIt } from '$lib/workflows/shelfThisIsIt.svelte';
+	import ShelfScanNotice from './ShelfScanNotice.svelte';
 	import TilePhoto from './TilePhoto.svelte';
 
 	/**
@@ -48,8 +49,20 @@
 
 	const review = shelfReview.scan;
 	const notice = $derived(review.notice);
+	const noticePlace = $derived.by(() => {
+		const at = record?.cards.findIndex((c) => c.id === notice?.targetId) ?? -1;
+		return at < 0 ? null : `Card ${at + 1}`;
+	});
 
-	onMount(() => shelfScan.set('review', (code) => (cards.session ?? review).onCode(code)));
+	onMount(() => {
+		const unregisterScan = shelfScan.set('review', (code) =>
+			(cards.session ?? review).onCode(code)
+		);
+		return () => {
+			unregisterScan();
+			review.clearNotice();
+		};
+	});
 
 	async function openHolder(id: string, isLocation: boolean): Promise<void> {
 		if (isLocation) {
@@ -97,32 +110,14 @@
 	</div>
 
 	{#if notice}
-		<div class="rounded-card border border-late-red p-gutter text-label text-late-red" role="alert">
-			{#if notice.kind === 'held'}
-				Already on <span class="font-semibold">{notice.holder.name}</span>
-				<span class="mt-xs flex flex-wrap gap-sm">
-					<Button
-						variant="line"
-						size="sm"
-						onclick={() => void openHolder(notice.holder.id, notice.holder.isLocation)}
-					>
-						{notice.holder.isLocation ? 'Open that location' : 'Open that item'}
-					</Button>
-					<Button variant="line" size="sm" onclick={() => review.moveTagHere()}>
-						Move tag here
-					</Button>
-				</span>
-			{:else if notice.kind === 'heldInSession'}
-				Already on {notice.place}
-				{#if notice.canMove}
-					<span class="mt-xs flex flex-wrap gap-sm">
-						<Button variant="line" size="sm" onclick={() => review.moveHere()}>Move here</Button>
-					</span>
-				{/if}
-			{:else}
-				{notice.message}
-			{/if}
-		</div>
+		<ShelfScanNotice
+			{notice}
+			place={noticePlace}
+			onopen={(id, isLocation) => void openHolder(id, isLocation)}
+			onmovetag={() => review.moveTagHere()}
+			onmovehere={() => review.moveHere()}
+			ondismiss={() => review.clearNotice()}
+		/>
 	{/if}
 
 	{#if rows.length > 0}

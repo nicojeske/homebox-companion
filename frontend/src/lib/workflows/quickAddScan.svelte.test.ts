@@ -34,12 +34,13 @@ function setup() {
 		nextTag: async () => 2000,
 		notify: (message, undo) => notes.push({ message, undo }),
 	});
+	const show = vi.fn(() => null);
 	const scan = new QuickAddScan(form, barcode, {
 		assetTag,
 		lookups,
 		pathOf: (id) => PATHS[id],
 		notify: (message, undo) => notes.push({ message, undo }),
-		show: () => null,
+		show,
 	});
 	const take = async (code: ScannedCode) => scan.apply(await scan.classify(code));
 	const send = (text: string) =>
@@ -48,7 +49,7 @@ function setup() {
 				? { kind: 'location', locationId: text.slice(1) }
 				: parseScannedCode(text)
 		);
-	return { form, barcode, take, assetTag, notes, lookups, send };
+	return { form, barcode, take, assetTag, notes, lookups, send, show };
 }
 
 /** Let the un-awaited lookup finish. */
@@ -232,5 +233,17 @@ describe('QuickAddScan: an asset tag', () => {
 		expect(form.field('assetTag').value).toBe('');
 		expect(assetTag.notice?.kind).toBe('held');
 		expect(form.location).toBeNull();
+	});
+
+	it("offers Open for the holder on the camera's card", async () => {
+		const { lookups, send, show } = setup();
+		lookups.holdersOf.mockResolvedValue({
+			assetId: '001-044',
+			holders: [{ id: 'i1', name: 'Drill', isLocation: false }],
+		});
+		await send('001-044');
+		expect(show).toHaveBeenLastCalledWith(
+			expect.objectContaining({ action: expect.objectContaining({ label: 'Open' }) })
+		);
 	});
 });

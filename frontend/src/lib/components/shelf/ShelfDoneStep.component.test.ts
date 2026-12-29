@@ -44,7 +44,7 @@ beforeEach(() => {
 	}));
 	(shelfSubmit as { done: unknown }).done = {
 		location: { id: 'l', path: 'Garage › Shelf 2' },
-		added: [{ id: 'a', name: 'Saw' }],
+		added: [{ id: 'a', name: 'Saw', tagged: false }],
 		updated: [{ id: 'u', name: 'Old drill' }],
 		tagged: 0,
 	};
@@ -63,7 +63,11 @@ describe('Done', () => {
 	});
 
 	it('with more than 100 untagged the button says how many it prints', async () => {
-		const added = Array.from({ length: 101 }, (_, i) => ({ id: `a${i}`, name: 'Saw' }));
+		const added = Array.from({ length: 101 }, (_, i) => ({
+			id: `a${i}`,
+			name: 'Saw',
+			tagged: false,
+		}));
 		getItem.mockResolvedValue({ name: 'Saw', assetId: null, thumbnailId: null });
 		(shelfSubmit.done as { added: unknown }).added = added;
 		render(ShelfDoneStep);
@@ -74,6 +78,7 @@ describe('Done', () => {
 
 	it('has no Print tags with everything tagged', async () => {
 		assetIds.a = '000-004';
+		(shelfSubmit.done as { added: { tagged: boolean }[] }).added[0].tagged = true;
 		render(ShelfDoneStep);
 		expect(await screen.findByText('000-004')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Print tags' })).toBeNull();

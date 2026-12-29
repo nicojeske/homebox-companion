@@ -3,15 +3,16 @@
 	import ItemPhoto from '$lib/components/ItemPhoto.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
+	import { rowLine } from '$lib/move/rowText';
 	import type { LogRow } from '$lib/workflows/moveTask.svelte';
 
 	/**
 	 * One filed card in the Move task's log (DESIGN.md, Move task > Filed cards): card stock,
-	 * overlapping the one before by 2px, with the photo, the typed name on up to two lines,
-	 * "origin → destination · what changed" (no origin when the item kept its place or it isn't
-	 * known) and a line Undo. Queued rows spin; a no-op row, or one changed again by a newer row
-	 * (above) of the item, is grey without Undo; a failed row gives its reason in Late Red with
-	 * Retry; an undone card is 45% with its name struck. A row scanned again flashes and says so.
+	 * overlapping the one before by 2px, with the photo, the typed name on up to two lines, a
+	 * sub-line (`rowLine`) and a line Undo. Looking-up and queued rows spin; a no-op row, or one
+	 * changed again by a newer row (above) of the item, is grey without Undo; a failed row names
+	 * its Destination and gives its reason in Late Red with Retry, or in grey without once the item
+	 * has a newer row; an undone card is 45% with its name struck. A row scanned again flashes.
 	 */
 	interface Props {
 		row: LogRow;
@@ -23,16 +24,8 @@
 
 	let { row, fresh = false, onundo, onretry }: Props = $props();
 
-	/** The row stands as filed: not undone, nor changed again. */
-	const stands = $derived(!row.undone && !row.changedAgain);
-	const contents = $derived(
-		stands && row.inside > 0
-			? ` with ${row.inside} ${row.inside === 1 ? 'thing' : 'things'} inside`
-			: ''
-	);
-	const again = $derived(
-		stands && row.repeat && row.repeat.label !== row.label ? ` · ${row.repeat.label}` : ''
-	);
+	const line = $derived(rowLine(row));
+	const failed = $derived(row.status === 'failed');
 </script>
 
 <li
@@ -59,29 +52,33 @@
 					? 'text-ink-faded'
 					: 'text-ink'}"
 		>
-			{row.name}
+			{row.status === 'looking' ? `Looking up ${row.name}…` : row.name}
 		</p>
-		{#if row.status === 'failed'}
-			<p class="font-interface text-label text-late-red">{row.reason}</p>
-		{:else if row.status === 'queued'}
-			<p class="break-words font-interface text-label text-ink-faded">
-				→ {row.destination} · filing…
-			</p>
-		{:else}
-			<p class="break-words font-interface text-label text-ink-faded">
-				{row.origin ? `${row.origin} ` : ''}→ {row.destination} ·
-				<span
-					class={row.highlight && row.status === 'done' && !row.undone
-						? 'font-bold text-brass-ink'
-						: ''}
+		{#if row.status !== 'looking'}
+			<p
+				data-testid="row-line"
+				class="break-words font-interface text-label {failed && !row.retired
+					? 'text-late-red'
+					: 'text-ink-faded'}"
+			>
+				{line.before}<span
+					class={failed && !row.retired
+						? 'text-late-red'
+						: row.highlight && row.status === 'done' && !row.undone && !row.changedAgain
+							? 'font-bold text-brass-ink'
+							: ''}
 				>
-					{row.undone ? 'undone' : row.changedAgain ? 'changed again above' : row.label}
-				</span>{contents}{again}
+					{line.what}
+				</span>{line.after}
 			</p>
 		{/if}
 	</div>
-	{#if row.status === 'queued'}
-		<LoaderCircle size={18} class="shrink-0 animate-spin text-ink-faded" aria-label="Filing" />
+	{#if row.status === 'queued' || row.status === 'looking'}
+		<LoaderCircle
+			size={18}
+			class="shrink-0 animate-spin text-ink-faded"
+			aria-label={row.status === 'queued' ? 'Filing' : 'Looking up'}
+		/>
 	{:else if row.canRetry}
 		<button
 			type="button"

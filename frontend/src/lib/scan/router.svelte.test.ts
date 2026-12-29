@@ -496,3 +496,22 @@ describe('ScanRouter with the camera showing results', () => {
 		expect(toasts).toEqual([]);
 	});
 });
+
+describe('a task that signals later', () => {
+	it('gets no signal from the router, which goes on with the next code', async () => {
+		const { router, feedback } = makeRouter();
+		const seen: string[] = [];
+		router.registerTask(
+			movingTask((code) => {
+				seen.push(code.kind);
+				return 'deferred';
+			})
+		);
+
+		await router.submit('a1281');
+		await router.submit('a1282');
+
+		expect(seen).toEqual(['asset', 'asset']);
+		expect(feedback).toEqual([]);
+	});
+});

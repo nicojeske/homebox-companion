@@ -232,7 +232,10 @@ export class QuickAdd {
 		const draft = await this.draftStore.load();
 		if (!draft) return false;
 		this.form.restore(draft.form);
-		this.photos.restore(draft.photos, { primaryPending: draft.saved?.primaryPending });
+		this.photos.restore(draft.photos, {
+			primaryPending: draft.saved?.primaryPending,
+			read: draft.photosRead,
+		});
 		this._draftStatus = 'saved';
 		if (draft.saved) {
 			const { id, name, path, assetId } = draft.saved;
@@ -256,6 +259,7 @@ export class QuickAdd {
 				// Reading the snapshots is what subscribes this effect to every piece of state.
 				this.form.snapshot();
 				this.photos.snapshot();
+				this.photos.readSnapshot();
 				const empty = !this.hasSomethingToKeep;
 				const showingCard = this.phase === 'saved';
 				// The first look changes nothing: an empty form must not delete a draft that was never
@@ -294,6 +298,7 @@ export class QuickAdd {
 		const ok = await this.draftStore.save({
 			form: this.form.snapshot(),
 			photos: this.photos.snapshot(),
+			photosRead: this.photos.readSnapshot(),
 			updatedAt: Date.now(),
 		});
 		if (epoch === this.draftEpoch) this._draftStatus = ok ? 'saved' : 'failed';
@@ -464,6 +469,36 @@ export class QuickAdd {
 		if (this.oneMore.busy || this.thisIsIt.applying) return;
 		this._duplicates = null;
 		this.thisIsIt.close();
+	}
+
+	/**
+	 * Clear, and the restored draft's Discard: a blank form with the same location. The toast's
+	 * Undo brings everything back (photos, no new AI run) while the blank form is still blank.
+	 */
+	clear(): void {
+		if (this._saving || this.phase !== 'form' || !this.hasContent) return;
+		const form = this.form.snapshot();
+		const photos = this.photos.snapshot();
+		const options = {
+			read: this.photos.readSnapshot(),
+			primaryPending: this.photos.primaryPending,
+		};
+		this.newItem({ keepLocation: true });
+		// A way in that waited for the draft applies to the blank form.
+		if (this._pending) this.applyPending();
+		const blank = JSON.stringify(this.form.snapshot());
+		const itemRun = this._itemRun;
+		notify('Cleared', () => {
+			const changed =
+				this.photos.items.length > 0 || JSON.stringify(this.form.snapshot()) !== blank;
+			if (itemRun !== this._itemRun || this.phase !== 'form' || changed) {
+				showToast("Can't bring it back: the form is in use again", 'info');
+				return;
+			}
+			this.form.restore(form);
+			this.photos.restore(photos, options);
+			this.ai.settle();
+		});
 	}
 
 	/** Discard: drop the draft, stored copy included. */

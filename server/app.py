@@ -33,6 +33,7 @@ from .dependencies import (
     start_embedder,
     tool_executor_holder,
 )
+from .error_handlers import register_plain_error_handlers
 from .middleware import (
     GroupContextMiddleware,
     RequestIDMiddleware,
@@ -404,6 +405,8 @@ def create_app() -> FastAPI:
             },
             headers={"X-Request-ID": request_id_var.get()},
         )
+
+    register_plain_error_handlers(app)
 
     # Version endpoint
     @app.get("/api/version")

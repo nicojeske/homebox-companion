@@ -2,7 +2,10 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
+	import BackLink from '$lib/components/BackLink.svelte';
+	import { itemBackLink } from '$lib/navigation/itemBack';
+	import { searchState } from '$lib/search/searchState.svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import Button from '$lib/components/Button.svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
@@ -33,7 +36,19 @@
 
 	const code = $derived(page.params.code ?? '');
 
-	// Like the asset ID page, a scan destination with no Back link: the header names it.
+	// Where the page was opened from, for the back link (kept on the history entry, as on the
+	// item page). Another barcode page (the way back from "Put on") is not an origin.
+	let cameFrom = $state<string | null>(null);
+	afterNavigate(({ from, type }) => {
+		if (type === 'popstate') {
+			cameFrom = page.state.itemOrigin ?? null;
+		} else if (from?.url && !from.url.pathname.startsWith('/barcode/')) {
+			cameFrom = from.url.pathname + from.url.search;
+			replaceState('', { ...page.state, itemOrigin: cameFrom });
+		}
+	});
+	const backLink = $derived(itemBackLink(cameFrom, { searchHref: searchState.href }));
+
 	$effect(() => setHeaderTitle('Product barcode'));
 
 	let authorised = $state(false);
@@ -135,6 +150,11 @@
 
 <AppContainer>
 	<div class="flex flex-col gap-lg pb-section pt-sm">
+		<BackLink
+			href={backLink.href}
+			label={backLink.label}
+			onclick={backLink.back ? () => history.back() : undefined}
+		/>
 		<div>
 			<h1 class="break-all font-record text-headline text-ink" data-testid="barcode-code">
 				{code}

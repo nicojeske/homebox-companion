@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { CircleCheck, House, Layers, MapPin, Plus, Printer } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
+	import CeilingWarning from '$lib/components/CeilingWarning.svelte';
 	import DrawerEntry from '$lib/components/DrawerEntry.svelte';
 	import DrawerList from '$lib/components/DrawerList.svelte';
 	import { thumbnailUrl } from '$lib/components/items/thumbnails.svelte';
@@ -78,6 +79,7 @@
 		{#if untagged.length > 0}
 			<div class="w-full space-y-sm">
 				<p class="text-body">{untagged.length} not tagged</p>
+				<CeilingWarning class="justify-center" />
 				<Button
 					variant="line"
 					full

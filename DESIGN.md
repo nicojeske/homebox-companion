@@ -364,7 +364,7 @@ Brass and blunt.
 ### Chips
 - **Style:** raised oak fill, 1px Card Edge border, 6px corners, 36px tall, Libre Franklin 700 at 14px. Used for the item page's action row (Move, Lend…, Gone…).
 - **AI chip:** a dashed Pencil border and Faded Ink text at weight 500, with the lucide Images icon ("Suggest from photos"). Never a sparkles glyph, and never a scan-bracket glyph.
-- **Suggestion pill:** a value the AI (or a barcode lookup) offers for a field. The source chip, the value and the brass "use" are one button, at least 44px tall, so a tap anywhere on the suggestion takes it. The × beside it is its own 44px square; the two never overlap.
+- **Suggestion pill:** a value the AI (or a barcode lookup) offers for a field. The source chip, the value and the brass "use" are one button, at least 44px tall, so a tap anywhere on the suggestion takes it. A long value wraps; it is never cut off. The × beside it is its own 44px square; the two never overlap.
 
 ### Index card
 The core object.
@@ -422,7 +422,7 @@ The real-photo rule. A photo is the owner's own picture of the thing, so it is s
 ### Move task
 - **Taskbar:** a brass strip under the header, with oak text at weight 800 and an outlined Done button.
 - **Destination divider:** a brass tab (28px tall, oak text) on a body with a 2px brass border, filled with 16% brass mixed into card stock. The path is typed at 22px, and a 12px Pencil hint explains how to switch.
-- **Filed cards:** each scanned item becomes a card-stock card filed behind the divider. It overlaps the one before by 2px and shows the photo, typed name, a sub-line (origin → destination) and a line Undo button. Its item scanned again, the card flashes instead of a second one being filed. An undone card drops to 45% opacity with its name struck through.
+- **Filed cards:** each scanned item becomes a card-stock card filed behind the divider. It overlaps the one before by 2px and shows the photo, typed name, a sub-line ("origin → destination", "to Garage" without a known origin, "Already in Garage" when nothing was written) and a line Undo button. A scan being looked up is a card with a spinner; a failed one names its destination with Retry until the item has a newer card. Its item scanned again, the card flashes instead of a second one being filed. An undone card drops to 45% opacity with its name struck through.
 
 ### Selection
 For bulk actions in item lists (drawer lists, the location page's photo grid, Cleanup's lists). A ticked entry gets the brass wash, the same as a selected row.
@@ -439,7 +439,7 @@ For bulk actions in item lists (drawer lists, the location page's photo grid, Cl
 ### Motion
 - **Card pull** (520ms, `cubic-bezier(0.16, 1, 0.3, 1)`): on a scan read, the card slides up from below the frame.
 - **Card file** (560ms, same curve): in a move task, a newly filed card drops in from 34px above at a -2.5deg tilt and settles.
-- **Frame flash** (700ms, same curve): a 10px inset frame around the whole screen fades out. It is green on success. On failure it is red and flickers twice before fading.
+- **Frame flash** (700ms, same curve): a 10px inset frame around the whole screen fades out. It is green on success. On failure it is red and flickers twice before fading. In a move task the signal comes when the write settles, with its own buzz and tone for moved, already there (both green), returned or brought back (green) and failed (red).
 - **Row flash** (1200ms, same curve): the brass wash over a filed card whose item was scanned again fades out.
 - All four are turned off under `prefers-reduced-motion: reduce`. Motion is short ease-out only, with no bounce and no looping decoration.
 

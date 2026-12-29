@@ -25,6 +25,7 @@ vi.mock('$lib/api/entities', () => ({ entities: { get: vi.fn(), holdersOf: mocks
 vi.mock('$lib/workflows/printerSettings.svelte', () => ({
 	printerSettings: {
 		readNextTag: async () => mocks.printer.state?.next_tag_number ?? null,
+		ensureLoaded: async () => {},
 	},
 }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
@@ -76,11 +77,40 @@ beforeEach(() => {
 });
 
 describe('Asset tag field (touch)', () => {
-	it('is read-only and asks for a spare tag scan', () => {
+	it('takes a typed tag number, checked like a scan, and Remove tag takes it off', async () => {
+		render(QuickAddView, { add });
+		const input = screen.getByLabelText('Asset tag') as HTMLInputElement;
+		expect(screen.queryByRole('button', { name: 'Remove tag' })).toBeNull();
+
+		await fireEvent.input(input, { target: { value: '1045' } });
+		await fireEvent.blur(input);
+		await vi.waitFor(() => expect(input.value).toBe('001-045'));
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove tag' }));
+		await vi.waitFor(() => expect(input.value).toBe(''));
+		expect(add.form.field('assetTag').value).toBe('');
+	});
+
+	it('makes Save wait for a typed tag that is still being checked', async () => {
+		let answer = () => {};
+		mocks.holdersOf.mockImplementation(
+			(assetId: string) =>
+				new Promise((resolve) => (answer = () => resolve({ assetId, holders: [] })))
+		);
+		render(QuickAddView, { add });
+
+		void add.assetTag.typed('1045');
+		const settled = add.form.whenTagsSettled(1000).then(() => add.form.field('assetTag').value);
+		answer();
+
+		expect(await settled).toBe('001-045');
+	});
+
+	it('asks for a scan or a typed tag', () => {
 		render(QuickAddView, { add });
 		const input = screen.getByLabelText('Asset tag');
-		expect(input).toHaveAttribute('readonly');
-		expect(input).toHaveAttribute('placeholder', 'Scan a spare tag');
+		expect(input).not.toHaveAttribute('readonly');
+		expect(input).toHaveAttribute('placeholder', 'Scan or type a tag');
 	});
 
 	it('a scanned spare tag shows in the field with the Scan chip', async () => {
@@ -168,6 +198,6 @@ describe('Asset tag field (mouse)', () => {
 		await fireEvent.blur(input);
 		expect(await screen.findByRole('alert')).toHaveTextContent('No tag 002-000 has been printed');
 		expect(add.form.field('assetTag').value).toBe('');
-		expect(input).toHaveValue('');
+		await vi.waitFor(() => expect(input).toHaveValue(''));
 	});
 });

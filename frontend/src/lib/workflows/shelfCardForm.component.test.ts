@@ -141,7 +141,7 @@ describe('CardFormSession: edits apply as they are made', () => {
 		stop();
 	});
 
-	it('runs the AI on removing a photo and drops only photos the card owns', async () => {
+	it('removing a photo starts no AI run and drops only photos the card owns', async () => {
 		const { session, commits, removed } = setup({}, makeCard('Stabilo', ['a', 'new9']));
 		await session.open();
 		const stop = session.watch();
@@ -151,11 +151,29 @@ describe('CardFormSession: edits apply as they are made', () => {
 		await tick();
 		expect(commits.findLast((c) => c.photoIds)?.photoIds).toEqual(['a']);
 		expect(removed).toEqual([['new9']]);
-		expect(mocks.detect).toHaveBeenCalledTimes(1);
+		expect(mocks.detect).not.toHaveBeenCalled();
 		session.photos.remove(session.photos.items[0].id);
 		flushSync();
 		await tick();
 		expect(removed).toEqual([['new9']]);
+		stop();
+	});
+
+	it('Undo of a removed close-up stores it again and commits it', async () => {
+		const { session, commits, removed } = setup({}, makeCard('Stabilo', ['a', 'new9']));
+		await session.open();
+		const stop = session.watch();
+		const gone = session.photos.items[1];
+		session.photos.remove(gone.id);
+		flushSync();
+		await tick();
+		await tick();
+		expect(removed).toEqual([['new9']]);
+		session.photos.restore([session.photos.items[0].file, gone.file]);
+		flushSync();
+		await tick();
+		await tick();
+		expect(commits.findLast((c) => c.photoIds)?.photoIds).toEqual(['a', 'new0']);
 		stop();
 	});
 

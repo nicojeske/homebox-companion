@@ -16,6 +16,10 @@ The cache is one JSON file in the companion's data directory. **Hits are kept fo
 misses for 30 days**; a limit-reached or error reply is never stored. ``refresh`` skips
 the cache once (Look up again) and replaces the entry, unless that lookup fails: then
 the stored entry stays. Codes come in normalised (``product_barcodes``).
+
+A hit's title is tidied (``tidy``, the AI) within ``TIDY_TIMEOUT_SECONDS``; the tidied title is
+kept with the entry, so it is asked once. Without a model, or when it fails or takes too long, the
+raw title is used and the next lookup of the code tries again.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ import asyncio
 import json
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -40,6 +44,7 @@ UPCITEMDB_TRIAL_URL = "https://api.upcitemdb.com/prod/trial/lookup"
 MISS_TTL_SECONDS = 30 * 24 * 60 * 60
 """How long a miss is kept before UPCitemdb is asked again."""
 REQUEST_TIMEOUT_SECONDS = 10.0
+TIDY_TIMEOUT_SECONDS = 6.0
 CACHE_VERSION = 2
 """2: a hit also has ``model`` and ``description``. Older hits lack the keys and are asked again (see ``_cached``)."""
 
@@ -93,10 +98,12 @@ class BarcodeLookup:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         clock: Callable[[], float] = time.time,
+        tidy: Callable[[Product], Awaitable[str]] | None = None,
     ) -> None:
         self._cache_file = cache_file
         self._transport = transport
         self._clock = clock
+        self._tidy = tidy
         self._entries: dict[str, dict[str, Any]] | None = None
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -106,13 +113,30 @@ class BarcodeLookup:
         async with lock:
             cached = self._cached(code)
             if cached is not None and not refresh and not self._old_shape(code):
+                if not (self._load().get(code) or {}).get("tidied") and await self._tidied(cached):
+                    self._store(cached, tidied=True)
                 return cached
             result = await self._ask_upcitemdb(code)
             if result.status in (LookupStatus.HIT, LookupStatus.MISS):
-                self._store(result)
+                self._store(result, tidied=await self._tidied(result))
             elif cached is not None and self._old_shape(code):
                 return cached  # the limit or a failure must not hide a hit we already have
             return result
+
+    async def _tidied(self, result: LookupResult) -> bool:
+        """Replace a hit's title by the tidied one; False leaves the raw title."""
+        if self._tidy is None or result.product is None:
+            return False
+        try:
+            async with asyncio.timeout(TIDY_TIMEOUT_SECONDS):
+                title = await self._tidy(result.product)
+        except Exception as e:  # any failure of the model: the raw title does
+            logger.warning(f"Could not tidy the title of {result.code}: {e}")
+            return False
+        if not title:
+            return False
+        result.product.title = title
+        return True
 
     # --- cache --------------------------------------------------------------
 
@@ -150,7 +174,7 @@ class BarcodeLookup:
             looked_up_at=datetime.fromtimestamp(looked_up_at, UTC),
         )
 
-    def _store(self, result: LookupResult) -> None:
+    def _store(self, result: LookupResult, *, tidied: bool = False) -> None:
         entries = self._load()
         looked_up_at = result.looked_up_at.timestamp() if result.looked_up_at else self._clock()
         entries[result.code] = {
@@ -158,6 +182,8 @@ class BarcodeLookup:
             "product": result.product.model_dump() if result.product else None,
             "looked_up_at": looked_up_at,
         }
+        if tidied:
+            entries[result.code]["tidied"] = True
         self._cache_file.parent.mkdir(parents=True, exist_ok=True)
         tmp = self._cache_file.with_suffix(".tmp")
         tmp.write_text(json.dumps({"version": CACHE_VERSION, "entries": entries}, indent=1), encoding="utf-8")

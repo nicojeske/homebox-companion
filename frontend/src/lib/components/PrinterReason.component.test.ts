@@ -17,7 +17,10 @@ describe('PrinterReason', () => {
 		vi.mocked(printer.get).mockResolvedValue({ is_set: false, next_tag_number: null } as never);
 		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
-		expect(await screen.findByText('Set the Next tag number in Settings → Printer')).toBeTruthy();
+		const link = await screen.findByRole('link', {
+			name: 'Set the Next tag number in Settings → Printer',
+		});
+		expect(link.getAttribute('href')).toContain('/settings#next-tag-number');
 		expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
 	});
 });

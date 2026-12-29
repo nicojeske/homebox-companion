@@ -100,9 +100,7 @@
 			class="mb-md flex items-center justify-between gap-md rounded-card border border-card-edge bg-card-stock px-lg py-sm text-label text-ink"
 		>
 			<span>Your draft from earlier is back</span>
-			<Button variant="line" disabled={add.saving} onclick={() => add.discardDraft()}
-				>Discard</Button
-			>
+			<Button variant="line" disabled={add.saving} onclick={() => add.clear()}>Discard</Button>
 		</div>
 	{/if}
 	{#if add.pendingPreset}
@@ -126,6 +124,13 @@
 		<p class="mb-md text-label text-ink-faded">
 			Listening: a spare tag, location tag or product barcode fills this form
 		</p>
+	{/if}
+	{#if add.hasContent && !add.draftRestored}
+		<div class="flex justify-end">
+			<Button variant="text" size="sm" disabled={add.saving} onclick={() => add.clear()}
+				>Clear</Button
+			>
+		</div>
 	{/if}
 	<QuickAddFields session={add}>
 		{#snippet footer()}

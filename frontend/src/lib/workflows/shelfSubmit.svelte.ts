@@ -6,7 +6,9 @@
  * item exists never creates again, a failed card shows its reason and the next one still runs,
  * a card whose photos failed keeps the item and its list of photos left.
  *
- * - `run()` does every included card that has no item yet (also what Retry failed does).
+ * - `run()` does every included card that has no item yet (also what Retry failed does). Cards
+ *   with a tag number go first (#213 G8): without the Asset ID ceiling Homebox's automatic number
+ *   for an untagged item could be a tag already scanned for a later card.
  * - A card whose form is open (`keepOpen`) is written after the others, once its form is left: what
  *   is typed there goes into its item.
  * - `busy(cardId)`: the card is being written, so nothing may change it or take it off the list.
@@ -100,7 +102,8 @@ export interface SubmitDeps {
 
 export interface DoneSummary {
 	location: ShelfPlace;
-	added: { id: string; name: string }[];
+	/** `tagged`: this session gave it a tag (Done never goes by the number alone). */
+	added: { id: string; name: string; tagged: boolean }[];
 	updated: { id: string; name: string }[];
 	/** Added items that carry a tag number. */
 	tagged: number;
@@ -142,6 +145,11 @@ function updateWriter(deps: SubmitDeps, entry: HaveEntry): CardWriter {
 			};
 		},
 	};
+}
+
+/** The card carries a tag number of its own: its write gives the item that tag. */
+function hasTag(card: ShelfCardRecord | undefined): boolean {
+	return !!card && card.form.fields.assetTag.value.trim() !== '';
 }
 
 function findCard(record: ShelfSessionRecord, id: string): ShelfCardRecord | undefined {
@@ -192,11 +200,16 @@ export class ShelfSubmit {
 		};
 	}
 
-	/** The next card of the run: the one whose form is open last, once it is left. */
+	/**
+	 * The next card of the run: the one whose form is open last, once it is left. An untagged card
+	 * does not overtake an open tagged one.
+	 */
 	async #next(queue: string[]): Promise<string> {
 		for (;;) {
-			const at = queue.findIndex((id) => id !== this.#open?.id);
-			if (at >= 0) return queue.splice(at, 1)[0];
+			const open = this.#open?.id;
+			const at = queue.findIndex((id) => id !== open);
+			const overtakes = at > 0 && hasTag(this.#card(queue[0])) && !hasTag(this.#card(queue[at]));
+			if (at >= 0 && !overtakes) return queue.splice(at, 1)[0];
 			await this.#open?.left;
 		}
 	}
@@ -237,7 +250,9 @@ export class ShelfSubmit {
 		if (this.running || !record?.location) return 'stopped';
 		const shelf = { id: record.location };
 		const state = submitState(record);
-		const queue = [...state.waiting, ...state.haveWaiting.map((e) => e.card)].map((c) => c.id);
+		const queue = [...state.waiting, ...state.haveWaiting.map((e) => e.card)]
+			.sort((a, b) => Number(hasTag(b)) - Number(hasTag(a)))
+			.map((c) => c.id);
 		const total = queue.length;
 		this.running = true;
 		let wrote = false;
@@ -357,15 +372,13 @@ export class ShelfSubmit {
 			},
 			added: withItem.flatMap((c) =>
 				c.submit?.item && !c.submit.item.updated
-					? [{ id: c.submit.item.id, name: c.submit.item.name }]
+					? [{ id: c.submit.item.id, name: c.submit.item.name, tagged: hasTag(c) }]
 					: []
 			),
 			updated: withItem.flatMap((c) =>
 				c.submit?.item?.updated ? [{ id: c.submit.item.id, name: c.submit.item.name }] : []
 			),
-			tagged: withItem.filter(
-				(c) => !c.submit?.item?.updated && c.form.fields.assetTag.value.trim() !== ''
-			).length,
+			tagged: withItem.filter((c) => !c.submit?.item?.updated && hasTag(c)).length,
 		};
 		this.done = summary;
 		return summary;

@@ -14,7 +14,8 @@
  *   while one is registered every code goes to the last registered task, in order, and the
  *   rule does not apply. A code of another kind leaves the task on screen with a warning
  *   toast naming it and **Open**, which applies the rule to that code. A handled code is
- *   confirmed with `feedback(true)`, or `feedback(false)` when the task returns `false`. A
+ *   confirmed with `feedback(true)`, or `feedback(false)` when the task returns `false`; on
+ *   `'deferred'` the task gives the signal itself once it knows the outcome. A
  *   task may turn a handled code down (`{ notForTask }`): it then gets the same warning.
  *   `activeTask` (reactive) is what the task strip shows.
  * - **The camera's card** (`card`): while the full-screen camera reads for a task, each code
@@ -66,11 +67,13 @@ export type CodeKind = ScannedCode['kind'];
 /**
  * What a task makes of a code: `false` when it failed or did nothing (triple buzz, red flash),
  * anything else when it was used (short buzz, green flash). A throw is an error toast and a fail.
+ * `'deferred'`: the code was taken and the task signals later (the Move task, once its write has
+ * settled); the router signals nothing and goes on with the next code.
  * `{ notForTask }`: the code is of a kind the task handles but not one it can use (an item's
  * label in a task for locations); it gets the foreign-code warning with **Open**, worded by the
  * task or, when null, as for any other foreign code.
  */
-export type TaskOutcome = boolean | void | { notForTask: string | null };
+export type TaskOutcome = boolean | void | 'deferred' | { notForTask: string | null };
 
 /** A screen that takes the scans over while it is on screen. */
 export interface ScanTask {
@@ -262,7 +265,7 @@ export class ScanRouter {
 				? { tone: 'ok', text: usedCodeMessage(code, raw, task.label) }
 				: { tone: 'fail', text: foreignCodeMessage(code, raw, task.label) }
 		);
-		this.deps.feedback(used);
+		if (outcome !== 'deferred') this.deps.feedback(used);
 	}
 
 	/** A code the task does not use: the warning with Open (the rule, past the task) and a fail. */

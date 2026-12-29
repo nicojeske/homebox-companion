@@ -246,8 +246,21 @@ export class QuickAddForm {
 		untrack(() => this.releaseTagWaiters());
 	}
 
+	/** Something on its way onto the form that a Save waits for, like a typed tag being checked. */
+	private _held = 0;
+
+	async holdSave<T>(pending: Promise<T>): Promise<T> {
+		this._held++;
+		try {
+			return await pending;
+		} finally {
+			this._held--;
+			this.releaseTagWaiters();
+		}
+	}
+
 	private get tagsPending(): boolean {
-		return this._tagsEditing || this._creatingTags.length > 0;
+		return this._tagsEditing || this._creatingTags.length > 0 || this._held > 0;
 	}
 
 	private releaseTagWaiters(): void {

@@ -137,6 +137,83 @@ describe('QuickAddView: the form', () => {
 		expect(screen.getByText('Name and location needed')).toHaveClass('text-late-red');
 	});
 
+	it('while the AI reads, offers "Save without AI" and keeps the missing text neutral', async () => {
+		mocks.detect.mockImplementation(() => new Promise(() => {}));
+		setup(false);
+		add.photos.add([jpeg('a.jpg')]);
+		const button = await screen.findByRole('button', { name: 'Save without AI' });
+		expect(button).not.toHaveClass('btn-primary');
+		expect(screen.getByText('Name and location needed')).toHaveClass('text-ink-faded');
+		add.ai.cancel();
+		await waitFor(() => expect(saveButton()).toBeInTheDocument());
+		expect(screen.getByText('Name and location needed')).toHaveClass('text-late-red');
+		expect(screen.getByRole('button', { name: 'Read the photos' })).toBeInTheDocument();
+	});
+
+	it('Clear empties the form in one tap, keeps the location, and Undo brings it all back', async () => {
+		mocks.detect.mockResolvedValue({ items: [], message: '', compressed_images: [] });
+		setup();
+		add.photos.add([jpeg('a.jpg')]);
+		add.form.type('name', 'Drill');
+		await fireEvent.click(await screen.findByRole('button', { name: 'Clear' }));
+		expect(add.form.field('name').value).toBe('');
+		expect(add.photos.items).toHaveLength(0);
+		expect(add.form.location?.id).toBe('a');
+		const [message, , , options] = mocks.toast.mock.calls.find((c) => c[0] === 'Cleared')!;
+		expect(message).toBe('Cleared');
+		const runs = mocks.detect.mock.calls.length;
+		options.action.run();
+		await waitFor(() => expect(add.photos.items).toHaveLength(1));
+		expect(add.form.field('name').value).toBe('Drill');
+		expect(mocks.detect).toHaveBeenCalledTimes(runs);
+	});
+
+	it('× on a photo offers Undo, which puts it back in its place, without an AI run', async () => {
+		mocks.detect.mockResolvedValue({ items: [], message: '', compressed_images: [] });
+		setup();
+		add.photos.add([jpeg('a.jpg'), jpeg('b.jpg')]);
+		await waitFor(() => expect(add.ai.status).toBe('nothing'));
+		add.photos.enlarge();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Remove photo 1 (a.jpg)' }));
+		const [, , , options] = mocks.toast.mock.calls.find((c) => c[0] === 'Photo removed')!;
+		options.action.run();
+		await waitFor(() =>
+			expect(add.photos.items.map((p) => p.file.name)).toEqual(['a.jpg', 'b.jpg'])
+		);
+		expect(add.photos.readSnapshot()).toEqual([true, true]);
+		expect(mocks.detect).toHaveBeenCalledTimes(1);
+	});
+
+	it('"Not this product" takes back the barcode and what the lookup filled', async () => {
+		setup();
+		add.barcode.replace(EAN, 'scan');
+		await screen.findByRole('button', { name: 'Not this product' });
+		expect(add.form.field('model').value).toBe('88/57');
+		expect(screen.getByLabelText('Model').closest('details')).toHaveAttribute('open');
+		add.form.type('manufacturer', 'mine');
+		await fireEvent.click(screen.getByRole('button', { name: 'Not this product' }));
+		expect(add.form.field('barcode').value).toBe('');
+		expect(add.form.field('name').value).toBe('');
+		expect(add.form.field('model').value).toBe('');
+		expect(add.form.field('manufacturer').value).toBe('mine');
+		expect(add.form.lookup).toBeNull();
+	});
+
+	it('lets a suggestion pill wrap, and scrolls "Tell the AI" into view as it opens', async () => {
+		const scroll = vi.fn();
+		Element.prototype.scrollIntoView = scroll;
+		mocks.detect.mockResolvedValue({ items: [], message: '', compressed_images: [] });
+		setup();
+		add.form.type('name', 'Kettle');
+		add.form.fill('name', 'Kettle Bosch Glass 1.7L', 'ai');
+		const value = await screen.findByTitle('Kettle Bosch Glass 1.7L');
+		expect(value).not.toHaveClass('truncate');
+		add.photos.add([jpeg('a.jpg')]);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Tell the AI…' }));
+		await waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: 'nearest' }));
+		delete (Element.prototype as Partial<Element>).scrollIntoView;
+	});
+
 	it('shows a placeholder in the empty Name, which is one growing line', () => {
 		setup();
 		const name = screen.getByLabelText('Name');

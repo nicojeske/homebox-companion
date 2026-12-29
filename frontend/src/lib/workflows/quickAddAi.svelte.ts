@@ -1,7 +1,8 @@
 /**
- * The photo AI on the Quick-add form (spec #42, ticket #115): every time a photo is added or
- * removed, the AI looks at all the photos again (one call, the server's Quick-add path of
+ * The photo AI on the Quick-add form (spec #42, ticket #115): every time a photo is added,
+ * the AI looks at all the photos again (one call, the server's Quick-add path of
  * detect: one item, no duplicate matching) and its answer goes through the form's merge rule.
+ * A removed photo starts no run by itself; a run still going is restarted without it.
  * Empty fields fill with the AI chip; a differing value for a filled field (the AI's own
  * earlier answer included) only becomes an "AI: ... use" pill. A run still going when the next
  * one starts is cancelled; no photos, no call.
@@ -14,7 +15,12 @@
  * status then names what really changed.
  *
  * A run can be cancelled (`cancel`: the form stays as it was) and a failed one repeated
- * (`retry`: the photo reading, or the note).
+ * (`retry`: the photo reading, or the note). Each photo remembers that it was read, so one that
+ * never was (a cancel, a reload mid-run) offers `readPhotos`.
+ *
+ * A barcode lookup that arrives after the photos starts one more run, unless the fields it could
+ * check are already filled; what that run filled is remembered for "Not this product"
+ * (`dropLookupRead`).
  */
 import type { BarcodeLookup } from '$lib/api/barcode';
 import { vision } from '$lib/api/vision';
@@ -23,6 +29,7 @@ import type { DetectedItem, MergeItem } from '$lib/types';
 import { aiFailureReason } from '$lib/utils/aiFailure';
 import type { TagLike } from '$lib/utils/tagMatch';
 import { untrack } from 'svelte';
+import { SvelteSet } from 'svelte/reactivity';
 import {
 	FIELD_LABELS,
 	type FieldName,
@@ -161,6 +168,8 @@ export function filledCustomFields(item: DetectedItem): Record<string, string> {
 export class QuickAddAi {
 	private _status = $state<AiStatus>('idle');
 	private _photoCount = $state(0);
+	/** The run going on was started by a barcode lookup. */
+	private _checking = $state(false);
 	/** The last run sent the note. */
 	private _withNote = $state(false);
 	private _telling = $state(false);
@@ -176,8 +185,20 @@ export class QuickAddAi {
 	private readIds: string[] = [];
 	private enabled: () => boolean = () => true;
 	private controller: AbortController | null = null;
-	private seen = '';
+	/** The photo set and ids last looked at: what is new starts a run. */
+	private seenKey = '';
+	private readonly seenIds = new SvelteSet<string>();
 	private seenLookup = '';
+	/** The photos the running call was given. */
+	private sent: string[] = [];
+	/** What the run a lookup started put on the form, to take back with the product. */
+	private lookupRead: {
+		code: string;
+		fields: [FieldName, string][];
+		tagIds: string[];
+		offers: string[];
+		photoIds: string[];
+	} | null = null;
 
 	constructor(
 		private readonly form: QuickAddForm,
@@ -194,6 +215,16 @@ export class QuickAddAi {
 		return this._telling;
 	}
 
+	/** A photo on the form was never read (and nothing is reading now). */
+	get unread(): boolean {
+		return this._startedAt === null && this.photos.items.some((p) => !p.read);
+	}
+
+	/** "Read the photos": one run over them. */
+	async readPhotos(): Promise<void> {
+		if (this.enabled()) await this.refresh();
+	}
+
 	/** When the running call started (`Date.now()`); null when none runs. */
 	get startedAt(): number | null {
 		return this._startedAt;
@@ -208,6 +239,8 @@ export class QuickAddAi {
 	get statusText(): string | null {
 		switch (this._status) {
 			case 'looking': {
+				if (this._checking)
+					return `Checking the ${this._photoCount === 1 ? 'photo' : 'photos'} against the barcode…`;
 				const photos = `${this._photoCount} ${this._photoCount === 1 ? 'photo' : 'photos'}`;
 				return `Looking at ${photos}${this._withNote ? ' with your note' : ''}…`;
 			}
@@ -235,9 +268,10 @@ export class QuickAddAi {
 			.join(',');
 	}
 
-	/** The current photos are known and need no run (they came back with a restored draft). */
+	/** The current photos are known and start no run (they came back with a restored draft). */
 	settle(): void {
-		this.seen = this.key();
+		this.seenKey = this.key();
+		for (const photo of this.photos.items) this.seenIds.add(photo.id);
 		this.seenLookup = this.lookupKey();
 	}
 
@@ -253,6 +287,7 @@ export class QuickAddAi {
 		this.controller = null;
 		this._startedAt = null;
 		this._telling = false;
+		this._checking = false;
 		this._failed = null;
 		this._status = 'idle';
 	}
@@ -272,6 +307,8 @@ export class QuickAddAi {
 		const controller = new AbortController();
 		this.controller = controller;
 		this._photoCount = this.photos.items.length;
+		this.sent = this.photos.items.map((p) => p.id);
+		this._checking = false;
 		this._withNote = note !== '';
 		this._startedAt = Date.now();
 		this._telling = false;
@@ -293,8 +330,9 @@ export class QuickAddAi {
 		this._status = 'unavailable';
 	}
 
-	/** The AI read the photos on the form: the big photo makes room, once for each new photo. */
-	private photosRead(): void {
+	/** The AI read these photos: the big photo makes room, once for each new photo. */
+	private photosRead(sent: readonly string[]): void {
+		this.photos.markRead(sent);
 		const fresh = this.photos.items.filter((p) => !this.readIds.includes(p.id));
 		if (fresh.length === 0) return;
 		this.readIds = this.photos.items.map((p) => p.id);
@@ -312,6 +350,7 @@ export class QuickAddAi {
 	private async send(note: string, options: TellOptions): Promise<TellResult> {
 		if (this._telling || this.photos.items.length === 0 || !note) return 'failed';
 		const controller = this.begin(note);
+		const sent = this.sent;
 		this._telling = true;
 		try {
 			await options.before?.();
@@ -325,6 +364,7 @@ export class QuickAddAi {
 			if (controller.signal.aborted) return 'cancelled';
 			const [first, ...more] = response.items;
 			if (!first) {
+				this.photosRead(sent);
 				this._status = 'nothing';
 				return 'nothing';
 			}
@@ -347,7 +387,7 @@ export class QuickAddAi {
 				offered: results.some(([, did]) => did === 'pill'),
 			};
 			this._status = 'corrected';
-			this.photosRead();
+			this.photosRead(sent);
 			return 'applied';
 		} catch (error) {
 			if (controller.signal.aborted) return 'cancelled';
@@ -361,15 +401,20 @@ export class QuickAddAi {
 
 	/**
 	 * Run the AI over the form's photos now, cancelling a run still going. Resolves when the
-	 * answer is applied (or the run is cancelled or failed).
+	 * answer is applied (or the run is cancelled or failed). `reason` 'lookup': a barcode lookup
+	 * asked, so the status says so and what it fills can be taken back.
 	 */
-	async refresh(): Promise<void> {
+	async refresh(reason?: 'lookup'): Promise<void> {
 		const files = this.photos.items.map((p) => p.file);
 		if (files.length === 0) {
 			this.cancel();
 			return;
 		}
 		const controller = this.begin(this.form.aiNote.trim());
+		const sent = this.sent;
+		const code = reason === 'lookup' ? this.lookupKey() : '';
+		this._checking = code !== '';
+		const unread = this.photos.items.filter((p) => !p.read).map((p) => p.id);
 		try {
 			const response = await vision.detect(files[0], {
 				singleItem: true,
@@ -382,21 +427,40 @@ export class QuickAddAi {
 			if (controller.signal.aborted) return;
 			const item = response.items[0];
 			if (!item) {
-				this.photosRead();
+				this.photosRead(sent);
 				this._status = 'nothing';
 				return;
 			}
 			// The Tags first, as in `send`: a Cancel or the next item must find the form untouched.
+			const tagsBefore = this.form.tags.map((t) => t.id);
+			const offersBefore = [...this.form.tagOffers];
 			await this.options.onAnswer?.(item, controller.signal);
 			if (controller.signal.aborted) return;
-			this.photosRead();
-			for (const [name, value] of answerFields(item)) this.form.fill(name, value, 'ai');
+			this.photosRead(sent);
+			const filled: [FieldName, string][] = [];
+			for (const [name, value] of answerFields(item)) {
+				const did = this.form.fill(name, value, 'ai');
+				if (did === 'ignored') continue;
+				const field = this.form.field(name);
+				const given =
+					did === 'filled' ? field.value : field.pills.find((p) => p.source === 'ai')?.value;
+				if (given !== undefined) filled.push([name, given]);
+			}
+			if (code) {
+				this.lookupRead = {
+					code,
+					fields: filled,
+					tagIds: this.form.tags.map((t) => t.id).filter((id) => !tagsBefore.includes(id)),
+					offers: this.form.tagOffers.filter((o) => !offersBefore.includes(o)),
+					photoIds: unread,
+				};
+			}
 			this._status = 'filled';
 		} catch (error) {
 			// A cancelled run is not a failure; the run that cancelled it owns the status.
 			if (controller.signal.aborted) return;
 			this.fail(error, async () => {
-				await this.refresh();
+				await this.refresh(reason);
 				return null;
 			});
 		} finally {
@@ -415,9 +479,34 @@ export class QuickAddAi {
 	}
 
 	/**
-	 * Run whenever a photo is added or removed. `enabled` is false while the form is saving or
-	 * showing the confirmation: photos leaving then (uploaded) are no reason to look again.
-	 * Returns the stop function.
+	 * "Not this product": stop the run the lookup started, or take back what it filled and nobody
+	 * edited since. Photos only that run had read are unread again.
+	 */
+	dropLookupRead(): void {
+		if (this._checking && this._startedAt !== null) this.cancel();
+		const read = this.lookupRead;
+		this.lookupRead = null;
+		if (!read || read.code !== this.lookupKey()) return;
+		for (const [name, value] of read.fields) this.form.takeBack(name, value, 'ai');
+		this.form.takeBackTags(read.tagIds, read.offers);
+		this.photos.markRead(read.photoIds, false);
+	}
+
+	/** Every photo was read and the fields a lookup could be checked against are all filled. */
+	private nothingToCheck(): boolean {
+		const filled = (name: FieldName) => this.form.field(name).value.trim() !== '';
+		return (
+			this.controller === null &&
+			this.photos.items.every((p) => p.read) &&
+			(['name', 'description', 'manufacturer', 'model'] as const).every(filled) &&
+			(this.form.tags.length > 0 || this.form.tagOffers.length > 0)
+		);
+	}
+
+	/**
+	 * Run whenever a photo is added, or a lookup arrives after the photos. `enabled` is false while
+	 * the form is saving or showing the confirmation: photos leaving then (uploaded) are no reason
+	 * to look again. Returns the stop function.
 	 */
 	watch(enabled: () => boolean): () => void {
 		this.settle();
@@ -430,14 +519,25 @@ export class QuickAddAi {
 				// A lookup that arrives after the photos is new context: look once more.
 				const lookupArrived = lookup !== '' && lookup !== this.seenLookup && key !== '';
 				this.seenLookup = lookup;
-				if (key === this.seen && !lookupArrived) return;
-				this.seen = key;
-				untrack(() => {
-					if (on) void this.refresh();
-					else this.cancel();
-				});
+				if (key === this.seenKey && !lookupArrived) return;
+				this.seenKey = key;
+				untrack(() => this.changed(on, lookupArrived));
 			});
 			return () => this.cancel();
 		});
+	}
+
+	/** The photos or the lookup changed: run, restart the run going, or leave it. */
+	private changed(on: boolean, lookupArrived: boolean): void {
+		const items = this.photos.items;
+		const added = items.some((p) => !this.seenIds.has(p.id) && !p.read);
+		for (const photo of items) this.seenIds.add(photo.id);
+		if (!on || items.length === 0) return this.cancel();
+		if (added) void this.refresh();
+		else if (lookupArrived) {
+			if (!this.nothingToCheck()) void this.refresh('lookup');
+		} else if (this.controller && this.sent.join() !== items.map((p) => p.id).join()) {
+			void this.refresh(this._checking ? 'lookup' : undefined);
+		}
 	}
 }

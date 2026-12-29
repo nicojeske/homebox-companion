@@ -2,8 +2,8 @@
  * What Capture does with a scanned code (spec #46, ticket #168), as the task table says:
  *
  * - **Location code**: changes the shelf location (toast with Undo).
- * - **Spare asset tag**: sets the marked tile's number. A rescan replaces it (toast old -> new,
- *   Undo).
+ * - **Spare asset tag**: sets the marked tile's number. A scan never replaces a tile's tag, and a
+ *   several-things tile takes none (nor a barcode): a toast names the tile.
  * - **Tag held by an item**: blocked (`notice`, "Already on <item>", Open that item, Move tag
  *   here). Move tag here sets the number and records `moveFrom`; nothing is written to the old
  *   holder before Submit all.
@@ -12,7 +12,8 @@
  * - **Refused tags** (999-000 and up, at or above the Next tag number): Scanning everywhere's words.
  * - **Product barcode**: stored on the marked tile, confirmed by a toast with Undo.
  *
- * Each says what it did on the open camera's card (`show`); a refusal through `warn`.
+ * Each says what it did on the open camera's card (`show`); why nothing happened through `warn`,
+ * or in the notice alone for a block.
  *
  * Everything lands in the session record. `shelfCode.ts` decides what a code is; this applies it.
  */
@@ -40,7 +41,7 @@ export interface CaptureScanDeps {
 	pathOf(id: string): string | undefined;
 	/** Tell the person; `undo` puts it back as it was. */
 	notify(message: string, undo?: () => void): void;
-	/** A refusal or block: on the camera's card or as a toast. */
+	/** Why a scan did nothing: on the camera's card or as a toast. */
 	warn(message: string): void;
 	/** The open camera's card: what the scan did. Null when no camera shows it. */
 	show: ScanResultCard['show'];
@@ -61,6 +62,8 @@ export class CaptureScan {
 			number: (assetId, from) => this.#number(assetId, from),
 			moveHere: (notice) => this.#moveHere(notice),
 			warn: (message) => deps.warn(message),
+			blocked: (message) => void deps.show({ tone: 'fail', text: message }),
+			tagRefusal: (assetId) => this.#tagRefusal(assetId),
 		});
 	}
 
@@ -90,7 +93,7 @@ export class CaptureScan {
 	#moveHere(notice: Extract<CaptureNotice, { kind: 'heldInSession' }>): void {
 		const record = this.deps.record();
 		const marked = this.#needMarked();
-		if (!record || !marked) return;
+		if (!record || !marked || this.#refuseTag(notice.assetId)) return;
 		const before = this.#save(marked);
 		const giveBack = rememberNumber(record, notice.holderId);
 		const from = placeOf(record, notice.holderId);
@@ -156,6 +159,22 @@ export class CaptureScan {
 		return true;
 	}
 
+	/** Why the marked tile takes no such tag, null when it does (or there is no tile). */
+	#tagRefusal(assetId: string): string | null {
+		const marked = this.#marked();
+		if (!marked) return null;
+		const tile = `Tile ${this.#position(marked.id)}`;
+		if (marked.kind === 'several') return `${tile} takes no tag: it holds several things`;
+		if (marked.number && marked.number !== assetId) return `${tile} already has ${marked.number}`;
+		return null;
+	}
+
+	#refuseTag(assetId: string): boolean {
+		const why = this.#tagRefusal(assetId);
+		if (why) this.deps.warn(why);
+		return !!why;
+	}
+
 	/** The marked tile, or a toast and a failed scan when there is none. */
 	#needMarked(): ShelfTileRecord | null {
 		const marked = this.#marked();
@@ -165,8 +184,7 @@ export class CaptureScan {
 
 	#number(assetId: string, from: HolderRef | null = null): TaskOutcome {
 		const marked = this.#needMarked();
-		if (!marked) return false;
-		const before = marked.number;
+		if (!marked || this.#refuseTag(assetId)) return false;
 		const saved = this.#save(marked);
 		const id = marked.id;
 		this.deps.update((r) => {
@@ -175,18 +193,20 @@ export class CaptureScan {
 			tile.number = assetId;
 			tile.moveFrom = from ? { id: from.id, name: from.name, isLocation: from.isLocation } : null;
 		});
-		this.deps.show({ tone: 'ok', text: `Tag ${assetId} set on tile ${this.#position(id)}` });
-		if (before && before !== assetId) {
-			this.deps.notify(`Tile ${this.#position(id)} tag: ${before} → ${assetId}`, () =>
-				this.#restore(saved)
-			);
-		}
+		const set = `Tag ${assetId} set on tile ${this.#position(id)}`;
+		// Move tag here replaces nothing, but takes the tag off an item: that one has an Undo.
+		if (!this.deps.show({ tone: 'ok', text: set }) && from)
+			this.deps.notify(set, () => this.#restore(saved));
 		return true;
 	}
 
 	#barcode(gtin: string): TaskOutcome {
 		const marked = this.#needMarked();
 		if (!marked) return false;
+		if (marked.kind === 'several') {
+			this.deps.warn(`Tile ${this.#position(marked.id)} takes no product barcode`);
+			return false;
+		}
 		const before = marked.barcode;
 		const shown = this.deps.show({
 			tone: 'ok',

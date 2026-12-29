@@ -424,6 +424,22 @@ export class QuickAddForm {
 		this._lookup = null;
 	}
 
+	/** Take back a value a source gave (its field or pill), unless the field was edited since. */
+	takeBack(name: FieldName, value: string, source: PillSource): void {
+		const f = this.fields[name];
+		f.pills = f.pills.filter((p) => p.source !== source || p.value !== value);
+		if (f.source !== source || f.value !== value) return;
+		f.value = emptyField(name).value;
+		f.source = null;
+	}
+
+	/** Take back Tags and "+ Tag" offers the AI added; Tags picked by hand stay. */
+	takeBackTags(ids: readonly string[], offers: readonly string[]): void {
+		this._tags = this._tags.filter((t) => !ids.includes(t.id) || !this._aiTagIds.includes(t.id));
+		this._aiTagIds = this._aiTagIds.filter((id) => !ids.includes(id));
+		this._tagOffers = this._tagOffers.filter((o) => !offers.includes(o));
+	}
+
 	/**
 	 * Who holds the Asset tag now and loses it on save (Move tag here, #118); null for a spare
 	 * tag. Nothing is written to that holder before Save.

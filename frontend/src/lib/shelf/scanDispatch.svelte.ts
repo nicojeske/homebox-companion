@@ -4,6 +4,10 @@
  * (`shelfCode.ts`), keeps the block the last scan left (a tag held by an item, by any other tile or
  * card of the session, or refused) with its Move buttons, and hands everything else to the step's
  * `target`.
+ *
+ * A block is said once: in the notice, and on the open camera's card; no toast. The notice belongs
+ * to the tile or card it was scanned for (`targetId`) and shows only while that one is still the
+ * marked one, on the same step of the same session.
  */
 import type { HolderRef } from '$lib/api/entities';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
@@ -13,7 +17,12 @@ import type { ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { isAdded, numberHolder, placeOf } from './numbers';
 
-export type ShelfScanNotice =
+export type ShelfScanNotice = ShelfScanBlock & {
+	/** The tile or card the scan was for; null when there was none. */
+	targetId: string | null;
+};
+
+export type ShelfScanBlock =
 	| { kind: 'held'; assetId: string; holder: HolderRef }
 	/** `place`: "tile 4", "card 4". No Move here for a tag an "already have it" entry gives its item. */
 	| {
@@ -23,7 +32,7 @@ export type ShelfScanNotice =
 			place: string;
 			canMove: boolean;
 	  }
-	| { kind: 'refused'; message: string };
+	| { kind: 'refused'; assetId: string; message: string };
 
 /** What a step puts a scanned code on: its tiles or its cards. */
 export interface ShelfScanTarget {
@@ -38,27 +47,45 @@ export interface ShelfScanTarget {
 	/** Move here: the number leaves the other tile or card and goes on the marked one. */
 	moveHere(notice: Extract<ShelfScanNotice, { kind: 'heldInSession' }>): void;
 	warn(message: string): void;
+	/** A block the notice says: the open camera's card says it too. */
+	blocked(message: string): void;
+	/** Why the marked tile or card takes no such tag by scan, null when it does. */
+	tagRefusal?(assetId: string): string | null;
 	/** A sheet asks about one of the things a scan would change: scans are refused until it is answered. */
 	asking?(): boolean;
 }
 
 export class ShelfScanDispatch {
-	#notice = $state<ShelfScanNotice | null>(null);
+	#held = $state.raw<{
+		notice: ShelfScanNotice;
+		record: ShelfSessionRecord | null;
+		step: string | undefined;
+	} | null>(null);
 
 	constructor(private readonly target: ShelfScanTarget) {}
 
 	/** Why the last tag did not go on: the block (with its buttons) or the refusal. */
 	get notice(): ShelfScanNotice | null {
-		return this.#notice;
+		const held = this.#held;
+		if (!held) return null;
+		const record = this.target.record();
+		const current =
+			record === held.record &&
+			record?.step === held.step &&
+			this.target.markedId() === held.notice.targetId;
+		return current ? held.notice : null;
 	}
 
 	clearNotice(): void {
-		this.#notice = null;
+		this.#held = null;
 	}
 
 	async onCode(code: ScannedCode): Promise<TaskOutcome> {
 		const { target } = this;
 		if (target.asking?.()) return this.#answerFirst();
+		// As they are now: an answer that comes late belongs to the session and step it was asked in.
+		const record = target.record();
+		const at = { record, step: record?.step };
 		const found = await classifyShelfCode(code, {
 			...target.lookups,
 			heldInSession: (assetId) => this.#heldByOther(assetId),
@@ -66,32 +93,44 @@ export class ShelfScanDispatch {
 		// It may have opened while Homebox was asked.
 		if (target.asking?.()) return this.#answerFirst();
 		if ('notForTask' in found) return found;
+		if (found.kind === 'location') return target.location(found.locationId);
+		if (found.kind === 'barcode') return target.barcode(found.gtin);
+
+		this.#held = null;
+		const refusal = target.tagRefusal?.(found.assetId);
+		if (refusal) {
+			target.warn(refusal);
+			return false;
+		}
 		switch (found.kind) {
-			case 'location':
-				return target.location(found.locationId);
-			case 'barcode':
-				return target.barcode(found.gtin);
 			case 'spare':
-				this.#notice = null;
 				return target.number(found.assetId, null);
 			case 'held':
-				this.#notice = { kind: 'held', assetId: found.assetId, holder: found.holder };
-				target.warn(`Already on ${found.holder.name}`);
-				return false;
+				return this.#block(
+					at,
+					{ kind: 'held', assetId: found.assetId, holder: found.holder },
+					`Already on ${found.holder.name}`
+				);
 			case 'heldInSession': {
-				const record = target.record();
-				if (!record) return false;
-				const place = placeOf(record, found.holderId);
-				const canMove = !record.leftOut.some((e) => e.id === found.holderId);
-				this.#notice = { ...found, place, canMove };
-				target.warn(`Already on ${place}`);
-				return false;
+				const now = target.record();
+				if (!now) return false;
+				const place = placeOf(now, found.holderId);
+				const canMove = !now.leftOut.some((e) => e.id === found.holderId);
+				return this.#block(at, { ...found, place, canMove }, `Already on ${place}`);
 			}
 			case 'refused':
-				this.#notice = { kind: 'refused', message: found.message };
-				target.warn(found.message);
-				return false;
+				return this.#block(at, found, found.message);
 		}
+	}
+
+	#block(
+		at: { record: ShelfSessionRecord | null; step: string | undefined },
+		block: ShelfScanBlock,
+		message: string
+	): false {
+		this.#held = { notice: { ...block, targetId: this.target.markedId() }, ...at };
+		this.target.blocked(message);
+		return false;
 	}
 
 	/** Another tile or card of the session holds the number. Once it is an item, Homebox says so. */
@@ -109,16 +148,16 @@ export class ShelfScanDispatch {
 
 	/** Move tag here: the blocked tag goes on the marked tile or card; the old holder changes on Submit all. */
 	moveTagHere(): void {
-		const notice = this.#notice;
+		const notice = this.notice;
 		if (notice?.kind !== 'held') return;
-		this.#notice = null;
+		this.#held = null;
 		this.target.number(notice.assetId, notice.holder);
 	}
 
 	moveHere(): void {
-		const notice = this.#notice;
+		const notice = this.notice;
 		if (notice?.kind !== 'heldInSession' || !notice.canMove) return;
-		this.#notice = null;
+		this.#held = null;
 		this.target.moveHere(notice);
 	}
 }

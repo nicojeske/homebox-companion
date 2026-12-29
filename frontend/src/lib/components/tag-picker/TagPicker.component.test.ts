@@ -217,6 +217,42 @@ describe('TagPicker', () => {
 		expect(onsave).toHaveBeenCalledWith(['t2']);
 	});
 
+	it('keeps a name still typed when it closes: the existing Tag, whatever its case', async () => {
+		const { box, onsave } = await open();
+		await fireEvent.input(box, { target: { value: 'power tools' } });
+		await fireEvent.pointerDown(document.body);
+		await waitFor(() => expect(onsave).toHaveBeenCalledWith(['t2', 't1']));
+		expect(mocks.create).not.toHaveBeenCalled();
+	});
+
+	it('creates a new name still typed on a press outside, and drops it on Esc', async () => {
+		const { box, onsave, unmount } = await open();
+		await fireEvent.input(box, { target: { value: 'Kitchen stuff' } });
+		await fireEvent.pointerDown(document.body);
+		await waitFor(() => expect(onsave).toHaveBeenCalledWith(['t2', 'new']));
+		expect(mocks.create).toHaveBeenCalledWith({ name: 'Kitchen stuff' });
+		unmount();
+
+		mocks.create.mockClear();
+		const second = await open();
+		await fireEvent.input(second.box, { target: { value: 'Attic things' } });
+		await fireEvent.keyDown(second.box, { key: 'Escape' });
+		expect(mocks.create).not.toHaveBeenCalled();
+		expect(second.onsave).not.toHaveBeenCalled();
+	});
+
+	it('in one-Tag mode a press outside never takes the typed text; the check does', async () => {
+		const onsave = vi.fn();
+		render(TagPicker, { selected: [], single: true, onsave, oncancel: vi.fn() });
+		const box = screen.getByRole('combobox', { name: 'Add a tag' });
+		await waitFor(() => expect(tagStore.fetched).toBe(true));
+		await fireEvent.input(box, { target: { value: 'Kitch' } });
+		await fireEvent.pointerDown(document.body);
+		expect(onsave).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getByRole('button', { name: 'Save tags' }));
+		await waitFor(() => expect(onsave).toHaveBeenCalledWith(['new']));
+	});
+
 	it('in filter mode offers no Create row, only a note when no Tag matches', async () => {
 		const onsave = vi.fn();
 		render(TagPicker, { selected: [], filter: true, onsave, oncancel: vi.fn() });

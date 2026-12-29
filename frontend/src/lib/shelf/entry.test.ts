@@ -22,7 +22,7 @@ describe('decideEntry', () => {
 	});
 	it('no preset resumes the session at its step', () => {
 		expect(
-			decideEntry({ routeStep: 'location', preset: null, session: { step: 'review' } })
+			decideEntry({ routeStep: 'capture', preset: null, session: { step: 'review' } })
 		).toEqual({
 			kind: 'redirect',
 			step: 'review',
@@ -31,6 +31,16 @@ describe('decideEntry', () => {
 			decideEntry({ routeStep: 'capture', preset: null, session: { step: 'capture' } })
 		).toEqual({
 			kind: 'stay',
+		});
+	});
+	it('coming in at Location with a session asks, unless the way in says resume', () => {
+		const session = { step: 'review' as const };
+		expect(decideEntry({ routeStep: 'location', preset: null, session })).toEqual({
+			kind: 'choice',
+		});
+		expect(decideEntry({ routeStep: 'location', preset: null, resume: true, session })).toEqual({
+			kind: 'redirect',
+			step: 'review',
 		});
 	});
 	it('without a session only Location exists', () => {

@@ -337,3 +337,24 @@ describe('QuickAdd draft: only a location', () => {
 		expect(add.pendingPreset).toEqual({ param: 'location', value: 'a' });
 	});
 });
+
+describe('QuickAdd draft: which photos the AI read', () => {
+	it('is stored with the draft and comes back; an older draft counts as read', async () => {
+		const { state, store } = memoryStore();
+		const add = new QuickAdd(store);
+		add.photos.add([photo('1.jpg'), photo('2.jpg')]);
+		add.photos.markRead([add.photos.items[0].id]);
+		await add.flushDraft();
+		expect(state.draft?.photosRead).toEqual([true, false]);
+
+		const again = new QuickAdd(store);
+		await again.restoreDraft();
+		expect(again.ai.unread).toBe(true);
+		expect(again.photos.readSnapshot()).toEqual([true, false]);
+
+		delete state.draft!.photosRead;
+		const older = new QuickAdd(store);
+		await older.restoreDraft();
+		expect(older.ai.unread).toBe(false);
+	});
+});

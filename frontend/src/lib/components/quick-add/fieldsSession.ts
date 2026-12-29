@@ -33,7 +33,16 @@ export interface FieldsSession {
 	readonly crops?: PhotoCrops | null;
 	readonly ai: Pick<
 		QuickAddAi,
-		'status' | 'statusText' | 'telling' | 'startedAt' | 'cancel' | 'canRetry' | 'retry'
+		| 'status'
+		| 'statusText'
+		| 'telling'
+		| 'startedAt'
+		| 'cancel'
+		| 'canRetry'
+		| 'retry'
+		| 'unread'
+		| 'readPhotos'
+		| 'dropLookupRead'
 	>;
 	/** Tell the AI: `/correct` with the photos, the fields and the form's `aiNote`. */
 	tellAi(): Promise<TellResult>;

@@ -1,8 +1,11 @@
 /**
  * The photos on the Quick-add form (spec #42, ticket #110): the list the person is building, the
  * first one primary. After the item is created `uploadTo` sends them primary first; photos that
- * fail stay here, marked, until a retry uploads them or the form is discarded.
+ * fail stay here, marked, until a retry uploads them or the form is discarded. Each photo also
+ * remembers whether the AI has read it (`read`, kept in the draft).
  */
+import { notify } from '$lib/services/undoableToast';
+import { dismissToast } from '$lib/stores/ui.svelte';
 import { imageFiles } from '$lib/utils/photoUpload';
 import { revokeObjectUrl } from '$lib/utils/objectUrl';
 
@@ -11,6 +14,8 @@ export interface QuickAddPhoto {
 	file: File;
 	/** The last upload of this photo failed. */
 	failed: boolean;
+	/** The AI's answer took this photo into account. */
+	read: boolean;
 }
 
 export class QuickAddPhotos {
@@ -19,6 +24,9 @@ export class QuickAddPhotos {
 	/** The draft's primary photo has not gone up yet (it failed, or nothing was uploaded). */
 	private _primaryPending = true;
 	private _small = $state(false);
+	/** Bumped when the removed photos can no longer come back, and their Undo toasts. */
+	private undoEpoch = 0;
+	private undoToasts: number[] = [];
 
 	/** In order; the first is primary. */
 	get items(): QuickAddPhoto[] {
@@ -52,7 +60,9 @@ export class QuickAddPhotos {
 	/** Add the images among `files`; returns how many files were not images. */
 	add(files: Iterable<File>): number {
 		const { images, skipped } = imageFiles(files);
-		this._items.push(...images.map((file) => ({ id: `p${this.nextId++}`, file, failed: false })));
+		this._items.push(
+			...images.map((file) => ({ id: `p${this.nextId++}`, file, failed: false, read: false }))
+		);
 		return skipped;
 	}
 
@@ -61,10 +71,27 @@ export class QuickAddPhotos {
 		return this._items.map((p) => p.file);
 	}
 
-	/** Replace the list with files from a draft (first is primary). */
-	restore(files: Iterable<File>, options: { primaryPending?: boolean } = {}): void {
+	/** Which of them the AI has read, in the same order. */
+	readSnapshot(): boolean[] {
+		return this._items.map((p) => p.read);
+	}
+
+	/** The AI read these photos (false: what it read was taken back). */
+	markRead(ids: readonly string[], read = true): void {
+		for (const photo of this._items) if (ids.includes(photo.id)) photo.read = read;
+	}
+
+	/**
+	 * Replace the list with files from a draft (first is primary). Without `read` they count as
+	 * read: an older draft, or a shelf card read from them.
+	 */
+	restore(
+		files: Iterable<File>,
+		options: { primaryPending?: boolean; read?: readonly boolean[] } = {}
+	): void {
 		this.clear();
 		this.add(files);
+		this._items.forEach((p, i) => (p.read = options.read?.[i] ?? true));
 		this._primaryPending = options.primaryPending ?? true;
 	}
 
@@ -78,7 +105,7 @@ export class QuickAddPhotos {
 		const at = this._items.findIndex((p) => p.id === id);
 		if (at < 0) return null;
 		revokeObjectUrl(this._items[at].file);
-		const photo = { id: `p${this.nextId++}`, file, failed: false };
+		const photo = { id: `p${this.nextId++}`, file, failed: false, read: false };
 		this._items[at] = photo;
 		return photo.id;
 	}
@@ -90,7 +117,29 @@ export class QuickAddPhotos {
 		if (this._items.length === 0) this._small = false;
 	}
 
+	/** The × on a photo: it goes, and the toast's Undo puts it back where it was, as it was. */
+	removeUndoably(id: string): void {
+		const at = this._items.findIndex((p) => p.id === id);
+		if (at < 0) return;
+		const photo = this._items[at];
+		const epoch = this.undoEpoch;
+		this.remove(id);
+		this.undoToasts.push(
+			notify('Photo removed', () => {
+				if (epoch !== this.undoEpoch || this._items.some((p) => p.id === id)) return;
+				this._items.splice(at, 0, photo);
+			})
+		);
+	}
+
+	/** The form moved on (saved, another item, a closed card): no removed photo comes back. */
+	dropUndo(): void {
+		this.undoEpoch++;
+		for (const toast of this.undoToasts.splice(0)) dismissToast(toast);
+	}
+
 	clear(): void {
+		this.dropUndo();
 		this._items.forEach((p) => revokeObjectUrl(p.file));
 		this._items = [];
 		this._primaryPending = true;
@@ -108,6 +157,7 @@ export class QuickAddPhotos {
 		upload: (file: File, options: { primary: boolean }) => Promise<unknown>,
 		{ claimPrimary = true }: { claimPrimary?: boolean } = {}
 	): Promise<number> {
+		this.dropUndo();
 		const first = this._items[0];
 		const listed = (id: string) => this._items.find((p) => p.id === id);
 		let failed = 0;

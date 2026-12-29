@@ -7,17 +7,21 @@
 	 * The Lookup card (spec #42): what the product barcode lookup found. A hit shows the title and
 	 * brand beside the stock image, marked "stock image, not attached" (it is a preview only and
 	 * never goes onto the item). A miss, the daily limit or an error says so; the barcode stays.
-	 * "Look up again" is Scanning everywhere's link, offered on a cached answer.
+	 * "Look up again" is Scanning everywhere's link, offered on a cached answer. "Not this product"
+	 * (`onreject`) takes back what a hit filled, and the barcode.
 	 */
 	interface Props {
 		lookup: BarcodeLookup;
 		loading?: boolean;
 		onagain: () => void;
+		onreject: () => void;
 	}
 
-	let { lookup, loading = false, onagain }: Props = $props();
+	let { lookup, loading = false, onagain, onreject }: Props = $props();
 
 	const product = $derived(lookup.status === 'hit' ? lookup.product : null);
+
+	const LINK = `min-h-touch rounded-tag text-label text-brass-ink underline underline-offset-2 ${FOCUS_RING}`;
 </script>
 
 <section
@@ -47,14 +51,14 @@
 		{/if}
 		{#if loading}
 			<p class="m-0 text-label text-ink-faded">Looking up…</p>
-		{:else if canLookUpAgain(lookup)}
-			<button
-				type="button"
-				onclick={onagain}
-				class="min-h-touch self-start rounded-tag text-label text-brass-ink underline underline-offset-2 {FOCUS_RING}"
-			>
-				Look up again
-			</button>
 		{/if}
+		<div class="flex flex-wrap gap-x-lg">
+			{#if product}
+				<button type="button" onclick={onreject} class={LINK}>Not this product</button>
+			{/if}
+			{#if !loading && canLookUpAgain(lookup)}
+				<button type="button" onclick={onagain} class={LINK}>Look up again</button>
+			{/if}
+		</div>
 	</div>
 </section>

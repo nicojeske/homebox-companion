@@ -113,6 +113,14 @@ export class QuickAddBarcode {
 		return done;
 	}
 
+	/** "Not this product": the barcode goes, with what its lookup filled and nobody edited since. */
+	reject(): void {
+		this.cancel();
+		this.form.dropLookupValues();
+		this.form.set('barcode', '', null);
+		this._rejected = null;
+	}
+
 	/** Drop a running match or lookup: its answer is never applied (an Undo, a discarded form). */
 	cancel(): void {
 		this.controller?.abort();

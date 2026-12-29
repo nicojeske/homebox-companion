@@ -48,6 +48,24 @@
 		if (result) told(result);
 	}
 
+	function notThisProduct(): void {
+		// The AI first: it needs the lookup to know which run was about this product.
+		session.ai.dropLookupRead();
+		session.barcode.reject();
+	}
+
+	// A lookup's guess in a hidden field must be seen: the fold opens once for each.
+	let moreOpen = $state(false);
+	let lookedUp: string[] = [];
+	$effect(() => {
+		for (const name of MORE_FIELDS) {
+			const { source, value } = form.field(name);
+			if (source !== 'lookup' || lookedUp.includes(`${name}=${value}`)) continue;
+			lookedUp = [...lookedUp, `${name}=${value}`];
+			moreOpen = true;
+		}
+	});
+
 	const NUMERIC: Partial<Record<(typeof MORE_FIELDS)[number], 'numeric' | 'decimal'>> = {
 		price: 'decimal',
 		barcode: 'numeric',
@@ -71,6 +89,7 @@
 				lookup={form.lookup}
 				loading={session.barcode.loading}
 				onagain={() => void session.barcode.again()}
+				onreject={notThisProduct}
 			/>
 		{/if}
 		<div
@@ -82,7 +101,7 @@
 			<QuickField {form} name="quantity" inputmode="numeric" />
 			<TagsField {form} />
 			<QuickField {form} name="description" multiline wide />
-			<details class="group border-b border-ruled-line py-xs lg:col-span-2">
+			<details bind:open={moreOpen} class="group border-b border-ruled-line py-xs lg:col-span-2">
 				<summary
 					class="flex min-h-touch cursor-pointer list-none items-center text-label font-semibold text-ink-faded"
 					>{form.moreSummary}</summary

@@ -250,8 +250,16 @@ class ToolExecutor:
                 target_name = item_name
                 if item.get("assetId"):
                     asset_id = item.get("assetId")
-                if tool_name == "delete_item" and item.get("parent"):
-                    location = item["parent"].get("name")
+                if tool_name == "delete_item":
+                    if item.get("parent"):
+                        location = item["parent"].get("name")
+                    # Homebox leaves a deleted item's contents without any location.
+                    inside = (await self._client.list_items(token, location_id=tool_args["item_id"], page_size=1))[
+                        "total"
+                    ]
+                    if inside:
+                        things = "thing" if inside == 1 else f"{inside} things"
+                        summary = f"Delete {item_name}: the {things} inside it will be left without a location"
 
             elif tool_name == "create_item":
                 if "name" in tool_args:

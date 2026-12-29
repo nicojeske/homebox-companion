@@ -77,7 +77,7 @@
 
 	const number = $derived(row.number ? splitNumber(row.number) : null);
 	/** Room under the name for the two 44px buttons that lie over the row's foot. */
-	const buttons = $derived(!fixed && onmark && onleaveout ? 'pr-[5.5rem]' : 'pr-0');
+	const buttons = $derived(!fixed && onmark && onleaveout ? 'pr-24' : 'pr-0');
 </script>
 
 {#snippet content()}

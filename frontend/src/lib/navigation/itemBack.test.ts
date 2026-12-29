@@ -11,6 +11,11 @@ describe('itemBackLink', () => {
 		['/cleanup', 'Back to Cleanup'],
 		['/cleanup/not_tagged?room=k', 'Back to Cleanup'],
 		['/shelf/done', 'Back to Done'],
+		['/shelf/location', 'Back to Location'],
+		['/shelf/capture', 'Back to Capture'],
+		['/shelf/review', 'Back to Review'],
+		['/move', 'Back to Move things'],
+		['/barcode/4006381333931', 'Back to product barcode'],
 		['/search?q=saw', 'Back to Search'],
 	])('steps back to %s', (from, label) => {
 		expect(link(from)).toEqual({ label, href: from, back: true });
@@ -25,7 +30,7 @@ describe('itemBackLink', () => {
 		expect(link('/locations/l1')).toMatchObject({ label: 'Back to location', back: true });
 	});
 
-	it.each([null, '/items/other', '/tag/000-312', '/scan', '/move', '/locations'])(
+	it.each([null, '/items/other', '/tag/000-312', '/scan', '/locations', '/barcode/1/put-on'])(
 		'falls back to Search from %s',
 		(from) => {
 			expect(link(from)).toEqual({

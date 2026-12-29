@@ -18,6 +18,8 @@ export interface StoredDraft {
 	form: FormSnapshot;
 	/** In order; the first is primary. */
 	photos: File[];
+	/** Per photo: the AI has read it. Absent in older drafts, whose photos count as read. */
+	photosRead?: boolean[];
 	/** Epoch ms of the last edit. */
 	updatedAt: number;
 	/**

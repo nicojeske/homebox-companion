@@ -7,10 +7,13 @@
 	/**
 	 * The save bar (spec #42), in the shared `BottomBar`: the draft's real state ("Saving draft…", "Draft saved on this
 	 * device", or that it could not be kept) and Save. While Name or Location is missing, Save is disabled and the bar names what, in red
-	 * once something was entered; a
+	 * once something was entered (not while the AI is still reading, which may fill it). While the
+	 * AI reads, the button is "Save without AI" and not the primary look. A
 	 * failed save shows its error here (the form stays as it was).
 	 */
 	let { add, onsave }: { add: QuickAdd; onsave: () => void } = $props();
+
+	const reading = $derived(add.ai.status === 'looking');
 </script>
 
 <BottomBar class="flex items-center gap-md">
@@ -18,7 +21,7 @@
 		{#if add.error}
 			<p role="alert" class="text-late-red">{add.error}</p>
 		{:else if !add.form.canSave}
-			<p role="status" class={add.hasContent ? 'text-late-red' : 'text-ink-faded'}>
+			<p role="status" class={add.hasContent && !reading ? 'text-late-red' : 'text-ink-faded'}>
 				{add.form.missingText}
 			</p>
 		{:else if add.draftStatus === 'saved'}
@@ -32,7 +35,12 @@
 			<p class="text-caption text-ink-pencil">Ctrl+Enter saves</p>
 		{/if}
 	</div>
-	<Button variant="primary" onclick={onsave} disabled={!add.form.canSave} loading={add.saving}>
-		Save
+	<Button
+		variant={reading ? 'line' : 'primary'}
+		onclick={onsave}
+		disabled={!add.form.canSave}
+		loading={add.saving}
+	>
+		{reading ? 'Save without AI' : 'Save'}
 	</Button>
 </BottomBar>

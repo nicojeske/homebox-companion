@@ -198,8 +198,6 @@ async def detect_items(
 
     logger.info(f"Detected {len(detected)} items, compressed {len(compressed_images)} images")
 
-    # A box means something only when one photo shows several things.
-    boxes = not single_item and not additional_count
     response_items = [
         DetectedItemResponse(
             name=item.name,
@@ -214,7 +212,6 @@ async def detect_items(
             purchase_from=item.purchase_from,
             notes=item.notes,
             custom_fields=get_custom_fields_dict(item, ctx.custom_fields),
-            box=item.box if boxes else None,
         )
         for item in detected
     ]

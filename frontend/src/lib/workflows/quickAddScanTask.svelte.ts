@@ -12,6 +12,8 @@
  * A code the form cannot use only shows its message. A scan still being read when its form was
  * discarded or replaced is dropped with a message, so nothing lands on the next item late.
  */
+import type { ScanResult } from '$lib/scan/camera/cameraResult.svelte';
+import { openHolderAction } from '$lib/scan/openHolder';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
 import { ANSWER_FIRST } from '$lib/scan/task';
 import { errorMessage } from '$lib/utils/errorMessage';
@@ -42,7 +44,11 @@ export class QuickAddScanTask {
 		private readonly screen: ScanTaskScreen,
 		private readonly scan: QuickAddScan,
 		private readonly saved: QuickAddSaved,
-		private readonly say: (message: string, type: 'info' | 'warning' | 'error') => void
+		private readonly say: (
+			message: string,
+			type: 'info' | 'warning' | 'error',
+			action?: ScanResult['action']
+		) => void
 	) {}
 
 	async onCode(code: ScannedCode): Promise<TaskOutcome> {
@@ -88,9 +94,9 @@ export class QuickAddScanTask {
 			if (!screen.saving && !this.saved.item) return this.scan.apply(found);
 			// The Asset tag field is not there to say it.
 			const { notice } = found;
-			return this.refuse(
-				notice.kind === 'held' ? `Already on ${notice.holder.name}` : notice.message
-			);
+			return notice.kind === 'held'
+				? this.refuse(`Already on ${notice.holder.name}`, openHolderAction(notice.holder))
+				: this.refuse(notice.message);
 		}
 		if (screen.saving) {
 			this.kept.push(code);
@@ -102,8 +108,8 @@ export class QuickAddScanTask {
 		return this.scan.apply(found);
 	}
 
-	private refuse(message: string): false {
-		this.say(message, 'warning');
+	private refuse(message: string, action?: ScanResult['action']): false {
+		this.say(message, 'warning', action);
 		return false;
 	}
 }

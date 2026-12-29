@@ -20,6 +20,7 @@ import type { CodeKind, TaskOutcome } from '$lib/scan/router.svelte';
 import { droppedLookup, lookupResult, ownedResult } from '$lib/scan/barcodeResult';
 import type { ScanResult, ScanResultCard } from '$lib/scan/camera/cameraResult.svelte';
 import { locationFromCode, type LocationLookups } from '$lib/scan/locationTask';
+import { openHolderAction } from '$lib/scan/openHolder';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import type { AssetTagNotice, QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import type { BarcodeOutcome, QuickAddBarcode } from './quickAddBarcode.svelte';
@@ -100,6 +101,7 @@ export class QuickAddScan {
 						notice.kind === 'held'
 							? `Tag ${assetId} is already on ${notice.holder.name}`
 							: notice.message,
+					action: notice.kind === 'held' ? openHolderAction(notice.holder) : undefined,
 				});
 				return this.deps.assetTag.take(assetId, notice);
 			}

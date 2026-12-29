@@ -2,6 +2,7 @@
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import type { HolderRef } from '$lib/api/entities';
+import type { ScanResult } from '$lib/scan/camera/cameraResult.svelte';
 import { resolveNavHref } from '$lib/navigation/config';
 
 export async function openHolder(holder: HolderRef): Promise<void> {
@@ -11,4 +12,9 @@ export async function openHolder(holder: HolderRef): Promise<void> {
 	} else {
 		await goto(resolve('/items/[id]', { id: holder.id }));
 	}
+}
+
+/** The Open button of "Already on …", on the camera's card or a toast. */
+export function openHolderAction(holder: HolderRef): NonNullable<ScanResult['action']> {
+	return { label: 'Open', run: () => openHolder(holder) };
 }

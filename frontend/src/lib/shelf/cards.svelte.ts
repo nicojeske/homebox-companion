@@ -14,6 +14,7 @@ import type { DetectedItem } from '$lib/types';
 import type { TagLike } from '$lib/utils/tagMatch';
 import { aiTagNames, answerFields, filledCustomFields } from '$lib/workflows/quickAddAi.svelte';
 import { QuickAddForm } from '$lib/workflows/quickAddForm.svelte';
+import { plausibleBox } from './thumbBox';
 
 export interface CardContext {
 	tile: ShelfTileRecord;
@@ -27,7 +28,11 @@ export interface CardContext {
 	defaultTag: TagLike | null;
 }
 
-export type DetectedWithTags = DetectedItem & { suggested_tags?: string[] | null };
+export type DetectedWithTags = DetectedItem & {
+	suggested_tags?: string[] | null;
+	/** Several things on one photo: where this one is (`[left, top, right, bottom]`, 0 to 1). */
+	box?: number[] | null;
+};
 
 export function buildCard(
 	item: DetectedWithTags,
@@ -65,9 +70,14 @@ export function buildCards(
 	ctx: CardContext
 ): ShelfCardRecord[] {
 	if (ctx.tile.kind === 'one') return items.slice(0, 1).map((item) => buildCard(item, ctx));
-	return items.map((item) =>
-		buildCard(item, { ...ctx, tile: { ...ctx.tile, number: null, barcode: null, moveFrom: null } })
-	);
+	return items.map((item) => {
+		const card = buildCard(item, {
+			...ctx,
+			tile: { ...ctx.tile, number: null, barcode: null, moveFrom: null },
+		});
+		const thumbBox = plausibleBox(item.box);
+		return thumbBox ? { ...card, thumbBox } : card;
+	});
 }
 
 /**

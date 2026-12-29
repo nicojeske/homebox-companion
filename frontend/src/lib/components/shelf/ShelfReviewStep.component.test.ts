@@ -302,14 +302,14 @@ describe('ShelfReviewStep', () => {
 		expect(row('Read').querySelector('.text-late-red')).toBeNull();
 	});
 
-	it('names take up to two lines, on cards and in Left out', async () => {
+	it('names take up to three lines on cards, two in Left out', async () => {
 		s.update((r) => {
 			const a = addTile(r, 'p1');
 			setTileResult(r, a.id, { cards: [card(a.id, 'Hinge'), card(a.id, 'Screw')] });
 		});
 		render(ShelfReviewStep);
 		expect(screen.getByText('Screw')).toHaveClass(
-			'line-clamp-2',
+			'line-clamp-3',
 			'font-record',
 			'text-typed-entry'
 		);

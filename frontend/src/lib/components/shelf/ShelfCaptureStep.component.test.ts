@@ -1,12 +1,19 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ toast: vi.fn(), reason: { value: null as string | null } }));
+const mocks = vi.hoisted(() => ({
+	toast: vi.fn(),
+	dismiss: vi.fn(),
+	reason: { value: null as string | null },
+}));
 
 vi.mock('$lib/api/settings', () => ({
 	getConfig: async () => ({ capture_max_images: 2, capture_max_file_size_mb: 1 }),
 }));
-vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
+vi.mock('$lib/stores/ui.svelte', () => ({
+	showToast: mocks.toast,
+	dismissToast: mocks.dismiss,
+}));
 vi.mock('$lib/workflows/printerSettings.svelte', () => ({
 	printerSettings: {
 		ensureLoaded: async () => {},
@@ -47,6 +54,7 @@ vi.mock('$lib/workflows/shelfSession.svelte', async (orig) => {
 
 import { setTileResult } from '$lib/shelf/tiles';
 import { cameraShot } from '$lib/photos/cameraShot.svelte';
+import { shelfCapture } from '$lib/workflows/shelfCapture.svelte';
 import ShelfCaptureStep from './ShelfCaptureStep.svelte';
 
 function store() {
@@ -188,13 +196,13 @@ describe('ShelfCaptureStep', () => {
 		await shoot('a.jpg');
 		await shoot('b.jpg');
 		await screen.findByLabelText(/Tile 2: /);
-		const buttons = screen.getAllByRole('button', { name: 'Print tag' });
-		await fireEvent.click(buttons[1]);
+		// Only the marked tile carries its actions.
+		await fireEvent.click(screen.getByRole('button', { name: 'Print tag' }));
 		// The number is drawn as on a card: 001 over an underlined 281.
 		const tail = await screen.findByText('281');
 		expect(tail.className).toContain('underline');
 		expect(screen.getByText('001')).toBeTruthy();
-		expect(screen.getAllByRole('button', { name: 'Print tag' })).toHaveLength(1);
+		expect(screen.queryByRole('button', { name: 'Print tag' })).toBeNull();
 		expect(mocks.toast).toHaveBeenCalledWith(
 			'Printed 001-281 for tile 2 ·\u00a0spare\u00a0001-282',
 			'success',
@@ -275,5 +283,89 @@ describe('ShelfCaptureStep Find items', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Remove tile' }));
 		await waitFor(() => expect(s.record!.tiles).toHaveLength(0));
 		expect(s.record!.cards).toHaveLength(0);
+	});
+});
+
+describe('ShelfCaptureStep compact tiles and Undo', () => {
+	it('only the marked tile carries actions; another is marked with one tap', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await shoot('b.jpg');
+		await screen.findByLabelText(/Tile 2: /);
+		expect(screen.getAllByRole('group')).toHaveLength(1);
+		expect(screen.queryByRole('button', { name: 'Add photo to tile 1' })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Send scans to tile 1' }));
+		await screen.findByRole('button', { name: 'Add photo to tile 1' });
+		expect(screen.queryByRole('button', { name: 'Add photo to tile 2' })).toBeNull();
+	});
+
+	it('Remove on an unread tile has an Undo that brings back tile and photo', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: /);
+		const s = session.current as ShelfSession;
+		const [photo] = s.record!.tiles[0].photoIds;
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove tile 1' }));
+		await waitFor(() => expect(s.record!.tiles).toHaveLength(0));
+		mocks.toast.mock.lastCall![3].action.run();
+		await screen.findByLabelText(/Tile 1: /);
+		expect(await s.photoBlob(photo)).not.toBeNull();
+	});
+
+	it('removing one of two photos has an Undo that puts it back in its place', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: /);
+		await fireEvent.click(screen.getByRole('button', { name: 'Add photo to tile 1' }));
+		await shoot('b.jpg');
+		await fireEvent.click(await screen.findByLabelText(/Tile 1: 2 photos,/));
+		const s = session.current as ShelfSession;
+		const before = [...s.record!.tiles[0].photoIds];
+		await fireEvent.click(await screen.findByRole('button', { name: 'Remove photo 1' }));
+		expect(s.record!.tiles[0].photoIds).toEqual([before[1]]);
+		mocks.toast.mock.lastCall![3].action.run();
+		expect(s.record!.tiles[0].photoIds).toEqual(before);
+	});
+
+	it('a tag can be taken off the marked tile, with Undo', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: /);
+		const s = session.current as ShelfSession;
+		s.update((r) => void (r.tiles[0].number = '001-281'));
+		await fireEvent.click(
+			await screen.findByRole('button', { name: 'Remove tag 001-281 from tile 1' })
+		);
+		expect(s.record!.tiles[0].number).toBeNull();
+		mocks.toast.mock.lastCall![3].action.run();
+		expect(s.record!.tiles[0].number).toBe('001-281');
+	});
+
+	it('with cards and unread tiles, Review stands beside Find items', async () => {
+		const onback = vi.fn();
+		render(ShelfCaptureStep, { onfind: () => {}, onback });
+		await shoot('a.jpg');
+		await shoot('b.jpg');
+		await screen.findByLabelText(/Tile 2: /);
+		const s = session.current as ShelfSession;
+		const tile = s.record!.tiles[0];
+		s.update((r) =>
+			setTileResult(r, tile.id, {
+				cards: [{ id: 'c1', tileId: tile.id, photoIds: tile.photoIds } as never],
+			})
+		);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Review 1 item' }));
+		expect(onback).toHaveBeenCalled();
+		expect(screen.getByRole('button', { name: /Find items in 1 tile/ })).toBeEnabled();
+	});
+
+	it('a scan toast replaces the one before it', async () => {
+		render(ShelfCaptureStep);
+		await shoot('a.jpg');
+		await screen.findByLabelText(/Tile 1: /);
+		mocks.toast.mockReturnValueOnce(41);
+		await shelfCapture.scan.onCode({ kind: 'barcode', gtin: '4006381333931' } as never);
+		await shelfCapture.scan.onCode({ kind: 'barcode', gtin: '5449000000996' } as never);
+		expect(mocks.dismiss).toHaveBeenCalledWith(41);
 	});
 });

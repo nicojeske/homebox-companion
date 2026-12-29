@@ -74,6 +74,7 @@ export class ReviewScan {
 			number: (assetId, from) => this.#number(assetId, from),
 			moveHere: (notice) => this.#moveHere(notice),
 			warn: (message) => deps.warn(message),
+			blocked: (message) => void deps.show({ tone: 'fail', text: message }),
 			asking: () => deps.asking(),
 		});
 	}

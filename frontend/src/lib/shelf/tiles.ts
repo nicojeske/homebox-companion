@@ -53,15 +53,16 @@ export function takesScans(tile: ShelfTileRecord): boolean {
 }
 
 /**
- * The tile the next scan goes on: the marked one, else the newest that can take a scan. A read
- * tile never can: its number and barcode are its card's now.
+ * The tile the next scan is for: the marked one, else the newest that can take a scan. A read
+ * tile never is: its number and barcode are its card's now. A several-things tile stays marked,
+ * so a scan says it takes no tag instead of landing on an earlier tile.
  */
 export function markedTile(record: ShelfSessionRecord): ShelfTileRecord | null {
-	const ones = record.tiles.filter(takesScans);
-	return ones.find((t) => t.id === record.marks.tile) ?? ones.at(-1) ?? null;
+	const marked = record.tiles.find((t) => t.id === record.marks.tile && isOpenTile(t));
+	return marked ?? record.tiles.filter(takesScans).at(-1) ?? null;
 }
 
-/** The marked tile can take no scan any more (removed, several things, read): the mark moves on. */
+/** The marked tile is gone or read: the mark moves on. */
 function moveMark(record: ShelfSessionRecord): void {
 	record.marks.tile = markedTile(record)?.id ?? null;
 }
@@ -133,7 +134,6 @@ export function setTileKind(
 		tile.number = null;
 		tile.barcode = null;
 		tile.moveFrom = null;
-		if (record.marks.tile === tileId) moveMark(record);
 	}
 	return true;
 }
@@ -170,10 +170,10 @@ export function restoreCodes(record: ShelfSessionRecord, tileId: string, saved: 
 	if (saved.marked) record.marks.tile = tileId;
 }
 
-/** Send scans here: false unless the tile can take a scan. */
+/** Send scans here (or show a tile's actions): false for a read tile. */
 export function markTile(record: ShelfSessionRecord, tileId: string): boolean {
 	const tile = record.tiles.find((t) => t.id === tileId);
-	if (!tile || !takesScans(tile)) return false;
+	if (!tile || !isOpenTile(tile)) return false;
 	record.marks.tile = tileId;
 	return true;
 }

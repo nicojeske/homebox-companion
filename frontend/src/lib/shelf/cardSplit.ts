@@ -62,5 +62,6 @@ export function replaceCard(
 	if (at < 0 || cards.length === 0) return false;
 	record.cards.splice(at, 1, ...cards);
 	if (record.marks.card === cardId) record.marks.card = cards[0].id;
+	if (record.marks.tagged === cardId) record.marks.tagged = cards[0].id;
 	return true;
 }

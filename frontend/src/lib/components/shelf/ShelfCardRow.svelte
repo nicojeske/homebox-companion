@@ -38,8 +38,9 @@
 		onanother?: () => void;
 		/** "+n more": opens the list of candidates. */
 		onmore?: () => void;
-		/** The marked card (#175): a brass outline, a filled scan button, "Next scan goes here". */
+		/** The marked card (#175): a brass outline, a filled scan button, `markNote` under it. */
 		marked?: boolean;
+		markNote?: string;
 		/** Send scans here (the scan button, on every card not yet added). */
 		onmark?: () => void;
 	}
@@ -59,6 +60,7 @@
 		onanother,
 		onmore,
 		marked = false,
+		markNote = 'Next scan goes here',
 		onmark,
 	}: Props = $props();
 
@@ -163,7 +165,7 @@
 	{/if}
 	{#if marked && !fixed}
 		<p class="border-t border-ruled-line px-sm py-xs text-caption text-brass-ink">
-			Next scan goes here
+			{markNote}
 		</p>
 	{/if}
 	{#if showName}

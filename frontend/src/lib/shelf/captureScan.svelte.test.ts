@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ScanResult } from '$lib/scan/camera/cameraResult.svelte';
+import { cameraResult, type ScanResult } from '$lib/scan/camera/cameraResult.svelte';
 import type { ShelfCardRecord, ShelfSessionRecord } from '$lib/services/shelfSessionStore';
 import type { ScannedCode } from '$lib/utils/scanCode';
 import { tileTag } from './numbers';
@@ -111,6 +111,18 @@ describe('CaptureScan', () => {
 		expect(await scan.onCode(asset('000-044'))).toBe(false);
 		expect(record.tiles[1].number).toBeNull();
 		expect(scan.notice).toMatchObject({ kind: 'held', holder: { name: 'Drill' } });
+	});
+
+	it("the open camera's card offers Open on the item that holds the tag (#213 A24)", async () => {
+		cameraResult.open();
+		const { scan } = setup({ holders: held });
+		await scan.onCode(asset('000-044'));
+		expect(cameraResult.current).toMatchObject({
+			tone: 'fail',
+			text: 'Already on Drill',
+			action: { label: 'Open' },
+		});
+		cameraResult.close();
 	});
 
 	it('Move tag here sets the number and records where it moves from', async () => {

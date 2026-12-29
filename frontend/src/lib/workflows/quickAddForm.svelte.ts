@@ -568,6 +568,17 @@ export class QuickAddForm {
 		return this.missing.length === 0;
 	}
 
+	/** Why a typed value can't be saved as it stands (Quantity, Price); null when it can. */
+	fieldError(name: FieldName): string | null {
+		const text = this.fields[name].value.trim();
+		if (!text) return null;
+		if (name === 'quantity' && !(/^\d+$/.test(text) && Number(text) >= 1))
+			return 'Quantity must be a whole number, at least 1';
+		if (name === 'price' && !(Number(text.replace(',', '.')) >= 0 && this.price() !== undefined))
+			return 'Price must be a number, such as 4.50';
+		return null;
+	}
+
 	/** The closed More fold's summary line: "More · Model, Serial". */
 	get moreSummary(): string {
 		const filled = MORE_FIELDS.filter((n) => this.fields[n].value.trim() !== '').map(

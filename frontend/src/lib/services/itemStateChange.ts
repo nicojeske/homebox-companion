@@ -29,11 +29,13 @@ export function refreshAfterItemWrite(): void {
 /**
  * Make the change; throws (the server's message) when it is refused, and then toasts nothing.
  * Returns the result and the Undo toast's id (to take the toast away once it no longer fits).
+ * `undone` words the toast after an Undo where "Undone: <message>" would mislead.
  */
 export async function changeItemState(
 	itemId: string,
 	change: (itemId: string) => Promise<StateChangeResult>,
-	onChanged: () => unknown
+	onChanged: () => unknown,
+	undone?: (result: StateChangeResult) => string
 ): Promise<{ result: StateChangeResult; toastId: number }> {
 	const result = await change(itemId);
 	refreshAfterItemWrite();
@@ -43,7 +45,7 @@ export async function changeItemState(
 			refreshAfterItemWrite();
 			onChanged();
 		},
-		undone: `Undone: ${result.message}`,
+		undone: undone?.(result) ?? `Undone: ${result.message}`,
 	});
 	return { result, toastId };
 }

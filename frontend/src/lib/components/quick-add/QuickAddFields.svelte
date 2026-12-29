@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { MORE_FIELDS } from '$lib/workflows/quickAddForm.svelte';
+	import { MORE_FIELDS, type FieldName } from '$lib/workflows/quickAddForm.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import type { FieldsSession } from './fieldsSession';
 	import AiStatus from './AiStatus.svelte';
@@ -30,6 +30,19 @@
 		footer?: Snippet;
 		ontold?: (result: TellResult) => void;
 	} = $props();
+
+	let more = $state<HTMLDetailsElement>();
+
+	/**
+	 * Show the field and put the cursor in it, More opened when it is in there. All at once, so a
+	 * phone opens its keyboard for the tap that asked.
+	 */
+	export function reveal(name: FieldName): void {
+		if (MORE_FIELDS.includes(name) && more) more.open = moreOpen = true;
+		const box = document.getElementById(`qa-${name}`);
+		box?.scrollIntoView?.({ block: 'center' });
+		box?.focus({ preventScroll: true });
+	}
 
 	const form = $derived(session.form);
 
@@ -98,10 +111,14 @@
 			<QuickField {form} name="name" grow placeholder="What is it?" wide />
 			<LocationField {form} />
 			<AssetTagField add={session} />
-			<QuickField {form} name="quantity" inputmode="numeric" />
+			<QuickField {form} name="quantity" inputmode="numeric" error={form.fieldError('quantity')} />
 			<TagsField {form} />
 			<QuickField {form} name="description" multiline wide />
-			<details bind:open={moreOpen} class="group border-b border-ruled-line py-xs lg:col-span-2">
+			<details
+				bind:this={more}
+				bind:open={moreOpen}
+				class="group border-b border-ruled-line py-xs lg:col-span-2"
+			>
 				<summary
 					class="flex min-h-touch cursor-pointer list-none items-center text-label font-semibold text-ink-faded"
 					>{form.moreSummary}</summary
@@ -115,7 +132,7 @@
 							multiline={name === 'notes'}
 							wide={name === 'notes'}
 							oncommit={name === 'barcode' ? () => void session.barcode.commit() : undefined}
-							error={name === 'barcode' ? session.barcode.error : null}
+							error={name === 'barcode' ? session.barcode.error : form.fieldError(name)}
 						/>
 					{/each}
 				</div>

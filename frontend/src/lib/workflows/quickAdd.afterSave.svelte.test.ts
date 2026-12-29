@@ -252,6 +252,6 @@ describe('QuickAdd: an invalid Product barcode', () => {
 		expect(mocks.quickAdd).not.toHaveBeenCalled();
 		expect(mocks.likelyDuplicates).not.toHaveBeenCalled();
 		expect(add.barcode.error).toBe('Check digit is wrong');
-		expect(add.error).toBe('Fix the Product barcode first');
+		expect(add.fault).toBe('barcode');
 	});
 });

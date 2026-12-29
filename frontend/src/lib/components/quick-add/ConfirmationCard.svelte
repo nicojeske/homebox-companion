@@ -6,6 +6,7 @@
 	import LabelledPhotoAdd from '$lib/components/photos/LabelledPhotoAdd.svelte';
 	import PrinterReason from '$lib/components/PrinterReason.svelte';
 	import { device } from '$lib/stores/device.svelte';
+	import { isTagged } from '$lib/utils/assetId';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
 	import type { SavedItem } from '$lib/workflows/quickAdd.svelte';
 	import { PROBLEM_LABELS } from './sourceLabels';
@@ -13,7 +14,9 @@
 	/**
 	 * What replaces the form after a save (spec #42): the photo, name, location path and asset ID,
 	 * the hints from the problems check, then Add another and Open item. "No photo" and "Not
-	 * tagged" are fixed right here (#199); the other hints are plain text.
+	 * tagged" are fixed right here (#199); the other hints are plain text. "No photo" waits while
+	 * photos are still to retry. An item without a tag always offers Print tag. Undo takes the
+	 * save back (`saved.undoable`).
 	 */
 	interface Props {
 		saved: SavedItem;
@@ -27,6 +30,7 @@
 		onphotos: (files: File[]) => void;
 		/** Call straight from the click: the printer picker needs the gesture. */
 		onprint: () => void;
+		onundo: () => void;
 	}
 
 	let {
@@ -38,9 +42,15 @@
 		onadd,
 		onphotos,
 		onprint,
+		onundo,
 	}: Props = $props();
 
 	const photo = $derived(saved.photo);
+	const hints = $derived.by(() => {
+		const shown = saved.problems.filter((p) => p !== 'no_photo' || photos.failed === 0);
+		if (!isTagged(saved.assetId) && !shown.includes('not_tagged')) shown.push('not_tagged');
+		return shown;
+	});
 	let photoUrl = $state<string | null>(null);
 	// The card's own URL: the form's photo list revokes its URLs as the photos go up.
 	$effect(() => {
@@ -87,10 +97,10 @@
 				{saved.photoError}
 			</p>
 		{/if}
-		{#if saved.problems.length > 0}
+		{#if hints.length > 0}
 			<div class="flex flex-col gap-xs border-t border-ruled-line py-sm">
 				<ul class="flex flex-col items-start gap-sm" aria-label="Hints">
-					{#each saved.problems as problem (problem)}
+					{#each hints as problem (problem)}
 						{#if problem === 'no_photo'}
 							<li class="w-full">
 								<LabelledPhotoAdd
@@ -134,7 +144,15 @@
 		{/if}
 	</IndexCard>
 	<div class="flex flex-wrap gap-sm">
-		<Button variant="primary" onclick={onadd}>Add another</Button>
+		<Button variant="primary" onclick={onadd} disabled={saved.undoing}>Add another</Button>
 		<Button variant="line" onclick={onopen}>Open item</Button>
+		{#if saved.undoable}
+			<Button
+				variant="text"
+				onclick={onundo}
+				loading={saved.undoing}
+				disabled={retrying || saved.printing || saved.addingPhoto}>Undo</Button
+			>
+		{/if}
 	</div>
 </section>

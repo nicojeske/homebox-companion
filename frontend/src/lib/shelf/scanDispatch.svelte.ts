@@ -5,11 +5,14 @@
  * card of the session, or refused) with its Move buttons, and hands everything else to the step's
  * `target`.
  *
- * A block is said once: in the notice, and on the open camera's card; no toast. The notice belongs
+ * A block is said once: in the notice, and on the open camera's card (a tag an item holds with
+ * Open there); no toast. The notice belongs
  * to the tile or card it was scanned for (`targetId`) and shows only while that one is still the
  * marked one, on the same step of the same session.
  */
 import type { HolderRef } from '$lib/api/entities';
+import { cameraResult } from '$lib/scan/camera/cameraResult.svelte';
+import { openHolderAction } from '$lib/scan/openHolder';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
 import { classifyShelfCode, type ShelfCodeLookups } from '$lib/scan/shelfCode';
 import { ANSWER_FIRST } from '$lib/scan/task';
@@ -132,6 +135,11 @@ export class ShelfScanDispatch {
 	): false {
 		this.#held = { notice: { ...block, targetId: this.target.markedId() }, ...at };
 		this.target.blocked(message);
+		// The same words again, with the way to the item: it takes the card's place.
+		if (block.kind === 'held') {
+			const action = openHolderAction(block.holder);
+			cameraResult.show({ tone: 'fail', text: message, action });
+		}
 		return false;
 	}
 

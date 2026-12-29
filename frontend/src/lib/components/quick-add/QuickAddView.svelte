@@ -5,6 +5,8 @@
 	import type { QuickAdd } from '$lib/workflows/quickAdd.svelte';
 	import { offersOneMore } from '$lib/workflows/quickAddOneMore.svelte';
 	import Button from '$lib/components/Button.svelte';
+	import CameraInput from '$lib/components/photos/CameraInput.svelte';
+	import { device } from '$lib/stores/device.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { notify } from '$lib/services/undoableToast';
 	import type { DuplicateCandidate } from '$lib/api/items';
@@ -21,8 +23,24 @@
 	 */
 	let { add }: { add: QuickAdd } = $props();
 
+	let fields = $state<QuickAddFields>();
+	let nextCamera = $state<CameraInput>();
+
+	/** Show the field that stops the save, if one does. */
+	function toFault(): void {
+		if (add.fault) fields?.reveal(add.fault);
+	}
+
 	function save(): void {
+		// The save checks the values before it first waits, so the fault is known right after.
 		void add.save();
+		toFault();
+	}
+
+	/** Straight from the tap: the camera opens only inside one. */
+	function photograph(): void {
+		if (add.photographNext()) nextCamera?.open();
+		else toFault();
 	}
 
 	function onkeydown(event: KeyboardEvent): void {
@@ -82,6 +100,15 @@
 
 <svelte:window {onkeydown} {onpaste} />
 
+<!-- Outside the form: it has to stay while the save replaces what is on screen. -->
+{#if device.isTouch}
+	<CameraInput
+		bind:this={nextCamera}
+		accept="image/*,.heic,.heif"
+		onphoto={(file) => add.takeShot(file)}
+	/>
+{/if}
+
 {#if add.phase === 'saved' && add.saved}
 	<ConfirmationCard
 		saved={add.saved}
@@ -92,6 +119,7 @@
 		onadd={() => add.addAnother()}
 		onphotos={(files) => void add.savedCard.addPhotos(files)}
 		onprint={() => void add.savedCard.printTag()}
+		onundo={() => void add.savedCard.undo()}
 	/>
 {:else}
 	{#if add.draftRestored}
@@ -103,19 +131,18 @@
 			<Button variant="line" disabled={add.saving} onclick={() => add.clear()}>Discard</Button>
 		</div>
 	{/if}
-	{#if add.pendingPreset}
+	{#if add.pendingChoice}
+		{@const choice = add.pendingChoice}
 		<div
 			role="group"
 			aria-label="Add to the draft or start new"
 			class="mb-md flex flex-wrap items-center justify-between gap-md rounded-card border border-card-edge bg-card-stock px-lg py-sm text-label text-ink"
 		>
-			<span>You have a draft in progress.</span>
-			<span class="flex gap-sm">
-				<Button variant="primary" disabled={add.saving} onclick={addToDraft}
-					>Add to current draft</Button
-				>
+			<span class="min-w-0 break-words">{choice.draft}</span>
+			<span class="flex flex-wrap gap-sm">
+				<Button variant="primary" disabled={add.saving} onclick={addToDraft}>{choice.add}</Button>
 				<Button variant="line" disabled={add.saving} onclick={() => (confirmingNew = true)}
-					>Start new</Button
+					>{choice.fresh}</Button
 				>
 			</span>
 		</div>
@@ -132,9 +159,9 @@
 			>
 		</div>
 	{/if}
-	<QuickAddFields session={add}>
+	<QuickAddFields bind:this={fields} session={add}>
 		{#snippet footer()}
-			<SaveBar {add} onsave={save} />
+			<SaveBar {add} onsave={save} onfault={toFault} onphotograph={photograph} />
 		{/snippet}
 	</QuickAddFields>
 {/if}

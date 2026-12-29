@@ -120,7 +120,8 @@
 {/snippet}
 
 <li
-	class="rounded-card bg-card-stock {red
+	data-look={row.id}
+	class="rounded-card bg-card-stock data-[flagged]:ring-2 data-[flagged]:ring-late-red {red
 		? 'border border-late-red'
 		: marked
 			? 'border-2 border-brass-ink'

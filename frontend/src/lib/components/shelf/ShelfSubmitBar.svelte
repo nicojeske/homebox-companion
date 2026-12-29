@@ -38,6 +38,27 @@
 	const owing = $derived((state?.photoIssues.length ?? 0) + (state?.havePhotoIssues.length ?? 0));
 
 	const untagged = $derived(shelfSession.record ? untaggedCards(shelfSession.record).length : 0);
+	/** With cards added, "All tagged" would sit above rows that say "no tag". */
+	const showPrint = $derived(
+		!!state &&
+			state.included.length > 0 &&
+			(untagged > 0 || !state.included.some((c) => c.submit?.item))
+	);
+
+	/** The tile or card the "need a look" line went to last: the next tap goes on from it. */
+	let lookedAt: string | null = null;
+
+	/** Scroll to the next blocker in list order (tiles first, as on screen) and ring it. */
+	function lookNext(): void {
+		if (!state) return;
+		const ids = [...state.openTiles, ...state.blocked].map((b) => b.id);
+		lookedAt = ids[(ids.indexOf(lookedAt ?? '') + 1) % ids.length] ?? null;
+		for (const row of document.querySelectorAll('[data-flagged]'))
+			row.removeAttribute('data-flagged');
+		const row = document.querySelector(`[data-look="${lookedAt}"]`);
+		row?.setAttribute('data-flagged', '');
+		row?.scrollIntoView({ block: 'center' });
+	}
 	onMount(() => void printerSettings.ensureLoaded());
 
 	/** Call straight from the click (the printer picker needs the gesture). */
@@ -82,7 +103,13 @@
 			</p>
 		{/if}
 		{#if line}
-			<p class="text-center text-caption text-late-red" role="status">{line}</p>
+			<p class="text-center text-caption text-late-red" role="status">
+				<button
+					type="button"
+					class="min-h-touch rounded-tag underline {FOCUS_RING}"
+					onclick={lookNext}>{line}</button
+				>
+			</p>
 		{:else if failed > 0 && !shelfSubmit.running}
 			<p class="text-center text-caption text-late-red" role="status">{failed} failed</p>
 		{/if}
@@ -93,7 +120,7 @@
 		{/if}
 		<ShelfPrintRun service={shelfPrintN} />
 		<div class="flex gap-sm">
-			{#if state.included.length > 0}
+			{#if showPrint}
 				<Button
 					variant="line"
 					disabled={shelfSubmit.running || shelfPrintN.printing || untagged === 0}

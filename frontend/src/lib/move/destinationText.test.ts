@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { destinationText, shortDate } from './destinationText';
+import { destinationShort, destinationText, shortDate } from './destinationText';
 
 describe('the divider text of a Destination', () => {
 	it('a location reads as its path with the switch hint', () => {

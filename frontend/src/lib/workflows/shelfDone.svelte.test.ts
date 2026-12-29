@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const bulk = vi.hoisted(() => ({
 	moveNow: vi.fn(async (_spec: unknown, _targets: { id: string }[]) => {}),
@@ -16,6 +16,7 @@ vi.mock('$lib/services/bulkActions', async (orig) => ({
 	}),
 }));
 import type { PrintTarget } from './bulkPrintTags.svelte';
+import type { DoneSummary } from './shelfSubmit.svelte';
 import { ShelfDone, type ReadItem } from './shelfDone.svelte';
 
 const base = {
@@ -27,7 +28,9 @@ const base = {
 	updated: [{ id: 'u', name: 'Old drill' }],
 	tagged: 1,
 };
-const summary = base;
+// Done notes things on the summary: each test gets its own.
+let summary: DoneSummary;
+beforeEach(() => (summary = structuredClone(base)));
 
 function setup({ automaticNumbers = false } = {}) {
 	const server: Record<string, ReadItem> = {
@@ -146,11 +149,74 @@ describe('Move all to…', () => {
 		server.u.parent = { id: 'l' };
 		await done.load(summary);
 
-		await done.moveAll(summary, { id: 'attic', name: 'Attic' });
+		await done.moveAll(summary, { id: 'attic', name: 'Attic', path: 'Attic' });
 
 		expect(bulk.moveNow).toHaveBeenCalledOnce();
 		const [spec, targets] = bulk.moveNow.mock.calls[0]!;
 		expect(spec).toMatchObject({ name: 'Move to Attic' });
 		expect(targets.map((t) => t.id)).toEqual(['a', 'b', 'u']);
+	});
+});
+
+describe('after Move all to… (S16)', () => {
+	const attic = { id: 'attic', name: 'Attic', path: 'House › Attic' };
+
+	async function moved() {
+		const t = setup();
+		const mine = structuredClone(base);
+		for (const id of ['a', 'b', 'u']) t.server[id].parent = { id: 'l' };
+		await t.done.load(mine);
+		await t.done.moveAll(mine, attic);
+		const at = async (id: string, ...items: string[]) => {
+			for (const item of items) t.server[item].parent = { id };
+			await t.done.load(mine);
+		};
+		return { ...t, mine, at };
+	}
+
+	it('names the new shelf once everything is there, and Undo turns it back', async () => {
+		const t = await moved();
+		expect(t.mine.location).toEqual(base.location);
+		await t.at('attic', 'a', 'b', 'u');
+		expect(t.mine.location).toEqual({ id: 'attic', path: 'House › Attic' });
+		expect(t.done.movable(t.mine).map((i) => i.id)).toEqual(['a', 'b', 'u']);
+		await t.at('l', 'a', 'b', 'u');
+		expect(t.mine.location).toEqual(base.location);
+	});
+
+	it('claims nothing for a partly failed move, and names it after the retry', async () => {
+		const t = await moved();
+		await t.at('attic', 'a', 'b');
+		expect(t.mine.location).toEqual(base.location);
+		await t.at('attic', 'u');
+		expect(t.mine.location.id).toBe('attic');
+	});
+
+	it('leaves the shelf as it is while an item cannot be read', async () => {
+		const t = await moved();
+		t.failing.add('u');
+		await t.at('attic', 'a', 'b', 'u');
+		expect(t.mine.location).toEqual(base.location);
+	});
+});
+
+describe('a tag given after Submit all while the ceiling is missing (G8)', () => {
+	it('counts it and never prints over it', async () => {
+		const t = setup({ automaticNumbers: true });
+		const mine = structuredClone(base);
+		await t.done.load(mine);
+		t.server.a.assetId = '000-109';
+		await t.done.load(mine);
+		expect(t.done.untagged(mine)).toEqual([]);
+		expect(t.done.rows(mine)[0].assetId).toBe('000-109');
+	});
+
+	it('keeps a number put on since the last read when printing', async () => {
+		const t = setup({ automaticNumbers: true });
+		const mine = structuredClone(base);
+		await t.done.load(mine);
+		t.server.a.assetId = '000-109';
+		await t.done.printTags(mine);
+		expect(t.printed[0].targets[0].assetId).toBe('000-109');
 	});
 });

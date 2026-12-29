@@ -3,12 +3,16 @@
  * photo are read from the items themselves, again on every visit and after a print run. An added
  * item counts as tagged only when this session gave it a tag (on its card or by Print tags here),
  * never by its number alone: without the Asset ID ceiling Homebox's automatic number can be in
- * the tag range (#213 G8). Print tags is the bulk run over the added items that carry no tag: an
+ * the tag range (#213 G8). A number that changed since Done first read it was given by hand and
+ * counts, as every number does while the ceiling is there. Print tags is the bulk run over the added items that carry no tag: an
  * updated item is never among them, and an item that could not be read is not offered (its number
  * is unknown). One run prints up to `MAX_ITEMS`; the rest is offered again afterwards.
  *
  * Move all to… (#213) is the bulk Move with its confirm, toast and batch Undo, over what this run
- * filed on the shelf: the added items, and the updated ones that are there.
+ * filed on the shelf: the added items, and the updated ones that are there. Once all of them are
+ * read at one of the places a move pointed at (or the shelf again, after its Undo), that is the
+ * run's location: the heading, Open and More in this location follow. Anything in between, such as
+ * a partly failed move, changes nothing.
  */
 import { items as itemsApi } from '$lib/api/items';
 import { BulkActions } from '$lib/selection/bulkActions.svelte';
@@ -17,6 +21,7 @@ import { moveSpec } from '$lib/services/bulkActions';
 import { isTagged } from '$lib/utils/assetId';
 import { bulkPrintTags, MAX_ITEMS, type PrintTarget } from './bulkPrintTags.svelte';
 import { printerSettings } from './printerSettings.svelte';
+import type { ShelfPlace } from '$lib/services/shelfSessionStore';
 import type { DoneSummary } from './shelfSubmit.svelte';
 
 export interface ReadItem {
@@ -52,8 +57,8 @@ export class ShelfDone {
 	#read = $state<Record<string, ReadItem>>({});
 	/** Some item could not be read: its row has no photo or number. */
 	unread = $state(false);
-	/** Seen on the shelf: an updated item that was never moved there stays where it is. */
-	#onShelf = $state<Record<string, true>>({});
+	/** Counts the reads: an older one's answers are dropped. */
+	#run = 0;
 
 	readonly #deps: ShelfDoneDeps;
 
@@ -61,24 +66,50 @@ export class ShelfDone {
 		this.#deps = {
 			getItem: (id) => itemsApi.get(id),
 			print: (read, onsettled, count) => bulkPrintTags.start(read, onsettled, count),
-			automaticNumbers: () => printerSettings.state?.ceiling_warning === true,
+			// Unknown until the printer settings are read: a number may be automatic then.
+			automaticNumbers: () => printerSettings.state?.ceiling_warning !== false,
 			...deps,
 		};
 	}
 
 	async load(done: DoneSummary): Promise<void> {
+		const run = ++this.#run;
 		this.unread = false;
+		const parents: Record<string, string | undefined> = {};
 		await Promise.all(
 			[...done.added, ...done.updated].map(async ({ id }) => {
 				try {
 					const item = await this.#deps.getItem(id);
+					if (run !== this.#run) return;
 					this.#read[id] = item;
-					if (item.parent?.id === done.location.id) this.#onShelf[id] = true;
+					parents[id] = item.parent?.id;
+					this.#note(done, id, item);
 				} catch {
-					this.unread = true;
+					if (run === this.#run) this.unread = true;
 				}
 			})
 		);
+		if (run === this.#run) this.#follow(done, parents);
+	}
+
+	/** What the first read of an item says about it. */
+	#note(done: DoneSummary, id: string, item: ReadItem): void {
+		const added = done.added.find((i) => i.id === id);
+		if (added && added.seen === undefined) added.seen = item.assetId;
+		const updated = done.updated.find((i) => i.id === id);
+		if (updated && !done.places && item.parent?.id === done.location.id) updated.onShelf = true;
+	}
+
+	/** After Move all to… (or its Undo): the run is where all of its items now are. */
+	#follow(done: DoneSummary, parents: Record<string, string | undefined>): void {
+		const found = this.movable(done).map((i) => parents[i.id]);
+		const place = done.places?.find((p) => found.every((id) => id === p.id));
+		if (place && found.length > 0) done.location = place;
+	}
+
+	/** A number that is a tag: this one was given, not assigned by Homebox. */
+	#given(assetId: string | null, seen: string | null | undefined): boolean {
+		return isTagged(assetId) && (!this.#deps.automaticNumbers() || assetId !== seen);
 	}
 
 	/** Added items first, then the updated ones. */
@@ -98,18 +129,25 @@ export class ShelfDone {
 			};
 		};
 		return [
-			...done.added.map((i) => row(i, false, i.tagged)),
+			...done.added.map((i) => {
+				const now = this.#read[i.id]?.assetId ?? null;
+				return row(i, false, i.tagged || (i.seen !== undefined && this.#given(now, i.seen)));
+			}),
 			...done.updated.map((i) => row(i, true, true)),
 		];
 	}
 
 	/** What Move all to… moves. */
 	movable(done: DoneSummary): { id: string; name: string }[] {
-		return [...done.added, ...done.updated.filter((i) => this.#onShelf[i.id])];
+		// Reading `#read` too: the mark is made as the item arrives.
+		return [...done.added, ...done.updated.filter((i) => this.#read[i.id] && i.onShelf)];
 	}
 
 	/** The bulk Move of `movable` to another location: it re-reads each item first. */
-	async moveAll(done: DoneSummary, to: { id: string; name: string }): Promise<void> {
+	async moveAll(done: DoneSummary, to: { id: string; name: string; path: string }): Promise<void> {
+		done.places ??= [done.location];
+		const place: ShelfPlace = { id: to.id, path: to.path };
+		if (!done.places.some((p) => p.id === place.id)) done.places.push(place);
 		const selection = new Selection<{ id: string; name: string }>();
 		selection.selectAll(this.movable(done));
 		const bulk = new BulkActions(
@@ -139,15 +177,17 @@ export class ShelfDone {
 	/**
 	 * Tags for `nextPrint`. The items are read once more while the printer is asked for, so
 	 * an item tagged in the meantime reprints its own number instead of taking a second one;
-	 * while the ceiling is missing its number may be automatic, and it takes a new one.
+	 * while the ceiling is missing an unchanged number may be automatic, and it takes a new one.
 	 */
 	async printTags(done: DoneSummary): Promise<void> {
 		const ids = this.nextPrint(done).map((r) => r.id);
+		const seen = Object.fromEntries(done.added.map((i) => [i.id, i.seen]));
 		const read = () =>
 			Promise.all(
 				ids.map(async (id) => {
 					const item = await this.#deps.getItem(id);
-					const assetId = this.#deps.automaticNumbers() ? null : item.assetId;
+					const automatic = this.#deps.automaticNumbers() && item.assetId === seen[id];
+					const assetId = automatic ? null : item.assetId;
 					return { id, name: item.name, photoId: item.thumbnailId, assetId };
 				})
 			);

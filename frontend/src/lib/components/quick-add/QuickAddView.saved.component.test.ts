@@ -287,3 +287,18 @@ describe('Not tagged on the Saved card', () => {
 		expect(screen.getByText('You can scan a spare tag instead.')).toBeInTheDocument();
 	});
 });
+
+describe('the Saved card and #213', () => {
+	it('offers Print tag for an item without a tag even when no hint came (A12)', async () => {
+		mocks.problems.mockRejectedValue(new Error('offline'));
+		await saved();
+		expect(printButton()).toBeInTheDocument();
+	});
+
+	it('does not ask for a photo while one is still to upload (A13)', async () => {
+		mocks.upload.mockRejectedValue(new Error('boom'));
+		await saved([photo('a.jpg')]);
+		expect(screen.getByText("1 of 1 photo didn't upload")).toBeInTheDocument();
+		expect(addButton()).toBeNull();
+	});
+});

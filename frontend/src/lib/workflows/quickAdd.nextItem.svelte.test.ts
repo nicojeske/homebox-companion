@@ -657,9 +657,11 @@ describe('what the open camera says about a scan', () => {
 	beforeEach(() => cameraScan.open());
 	afterEach(() => cameraScan.close());
 
-	it('a spare tag is set', async () => {
+	it('a spare tag is set, and the camera closes by itself', async () => {
 		await scan('001-044');
-		expect(card()).toMatchObject({ tone: 'ok', text: 'Tag 001-044 set' });
+		expect(add.form.field('assetTag').value).toBe('001-044');
+		expect(cameraScan.mode).toBeNull();
+		expect(messages()).toContain('Tag 001-044 set');
 	});
 
 	it('a location is set', async () => {
@@ -690,6 +692,7 @@ describe('what the open camera says about a scan', () => {
 		mocks.lookup.mockResolvedValue(hit(EAN_A, 'Bosch drill'));
 		await scan(EAN_A);
 		await scan('001-044');
+		cameraScan.open();
 		await scan(EAN_A);
 		expect(mocks.lookup).toHaveBeenCalledTimes(1);
 		expect(card()).toMatchObject({ tone: 'ok', text: 'Bosch drill found' });
@@ -709,11 +712,11 @@ describe('what the open camera says about a scan', () => {
 		const answer = later<unknown>();
 		mocks.lookup.mockReturnValue(answer.promise);
 		await scan(EAN_A);
-		await scan('001-044');
+		await scan(LOCATION_B);
 		answer.resolve(hit(EAN_A, 'Bosch drill'));
 		await settle();
 		expect(add.form.lookup?.product?.title).toBe('Bosch drill');
-		expect(card()).toMatchObject({ text: 'Tag 001-044 set' });
+		expect(card()).toMatchObject({ text: 'Location: Attic' });
 	});
 
 	it('a lookup dropped by Undo does not keep saying Looking up', async () => {
@@ -757,6 +760,8 @@ describe('what the open camera says about a scan', () => {
 			text: 'Asset ID 001-043 is already on item Saw',
 		});
 		await scan('001-044');
-		expect(card()).toMatchObject({ tone: 'ok', text: 'Tag 001-044 set on Pen' });
+		expect(add.saved?.assetId).toBe('001-044');
+		expect(cameraScan.mode).toBeNull();
+		expect(messages()).toContain('Tag 001-044 set');
 	});
 });

@@ -51,6 +51,8 @@ export interface QuickAddScanDeps {
 	notify(message: string, undo?: () => void): void;
 	/** The open camera's card: what the scan did. */
 	show: ScanResultCard['show'];
+	/** A scanned spare tag went on the form. */
+	tagSet?(assetId: string): void;
 }
 
 function barcodeResult(gtin: string, found: BarcodeOutcome): ScanResult {
@@ -90,9 +92,12 @@ export class QuickAddScan {
 				return this.setLocation(code);
 			case 'barcode':
 				return this.product(code.gtin);
-			case 'spare':
+			case 'spare': {
 				this.deps.show({ tone: 'ok', text: `Tag ${code.assetId} set` });
-				return this.deps.assetTag.take(code.assetId, null);
+				const taken = this.deps.assetTag.take(code.assetId, null);
+				if (taken) this.deps.tagSet?.(code.assetId);
+				return taken;
+			}
 			case 'blocked': {
 				const { assetId, notice } = code;
 				this.deps.show({

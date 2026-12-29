@@ -792,7 +792,8 @@ describe('QuickAddView: photos', () => {
 		await fireEvent.click(saveButton());
 		expect(await screen.findByText("1 of 3 photos didn't upload")).toBeInTheDocument();
 		mocks.upload.mockResolvedValue({});
-		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		const alert = screen.getByText("1 of 3 photos didn't upload").closest('p')!;
+		await fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
 		await vi.waitFor(() =>
 			expect(screen.queryByText("1 of 3 photos didn't upload")).not.toBeInTheDocument()
 		);
@@ -847,7 +848,8 @@ describe('QuickAddView: the draft', () => {
 	it('Add to current draft applies the preset, names the change in a toast with Undo', async () => {
 		await restored();
 		add.open({ location: 'a' });
-		await fireEvent.click(await screen.findByRole('button', { name: 'Add to current draft' }));
+		expect(await screen.findByText('Draft: Kabel (Attic)')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Move it to Shelf A' }));
 		expect(add.form.location?.path).toBe('Garage › Shelf A');
 		expect(add.form.field('name').value).toBe('Kabel');
 		expect(mocks.toast).toHaveBeenCalledWith(
@@ -856,13 +858,13 @@ describe('QuickAddView: the draft', () => {
 			expect.any(Number),
 			expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) })
 		);
-		expect(screen.queryByRole('button', { name: 'Start new' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Start new in Shelf A' })).toBeNull();
 	});
 
 	it('Start new asks first, then discards the draft and applies the preset', async () => {
 		const state = await restored();
 		add.open({ location: 'a' });
-		await fireEvent.click(await screen.findByRole('button', { name: 'Start new' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Start new in Shelf A' }));
 		expect(add.form.field('name').value).toBe('Kabel');
 		expect(state.draft).not.toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
@@ -878,10 +880,10 @@ describe('QuickAddView: the draft', () => {
 		await restored();
 		add.open({ location: 'a' });
 		const buttons = () =>
-			['Discard', 'Start new', 'Add to current draft'].map((name) =>
+			['Discard', 'Start new in Shelf A', 'Move it to Shelf A'].map((name) =>
 				screen.getByRole('button', { name })
 			);
-		await screen.findByRole('button', { name: 'Start new' });
+		await screen.findByRole('button', { name: 'Start new in Shelf A' });
 		buttons().forEach((button) => expect(button).toBeEnabled());
 		void add.save();
 		await vi.waitFor(() => buttons().forEach((button) => expect(button).toBeDisabled()));
@@ -1217,5 +1219,28 @@ describe('QuickAddView: while the AI reads', () => {
 		await fireEvent.click(retry);
 		await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Drill'));
 		expect(mocks.detect).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('QuickAddView: going to the field that stops Save (#213 A11)', () => {
+	it('opens More and focuses the field, from Save and from the message', async () => {
+		setup();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Kabel' } });
+		const price = screen.getByLabelText('Price');
+		await fireEvent.input(price, { target: { value: 'abc' } });
+		const fold = price.closest('details')!;
+		expect(fold.open).toBe(false);
+		expect(screen.getByText('Price must be a number, such as 4.50')).toBeInTheDocument();
+
+		await fireEvent.click(saveButton());
+		expect(fold.open).toBe(true);
+		expect(price).toHaveFocus();
+		expect(mocks.quickAdd).not.toHaveBeenCalled();
+
+		price.blur();
+		fold.open = false;
+		await fireEvent.click(screen.getByRole('button', { name: 'Fix the Price first' }));
+		expect(fold.open).toBe(true);
+		expect(price).toHaveFocus();
 	});
 });

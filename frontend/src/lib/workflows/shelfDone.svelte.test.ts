@@ -2,17 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PrintTarget } from './bulkPrintTags.svelte';
 import { ShelfDone, type ReadItem } from './shelfDone.svelte';
 
-const summary = {
+const base = {
 	location: { id: 'l', path: 'Garage' },
 	added: [
-		{ id: 'a', name: 'Saw' },
-		{ id: 'b', name: 'Hinge' },
+		{ id: 'a', name: 'Saw', tagged: false },
+		{ id: 'b', name: 'Hinge', tagged: true },
 	],
 	updated: [{ id: 'u', name: 'Old drill' }],
 	tagged: 1,
 };
+const summary = base;
 
-function setup() {
+function setup({ automaticNumbers = false } = {}) {
 	const server: Record<string, ReadItem> = {
 		a: { name: 'Saw', assetId: '000-000', thumbnailId: 'pa' },
 		b: { name: 'Hinge', assetId: '000-007', thumbnailId: null },
@@ -20,18 +21,19 @@ function setup() {
 	};
 	const failing = new Set<string>();
 	const printed: { targets: PrintTarget[]; count: number }[] = [];
-	let settle: (() => void) | undefined;
+	let settle: ((ids?: string[]) => void) | undefined;
 	const done = new ShelfDone({
 		getItem: vi.fn(async (id) => {
 			if (failing.has(id)) throw new Error('offline');
 			return { ...server[id] };
 		}),
+		automaticNumbers: () => automaticNumbers,
 		print: async (read, onsettled, count) => {
-			settle = () => onsettled([]);
+			settle = (ids = []) => onsettled(ids);
 			printed.push({ targets: [...(await read())], count });
 		},
 	});
-	return { done, server, failing, printed, settle: () => settle?.() };
+	return { done, server, failing, printed, settle: (ids?: string[]) => settle?.(ids) };
 }
 
 describe('ShelfDone', () => {
@@ -65,7 +67,11 @@ describe('ShelfDone', () => {
 
 	it('with more than one run can print, prints the first 100 and offers the rest again', async () => {
 		const t = setup();
-		const added = Array.from({ length: 130 }, (_, i) => ({ id: `n${i}`, name: `N${i}` }));
+		const added = Array.from({ length: 130 }, (_, i) => ({
+			id: `n${i}`,
+			name: `N${i}`,
+			tagged: false,
+		}));
 		for (const { id, name } of added) t.server[id] = { name, assetId: null, thumbnailId: null };
 		const many = { ...summary, added };
 		await t.done.load(many);
@@ -74,16 +80,29 @@ describe('ShelfDone', () => {
 		expect(t.printed[0].count).toBe(100);
 		expect(t.printed[0].targets.at(-1)?.id).toBe('n99');
 		for (const { id } of t.printed[0].targets) t.server[id].assetId = '000-010';
+		t.settle(t.printed[0].targets.map((target) => target.id));
 		await t.done.load(many);
 		expect(t.done.nextPrint(many)).toHaveLength(30);
 	});
 
+	it('does not count a number this session did not give, and replaces an automatic one', async () => {
+		const t = setup({ automaticNumbers: true });
+		t.server.a.assetId = '000-107';
+		const mine = structuredClone(summary);
+		await t.done.load(mine);
+		expect(t.done.tagged(mine)).toBe(1);
+		expect(t.done.untagged(mine).map((r) => r.id)).toEqual(['a']);
+		await t.done.printTags(mine);
+		expect(t.printed[0].targets[0].assetId).toBeNull();
+	});
+
 	it('re-reads after a print run, so the offer goes away', async () => {
 		const t = setup();
+		const summary = structuredClone(base);
 		await t.done.load(summary);
 		await t.done.printTags(summary);
 		t.server.a.assetId = '000-008';
-		t.settle();
+		t.settle(['a']);
 		await vi.waitFor(() => expect(t.done.untagged(summary)).toEqual([]));
 		expect(t.done.rows(summary)[0].assetId).toBe('000-008');
 		expect(t.done.tagged(summary)).toBe(2);

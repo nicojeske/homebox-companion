@@ -211,47 +211,49 @@ async function handleUnauthorized(response: Response): Promise<boolean> {
 	return true;
 }
 
+/** What a failed connection says to the person; the endpoint and the browser's words go to the log. */
+const NO_CONNECTION = 'No connection';
+const TOO_SLOW = 'The server took too long';
+
+/** The sentence for a failed response whose body brought none. */
+function statusSentence(status: number): string {
+	if (status === 401) return 'Your session expired. Sign in again';
+	if (status === 403) return "You don't have access to that";
+	if (status === 404) return 'That is no longer there';
+	if (status === 502 || status === 503 || status === 504) return "The server can't be reached";
+	return status >= 500 ? 'Something went wrong on the server' : 'That was refused';
+}
+
+/** The server's own sentence (`detail`), else `fallback`. */
+function detailSentence(errorData: unknown, fallback: string): string {
+	const detail =
+		typeof errorData === 'object' && errorData !== null && 'detail' in errorData
+			? (errorData as { detail: unknown }).detail
+			: null;
+	return typeof detail === 'string' && detail ? detail : fallback;
+}
+
 /**
- * Wraps a fetch error into a typed NetworkError.
- * Handles timeout errors and generic network failures.
+ * Wraps a fetch error into a typed NetworkError with a plain message.
  *
  * NOTE: User-initiated abort errors (AbortError without timeout) are re-thrown
  * directly to preserve the existing cancellation detection pattern used
  * throughout the codebase (checking error.name === 'AbortError').
  *
  * @param error - The error from a failed fetch call
- * @param endpoint - The endpoint that was being fetched (for error message)
+ * @param endpoint - The endpoint that was being fetched (for the log)
  * @param signal - The AbortSignal used in the request (to check if it was a timeout signal)
- * @returns A NetworkError with appropriate type flags set
  * @throws The original error if it's a user-initiated abort
  */
 function wrapFetchError(error: unknown, endpoint: string, signal?: AbortSignal): NetworkError {
-	if (error instanceof Error) {
-		// Check for abort errors (user cancellation or timeout)
-		if (error.name === 'AbortError') {
-			// Check if this was a timeout abort by seeing if the signal is tracked
-			// in our timeoutSignals WeakSet (more reliable than checking error message)
-			const isTimeout = signal ? timeoutSignals.has(signal) : false;
-			if (isTimeout) {
-				return new NetworkError(`Request to ${endpoint} timed out`, error, { isTimeout: true });
-			}
-			// User-initiated abort - re-throw directly to preserve existing
-			// cancellation detection pattern (error.name === 'AbortError')
-			throw error;
-		}
-
-		// Check for timeout explicitly (some implementations use TimeoutError)
-		if (error.name === 'TimeoutError') {
-			return new NetworkError(`Request to ${endpoint} timed out`, error, { isTimeout: true });
-		}
-
-		// Generic network error (connection refused, DNS failure, etc.)
-		return new NetworkError(`Network error while fetching ${endpoint}: ${error.message}`, error);
-	}
-
-	// Unknown error type, wrap in a generic Error first
-	const wrappedError = new Error(String(error));
-	return new NetworkError(`Network error while fetching ${endpoint}`, wrappedError);
+	const cause = error instanceof Error ? error : new Error(String(error));
+	// A timeout signal is tracked in timeoutSignals: more reliable than the error's message.
+	const aborted = cause.name === 'AbortError';
+	// User-initiated abort - re-throw directly (error.name === 'AbortError').
+	if (aborted && !(signal && timeoutSignals.has(signal))) throw error;
+	const isTimeout = aborted || cause.name === 'TimeoutError';
+	log.debug(`Fetching ${endpoint} failed: ${cause.message}`);
+	return new NetworkError(isTimeout ? TOO_SLOW : NO_CONNECTION, cause, { isTimeout });
 }
 
 /**
@@ -391,9 +393,7 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
 		}
 		throw new ApiError(
 			response.status,
-			typeof errorData === 'object' && errorData !== null && 'detail' in errorData
-				? String((errorData as { detail: unknown }).detail)
-				: `Request failed with status ${response.status}`,
+			detailSentence(errorData, statusSentence(response.status)),
 			errorData
 		);
 	}
@@ -551,7 +551,7 @@ export async function requestBlob(
 	// Handle other errors
 	if (!response.ok) {
 		log.debug(`Blob request failed for ${endpoint}: ${response.status}`);
-		throw new ApiError(response.status, `Blob request failed with status ${response.status}`);
+		throw new ApiError(response.status, statusSentence(response.status));
 	}
 
 	return response.blob();
@@ -573,7 +573,7 @@ export async function requestFormData<T>(
 	formData: FormData,
 	options: FormDataRequestOptions = {}
 ): Promise<T> {
-	const errorMessage = options.errorMessage ?? 'Request failed';
+	const errorMessage = options.errorMessage;
 	const timeoutMs = options.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS;
 
 	// Build headers using shared builder with any additional caller headers
@@ -644,9 +644,7 @@ export async function requestFormData<T>(
 		}
 		throw new ApiError(
 			response.status,
-			typeof errorData === 'object' && errorData !== null && 'detail' in errorData
-				? String((errorData as { detail: unknown }).detail)
-				: errorMessage,
+			detailSentence(errorData, errorMessage ?? statusSentence(response.status)),
 			errorData
 		);
 	}

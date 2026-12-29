@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { Printer } from 'lucide-svelte';
 	import BottomBar from '$lib/components/BottomBar.svelte';
+	import CeilingWarning from '$lib/components/CeilingWarning.svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { FOCUS_RING, TOUCH_HIT_AREA } from '$lib/components/partStyles';
 	import { printTargets, untaggedCards } from '$lib/shelf/printN';
@@ -91,6 +92,7 @@
 				{owing === 1 ? '1 card has' : `${owing} cards have`} photos to retry before Done
 			</p>
 		{/if}
+		<CeilingWarning class="justify-center" />
 		<ShelfPrintRun service={shelfPrintN} />
 		<div class="flex gap-sm">
 			{#if state.included.length > 0}

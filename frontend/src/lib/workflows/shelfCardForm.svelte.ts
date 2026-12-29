@@ -248,6 +248,8 @@ export class CardFormSession implements FieldsSession {
 	async finish(): Promise<void> {
 		// A card Tell the AI split is gone from the list: nothing to store.
 		if (this._gone) return;
+		// A tap on Next or Done leaves the Asset tag field focused: read what was typed there.
+		void this.assetTag.commitTyped();
 		await this.form.whenTagsSettled(TAGS_WAIT_MS);
 		this.sayDroppedTag();
 		this.keepLocation();

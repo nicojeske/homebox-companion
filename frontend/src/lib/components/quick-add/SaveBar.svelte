@@ -11,7 +11,7 @@
 	 * device", or that it could not be kept) and Save. While Name or Location is missing, Save is disabled and the bar names what, in red
 	 * once something was entered (not while the AI is still reading, which may fill it). While the
 	 * AI reads, the button is "Save without AI" and not the primary look, and the second one says
-	 * "Photograph next without AI" (it saves at once, too). A
+	 * "Next photo, no AI" (short, so both stay on one row; it saves at once, too). A
 	 * failed save shows its error here (the form stays as it was). A typed value that can't be
 	 * saved (Quantity, Price, Product barcode) is named here; a tap on that, or on Save, takes you
 	 * to the field (`onfault`). On touch, "Save and photograph next" saves and opens the camera for
@@ -56,7 +56,7 @@
 	{#if device.isTouch}
 		<Button variant="line" onclick={onphotograph} disabled={!add.form.canSave || add.saving}>
 			<Camera size={20} aria-hidden="true" />{reading
-				? 'Photograph next without AI'
+				? 'Next photo, no AI'
 				: 'Save and photograph next'}
 		</Button>
 	{/if}

@@ -31,19 +31,12 @@
 	const canShowPrint = $derived(printerSettings.printingAvailable);
 	const lastPrint = $derived(tagPrint.lastPrint);
 
-	/** What is being typed (mouse) until it is read; null shows the form's value. */
-	let typing = $state<string | null>(null);
-
-	async function commit(): Promise<void> {
-		const text = typing;
-		if (text === null) return;
-		await add.assetTag.typed(text);
-		typing = null;
-	}
+	/** Lives with the form, not here: this field can be gone or show another card before it is read. */
+	const typing = $derived(add.assetTag.typing);
 
 	/** Remove tag: what is typed goes too, and a check still running is dropped. */
 	function remove(): void {
-		typing = null;
+		add.assetTag.dropTyped();
 		void add.assetTag.typed('');
 	}
 </script>
@@ -60,12 +53,12 @@
 				placeholder={device.isTouch ? 'Scan or type a tag' : 'e.g., 001-044'}
 				class="input w-full min-w-0 border-none bg-transparent px-0 font-record text-typed-entry focus:ring-0 lg:flex-1"
 				value={typing ?? field.value}
-				oninput={(e) => (typing = e.currentTarget.value)}
-				onblur={() => void commit()}
+				oninput={(e) => add.assetTag.type(e.currentTarget.value)}
+				onblur={() => void add.assetTag.commitTyped()}
 				onkeydown={(e) => {
 					if (e.key === 'Enter') {
 						e.preventDefault();
-						void commit();
+						void add.assetTag.commitTyped();
 					}
 				}}
 				aria-invalid={notice ? 'true' : undefined}
@@ -83,7 +76,10 @@
 					<Button
 						variant="text"
 						size="sm"
-						onclick={() => void printTag.print()}
+						onclick={() => {
+							add.assetTag.dropTyped();
+							void printTag.print();
+						}}
 						disabled={printerSettings.printDisabledReason !== null}
 						loading={printTag.isPrinting}
 					>

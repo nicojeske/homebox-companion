@@ -143,7 +143,7 @@ describe('QuickAddView: the form', () => {
 		setup(false);
 		add.photos.add([jpeg('a.jpg')]);
 		const button = await screen.findByRole('button', { name: 'Save without AI' });
-		if (mocks.touch) screen.getByRole('button', { name: 'Photograph next without AI' });
+		if (mocks.touch) screen.getByRole('button', { name: 'Next photo, no AI' });
 		expect(button).not.toHaveClass('btn-primary');
 		expect(screen.getByText('Name and location needed')).toHaveClass('text-ink-faded');
 		add.ai.cancel();

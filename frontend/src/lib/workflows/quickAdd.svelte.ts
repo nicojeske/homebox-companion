@@ -510,6 +510,8 @@ export class QuickAdd {
 		return this.attempt(async () => {
 			// `validate` first: it is what makes a bad barcode show.
 			if (!this.barcode.validate() || this.fault) return;
+			// A tap on Save leaves the Asset tag field focused: read what was typed there.
+			void this.assetTag.commitTyped();
 			// A press on Save closes the open tag picker, which hands its Tags over first.
 			if (!(await this.form.whenTagsSettled(TAGS_WAIT_MS))) {
 				this._error = 'Finish choosing the Tags first';
@@ -708,14 +710,17 @@ export class QuickAdd {
 				read: this.photos.readSnapshot(),
 				primaryPending: this.photos.primaryPending,
 			};
-			const result = await items.quickAdd(this.form.request(), signal);
+			const request = this.form.request();
+			const result = await items.quickAdd(request, signal);
+			// Without the ceiling Homebox's automatic number can look like a tag; it is none.
+			const automatic = !request.assetId && printerSettings.state?.ceiling_warning === true;
 			saveLastLocation(location.id);
 			recordRecentTags(this.form.tags);
 			const created: SavedItem = {
 				id: result.item.id,
 				name: result.item.name,
 				path: location.path,
-				assetId: result.item.assetId ?? null,
+				assetId: automatic ? null : (result.item.assetId ?? null),
 				problems: [],
 				...(result.movedFrom && result.item.assetId
 					? { movedFrom: { id: result.movedFrom.id, assetId: result.item.assetId } }

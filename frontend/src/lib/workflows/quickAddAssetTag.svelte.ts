@@ -9,6 +9,10 @@
  * - 999-000 and up, or at or above the Next tag number, is refused (`notice` kind `refused`,
  *   Scanning everywhere's wording) and the field stays as it was.
  *
+ * What is typed waits in `typing` until `commitTyped` reads it: on Enter, on leaving the field, and
+ * by whoever writes the form (Save, a shelf card's `finish`). A tapped button leaves the field
+ * focused, so a write must never count on the field's blur (#213 G4).
+ *
  * `check` says which of these a tag is, `take` acts on it. A check still running when another tag
  * is entered or a new item starts (`cancel`) is dropped.
  *
@@ -45,6 +49,9 @@ export class QuickAddAssetTag {
 	private run = 0;
 	/** A typed entry ended in a notice that no Save has stopped at yet. */
 	private unsaid = false;
+	private _typing = $state<string | null>(null);
+	/** The text `commitTyped` is reading. */
+	private committing: string | null = null;
 	/** The typed number being checked. */
 	private _checking: string | null = null;
 
@@ -56,6 +63,31 @@ export class QuickAddAssetTag {
 	/** Why the last entry did not go in (the block or the refusal under the field). */
 	get notice(): AssetTagNotice | null {
 		return this._notice;
+	}
+
+	/** What is being typed until it is read; null when the form's value shows. */
+	get typing(): string | null {
+		return this._typing;
+	}
+
+	type(text: string): void {
+		this._typing = text;
+	}
+
+	/** Read what was typed, if anything; `whenTagsSettled` waits for it from here on. */
+	async commitTyped(): Promise<void> {
+		const text = this._typing;
+		if (text === null || text === this.committing) return;
+		this.committing = text;
+		await this.typed(text);
+		if (this.committing === text) this.committing = null;
+		if (this._typing === text) this._typing = null;
+	}
+
+	/** Remove tag, or a tag from elsewhere takes the field: what is typed goes unread. */
+	dropTyped(): void {
+		this._typing = null;
+		this.committing = null;
 	}
 
 	/** The typed number still being checked. */
@@ -80,6 +112,7 @@ export class QuickAddAssetTag {
 	/** A new item: the notice goes and a check still running is dropped. */
 	cancel(): void {
 		this.run++;
+		this.dropTyped();
 		this._notice = null;
 	}
 
@@ -145,6 +178,7 @@ export class QuickAddAssetTag {
 		this.run++;
 		this._notice = notice;
 		if (notice) return false;
+		this.dropTyped();
 		const before = this.form.field('assetTag').value.trim();
 		if (before !== assetId || this.form.moveFrom !== null) this.apply(assetId, null, before);
 		return true;
@@ -154,6 +188,7 @@ export class QuickAddAssetTag {
 	moveHere(): void {
 		const notice = this._notice;
 		if (notice?.kind !== 'held') return;
+		this.dropTyped();
 		this.apply(notice.assetId, notice.holder, this.form.field('assetTag').value.trim());
 		this._notice = null;
 	}

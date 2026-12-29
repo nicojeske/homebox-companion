@@ -149,6 +149,28 @@ describe('the card form sheet', () => {
 		expect(screen.getByText('Brass hinge')).toBeInTheDocument();
 	});
 
+	it('a tag typed before Next or Done stays with its card (the tap takes no focus)', async () => {
+		s.update((r) => {
+			const first = r.cards[0];
+			r.cards.push({ ...first, id: 'c2', form: JSON.parse(JSON.stringify(first.form)) });
+		});
+		await openCard();
+		const field = () => screen.getByLabelText('Asset tag') as HTMLInputElement;
+		const tagOf = (at: number) => s.record!.cards[at].form.fields.assetTag.value;
+
+		field().focus();
+		await fireEvent.input(field(), { target: { value: '000-121' } });
+		await fireEvent.touchEnd(screen.getByRole('button', { name: /Next/ }));
+		await waitFor(() => expect(screen.getByText('2 of 2')).toBeInTheDocument());
+		expect([tagOf(0), tagOf(1)]).toEqual(['000-121', '']);
+
+		field().focus();
+		await fireEvent.input(field(), { target: { value: '000-122' } });
+		await fireEvent.touchEnd(screen.getByRole('button', { name: 'Done' }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+		expect([tagOf(0), tagOf(1)]).toEqual(['000-121', '000-122']);
+	});
+
 	it('Done works without a name; Submit all is then blocked by the card', async () => {
 		await openCard();
 		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: '' } });

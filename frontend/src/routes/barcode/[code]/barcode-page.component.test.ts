@@ -7,11 +7,16 @@ const mocks = vi.hoisted(() => ({
 	lookup: vi.fn(),
 	query: vi.fn(),
 	goto: vi.fn(),
+	navigated: (_navigation: unknown): void => {},
 }));
 
-vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
+vi.mock('$app/navigation', () => ({
+	goto: mocks.goto,
+	replaceState: vi.fn(),
+	afterNavigate: (callback: (navigation: unknown) => void) => (mocks.navigated = callback),
+}));
 vi.mock('$app/paths', () => ({ resolve: (p: string) => p }));
-vi.mock('$app/state', () => ({ page: { params: mocks.params } }));
+vi.mock('$app/state', () => ({ page: { params: mocks.params, state: {} } }));
 vi.mock('$lib/api/barcode', () => ({ barcode: { items: mocks.items, lookup: mocks.lookup } }));
 vi.mock('$lib/api/search', () => ({ search: { query: mocks.query } }));
 vi.mock('$lib/services/tokenRefresh', () => ({ getInitPromise: () => Promise.resolve() }));
@@ -30,6 +35,14 @@ beforeEach(() => {
 		looked_up_at: null,
 	});
 	mocks.query.mockResolvedValue({ hits: [], total: 0 });
+});
+
+describe('the way back from /barcode/[code]', () => {
+	it('names where the page was opened from', async () => {
+		render(Page);
+		mocks.navigated({ from: { url: new URL('http://x/move') }, type: 'goto' });
+		expect(await screen.findByText('Back to Move things')).toBeInTheDocument();
+	});
 });
 
 describe('/barcode/[code] with no item on the code', () => {

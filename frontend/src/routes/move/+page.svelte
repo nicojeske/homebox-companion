@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { RotateCcw, Search } from 'lucide-svelte';
 	import { onDestroy, onMount } from 'svelte';
-	import { afterNavigate, beforeNavigate, goto, replaceState } from '$app/navigation';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { barcode } from '$lib/api/barcode';
 	import AppContainer from '$lib/components/AppContainer.svelte';
@@ -20,6 +20,7 @@
 	import { entities } from '$lib/api/entities';
 	import { destinationText } from '$lib/move/destinationText';
 	import { resolveNavHref } from '$lib/navigation/config';
+	import { scanFeedback } from '$lib/scan/feedback.svelte';
 	import { classifyMoveCode } from '$lib/scan/moveCode';
 	import { scanRouter } from '$lib/scan/scanRouter.svelte';
 	import { fileUnder } from '$lib/services/destinationWriter';
@@ -30,29 +31,38 @@
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { routeGuards } from '$lib/utils/routeGuard';
 	import { MoveTask } from '$lib/workflows/moveTask.svelte';
+	import { moveVisit } from '$lib/workflows/moveVisit.svelte';
 
 	/**
 	 * The Move task (spec #44, replaces /relocate): scans go to the task while this page is open.
-	 * A location sets the Destination, an item is filed under it. Thin view over `MoveTask`.
+	 * A location sets the Destination, an item is filed under it. Thin view over `MoveTask`, which
+	 * `moveVisit` keeps across a detour (`MoveVisitGuard` ends it).
 	 */
-	const task = new MoveTask({
-		store: undoStore,
-		classify: (code) =>
-			classifyMoveCode(code, {
-				get: entities.get,
-				holdersOf: entities.holdersOf,
-				nextTag: readNextTag,
-				barcodeItems: barcode.items,
-			}),
-		fileUnder,
-		describeLocation: async (id) => {
-			const found = await entities.get(id);
-			if (!found.isLocation) throw new Error('Not a location');
-			return { name: found.name, path: found.path.map((p) => p.name) };
-		},
-		toast: (message, type) => showToast(message, type),
-		refresh: refreshAfterItemWrite,
-	});
+	const kept = moveVisit.task;
+	const task = kept ?? newTask();
+	moveVisit.hold(task);
+
+	function newTask(): MoveTask {
+		return new MoveTask({
+			store: undoStore,
+			classify: (code) =>
+				classifyMoveCode(code, {
+					get: entities.get,
+					holdersOf: entities.holdersOf,
+					nextTag: readNextTag,
+					barcodeItems: barcode.items,
+				}),
+			fileUnder,
+			describeLocation: async (id) => {
+				const found = await entities.get(id);
+				if (!found.isLocation) throw new Error('Not a location');
+				return { name: found.name, path: found.path.map((p) => p.name) };
+			},
+			toast: (message, type) => showToast(message, type),
+			signal: (outcome) => scanFeedback.signal(outcome),
+			refresh: refreshAfterItemWrite,
+		});
+	}
 
 	let pickerOpen = $state(false);
 	let addByNameOpen = $state(false);
@@ -62,36 +72,15 @@
 	let destroyed = false;
 
 	afterNavigate(({ from }) => {
-		// After a reload `from` has no address (its type says otherwise).
-		if (from?.url) task.openedFrom(from.url.pathname + from.url.search);
+		// After a reload `from` has no address (its type says otherwise). Coming back from a
+		// detour keeps where the visit was first opened from.
+		if (!kept && from?.url) task.openedFrom(from.url.pathname + from.url.search);
 	});
-
-	/**
-	 * Leaving with items waiting asks first (Done, a tab, Back, any link). Leave writes nothing.
-	 * A reload or closing the tab just drops them: waiting items are never stored.
-	 */
-	let leaveTo = $state<string | null>(null);
-	let leaving = false;
-	/** Done was tapped: leaving then forgets the Destination and says what was moved. */
-	let finishing = false;
-	beforeNavigate((navigation) => {
-		if (leaving || navigation.willUnload || task.waitingCount === 0 || !navigation.to) return;
-		navigation.cancel();
-		leaveTo = navigation.to.url.pathname + navigation.to.url.search + navigation.to.url.hash;
-	});
-
-	function leave() {
-		const target = leaveTo;
-		leaveTo = null;
-		leaving = true;
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
-		if (target) void goto(resolveNavHref(target));
-	}
 
 	onMount(async () => {
 		await getInitPromise();
 		if (!routeGuards.move()) return;
-		await task.start();
+		if (!kept) await task.start();
 		// Move here (a location page) opens this with that location as the Destination.
 		const to = page.url.searchParams.get('to');
 		if (to) {
@@ -109,7 +98,7 @@
 			// The header's Scan button opens the strip, not the full-screen camera.
 			openCamera: () => (stripOpen = true),
 			done: () => {
-				finishing = true;
+				moveVisit.done();
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
 				void goto(resolveNavHref(task.doneTarget));
 			},
@@ -119,14 +108,7 @@
 	onDestroy(() => {
 		destroyed = true;
 		unregister?.();
-		void (finishing ? task.finish() : task.leave());
 	});
-
-	/** Stay: the question about waiting items also calls off a Done. */
-	function stay() {
-		leaveTo = null;
-		finishing = false;
-	}
 
 	async function set(destination: Parameters<MoveTask['setDestination']>[0]): Promise<boolean> {
 		await task.setDestination(destination);
@@ -152,6 +134,40 @@
 		<Button variant="secondary" full onclick={() => (addByNameOpen = true)}>
 			<Search size={16} aria-hidden="true" /> Add by name
 		</Button>
+
+		{#if task.resumed}
+			{@const { name, minutesAgo } = task.resumed}
+			<div
+				class="flex flex-col gap-sm rounded-card border border-brass-fill bg-brass-wash px-md py-md"
+				role="status"
+			>
+				<p class="font-interface text-body text-ink">
+					Still moving to {name} ({minutesAgo < 1 ? 'set just now' : `set ${minutesAgo} min ago`})
+				</p>
+				<div class="flex gap-sm">
+					<Button variant="secondary" full onclick={() => void task.keepDestination()}>Keep</Button>
+					<Button variant="secondary" full onclick={() => void task.clearDestination()}>
+						Clear
+					</Button>
+				</div>
+			</div>
+		{/if}
+
+		{#if task.notFiled.count > 0}
+			{@const { count, offline } = task.notFiled}
+			<div class="flex flex-col gap-sm">
+				<p class="font-interface text-body text-late-red" role="status">
+					{#if offline}
+						No connection · {count} {count === 1 ? 'scan' : 'scans'} not filed
+					{:else}
+						{count} not filed
+					{/if}
+				</p>
+				<Button variant="secondary" full onclick={() => void task.retryAll()}>
+					<RotateCcw size={16} aria-hidden="true" /> Retry all failed
+				</Button>
+			</div>
+		{/if}
 
 		{#if !task.destination}
 			<div class="flex flex-col gap-sm">
@@ -236,18 +252,17 @@
 
 <BarcodeChoiceSheet
 	items={task.choices}
-	onpick={(item) => task.fileItem(item)}
+	held={task.heldCount}
+	onpick={(item) => task.pick(item)}
 	onclose={() => task.closeChoices()}
 />
 
 <ConfirmDialog
-	open={leaveTo !== null}
-	title="Items still waiting"
-	message="{task.waitingCount} {task.waitingCount === 1
-		? 'item is'
-		: 'items are'} still waiting for a destination. Leave without moving them?"
-	confirmLabel="Leave"
-	cancelLabel="Stay"
-	onConfirm={leave}
-	onCancel={stay}
+	open={task.undoQuestion !== null}
+	title="Changed since, undo anyway?"
+	message="{task.undoQuestion?.name ?? ''} was changed after this move. Undo puts it back anyway."
+	confirmLabel="Undo anyway"
+	cancelLabel="Keep as it is"
+	onConfirm={() => void task.undoAnyway()}
+	onCancel={() => task.cancelUndo()}
 />

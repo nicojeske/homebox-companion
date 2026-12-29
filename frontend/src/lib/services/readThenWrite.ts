@@ -8,7 +8,7 @@
 import { items, type StateUndo } from '$lib/api/items';
 import { ApiError } from '$lib/api/client';
 import type { ItemDetail, ItemState } from '$lib/types';
-import { errorMessage } from '$lib/utils/errorMessage';
+import { errorMessage, isOffline } from '$lib/utils/errorMessage';
 
 export type WriteOutcome =
 	/**
@@ -30,7 +30,8 @@ export type WriteOutcome =
 	  }
 	/** Nothing to write (already there): no service call was made. */
 	| { kind: 'noop'; label: string; name: string; photoId: string | null }
-	| { kind: 'failed'; reason: string };
+	/** `offline`: it failed for want of a connection. */
+	| { kind: 'failed'; reason: string; offline?: boolean };
 
 /** What to do with one item: write it, or leave it (`noop`, the label to show). */
 export type Plan =
@@ -42,6 +43,11 @@ export type Plan =
 			write: () => Promise<{ undo: StateUndo; state: ItemState; inside?: number }>;
 	  }
 	| { noop: string };
+
+function failed(error: unknown): WriteOutcome {
+	const reason = errorMessage(error, 'Something went wrong');
+	return isOffline(error) ? { kind: 'failed', reason, offline: true } : { kind: 'failed', reason };
+}
 
 /**
  * `racedNoop`: the label when the server refuses with 409 (the item changed since it was read,
@@ -56,7 +62,7 @@ export async function readThenWrite(
 	try {
 		item = await items.get(itemId);
 	} catch (error) {
-		return { kind: 'failed', reason: errorMessage(error, 'Something went wrong') };
+		return failed(error);
 	}
 	const shown = { name: item.name, photoId: item.thumbnailId };
 	const step = decide(item);
@@ -77,6 +83,6 @@ export async function readThenWrite(
 		if (error instanceof ApiError && error.status === 409) {
 			return { kind: 'noop', label: racedNoop, ...shown };
 		}
-		return { kind: 'failed', reason: errorMessage(error, 'Something went wrong') };
+		return failed(error);
 	}
 }

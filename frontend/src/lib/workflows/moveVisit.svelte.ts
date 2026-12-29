@@ -1,7 +1,8 @@
 /**
  * The Move visit that outlives the Move screen (#213 G5): a detour to an item, location, product
  * barcode or tag page keeps it (rows, count, Destination, waiting items), and coming back resumes
- * it. It ends with Done, or on leaving for anywhere else. `MoveVisitGuard` (root layout) reports
+ * it. So does the Search that Open on a refused code leads to (and what is opened from there),
+ * until Move is back. It ends with Done, or on leaving for anywhere else. `MoveVisitGuard` (root layout) reports
  * every navigation here and asks before one that would drop waiting or unfiled items.
  * A collection switch and a sign-out forget it (`forgetMoves`); an expired session does not, and
  * `claimMoves` forgets it when somebody else signs in.
@@ -17,12 +18,27 @@ export interface Move {
 }
 
 const MOVE = '/move';
+const SEARCH = '/search';
 const DETOURS = /^\/(items|locations|barcode|tag)\/./;
 
 export class MoveVisit {
 	#task: MoveTask | null = null;
 	/** The next navigation ends the visit, wherever it goes. */
 	#ending: 'done' | 'leave' | null = null;
+	/** The next navigation is Open's, from a refused code to Search. */
+	#opening = false;
+	/** The visit went to Search that way and is not back on Move yet. */
+	#searching = $state(false);
+
+	/** Search shows the way back to Move. */
+	get searching(): boolean {
+		return this.#searching;
+	}
+
+	/** Open on a code the task refused is about to show Search. */
+	openingSearch(): void {
+		if (this.#task) this.#opening = true;
+	}
 
 	get task(): MoveTask | null {
 		return this.#task;
@@ -31,6 +47,7 @@ export class MoveVisit {
 	hold(task: MoveTask): void {
 		this.#task = task;
 		this.#ending = null;
+		this.#opening = false;
 	}
 
 	/** Done was tapped. */
@@ -52,12 +69,24 @@ export class MoveVisit {
 	keeps({ from, to, type }: Move): boolean {
 		if (this.#ending) return false;
 		if (to === MOVE) return true;
+		if (to === SEARCH) {
+			// Opened from Move, or returned to from what was opened there.
+			if (from === MOVE) return this.#opening;
+			return this.#searching && (from === SEARCH || type === 'popstate');
+		}
 		return DETOURS.test(to) && !(from === MOVE && type === 'popstate');
 	}
 
 	async navigated(navigation: Move): Promise<void> {
 		const task = this.#task;
-		if (!task || this.keeps(navigation)) return;
+		if (!task) return;
+		const kept = this.keeps(navigation);
+		this.#opening = false;
+		if (kept) {
+			if (navigation.to === SEARCH) this.#searching = true;
+			if (navigation.to === MOVE) this.#searching = false;
+			return;
+		}
 		// Leaving the finish screen by any way is Done.
 		const done = this.#ending === 'done' || task.finishing;
 		this.discard();
@@ -67,6 +96,8 @@ export class MoveVisit {
 	discard(): void {
 		this.#task = null;
 		this.#ending = null;
+		this.#opening = false;
+		this.#searching = false;
 	}
 }
 

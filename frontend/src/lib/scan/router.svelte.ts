@@ -42,8 +42,8 @@ export interface ScanRouterDeps {
 	resolve(raw: string): Promise<ScannedCode>;
 	/** What the code is in Homebox (holders of an asset ID, the entity behind a URL). */
 	lookup(code: ScannedCode, raw: string): Promise<ScanLookup>;
-	/** Carry a decision out (navigate). */
-	open(decision: ScanDecision): Promise<void>;
+	/** Carry a decision out (navigate). `pastTask`: from Open on a task's warning. */
+	open(decision: ScanDecision, pastTask?: boolean): Promise<void>;
 	/** Physical confirmation: short buzz and green flash (true), triple buzz and red flash (false). */
 	feedback(ok: boolean): void;
 	/** `group`: toasts of one group are all shown together (the later-scan-wins burst). */
@@ -249,7 +249,7 @@ export class ScanRouter {
 				this.deps.toast(decision.warning, 'warning');
 			}
 			this.deps.feedback(scanSucceeded(decision));
-			await this.deps.open(decision);
+			await this.deps.open(decision, rule);
 		} catch (err) {
 			this.fail(err, task);
 		}

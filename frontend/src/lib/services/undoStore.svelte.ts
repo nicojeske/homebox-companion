@@ -70,6 +70,10 @@ export interface UndoEntryInput {
 	offline?: boolean;
 	/** The Move visit the row was filed in (epoch ms when it began): the log groups by it. */
 	visit?: number;
+	/** A Move row's place in its visit's scans. */
+	scan?: number;
+	/** How many Destinations had been chosen in the visit when a Move row was scanned. */
+	choice?: number;
 }
 
 export interface UndoEntry extends UndoEntryInput {

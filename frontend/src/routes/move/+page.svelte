@@ -328,3 +328,13 @@
 	onConfirm={() => void task.undoAnyway()}
 	onCancel={() => task.cancelUndo()}
 />
+
+<ConfirmDialog
+	open={task.retryQuestion !== null}
+	title="Retry an earlier scan?"
+	message={task.retryQuestion?.message ?? ''}
+	confirmLabel="Retry"
+	cancelLabel="Not now"
+	onConfirm={() => void task.retryAnyway()}
+	onCancel={() => task.cancelRetry()}
+/>

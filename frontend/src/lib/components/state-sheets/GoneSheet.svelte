@@ -6,7 +6,7 @@
 	import { GONE_REASONS, goneInput, parsePrice } from '$lib/utils/goneForm';
 	import { localDate } from '$lib/utils/itemState';
 	import type { GoneReason } from '$lib/types';
-	import { insideLine, insideOf } from './inside.svelte';
+	import { insideLine, insideOf, UNSURE_LINE } from './inside.svelte';
 
 	/**
 	 * The Gone sheet (spec #40, Gone sheet): Reason (Sold / Given away / Thrown away / Lost,
@@ -176,6 +176,9 @@
 				{inside.count === 1 ? 'It stays' : 'They stay'} inside and
 				{inside.count === 1 ? 'is' : 'are'} not marked Gone.
 			</p>
+		{/if}
+		{#if inside.unsure}
+			<p class="text-label text-ink-faded" role="status">{UNSURE_LINE}</p>
 		{/if}
 
 		{#if failed}

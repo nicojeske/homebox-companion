@@ -2,7 +2,7 @@
 	import { Trash2 } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
-	import { insideLine, insideOf } from './inside.svelte';
+	import { insideLine, insideOf, UNSURE_LINE } from './inside.svelte';
 
 	/**
 	 * The Delete sheet (spec #40, Foot): Delete is for mistakes and duplicates, so the sheet leads
@@ -65,6 +65,9 @@
 			<p class="text-body text-late-red" role="status">
 				{insideLine(inside.count, 'it')} They will be left without a location.
 			</p>
+		{/if}
+		{#if inside.unsure}
+			<p class="text-label text-ink-faded" role="status">{UNSURE_LINE}</p>
 		{/if}
 		<div class="flex flex-col gap-md">
 			{#if onmarkgone}

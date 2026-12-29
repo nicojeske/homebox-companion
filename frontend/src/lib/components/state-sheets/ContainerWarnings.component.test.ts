@@ -38,6 +38,23 @@ describe('Delete', () => {
 		expect(text()).not.toContain('inside');
 	});
 
+	it('says so when the contents could not all be checked, and still deletes', async () => {
+		mocks.contents.mockResolvedValueOnce({ items: [], complete: false });
+		const { unmount } = render(DeleteSheet, {
+			open: true,
+			itemName: 'Toolbox',
+			itemId: 'box',
+			ondelete,
+		});
+		await waitFor(() => expect(text()).toContain("Couldn't check everything that may be inside."));
+		expect(button('Delete').disabled).toBe(false);
+		unmount();
+
+		mocks.contents.mockRejectedValueOnce(new Error('No connection'));
+		render(DeleteSheet, { open: true, itemName: 'Toolbox', itemId: 'box', ondelete });
+		await waitFor(() => expect(text()).toContain("Couldn't check everything that may be inside."));
+	});
+
 	it('counts in bulk without what is deleted along', async () => {
 		render(BulkDeleteSheet, {
 			open: true,

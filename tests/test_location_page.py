@@ -49,7 +49,8 @@ def http(tmp_path: Path) -> TestClient:
     app.dependency_overrides[get_dismissals] = lambda: dismissals
     app.dependency_overrides[get_client] = lambda: h
     app.dependency_overrides[get_token] = lambda: "fake-token"
-    app.dependency_overrides[get_search_indexes] = lambda: SearchIndexes(tmp_path)
+    indexes = SearchIndexes(tmp_path)  # one for all requests, as in the app: each saves to the same file
+    app.dependency_overrides[get_search_indexes] = lambda: indexes
     app.dependency_overrides[get_catch_all] = lambda: CatchAllLocations(tmp_path / "catch-all.json")
     app.dependency_overrides[get_local_date] = lambda: date(2026, 12, 21)
     return TestClient(app)

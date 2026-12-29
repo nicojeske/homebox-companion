@@ -446,7 +446,11 @@ def create_app() -> FastAPI:
         """Serve index.html for client-side routing (SPA fallback)."""
         # Don't fallback for API routes - let them 404 normally
         if request.url.path.startswith("/api/"):
-            return JSONResponse(status_code=404, content={"detail": "Not Found"})
+            detail = getattr(exc, "detail", None)
+            # The router's own words for a path or thing that is not there.
+            if not detail or detail == "Not Found":
+                detail = "That is no longer there"
+            return JSONResponse(status_code=404, content={"detail": detail})
         # Serve index.html for all other 404s (SPA client-side routing)
         index_path = os.path.join(static_dir, "index.html")
         if os.path.isfile(index_path):

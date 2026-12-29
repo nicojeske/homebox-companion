@@ -61,7 +61,7 @@ Probes: `tests/test_location_probe_live.py`, `tests/test_location_service_live.p
 
 - **Login sets `hb.auth.token` cookies, and Homebox prefers a cookie over the `Authorization` bearer token.** A client that keeps cookies acts as whoever logged in last, for every token it sends. The companion's one shared `HomeboxClient` therefore keeps no cookies (spec #41 live review; regression test `tests/test_homebox_client_writes.py`).
 - **A group the user isn't in** (`X-Tenant`) answers 403 on `GET /groups`; the companion passes that on as 403 `FORBIDDEN`.
-- **`parent` can be an item** (a container item). The search index follows such a parent up to its location.
+- **`parent` can be an item** (a container item). The search index follows such a parent up to its location. `GET /entities/{id}/path` names the container items on the way too (root first, the item itself last). Homebox refuses no cycle, and deleting a container item leaves what is inside without a parent. Probe: `tests/test_container_items_live.py`.
 
 ## Request rate
 

@@ -13,6 +13,9 @@ const h = vi.hoisted(() => ({
 	choices: null as object[] | null,
 	handles: [] as readonly string[],
 	filed: vi.fn(),
+	resumed: null as { name: string; minutesAgo: number } | null,
+	notFiled: { count: 0, offline: false },
+	rows: [] as object[],
 	navigated: (_navigation: unknown): void => {},
 	openedFrom: vi.fn(),
 }));
@@ -82,8 +85,35 @@ vi.mock('$lib/workflows/moveTask.svelte', () => ({
 		location = null;
 		waitingCount = h.waiting;
 		waitingRows = [];
-		visitRows = [];
+		notFiled = h.notFiled;
+		resumed = h.resumed;
+		undoQuestion = null;
+		heldCount = 0;
+		pick(item: unknown) {
+			h.filed(item);
+		}
+		async keepDestination() {
+			h.events.push('keep');
+		}
+		async clearDestination() {
+			h.events.push('clear');
+		}
+		async retryAll() {
+			h.events.push('retryAll');
+		}
+		visitRows = h.rows;
 		earlierRows = [];
+		earlierVisits = [];
+		lastRow = h.rows[0] ?? null;
+		scanned = { count: 0, row: null };
+		finishing = false;
+		finishGroups = [];
+		finishLine = null;
+		busy = false;
+		showFinish() {
+			h.events.push('showFinish');
+		}
+		backToList() {}
 		queuedCount = 0;
 		doneCount = 0;
 		canUndoLast = false;
@@ -97,6 +127,9 @@ vi.mock('$lib/workflows/moveTask.svelte', () => ({
 		}
 		async start() {
 			h.events.push('start');
+		}
+		async checkDestination() {
+			h.events.push('check');
 		}
 		openedFrom(from: string) {
 			h.openedFrom(from);
@@ -116,8 +149,14 @@ vi.mock('$lib/workflows/moveTask.svelte', () => ({
 }));
 
 import MovePage from './+page.svelte';
+import { moveVisit } from '$lib/workflows/moveVisit.svelte';
+
+const leaveFor = (to: string) => moveVisit.navigated({ from: '/move', to, type: 'goto' });
 
 beforeEach(() => {
+	moveVisit.discard();
+	h.resumed = null;
+	h.notFiled = { count: 0, offline: false };
 	h.to = null;
 	h.events = [];
 	h.done = null;
@@ -125,6 +164,7 @@ beforeEach(() => {
 	h.recent = [];
 	h.waiting = 0;
 	h.choices = null;
+	h.rows = [];
 	h.filed.mockReset();
 	h.setLocation.mockReset();
 	h.replaceState.mockReset();
@@ -159,14 +199,58 @@ describe('leaving the Move page', () => {
 		await vi.waitFor(() => expect(h.done).not.toBeNull());
 		h.done!();
 		unmount();
+		await leaveFor('/');
 		expect(h.events).toEqual(['start', 'finish']);
+	});
+
+	it('Done with something to show opens the finish screen instead of leaving', async () => {
+		h.rows = [{ key: 'r1', itemId: 'i1', name: 'Drill', status: 'done', destination: 'Garage' }];
+		render(MovePage);
+		await vi.waitFor(() => expect(h.done).not.toBeNull());
+		h.done!();
+		expect(h.events).toContain('showFinish');
+		expect(h.events).not.toContain('finish');
 	});
 
 	it('any other way out only leaves it', async () => {
 		const { unmount } = render(MovePage);
 		await vi.waitFor(() => expect(h.done).not.toBeNull());
 		unmount();
+		await leaveFor('/search');
 		expect(h.events).toEqual(['start', 'leave']);
+	});
+});
+
+describe('a detour', () => {
+	it('keeps the visit: coming back does not start a new one', async () => {
+		const first = render(MovePage);
+		await vi.waitFor(() => expect(h.done).not.toBeNull());
+		first.unmount();
+		await leaveFor('/items/1');
+		h.done = null;
+		render(MovePage);
+		await vi.waitFor(() => expect(h.done).not.toBeNull());
+		// Not started again, but the Destination is looked at: the item page may have deleted it.
+		expect(h.events).toEqual(['start', 'check']);
+	});
+});
+
+describe('what the page offers', () => {
+	it('Keep and Clear on a restored Destination', async () => {
+		h.resumed = { name: 'Attic', minutesAgo: 40 };
+		render(MovePage);
+		expect(screen.getByText('Still moving to Attic (set 40 min ago)')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+		expect(h.events).toEqual(expect.arrayContaining(['keep', 'clear']));
+	});
+
+	it('the offline summary with Retry all failed', async () => {
+		h.notFiled = { count: 4, offline: true };
+		render(MovePage);
+		expect(screen.getByText('No connection · 4 scans not filed')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry all failed' }));
+		expect(h.events).toContain('retryAll');
 	});
 });
 
@@ -176,7 +260,9 @@ describe('the start of a Move', () => {
 	it('offers recent locations while there is no Destination; a tap sets it', async () => {
 		h.recent = [bench];
 		render(MovePage);
-		expect(screen.getByText(/tap a recent one, or pick Lend or Gone/)).toBeInTheDocument();
+		// The divider says how to start; nothing says it a second time.
+		expect(screen.queryByText(/pick Lend or Gone/)).not.toBeInTheDocument();
+		expect(screen.getByText('Recent')).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: /Workbench/ }));
 		expect(h.setLocation).toHaveBeenCalledWith('bench');
 	});

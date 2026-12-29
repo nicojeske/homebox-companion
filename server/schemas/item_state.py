@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from server.schemas.limits import LongText, PurchaseFrom, ShortText
 from server.services.asset_ids import normalize_asset_id
 
 
@@ -148,13 +149,13 @@ class DraftValues(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    description: str | None = None
-    manufacturer: str | None = None
-    model_number: str | None = Field(default=None, alias="modelNumber")
-    serial_number: str | None = Field(default=None, alias="serialNumber")
+    description: LongText | None = None
+    manufacturer: ShortText | None = None
+    model_number: ShortText | None = Field(default=None, alias="modelNumber")
+    serial_number: ShortText | None = Field(default=None, alias="serialNumber")
     purchase_price: float | None = Field(default=None, alias="purchasePrice", ge=0)
-    purchase_from: str | None = Field(default=None, alias="purchaseFrom")
-    notes: str | None = None
+    purchase_from: PurchaseFrom | None = Field(default=None, alias="purchaseFrom")
+    notes: LongText | None = None
 
 
 DRAFT_KEYS = tuple(field.alias or name for name, field in DraftValues.model_fields.items())

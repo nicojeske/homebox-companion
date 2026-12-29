@@ -1,7 +1,7 @@
 /**
  * The Quick-add screen's workflow (spec #42): opening with presets and a location default, the
  * duplicate check, the one-call save with its photo uploads, the confirmation, Add another, the
- * draft kept on this device and Update this item. The form's fields live in `QuickAddForm`; its parts
+ * draft kept on this device, Update this item, "Save and photograph next" and the Undo of a save. The form's fields live in `QuickAddForm`; its parts
  * (photos, AI, barcode, scans, asset tag, print) hang on this class; pages call these methods and
  * read the getters. The Saved card is `savedCard` (`quickAddSaved.svelte.ts`); every way to a new
  * item goes through `newItem`, the one reset.
@@ -25,12 +25,12 @@ import { printerSettings } from './printerSettings.svelte';
 import { QuickAddAi, offerAiTags, type TellResult } from './quickAddAi.svelte';
 import { QuickAddAssetTag } from './quickAddAssetTag.svelte';
 import { QuickAddBarcode } from './quickAddBarcode.svelte';
-import { QuickAddForm } from './quickAddForm.svelte';
+import { QuickAddForm, type FieldName, type FormSnapshot } from './quickAddForm.svelte';
 import { QuickAddOneMore } from './quickAddOneMore.svelte';
 import { QuickAddPhotos } from './quickAddPhotos.svelte';
 import { PRESETS, type AppliedPreset, type PendingPreset } from './quickAddPresets';
 import { QuickAddPrintTag } from './quickAddPrintTag.svelte';
-import { QuickAddSaved, type SavedItem } from './quickAddSaved.svelte';
+import { QuickAddSaved, type CardAdditions, type SavedItem } from './quickAddSaved.svelte';
 import { QuickAddScan, QUICK_ADD_HANDLES } from './quickAddScan.svelte';
 import { QuickAddScanTask } from './quickAddScanTask.svelte';
 import { ThisIsIt } from './quickAddThisIsIt.svelte';
@@ -94,6 +94,7 @@ export class QuickAdd {
 		pathOf: (id) => locationStore.pathOf(id),
 		notify: (message, undo) => this.notify(message, undo),
 		show: (result) => cameraResult.show(result),
+		tagSet: (assetId) => this.closeCameraOnTag(assetId),
 	});
 	/** The Saved card: the item just saved, its tag and hints, and the way to the next item. */
 	readonly savedCard = new QuickAddSaved({
@@ -106,6 +107,18 @@ export class QuickAdd {
 		apply: (code) => this.scan.apply(code),
 		say: tellScan,
 		show: (result) => cameraResult.show(result),
+		tagSet: (assetId) => this.closeCameraOnTag(assetId),
+		stampOf: async (id) => {
+			const item = await items.get(id);
+			// Photo changes don't move `updatedAt` (docs/homebox-api.md), so they count too.
+			return [item.updatedAt, ...item.attachments.map((a) => a.id)].join('|');
+		},
+		remove: async (id) => {
+			await items.delete(id);
+			refreshAfterItemWrite();
+		},
+		giveTagBack: (assetId, holderId) => items.moveAssetId(assetId, holderId),
+		removed: (item, added) => this.bringBack(item.name, added),
 		reserve: (count) => printerSettings.reserve(count),
 		print: (pairs, options) => tagPrint.print(pairs, options),
 		reprintLastAction: () => tagPrint.reprintLastAction(),
@@ -116,6 +129,7 @@ export class QuickAdd {
 	private _scanning = $state(false);
 	private _saving = $state(false);
 	private _error = $state<string | null>(null);
+	private _tagStopped = $state(false);
 	private _itemRun = 0;
 	/**
 	 * The open duplicate sheet: its candidates, what asked (a barcode match or Save's check) and the
@@ -133,6 +147,17 @@ export class QuickAdd {
 	private draftTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Bumped when the draft is dropped, so a write still in flight does not report afterwards. */
 	private draftEpoch = 0;
+	/** The draft of the item just saved, for the card's Undo. */
+	private entered: {
+		form: FormSnapshot;
+		photos: File[];
+		read: boolean[];
+		primaryPending: boolean;
+	} | null = null;
+	/** "Save and photograph next": the shots that wait for the next item. */
+	private next: File[] | null = null;
+	/** The save under way goes straight on to the next item. */
+	private advance = false;
 
 	constructor(private readonly draftStore: DraftStore = idbDraftStore) {}
 
@@ -146,8 +171,18 @@ export class QuickAdd {
 	get error(): string | null {
 		return this._error;
 	}
+	/** A refused or held typed tag stopped the last save: the view shows the field. */
+	get tagStopped(): boolean {
+		return this._tagStopped;
+	}
 	get saved(): SavedItem | null {
 		return this.savedCard.item;
+	}
+	/** The first field, in the form's order, whose typed value stops Save. */
+	get fault(): FieldName | null {
+		if (this.form.fieldError('quantity')) return 'quantity';
+		if (this.form.fieldError('price')) return 'price';
+		return this.barcode.error ? 'barcode' : null;
 	}
 	/** Counts the items: another number means what was under way belongs to an earlier one. */
 	get itemRun(): number {
@@ -232,7 +267,10 @@ export class QuickAdd {
 		const draft = await this.draftStore.load();
 		if (!draft) return false;
 		this.form.restore(draft.form);
-		this.photos.restore(draft.photos, { primaryPending: draft.saved?.primaryPending });
+		this.photos.restore(draft.photos, {
+			primaryPending: draft.saved?.primaryPending,
+			read: draft.photosRead,
+		});
 		this._draftStatus = 'saved';
 		if (draft.saved) {
 			const { id, name, path, assetId } = draft.saved;
@@ -256,6 +294,7 @@ export class QuickAdd {
 				// Reading the snapshots is what subscribes this effect to every piece of state.
 				this.form.snapshot();
 				this.photos.snapshot();
+				this.photos.readSnapshot();
 				const empty = !this.hasSomethingToKeep;
 				const showingCard = this.phase === 'saved';
 				// The first look changes nothing: an empty form must not delete a draft that was never
@@ -294,6 +333,7 @@ export class QuickAdd {
 		const ok = await this.draftStore.save({
 			form: this.form.snapshot(),
 			photos: this.photos.snapshot(),
+			photosRead: this.photos.readSnapshot(),
 			updatedAt: Date.now(),
 		});
 		if (epoch === this.draftEpoch) this._draftStatus = ok ? 'saved' : 'failed';
@@ -398,30 +438,86 @@ export class QuickAdd {
 		if (this._saving || this.oneMore.busy || !this.form.canSave || !this.form.location) return;
 		this._saving = true;
 		this._error = null;
+		this._tagStopped = false;
 		try {
 			await task();
 		} finally {
 			this._saving = false;
-			this.scanTask.settled({ saved: this.phase === 'saved' });
+			this.afterSave();
 		}
+	}
+
+	/** Show the card for what was saved, or (asked for) go on to the next item at once. */
+	private afterSave(): void {
+		const saved = this.saved;
+		const own = this.advance ? saved : null;
+		// Photos still to retry need the card, and so does a scan made meanwhile: it is this item's.
+		const on = own !== null && this.photos.items.length === 0 && !this.scanTask.holding;
+		let ready: Promise<void> | undefined;
+		// A duplicate question keeps the wish for its answer.
+		if (!this._duplicates) this.advance = false;
+		if (on) {
+			this.addAnother();
+			showToast(`Saved ${own.name}`, 'success');
+		} else if (saved) {
+			ready = this.savedCard.watchChanges(saved.id);
+		}
+		this.scanTask.settled({ saved: saved !== null, own, ready });
+	}
+
+	/**
+	 * "Save and photograph next": true when the save has started and the camera is to open, both
+	 * straight from the tap (a file input only opens inside one). False when a value stops the
+	 * save (`fault`). The shot goes to `takeShot`; a save that fails or asks about duplicates
+	 * leaves the item on the form, and the shot waits for the one after it.
+	 */
+	photographNext(signal?: AbortSignal): boolean {
+		if (this._saving || this.oneMore.busy || !this.form.canSave) return false;
+		if (!this.barcode.validate() || this.fault || this.stopsForTag()) return false;
+		this.next ??= [];
+		this.advance = true;
+		// The camera app can take the tab down with it: the draft goes first.
+		void this.flushDraft();
+		void this.save(signal);
+		return true;
+	}
+
+	/** The photo from "Save and photograph next". */
+	takeShot(file: File): void {
+		if (!this.next) {
+			this.photos.add([file]);
+			return;
+		}
+		this.next.push(file);
+		if (!this._saving)
+			showToast('The new photo goes on the next item, once this one is saved', 'info');
+	}
+
+	/** A spare tag went on: a camera that would keep reading closes. */
+	private closeCameraOnTag(assetId: string): void {
+		if (cameraScan.mode === null) return;
+		cameraScan.close();
+		showToast(`Tag ${assetId} set`, 'success');
 	}
 
 	/**
 	 * Save: first ask for likely duplicates (name, serial, barcode); any found open the duplicate
 	 * sheet (`duplicates`) and nothing is written. A failing check never blocks the save. A typed
-	 * Product barcode that is no barcode, or a tag picker that stays open, stops it with a reason.
+	 * value that can't be saved (`fault`: Quantity, Price, Product barcode), or a tag picker that
+	 * stays open, stops it.
 	 */
 	save(signal?: AbortSignal): Promise<void> {
 		return this.attempt(async () => {
-			if (!this.barcode.validate()) {
-				this._error = 'Fix the Product barcode first';
-				return;
-			}
+			// `validate` first: it is what makes a bad barcode show.
+			if (!this.barcode.validate() || this.fault) return;
+			// A tap on Save leaves the Asset tag field focused: read what was typed there.
+			void this.assetTag.commitTyped();
 			// A press on Save closes the open tag picker, which hands its Tags over first.
 			if (!(await this.form.whenTagsSettled(TAGS_WAIT_MS))) {
 				this._error = 'Finish choosing the Tags first';
 				return;
 			}
+			if (this.stopsForTag()) return;
 			const found = await this.findDuplicates(signal);
 			if (found.length > 0) {
 				this.askDuplicates(found, 'save');
@@ -429,6 +525,14 @@ export class QuickAdd {
 			}
 			await this.write(signal);
 		});
+	}
+
+	/** The typed tag was held or refused and is not on the form: no save without saying so. */
+	private stopsForTag(): boolean {
+		if (!this.assetTag.takeUnsaid()) return false;
+		this._error = 'Check the Asset tag, then save again';
+		this._tagStopped = true;
+		return true;
 	}
 
 	/** Open the duplicate sheet. It needs an answer: an open camera closes, so it can be seen. */
@@ -463,7 +567,67 @@ export class QuickAdd {
 	dismissDuplicates(): void {
 		if (this.oneMore.busy || this.thisIsIt.applying) return;
 		this._duplicates = null;
+		this.advance = false;
 		this.thisIsIt.close();
+	}
+
+	/**
+	 * Clear, and the restored draft's Discard: a blank form with the same location. The toast's
+	 * Undo brings everything back (photos, no new AI run) while the blank form is still blank.
+	 */
+	clear(): void {
+		if (this._saving || this.phase !== 'form' || !this.hasContent) return;
+		const form = this.form.snapshot();
+		const photos = this.photos.snapshot();
+		const options = {
+			read: this.photos.readSnapshot(),
+			primaryPending: this.photos.primaryPending,
+		};
+		this.newItem({ keepLocation: true });
+		// A way in that waited for the draft applies to the blank form.
+		if (this._pending) this.applyPending();
+		const blank = JSON.stringify(this.form.snapshot());
+		// A shot that waited for the next item is on the blank form already.
+		const shots = this.photos.snapshot();
+		const itemRun = this._itemRun;
+		notify('Cleared', () => {
+			const changed =
+				this.photos.items.length !== shots.length ||
+				this.photos.items.some((p, i) => p.file !== shots[i]) ||
+				JSON.stringify(this.form.snapshot()) !== blank;
+			if (itemRun !== this._itemRun || this.phase !== 'form' || changed) {
+				showToast("Can't bring it back: the form is in use again", 'info');
+				return;
+			}
+			// The shot goes back to waiting.
+			if (shots.length > 0) this.next = shots;
+			this.form.restore(form);
+			this.photos.restore(photos, options);
+			this.ai.settle();
+		});
+	}
+
+	/** The saved item was deleted by the card's Undo: its draft is the form again. */
+	private bringBack(name: string, added: CardAdditions): void {
+		const { entered, next } = this;
+		this.next = null;
+		this.newItem();
+		this.next = next;
+		if (entered) {
+			this.form.restore(entered.form);
+			if (added.tag) {
+				const { assetId, printed } = added.tag;
+				this.form.set('assetTag', assetId, printed ? 'printed' : 'scan');
+				this.form.setMoveFrom(null);
+			}
+			this.photos.restore([...entered.photos, ...added.photos], {
+				primaryPending: entered.primaryPending,
+				// The AI has not seen what the card added.
+				read: [...entered.read, ...added.photos.map(() => false)],
+			});
+			this.ai.settle();
+		}
+		showToast(`Deleted ${name}. It is back on the form.`, 'success');
 	}
 
 	/** Discard: drop the draft, stored copy included. */
@@ -487,6 +651,9 @@ export class QuickAdd {
 		this.thisIsIt.close();
 		this.form.reset(options);
 		this.photos.clear();
+		if (this.next) this.photos.add(this.next);
+		this.next = null;
+		this.advance = false;
 		this._photoTotal = 0;
 		this._error = null;
 		this._duplicates = null;
@@ -537,15 +704,27 @@ export class QuickAdd {
 		const itemRun = this._itemRun;
 		const current = () => itemRun === this._itemRun;
 		try {
-			const result = await items.quickAdd(this.form.request(), signal);
+			this.entered = {
+				form: this.form.snapshot(),
+				photos: this.photos.snapshot(),
+				read: this.photos.readSnapshot(),
+				primaryPending: this.photos.primaryPending,
+			};
+			const request = this.form.request();
+			const result = await items.quickAdd(request, signal);
+			// Without the ceiling Homebox's automatic number can look like a tag; it is none.
+			const automatic = !request.assetId && printerSettings.state?.ceiling_warning === true;
 			saveLastLocation(location.id);
 			recordRecentTags(this.form.tags);
 			const created: SavedItem = {
 				id: result.item.id,
 				name: result.item.name,
 				path: location.path,
-				assetId: result.item.assetId ?? null,
+				assetId: automatic ? null : (result.item.assetId ?? null),
 				problems: [],
+				...(result.movedFrom && result.item.assetId
+					? { movedFrom: { id: result.movedFrom.id, assetId: result.item.assetId } }
+					: {}),
 			};
 			if (current()) {
 				this._photoTotal = this.photos.items.length;
@@ -602,10 +781,12 @@ export class QuickAdd {
 		this._saving = true;
 		let sent = false;
 		try {
-			await this.uploadPhotos(saved.id, signal, (file, primary) => {
-				sent = true;
-				if (primary || !this.saved?.photo) this.savedCard.update(saved.id, { photo: file });
-			});
+			await this.savedCard.own(saved.id, () =>
+				this.uploadPhotos(saved.id, signal, (file, primary) => {
+					sent = true;
+					if (primary || !this.saved?.photo) this.savedCard.update(saved.id, { photo: file });
+				})
+			);
 			if (sent) refreshAfterItemWrite();
 			await this.savedCard.refreshHints(signal);
 			// The tag may have changed meanwhile: keep what the card says now.
@@ -614,6 +795,23 @@ export class QuickAdd {
 			this._saving = false;
 			this.scanTask.settled({ saved: true });
 		}
+	}
+
+	/** The question a preset way in asks while a draft waits: the draft, and the two answers. */
+	get pendingChoice(): { draft: string; add: string; fresh: string } | null {
+		const pending = this._pending;
+		if (!pending) return null;
+		const at = this.form.location;
+		const name = this.form.field('name').value.trim() || 'no name yet';
+		const draft = `Draft: ${name}${at ? ` (${at.path})` : ''}`;
+		const path = pending.param === 'location' ? locationStore.pathOf(pending.value) : undefined;
+		if (path === undefined) return { draft, add: 'Add to current draft', fresh: 'Start new' };
+		const place = path.split(' › ').at(-1);
+		return {
+			draft,
+			add: at?.id === pending.value ? 'Continue it' : `Move it to ${place}`,
+			fresh: `Start new in ${place}`,
+		};
 	}
 
 	/** A blank form with the same location (chip Last used); failed photos are let go. */

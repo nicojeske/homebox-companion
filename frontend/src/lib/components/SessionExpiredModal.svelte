@@ -4,6 +4,7 @@
 	import { CircleAlert, Lock } from 'lucide-svelte';
 	import { auth } from '$lib/api';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { collectionStore } from '$lib/stores/collection.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { resetLocationState } from '$lib/stores/locations.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
@@ -33,7 +34,10 @@
 
 		try {
 			const response = await auth.login(email, password);
-			authStore.setAuthenticatedState(response.token, new Date(response.expires_at));
+			// With the email: somebody else signing in here must not get the running Move visit.
+			authStore.setAuthenticatedState(response.token, new Date(response.expires_at), email);
+			// And their own collection, if they do not have the one that was open.
+			await collectionStore.fetchGroups();
 			// Reset form
 			email = '';
 			password = '';

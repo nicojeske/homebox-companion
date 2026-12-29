@@ -19,6 +19,8 @@
 	import { onMount, untrack } from 'svelte';
 	import type { Snapshot } from '@sveltejs/kit';
 	import { page } from '$app/state';
+	import BackLink from '$lib/components/BackLink.svelte';
+	import { moveVisit } from '$lib/workflows/moveVisit.svelte';
 	import DeskSelectionBar from '$lib/components/selection/DeskSelectionBar.svelte';
 	import OpenCodeRow from '$lib/components/OpenCodeRow.svelte';
 	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
@@ -129,6 +131,9 @@
 	{#snippet list({ onopen, openId })}
 		<PullToRefresh onRefresh={() => searchState.refresh()} enabled={device.isTouch}>
 			<div class="flex flex-col gap-lg pb-section">
+				{#if moveVisit.searching}
+					<div class="-mb-lg"><BackLink href="/move" label="Back to Move things" /></div>
+				{/if}
 				<SearchQueryField />
 				<FilterChips />
 				<OpenCodeRow query={searchState.text} />

@@ -16,3 +16,9 @@ export function errorMessage(error: unknown, fallback: string): string {
 	}
 	return fallback;
 }
+
+/** The request never got an answer (no connection, or a timeout). */
+export function isOffline(error: unknown): boolean {
+	// By name, as above.
+	return error instanceof Error && error.name === 'NetworkError';
+}

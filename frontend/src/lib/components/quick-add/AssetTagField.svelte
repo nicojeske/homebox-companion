@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import Button from '$lib/components/Button.svelte';
 	import { FIELD_LABEL, FIELD_ROW } from '$lib/components/partStyles';
 	import { Printer } from 'lucide-svelte';
-	import { resolveNavHref } from '$lib/navigation/config';
+	import CeilingWarning from '$lib/components/CeilingWarning.svelte';
+	import { openHolder } from '$lib/scan/openHolder';
 	import { device } from '$lib/stores/device.svelte';
 	import PrinterReason from '$lib/components/PrinterReason.svelte';
 	import { printerSettings } from '$lib/workflows/printerSettings.svelte';
@@ -14,9 +13,9 @@
 	import SourceChip from './SourceChip.svelte';
 
 	/**
-	 * The Asset tag line (spec #42, #118). Touch: read-only, "Scan a spare tag" (scans arrive
-	 * through the page's scan task). Mouse: a text field for a spare tag's number, read on Enter or
-	 * leaving the field. Both go through `QuickAddAssetTag`: a spare tag fills the field, a held
+	 * The Asset tag line (spec #42, #118): a text field for a spare tag's number, read on Enter or
+	 * leaving the field. On touch a scan arrives too (through the page's scan task), and "Remove
+	 * tag" takes a set number off (#213 G4). Both go through `QuickAddAssetTag`: a spare tag fills the field, a held
 	 * one raises the block (Open that item, Move tag here), a refused one says why and the field
 	 * stays as it was.
 	 */
@@ -32,24 +31,13 @@
 	const canShowPrint = $derived(printerSettings.printingAvailable);
 	const lastPrint = $derived(tagPrint.lastPrint);
 
-	/** What is being typed (mouse) until it is read; null shows the form's value. */
-	let typing = $state<string | null>(null);
+	/** Lives with the form, not here: this field can be gone or show another card before it is read. */
+	const typing = $derived(add.assetTag.typing);
 
-	async function commit(): Promise<void> {
-		const text = typing;
-		if (text === null) return;
-		await add.assetTag.typed(text);
-		typing = null;
-	}
-
-	async function openHolder(): Promise<void> {
-		if (notice?.kind !== 'held') return;
-		if (notice.holder.isLocation) {
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolveNavHref wraps resolve()
-			await goto(resolveNavHref(`/locations/${encodeURIComponent(notice.holder.id)}`));
-		} else {
-			await goto(resolve('/items/[id]', { id: notice.holder.id }));
-		}
+	/** Remove tag: what is typed goes too, and a check still running is dropped. */
+	function remove(): void {
+		add.assetTag.dropTyped();
+		void add.assetTag.typed('');
 	}
 </script>
 
@@ -60,30 +48,38 @@
 			<input
 				id="qa-assetTag"
 				type="text"
-				readonly={device.isTouch}
-				placeholder={device.isTouch ? 'Scan a spare tag' : 'e.g., 001-044'}
+				inputmode="numeric"
+				autocomplete="off"
+				placeholder={device.isTouch ? 'Scan or type a tag' : 'e.g., 001-044'}
 				class="input w-full min-w-0 border-none bg-transparent px-0 font-record text-typed-entry focus:ring-0 lg:flex-1"
 				value={typing ?? field.value}
-				oninput={(e) => (typing = e.currentTarget.value)}
-				onblur={() => void commit()}
+				oninput={(e) => add.assetTag.type(e.currentTarget.value)}
+				onblur={() => void add.assetTag.commitTyped()}
 				onkeydown={(e) => {
 					if (e.key === 'Enter') {
 						e.preventDefault();
-						void commit();
+						void add.assetTag.commitTyped();
 					}
 				}}
 				aria-invalid={notice ? 'true' : undefined}
 				aria-describedby={notice || moveFrom ? 'qa-assetTag-note' : undefined}
 			/>
 			{#if field.source && field.value}<SourceChip source={field.source} />{/if}
+			{#if device.isTouch && field.value}
+				<Button variant="text" size="sm" onclick={remove}>Remove tag</Button>
+			{/if}
 		</div>
+		<CeilingWarning />
 		{#if canShowPrint && (printTag || lastPrint)}
 			<div class="flex flex-wrap items-center gap-sm">
 				{#if printTag?.visible}
 					<Button
 						variant="text"
 						size="sm"
-						onclick={() => void printTag.print()}
+						onclick={() => {
+							add.assetTag.dropTyped();
+							void printTag.print();
+						}}
 						disabled={printerSettings.printDisabledReason !== null}
 						loading={printTag.isPrinting}
 					>
@@ -118,9 +114,9 @@
 			</p>
 		{:else if notice?.kind === 'held'}
 			<p id="qa-assetTag-note" class="pb-xs text-label text-late-red" role="alert">
-				Already on <span class="font-semibold">{notice.holder.name}</span>
+				Already on <span class="line-clamp-2 break-words font-semibold">{notice.holder.name}</span>
 				<span class="mt-xs flex flex-wrap gap-sm">
-					<Button variant="line" size="sm" onclick={() => void openHolder()}>
+					<Button variant="line" size="sm" onclick={() => void openHolder(notice.holder)}>
 						{notice.holder.isLocation ? 'Open that location' : 'Open that item'}
 					</Button>
 					<Button variant="line" size="sm" onclick={() => add.assetTag.moveHere()}>

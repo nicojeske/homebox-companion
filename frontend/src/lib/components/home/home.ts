@@ -115,7 +115,7 @@ export interface ResumeShelf {
 	/** "5 minutes ago": when the session was last touched. */
 	age: string;
 	photo: Blob | null;
-	/** The step the session was on: tapping resumes there. */
+	/** The step the session was on: tapping resumes there, without the Continue / Start new choice. */
 	href: string;
 }
 
@@ -137,7 +137,7 @@ export function resumeShelfCard(
 		count: `${n} ${noun}${n === 1 ? '' : 's'}`,
 		age: formatAge(summary.updatedAt, now),
 		photo: summary.photo,
-		href: `/shelf/${summary.step}`,
+		href: `/shelf/${summary.step}?resume`,
 	};
 }
 

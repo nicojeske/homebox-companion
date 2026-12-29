@@ -9,13 +9,16 @@ https://www.upcitemdb.com/wp/docs/main/development/errors/
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
 
+from server import dependencies
 from server.services.barcode_lookup import BarcodeLookup, LookupStatus, Product
 
 STABILO = "4006381333931"
@@ -364,3 +367,81 @@ async def test_an_old_hit_is_kept_when_asking_again_fails(cache_file: Path) -> N
 
     assert result.status is LookupStatus.HIT
     assert result.product and result.product.title == "Stabilo Point 88"
+
+
+# --- the tidied title ---------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_hit_title_is_tidied_once_and_cached(cache_file: Path) -> None:
+    upc = FakeUpcItemDb({STABILO: (200, HIT_BODY)})
+    asked: list[str] = []
+
+    async def tidy(product: Product) -> str:
+        asked.append(product.title)
+        return "Stabilo Point 88 Fineliner"
+
+    lookup = BarcodeLookup(cache_file, transport=upc.transport, clock=Clock(), tidy=tidy)
+
+    first = await lookup.lookup(STABILO)
+    again = await lookup.lookup(STABILO)
+
+    assert first.product and first.product.title == "Stabilo Point 88 Fineliner"
+    assert again.product and again.product.title == "Stabilo Point 88 Fineliner"
+    assert len(asked) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_failing_tidy_keeps_the_raw_title_and_is_tried_again(cache_file: Path) -> None:
+    upc = FakeUpcItemDb({STABILO: (200, HIT_BODY)})
+    calls = 0
+
+    async def tidy(product: Product) -> str:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("no model")
+        return "Fineliner"
+
+    lookup = BarcodeLookup(cache_file, transport=upc.transport, clock=Clock(), tidy=tidy)
+
+    first = await lookup.lookup(STABILO)
+    again = await lookup.lookup(STABILO)
+
+    assert first.product and first.product.title.startswith("Stabilo Point 88 Fineliner Marker")
+    assert again.product and again.product.title == "Fineliner"
+
+
+@pytest.mark.asyncio
+async def test_a_slow_tidy_is_given_up_on(cache_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    upc = FakeUpcItemDb({STABILO: (200, HIT_BODY)})
+    monkeypatch.setattr("server.services.barcode_lookup.TIDY_TIMEOUT_SECONDS", 0.01)
+
+    async def tidy(product: Product) -> str:
+        await asyncio.sleep(1)
+        return "too late"
+
+    lookup = BarcodeLookup(cache_file, transport=upc.transport, clock=Clock(), tidy=tidy)
+
+    result = await lookup.lookup(STABILO)
+
+    assert result.product and result.product.title.startswith("Stabilo")
+
+
+@pytest.mark.asyncio
+async def test_without_a_model_the_title_is_not_tidied(monkeypatch: pytest.MonkeyPatch) -> None:
+    called = False
+
+    async def tidy_product_title(*_args: object, **_kwargs: object) -> str:
+        nonlocal called
+        called = True
+        return "never"
+
+    monkeypatch.setattr(dependencies, "tidy_product_title", tidy_product_title)
+    monkeypatch.setattr(
+        "homebox_companion.core.llm_utils.resolve_llm_credentials",
+        lambda: SimpleNamespace(api_key=""),
+    )
+
+    assert await dependencies._tidy_lookup_title(Product(title="Stabilo Marker")) == ""
+    assert not called

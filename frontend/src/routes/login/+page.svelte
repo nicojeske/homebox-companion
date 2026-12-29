@@ -40,7 +40,7 @@
 				} else {
 					log.debug('Token invalid, expired, or validation failed - clearing auth state');
 					// Token is invalid - clear it so user can log in
-					authStore.logout();
+					authStore.logout({ expired: true });
 				}
 			}
 

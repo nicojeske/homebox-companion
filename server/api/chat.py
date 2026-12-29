@@ -28,6 +28,7 @@ from homebox_companion.chat.approvals import ApprovalService
 from homebox_companion.chat.orchestrator import ChatOrchestrator
 from homebox_companion.chat.session import ChatSession
 from homebox_companion.chat.stream import StreamEmitter
+from homebox_companion.core.messages import plain_reason
 from homebox_companion.mcp.executor import ToolExecutor
 
 from ..dependencies import get_executor, get_local_date, get_session, get_token, session_store_holder
@@ -265,9 +266,9 @@ async def approve_action(
             status_code=500,
             content={
                 "success": False,
-                "error": str(e),
+                "error": plain_reason(e),
                 "tool": None,
-                "confirmation": f"✗ Action failed: {e}",
+                "confirmation": f"✗ Action failed: {plain_reason(e)}",
             },
         )
 

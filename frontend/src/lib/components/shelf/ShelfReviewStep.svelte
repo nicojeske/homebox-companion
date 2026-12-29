@@ -6,7 +6,7 @@
 	import { ChevronRight, ImagePlus } from 'lucide-svelte';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
-	import { markedCardId } from '$lib/shelf/cardMark';
+	import { markedCardId, tagCardId } from '$lib/shelf/cardMark';
 	import { ShelfCardPager } from '$lib/workflows/shelfCardPager.svelte';
 	import { FOCUS_RING } from '$lib/components/partStyles';
 	import { locationStore } from '$lib/stores/locations.svelte';
@@ -26,6 +26,7 @@
 	import ShelfThisIsItSheet from './ShelfThisIsItSheet.svelte';
 	import DuplicateSheet from '$lib/components/quick-add/DuplicateSheet.svelte';
 	import { shelfThisIsIt } from '$lib/workflows/shelfThisIsIt.svelte';
+	import ShelfScanNotice from './ShelfScanNotice.svelte';
 	import TilePhoto from './TilePhoto.svelte';
 
 	/**
@@ -45,11 +46,30 @@
 	/** The card whose form is open (a full-screen sheet over the list): scans go to it. */
 	const cards = new ShelfCardPager({ leaveOut: (id) => shelfReview.leaveCardOut(id) });
 	const markedId = $derived(record ? markedCardId(record) : null);
+	/** After a scanned tag the mark stays for the barcode; the next tag goes further. */
+	const markNote = $derived.by(() => {
+		const next = record ? tagCardId(record) : null;
+		if (next === markedId) return 'Next scan goes here';
+		const at = record?.cards.findIndex((c) => c.id === next) ?? -1;
+		return `Barcode goes here · next tag: card ${at + 1}`;
+	});
 
 	const review = shelfReview.scan;
 	const notice = $derived(review.notice);
+	const noticePlace = $derived.by(() => {
+		const at = record?.cards.findIndex((c) => c.id === notice?.targetId) ?? -1;
+		return at < 0 ? null : `Card ${at + 1}`;
+	});
 
-	onMount(() => shelfScan.set('review', (code) => (cards.session ?? review).onCode(code)));
+	onMount(() => {
+		const unregisterScan = shelfScan.set('review', (code) =>
+			(cards.session ?? review).onCode(code)
+		);
+		return () => {
+			unregisterScan();
+			review.clearNotice();
+		};
+	});
 
 	async function openHolder(id: string, isLocation: boolean): Promise<void> {
 		if (isLocation) {
@@ -97,32 +117,14 @@
 	</div>
 
 	{#if notice}
-		<div class="rounded-card border border-late-red p-gutter text-label text-late-red" role="alert">
-			{#if notice.kind === 'held'}
-				Already on <span class="font-semibold">{notice.holder.name}</span>
-				<span class="mt-xs flex flex-wrap gap-sm">
-					<Button
-						variant="line"
-						size="sm"
-						onclick={() => void openHolder(notice.holder.id, notice.holder.isLocation)}
-					>
-						{notice.holder.isLocation ? 'Open that location' : 'Open that item'}
-					</Button>
-					<Button variant="line" size="sm" onclick={() => review.moveTagHere()}>
-						Move tag here
-					</Button>
-				</span>
-			{:else if notice.kind === 'heldInSession'}
-				Already on {notice.place}
-				{#if notice.canMove}
-					<span class="mt-xs flex flex-wrap gap-sm">
-						<Button variant="line" size="sm" onclick={() => review.moveHere()}>Move here</Button>
-					</span>
-				{/if}
-			{:else}
-				{notice.message}
-			{/if}
-		</div>
+		<ShelfScanNotice
+			{notice}
+			place={noticePlace}
+			onopen={(id, isLocation) => void openHolder(id, isLocation)}
+			onmovetag={() => review.moveTagHere()}
+			onmovehere={() => review.moveHere()}
+			ondismiss={() => review.clearNotice()}
+		/>
 	{/if}
 
 	{#if rows.length > 0}
@@ -138,6 +140,7 @@
 					onanother={() => shelfReview.dismissExisting(row.id)}
 					onmore={() => shelfReview.openExisting(row.id)}
 					marked={row.id === markedId}
+					{markNote}
 					onmark={() => shelfReview.markCard(row.id)}
 					adding={shelfSubmit.busy(row.id)}
 					retryingPhotos={shelfSubmit.retrying.includes(row.id)}

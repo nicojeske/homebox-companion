@@ -21,7 +21,10 @@
 </script>
 
 <li
-	class="rounded-card border {failed ? 'border-late-red' : 'border-card-edge'} bg-card-stock"
+	data-look={row.tileId}
+	class="rounded-card border data-[flagged]:ring-2 data-[flagged]:ring-late-red {failed
+		? 'border-late-red'
+		: 'border-card-edge'} bg-card-stock"
 	aria-busy={busy}
 >
 	<div class="flex items-center gap-md p-sm">

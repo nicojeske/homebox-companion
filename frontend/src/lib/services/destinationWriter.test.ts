@@ -279,6 +279,8 @@ describe('failures', () => {
 		expect(await fileUnder('item-1', garage)).toEqual({
 			kind: 'failed',
 			reason: 'That is not a location',
+			// A 422 cannot work on a second try.
+			final: true,
 		});
 	});
 

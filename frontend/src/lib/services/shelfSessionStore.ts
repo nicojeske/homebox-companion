@@ -149,7 +149,12 @@ export interface ShelfSessionRecord {
 	cards: ShelfCardRecord[];
 	leftOut: ShelfLeftOutRecord[];
 	/** The marked tile (Capture) and card (Review): the next scan goes there. */
-	marks: { tile: string | null; card: string | null; chosen?: string | null };
+	marks: {
+		tile: string | null;
+		card: string | null;
+		chosen?: string | null;
+		tagged?: string | null;
+	};
 	createdAt: number;
 	updatedAt: number;
 }

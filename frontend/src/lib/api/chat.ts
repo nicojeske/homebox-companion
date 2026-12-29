@@ -204,7 +204,7 @@ export function sendMessage(message: string, options: SendMessageOptions = {}): 
 			}
 
 			if (!response.ok) {
-				throw new ApiError(response.status, `Chat request failed: ${response.statusText}`);
+				throw new ApiError(response.status, 'The assistant could not be reached');
 			}
 
 			if (!response.body) {

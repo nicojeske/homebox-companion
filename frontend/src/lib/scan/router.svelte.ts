@@ -14,7 +14,8 @@
  *   while one is registered every code goes to the last registered task, in order, and the
  *   rule does not apply. A code of another kind leaves the task on screen with a warning
  *   toast naming it and **Open**, which applies the rule to that code. A handled code is
- *   confirmed with `feedback(true)`, or `feedback(false)` when the task returns `false`. A
+ *   confirmed with `feedback(true)`, or `feedback(false)` when the task returns `false`; on
+ *   `'deferred'` the task gives the signal itself once it knows the outcome. A
  *   task may turn a handled code down (`{ notForTask }`): it then gets the same warning.
  *   `activeTask` (reactive) is what the task strip shows.
  * - **The camera's card** (`card`): while the full-screen camera reads for a task, each code
@@ -41,8 +42,8 @@ export interface ScanRouterDeps {
 	resolve(raw: string): Promise<ScannedCode>;
 	/** What the code is in Homebox (holders of an asset ID, the entity behind a URL). */
 	lookup(code: ScannedCode, raw: string): Promise<ScanLookup>;
-	/** Carry a decision out (navigate). */
-	open(decision: ScanDecision): Promise<void>;
+	/** Carry a decision out (navigate). `pastTask`: from Open on a task's warning. */
+	open(decision: ScanDecision, pastTask?: boolean): Promise<void>;
 	/** Physical confirmation: short buzz and green flash (true), triple buzz and red flash (false). */
 	feedback(ok: boolean): void;
 	/** `group`: toasts of one group are all shown together (the later-scan-wins burst). */
@@ -66,11 +67,13 @@ export type CodeKind = ScannedCode['kind'];
 /**
  * What a task makes of a code: `false` when it failed or did nothing (triple buzz, red flash),
  * anything else when it was used (short buzz, green flash). A throw is an error toast and a fail.
+ * `'deferred'`: the code was taken and the task signals later (the Move task, once its write has
+ * settled); the router signals nothing and goes on with the next code.
  * `{ notForTask }`: the code is of a kind the task handles but not one it can use (an item's
  * label in a task for locations); it gets the foreign-code warning with **Open**, worded by the
  * task or, when null, as for any other foreign code.
  */
-export type TaskOutcome = boolean | void | { notForTask: string | null };
+export type TaskOutcome = boolean | void | 'deferred' | { notForTask: string | null };
 
 /** A screen that takes the scans over while it is on screen. */
 export interface ScanTask {
@@ -90,6 +93,12 @@ export interface ScanTask {
 	 * any other scanner.
 	 */
 	openCamera?: () => void;
+	/**
+	 * The next code is handed over without waiting for this one's answer, so a slow lookup does
+	 * not hold back the next one's row (the Move task, #213 M12). The task then keeps scan order
+	 * itself.
+	 */
+	overlaps?: boolean;
 }
 
 /** A queued code; `rule` codes skip the task (Open on the foreign-code warning). */
@@ -220,7 +229,12 @@ export class ScanRouter {
 			const code = await this.deps.resolve(raw);
 			task = rule ? undefined : this.activeTask;
 			if (task) {
-				await this.giveToTask(task, code, raw);
+				const given = this.giveToTask(task, code, raw);
+				if (!task.overlaps) await given;
+				else {
+					const taker = task;
+					void given.catch((err) => this.fail(err, taker));
+				}
 				return;
 			}
 
@@ -235,13 +249,17 @@ export class ScanRouter {
 				this.deps.toast(decision.warning, 'warning');
 			}
 			this.deps.feedback(scanSucceeded(decision));
-			await this.deps.open(decision);
+			await this.deps.open(decision, rule);
 		} catch (err) {
-			const message = `Scan error: ${errorMessage(err)}`;
-			const shown = task && this.deps.card?.show({ tone: 'fail', text: message });
-			if (!shown) this.deps.toast(message, 'error');
-			this.deps.feedback(false);
+			this.fail(err, task);
 		}
+	}
+
+	private fail(err: unknown, task: ScanTask | undefined): void {
+		const message = `Scan error: ${errorMessage(err)}`;
+		const shown = task && this.deps.card?.show({ tone: 'fail', text: message });
+		if (!shown) this.deps.toast(message, 'error');
+		this.deps.feedback(false);
 	}
 
 	private async giveToTask(task: ScanTask, code: ScannedCode, raw: string): Promise<void> {
@@ -262,7 +280,7 @@ export class ScanRouter {
 				? { tone: 'ok', text: usedCodeMessage(code, raw, task.label) }
 				: { tone: 'fail', text: foreignCodeMessage(code, raw, task.label) }
 		);
-		this.deps.feedback(used);
+		if (outcome !== 'deferred') this.deps.feedback(used);
 	}
 
 	/** A code the task does not use: the warning with Open (the rule, past the task) and a fail. */

@@ -13,7 +13,7 @@
 	import { goto } from '$app/navigation';
 	import { resolveNavHref } from '$lib/navigation/config';
 	import { shelfScan } from '$lib/scan/shelfScan.svelte';
-	import { addFiles, removeTilePhoto } from '$lib/shelf/capture';
+	import { addFiles } from '$lib/shelf/capture';
 	import { itemsHeading } from '$lib/shelf/review';
 	import { cardsOfTile } from '$lib/shelf/leftOut';
 	import {
@@ -26,16 +26,19 @@
 	import { locationStore } from '$lib/stores/locations.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import { shelfCapture } from '$lib/workflows/shelfCapture.svelte';
+	import { shelfReview } from '$lib/workflows/shelfReview.svelte';
 	import { shelfSession } from '$lib/workflows/shelfSession.svelte';
+	import ShelfScanNotice from './ShelfScanNotice.svelte';
 	import TilePhoto from './TilePhoto.svelte';
 	import ShelfTile from './ShelfTile.svelte';
 
 	/**
 	 * Capture (spec #46): "Photograph what's here", the shelf's location row and a grid of tiles.
-	 * The tiles are drawn by `ShelfTile`; tapping a photo opens its photos sheet. The Take photo
-	 * tile starts a new tile from the camera or the gallery; a camera shot goes through Crop &
-	 * rotate first, and the tile keeps only the crop. The button in the bottom bar reads
-	 * the tiles not yet read (#170), or leads back to Review when there is nothing new (#204).
+	 * The tiles are drawn by `ShelfTile`; tapping a photo opens its photos sheet. Take photo and
+	 * From gallery, in the bottom bar, start a new tile; a camera shot goes through Crop & rotate
+	 * first, and the tile keeps only the crop. Under them the main button reads the tiles not yet
+	 * read (#170), with Review beside it once cards exist, or leads back to Review when there is
+	 * nothing new (#204).
 	 */
 	interface Props {
 		/** Find items in the tiles not yet read. Unset: the button stays disabled. */
@@ -58,6 +61,15 @@
 	let galleryInput = $state<HTMLInputElement | null>(null);
 	/** Several gallery files into the open tile (its photos sheet). */
 	let tileGalleryInput = $state<HTMLInputElement | null>(null);
+	/** The marked tile the grid last showed: a new one is scrolled into view. */
+	let grid = $state<HTMLUListElement | null>(null);
+	let shownMark: string | null | undefined;
+	$effect(() => {
+		const id = markedId ?? null;
+		if (shownMark !== undefined && id && id !== shownMark)
+			grid?.querySelector(`[data-tile="${id}"]`)?.scrollIntoView?.({ block: 'nearest' });
+		shownMark = id;
+	});
 	/** The tile a camera shot goes onto; null = a new tile. */
 	let target: string | null = null;
 
@@ -73,6 +85,11 @@
 	const capture = shelfCapture.scan;
 	const notice = $derived(capture.notice);
 	const markedId = $derived(shelfSession.record ? markedTile(shelfSession.record)?.id : null);
+	const noticePlace = $derived.by(() => {
+		const at = tiles.findIndex((t) => t.id === notice?.targetId);
+		return at < 0 ? null : `Tile ${at + 1}`;
+	});
+	const readCards = $derived(shelfSession.record?.cards.length ?? 0);
 
 	async function openHolder(id: string, isLocation: boolean): Promise<void> {
 		if (isLocation) {
@@ -90,7 +107,10 @@
 				limits = { maxImages: c.capture_max_images, maxFileSizeMb: c.capture_max_file_size_mb };
 			})
 			.catch(() => {});
-		return unregisterScan;
+		return () => {
+			unregisterScan();
+			capture.clearNotice();
+		};
 	});
 
 	function take(tileId: string | null): void {
@@ -116,10 +136,10 @@
 	/** Removing a photo of a tile that was read also takes the tile's cards: ask first. */
 	let dropAsk = $state<{ tileId: string; cards: number } | null>(null);
 
-	/** A tile's Remove: a read one asks first, its cards go with it. */
+	/** A tile's Remove: a read one asks first, its cards go with it; an unread one has an Undo. */
 	function removeTileOf(tile: { id: string; analysed: boolean }) {
 		if (tile.analysed) askDrop(tile.id);
-		else shelfCapture.dropTile(tile.id);
+		else shelfReview.removeTile(tile.id);
 	}
 
 	function askDrop(tileId: string) {
@@ -137,9 +157,10 @@
 			askDrop(tile.id);
 			return;
 		}
-		const last = tile.photoIds.length === 1;
-		void removeTilePhoto(shelfSession, tile.id, photoId);
-		if (last) photosOpen = false;
+		if (tile.photoIds.length === 1) {
+			photosOpen = false;
+			shelfReview.removeTile(tile.id);
+		} else shelfCapture.removePhoto(tile.id, photoId);
 	}
 
 	function dropTile(tileId: string): void {
@@ -168,35 +189,17 @@
 	<h2 class="text-card-name">Photograph what's here</h2>
 
 	{#if notice}
-		<div class="rounded-card border border-late-red p-gutter text-label text-late-red" role="alert">
-			{#if notice.kind === 'held'}
-				Already on <span class="font-semibold">{notice.holder.name}</span>
-				<span class="mt-xs flex flex-wrap gap-sm">
-					<Button
-						variant="line"
-						size="sm"
-						onclick={() => void openHolder(notice.holder.id, notice.holder.isLocation)}
-					>
-						{notice.holder.isLocation ? 'Open that location' : 'Open that item'}
-					</Button>
-					<Button variant="line" size="sm" onclick={() => capture.moveTagHere()}>
-						Move tag here
-					</Button>
-				</span>
-			{:else if notice.kind === 'heldInSession'}
-				Already on {notice.place}
-				{#if notice.canMove}
-					<span class="mt-xs flex flex-wrap gap-sm">
-						<Button variant="line" size="sm" onclick={() => capture.moveHere()}>Move here</Button>
-					</span>
-				{/if}
-			{:else}
-				{notice.message}
-			{/if}
-		</div>
+		<ShelfScanNotice
+			{notice}
+			place={noticePlace}
+			onopen={(id, isLocation) => void openHolder(id, isLocation)}
+			onmovetag={() => capture.moveTagHere()}
+			onmovehere={() => capture.moveHere()}
+			ondismiss={() => capture.clearNotice()}
+		/>
 	{/if}
 
-	<ul class="grid grid-cols-2 gap-sm sm:grid-cols-3">
+	<ul bind:this={grid} class="grid grid-cols-2 items-start gap-sm sm:grid-cols-3">
 		{#each tiles as tile, i (tile.id)}
 			<ShelfTile
 				{tile}
@@ -209,29 +212,6 @@
 				ontake={() => take(tile.id)}
 			/>
 		{/each}
-		<li>
-			<div
-				class="flex aspect-square flex-col items-center justify-center gap-xs rounded-card border border-dashed border-ink-pencil text-ink-faded"
-			>
-				<button
-					type="button"
-					class="flex flex-1 flex-col items-center justify-center gap-xs px-md disabled:text-ink-pencil {FOCUS_RING}"
-					disabled={full}
-					onclick={() => take(null)}
-				>
-					<Camera size={26} aria-hidden="true" />
-					<span class="text-label">Take photo</span>
-				</button>
-				<button
-					type="button"
-					class="flex min-h-touch items-center gap-xs px-sm text-label text-brass-ink disabled:text-ink-pencil {FOCUS_RING}"
-					disabled={full}
-					onclick={() => galleryInput?.click()}
-				>
-					<Images size={14} aria-hidden="true" /> From gallery
-				</button>
-			</div>
-		</li>
 	</ul>
 
 	<p class="text-caption text-ink-pencil">
@@ -256,24 +236,48 @@
 		onchange={(e) => void onFiles(e, photosTile)}
 	/>
 
-	<BottomBar>
-		<Button
-			variant="primary"
-			full
-			disabled={bar.kind === 'back' ? !onback : bar.tiles === 0 || !onfind}
-			loading={finding !== null}
-			onclick={bar.kind === 'back' ? onback : onfind}
-		>
-			{#if finding}
-				{finding.done} of {finding.total} {finding.total === 1 ? 'tile' : 'tiles'} read
-			{:else if bar.kind === 'back'}
-				<ArrowRight size={18} aria-hidden="true" />
-				Back to {bar.items > 0 ? itemsHeading(bar.items) : 'Review'}
-			{:else}
-				<Search size={18} aria-hidden="true" />
-				Find items{bar.tiles > 0 ? ` in ${bar.tiles} ${bar.tiles === 1 ? 'tile' : 'tiles'}` : ''}
+	<BottomBar class="space-y-xs">
+		<!-- Here, not behind the grid: a new photo never needs a scroll. -->
+		<div class="flex gap-sm">
+			<div class="min-w-0 flex-1">
+				<Button variant="line" size="sm" full disabled={full} onclick={() => take(null)}>
+					<Camera size={18} aria-hidden="true" /> Take photo
+				</Button>
+			</div>
+			<div class="min-w-0 flex-1">
+				<Button variant="line" size="sm" full disabled={full} onclick={() => galleryInput?.click()}>
+					<Images size={16} aria-hidden="true" /> From gallery
+				</Button>
+			</div>
+		</div>
+		<div class="flex gap-sm">
+			{#if bar.kind === 'find' && !finding && readCards > 0 && onback}
+				<div class="min-w-0 flex-1">
+					<Button variant="line" full onclick={onback}>Review {itemsHeading(readCards)}</Button>
+				</div>
 			{/if}
-		</Button>
+			<div class="min-w-0 flex-1">
+				<Button
+					variant="primary"
+					full
+					disabled={bar.kind === 'back' ? !onback : bar.tiles === 0 || !onfind}
+					loading={finding !== null}
+					onclick={bar.kind === 'back' ? onback : onfind}
+				>
+					{#if finding}
+						{finding.done} of {finding.total} {finding.total === 1 ? 'tile' : 'tiles'} read
+					{:else if bar.kind === 'back'}
+						<ArrowRight size={18} aria-hidden="true" />
+						Back to {bar.items > 0 ? itemsHeading(bar.items) : 'Review'}
+					{:else}
+						<Search size={18} aria-hidden="true" />
+						Find items{bar.tiles > 0
+							? ` in ${bar.tiles} ${bar.tiles === 1 ? 'tile' : 'tiles'}`
+							: ''}
+					{/if}
+				</Button>
+			</div>
+		</div>
 		{#if finding && oncancel}
 			<Button variant="text" size="sm" full onclick={oncancel}>Cancel</Button>
 		{/if}

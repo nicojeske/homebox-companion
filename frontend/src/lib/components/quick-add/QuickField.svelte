@@ -16,6 +16,7 @@
 	interface Props {
 		form: QuickAddForm;
 		name: FieldName;
+		/** Several lines, three at least; the box grows with the text. */
 		multiline?: boolean;
 		/** One value that wraps over as many lines as it needs; it takes no line break. */
 		grow?: boolean;
@@ -49,8 +50,11 @@
 	const inputClass =
 		'input w-full min-w-0 lg:flex-1 border-none bg-transparent px-0 font-record text-typed-entry focus:ring-0';
 
-	/** Pasted breaks reach the box before the form turns them into spaces: put its value back. */
-	function typeOneLine(box: HTMLTextAreaElement): void {
+	/**
+	 * The form may hold less than the box (a pasted line break, or more than Homebox takes): put
+	 * its value back.
+	 */
+	function type(box: HTMLInputElement | HTMLTextAreaElement): void {
 		const { selectionStart, selectionEnd } = box;
 		form.type(name, box.value);
 		if (box.value === field.value) return;
@@ -63,7 +67,7 @@
 	<label for="qa-{name}" class={FIELD_LABEL}>{label}</label>
 	<div class="flex min-w-0 flex-col gap-xs">
 		<div class="flex flex-col items-start gap-xs lg:flex-row lg:items-center lg:gap-sm">
-			{#if grow}
+			{#if grow || multiline}
 				<!-- The hidden copy of the text gives the grid cell its height, and the box fills it. -->
 				<div class="grid w-full min-w-0 grid-cols-1 lg:flex-1">
 					<span
@@ -73,27 +77,18 @@
 					>
 					<textarea
 						id="qa-{name}"
-						rows="1"
+						rows={multiline ? 3 : 1}
 						maxlength={FIELD_MAX_LENGTH[name]}
 						{placeholder}
 						class="{inputClass} col-start-1 row-start-1 h-full resize-none overflow-hidden break-words"
 						value={field.value}
-						oninput={(e) => typeOneLine(e.currentTarget)}
+						oninput={(e) => type(e.currentTarget)}
 						onkeydown={(e) => {
-							// Ctrl+Enter still reaches the view's Save.
-							if (e.key === 'Enter') e.preventDefault();
+							// One line: Ctrl+Enter still reaches the view's Save.
+							if (grow && e.key === 'Enter') e.preventDefault();
 						}}
 					></textarea>
 				</div>
-			{:else if multiline}
-				<textarea
-					id="qa-{name}"
-					rows="3"
-					maxlength={FIELD_MAX_LENGTH[name]}
-					class="{inputClass} resize-y"
-					value={field.value}
-					oninput={(e) => form.type(name, e.currentTarget.value)}
-				></textarea>
 			{:else}
 				<input
 					id="qa-{name}"
@@ -103,7 +98,7 @@
 					maxlength={FIELD_MAX_LENGTH[name]}
 					class={inputClass}
 					value={field.value}
-					oninput={(e) => form.type(name, e.currentTarget.value)}
+					oninput={(e) => type(e.currentTarget)}
 					aria-invalid={error ? 'true' : undefined}
 					onblur={oncommit}
 					onkeydown={(e) => {

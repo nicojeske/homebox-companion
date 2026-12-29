@@ -28,6 +28,22 @@ export type ScannedCode =
 	| { kind: 'barcode'; gtin: string; format: BarcodeFormat; raw: string }
 	| { kind: 'unknown'; raw: string };
 
+/** What makes a code the same code: its kind and its id (`raw` is not on every kind). */
+export function codeKey(code: ScannedCode): string {
+	switch (code.kind) {
+		case 'asset':
+			return `asset:${code.assetId}`;
+		case 'location':
+			return `location:${code.locationId}`;
+		case 'entity':
+			return `entity:${code.entityId}`;
+		case 'barcode':
+			return `barcode:${code.gtin}`;
+		case 'unknown':
+			return `unknown:${code.raw}`;
+	}
+}
+
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const LEGACY_LOCATION_RE = /\/location\/([0-9a-f-]+)(?:[/?#]|$)/i;
 const ENTITY_RE = new RegExp(`/item/(${UUID})(?:[/?#]|$)`, 'i');

@@ -21,6 +21,7 @@ import { entities } from '$lib/api/entities';
 import { cameraResult, tellScan } from '$lib/scan/camera/cameraResult.svelte';
 import type { FieldsSession, PhotoCrops } from '$lib/components/quick-add/fieldsSession';
 import { splitCards, replaceCard } from '$lib/shelf/cardSplit';
+import { isAdded, numberHolder, placeOf } from '$lib/shelf/numbers';
 import type { ShelfCardCrop, ShelfCardRecord, ShelfPlace } from '$lib/services/shelfSessionStore';
 import { UNDO_TOAST_MS, notify } from '$lib/services/undoableToast';
 import type { TaskOutcome } from '$lib/scan/router.svelte';
@@ -72,6 +73,8 @@ export interface CardFormDeps {
 		crop?: ShelfCardCrop | null;
 		customFields?: Record<string, string>;
 	}): void;
+	/** Another tile or card of the session holds the number, as words ("card 4"); null otherwise. */
+	heldInSession?(assetId: string): string | null;
 	/** Replace the card in the list by these cards (Tell the AI answered with several items). */
 	split?(cards: ShelfCardRecord[]): void;
 }
@@ -92,6 +95,7 @@ export class CardFormSession implements FieldsSession {
 	readonly assetTag = new QuickAddAssetTag(this.form, {
 		holdersOf: (id) => entities.holdersOf(id),
 		nextTag: readNextTag,
+		heldInSession: (assetId) => this.deps.heldInSession?.(assetId) ?? null,
 		notify: (message, undo) => this.notify(message, undo),
 	});
 	private readonly scan = new QuickAddScan(this.form, this.barcode, {
@@ -116,6 +120,10 @@ export class CardFormSession implements FieldsSession {
 	private _ready = $state(false);
 	/** The session id of each File on the form. */
 	private readonly ids = new WeakMap<File, string>();
+	/** And back, to forget the id of a photo whose Blob was dropped. */
+	private readonly files = new SvelteMap<string, File>();
+	/** A removed crop, so its Undo gets the record back too. */
+	private removedCrop: { file: File; crop: ShelfCardCrop } | null = null;
 	private readonly adding = new SvelteMap<File, Promise<string>>();
 	/** The photo ids the card holds in the session now. */
 	private committed: string[];
@@ -168,7 +176,7 @@ export class CardFormSession implements FieldsSession {
 				blob instanceof File
 					? blob
 					: new File([blob], `${id}.jpg`, { type: blob.type || 'image/jpeg' });
-			this.ids.set(file, id);
+			this.remember(file, id);
 			files.push(file);
 			if (this._crop?.photoId === id) this.cropFile = file;
 		}
@@ -240,11 +248,28 @@ export class CardFormSession implements FieldsSession {
 	async finish(): Promise<void> {
 		// A card Tell the AI split is gone from the list: nothing to store.
 		if (this._gone) return;
+		// A tap on Next or Done leaves the Asset tag field focused: read what was typed there.
+		void this.assetTag.commitTyped();
 		await this.form.whenTagsSettled(TAGS_WAIT_MS);
+		this.sayDroppedTag();
 		this.keepLocation();
 		this.deps.commit({ form: this.form.snapshot() });
 		// Left while its photos were still being read: the card has them, the form does not.
 		if (this._ready) await this.syncPhotos();
+	}
+
+	/** The sheet goes, and with it the field's notice: a typed tag that did not go on is said. */
+	private sayDroppedTag(): void {
+		const notice = this.assetTag.takeUnsaid();
+		const { checking } = this.assetTag;
+		if (!notice && !checking) return;
+		const why = !notice
+			? `checking ${checking} took too long`
+			: notice.kind === 'held'
+				? `${notice.assetId} is already on ${notice.holder.name}`
+				: notice.message;
+		const name = this.form.field('name').value.trim() || 'the card';
+		showToast(`Tag not set on ${name}: ${why}`, 'warning');
 	}
 
 	/** The form is left (after `finish`): everything still running for it stops. */
@@ -260,6 +285,7 @@ export class CardFormSession implements FieldsSession {
 		this.printTag.cancel();
 		// Its Undo would put back a form that is no longer the card's.
 		if (this.undoToast !== undefined) dismissToast(this.undoToast);
+		this.photos.dropUndo();
 		for (const { file } of this.photos.items) revokeObjectUrl(file);
 	}
 
@@ -301,6 +327,11 @@ export class CardFormSession implements FieldsSession {
 		const dropped = this.committed.filter((id) => !ids.includes(id) && this.deps.photos.owns(id));
 		this.committed = ids;
 		this.deps.commit({ photoIds: ids, ...crop });
+		// An Undo may bring the file back: its Blob is gone, so it is stored anew.
+		for (const id of dropped) {
+			const file = this.files.get(id);
+			if (file) this.ids.delete(file);
+		}
 		if (dropped.length > 0) await this.deps.photos.remove(dropped).catch(() => {});
 	}
 
@@ -309,7 +340,15 @@ export class CardFormSession implements FieldsSession {
 	 * session stored it and goes when that photo was removed. Returns the change to commit.
 	 */
 	private cropChange(files: File[]): { crop?: ShelfCardCrop | null } {
-		if (this._crop && !(this.cropFile && files.includes(this.cropFile))) this.forgetCrop();
+		if (this.removedCrop && files.includes(this.removedCrop.file)) {
+			this.cropFile = this.removedCrop.file;
+			this._crop = { ...this.removedCrop.crop, photoId: null };
+			this.removedCrop = null;
+		}
+		if (this._crop && !(this.cropFile && files.includes(this.cropFile))) {
+			if (this.cropFile) this.removedCrop = { file: this.cropFile, crop: this._crop };
+			this.forgetCrop();
+		}
 		const photoId = this.cropFile ? this.ids.get(this.cropFile) : undefined;
 		if (this._crop && photoId && photoId !== this._crop.photoId)
 			this._crop = { ...this._crop, photoId };
@@ -370,7 +409,7 @@ export class CardFormSession implements FieldsSession {
 		const blob = id ? await this.deps.photos.load(id) : null;
 		if (!id || !blob) return null;
 		const file = new File([blob], `${id}.jpg`, { type: blob.type || 'image/jpeg' });
-		this.ids.set(file, id);
+		this.remember(file, id);
 		return file;
 	}
 
@@ -413,6 +452,11 @@ export class CardFormSession implements FieldsSession {
 		};
 	}
 
+	private remember(file: File, id: string): void {
+		this.ids.set(file, id);
+		this.files.set(id, file);
+	}
+
 	private idOf(file: File): Promise<string> {
 		const known = this.ids.get(file);
 		if (known) return Promise.resolve(known);
@@ -420,7 +464,7 @@ export class CardFormSession implements FieldsSession {
 		if (!pending) {
 			pending = this.deps.photos.add(file).then(
 				(id) => {
-					this.ids.set(file, id);
+					this.remember(file, id);
 					this.adding.delete(file);
 					return id;
 				},
@@ -456,6 +500,14 @@ export function cardFormFor(
 			return id && path ? { id, path } : null;
 		},
 		shelfPhotoId: kind === 'several' ? (tileOf?.photoIds[0] ?? null) : null,
+		heldInSession: (assetId) => {
+			const r = session.record;
+			if (!r) return null;
+			const others = { ...r, cards: r.cards.filter((c) => c.id !== cardId) };
+			const holder = numberHolder(others, assetId);
+			// Once it is an item, Homebox says who has it.
+			return holder && !isAdded(r, holder) ? placeOf(r, holder) : null;
+		},
 		photos: {
 			load: (id) => session.photoBlob(id),
 			add: (blob) => session.addPhoto(blob),

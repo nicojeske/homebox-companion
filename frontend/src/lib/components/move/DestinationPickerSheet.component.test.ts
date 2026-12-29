@@ -1,7 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ suggest: vi.fn(), remove: vi.fn(), loadTree: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+	suggest: vi.fn(),
+	remove: vi.fn(),
+	loadTree: vi.fn(),
+	query: vi.fn(),
+}));
+vi.mock('$lib/api/search', () => ({ search: { query: mocks.query } }));
 vi.mock('$lib/api/borrowers', () => ({
 	borrowers: { suggest: mocks.suggest, remove: mocks.remove },
 }));
@@ -36,6 +42,38 @@ describe('DestinationPickerSheet', () => {
 		mocks.remove.mockReset().mockResolvedValue(undefined);
 		onpick.mockReset().mockResolvedValue(true);
 		onset.mockReset().mockResolvedValue(true);
+		mocks.query.mockReset().mockResolvedValue({ hits: [] });
+	});
+
+	it('finds items too, apart from locations, and sets one as the Destination (M14)', async () => {
+		const hit = (id: string, name: string, status = 'home') => ({
+			id,
+			name,
+			path: [{ id: 's', name: 'Shelf' }],
+			thumbnailId: null,
+			state: { status },
+		});
+		mocks.query.mockResolvedValue({
+			hits: [hit('t', 'Red Toolbox'), hit('g', 'Red Lamp', 'gone')],
+		});
+		mount();
+
+		await fireEvent.input(screen.getByLabelText('Location'), { target: { value: 'Red' } });
+		const row = await screen.findByRole('button', { name: /Inside Red Toolbox/ });
+		expect(screen.getByRole('list', { name: 'Inside an item' }).contains(row)).toBe(true);
+		expect(screen.queryByRole('button', { name: /Red Lamp/ })).toBeNull();
+
+		await fireEvent.click(row);
+		await waitFor(() =>
+			expect(onset).toHaveBeenCalledWith({
+				kind: 'location',
+				container: true,
+				id: 't',
+				name: 'Red Toolbox',
+				path: ['Shelf'],
+			})
+		);
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 	});
 
 	it('has the three tabs, Location first', () => {

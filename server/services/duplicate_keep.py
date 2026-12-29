@@ -26,6 +26,7 @@ from fastapi import HTTPException
 from loguru import logger
 
 from homebox_companion.core.exceptions import HomeboxAPIError
+from homebox_companion.core.messages import plain_reason
 from server.schemas.cleanup import KeepMove, KeepRequest, KeepResponse, KeepStep, KeepStepResult
 from server.services.asset_ids import is_tagged
 from server.services.companion_fields import DUE_BACK_FIELD, LENT_SINCE_FIELD, LENT_TO_FIELD
@@ -87,7 +88,7 @@ def build_keep(request: KeepRequest) -> Keep:
 def _reason(error: Exception) -> str:
     if isinstance(error, HTTPException):
         return str(error.detail)
-    return str(error) or type(error).__name__
+    return plain_reason(error)
 
 
 async def _wait_for_thumbnails(client: HomeboxClient, token: str, item_id: str) -> None:

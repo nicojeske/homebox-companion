@@ -12,6 +12,7 @@ from homebox_companion import HomeboxClient, settings
 from homebox_companion.ai.images import compress_image_for_upload
 from homebox_companion.core.blob_cache import attachment_cache
 from homebox_companion.homebox.payloads import parent_ref
+from homebox_companion.search import SearchIndex
 from server.services.asset_id_reader import AssetIdReader
 from server.services.asset_id_refusal import check_asset_id
 from server.services.asset_ids import normalize_asset_id
@@ -25,6 +26,7 @@ from ..dependencies import (
     get_asset_id_reader,
     get_client,
     get_local_date,
+    get_search_index,
     get_token,
     get_valid_tag_ids,
     validate_file_size,
@@ -32,6 +34,8 @@ from ..dependencies import (
 from ..schemas.items import (
     AttachmentUpdateRequest,
     ItemAttachmentRef,
+    ItemContent,
+    ItemContentsResponse,
     ItemDetailResponse,
     ItemFieldValue,
     ItemParentRef,
@@ -325,6 +329,24 @@ async def delete_item_attachment(
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail="Attachment not found") from e
     return {"message": "Attachment deleted"}
+
+
+@router.get("/items/{item_id}/contents")
+async def get_item_contents(
+    item_id: str,
+    token: Annotated[str, Depends(get_token)],
+    client: Annotated[HomeboxClient, Depends(get_client)],
+    index: Annotated[SearchIndex, Depends(get_search_index)],
+) -> ItemContentsResponse:
+    """What is directly inside a container item, from the search index (gone ones left out)."""
+    index.ensure_fresh(client, token)
+    return ItemContentsResponse(
+        items=[
+            ItemContent(id=item.id, name=item.name, quantity=item.quantity, thumbnailId=item.image_id)
+            for item in index.contents(item_id)
+        ],
+        complete=index.complete,
+    )
 
 
 # NOTE: Must be declared after /items/by-asset-id/{asset_id} and the /items/{item_id}/attachments*

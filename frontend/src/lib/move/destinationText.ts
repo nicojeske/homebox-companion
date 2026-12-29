@@ -8,6 +8,11 @@ import { sameBorrower } from '$lib/utils/lendForm';
 
 export type MoveDestination = Extract<Destination, { kind: 'location' | 'lend' | 'gone' }>;
 
+/** A Destination set as it is: a location is read by its id first, so only an item comes here. */
+export type SetDestination =
+	| Exclude<MoveDestination, { kind: 'location' }>
+	| (Extract<MoveDestination, { kind: 'location' }> & { container: true });
+
 /** The Move task takes these Destinations; Returned and Not gone after all are bulk-only. */
 export function isMoveDestination(d: Destination | null | undefined): d is MoveDestination {
 	return d?.kind === 'location' || d?.kind === 'lend' || d?.kind === 'gone';
@@ -31,7 +36,10 @@ export function shortDate(iso: string): string {
 export function destinationText(d: MoveDestination): { title: string; detail: string | null } {
 	switch (d.kind) {
 		case 'location':
-			return { title: [...(d.path ?? []), d.name].join(' › '), detail: null };
+			return {
+				title: [...(d.path ?? []), d.container ? `Inside ${d.name}` : d.name].join(' › '),
+				detail: null,
+			};
 		case 'lend': {
 			const due = d.dueBack ? ` · due back ${shortDate(d.dueBack)}` : '';
 			return {

@@ -9,6 +9,9 @@
  * - `addPhotos` and `printTag`: the card's fixes for "No photo" and "Not tagged". They finish on
  *   the item they started on, also after the next one started. These photos go straight to the
  *   item, never into the form's photo list.
+ * - `undo`: the save is taken back (the item is deleted, photos with it, and the form gets the
+ *   draft back), as long as the item is as this card left it (`watchChanges`). The card's own
+ *   writes go through `own`, so they don't count as a change.
  * - `startNext`: a blank form for the next item, location kept.
  *
  * A write, an Undo or a read that ends after the next item started never touches the card or the
@@ -50,6 +53,17 @@ export interface SavedItem {
 	photoError?: string | null;
 	/** A tag is printing for the item. */
 	printing?: boolean;
+	/** The save moved this tag here: Undo gives it back to `id`. */
+	movedFrom?: { id: string; assetId: string };
+	/** The item is as the card left it, so the save can be taken back. */
+	undoable?: boolean;
+	undoing?: boolean;
+}
+
+/** What the card put on the saved item, so that Undo brings it back to the form. */
+export interface CardAdditions {
+	photos: File[];
+	tag: { assetId: string; printed: boolean } | null;
 }
 
 export interface QuickAddSavedDeps extends Pick<
@@ -69,6 +83,16 @@ export interface QuickAddSavedDeps extends Pick<
 	say(message: string, type: 'warning' | 'error'): void;
 	/** The open camera's card: what the scan did. */
 	show: ScanResultCard['show'];
+	/** A scanned spare tag went on the saved item. */
+	tagSet(assetId: string): void;
+	/** What the item looks like now: another answer means it was changed. */
+	stampOf(id: string): Promise<string>;
+	/** Delete the item, its photos with it. */
+	remove(id: string): Promise<void>;
+	/** Put a moved tag back on its old holder. */
+	giveTagBack(assetId: string, holderId: string): Promise<unknown>;
+	/** The saved item is deleted; `added` is what the card put on it. */
+	removed(item: SavedItem, added: CardAdditions): void;
 }
 
 export class QuickAddSaved {
@@ -78,6 +102,14 @@ export class QuickAddSaved {
 	/** Items that got a tag from here: a print's later retry leaves their number alone. */
 	private readonly tagged = new SvelteSet<string>();
 
+	/** The photos the card added to the item it shows. */
+	private photos: File[] = [];
+	/** The number the card printed for its item. */
+	private printed: string | null = null;
+
+	/** What the item looked like when the card last wrote it. */
+	private baseline: { id: string; stamp: string } | null = null;
+
 	constructor(private readonly deps: QuickAddSavedDeps) {}
 
 	/** The saved item while the card shows. */
@@ -86,12 +118,20 @@ export class QuickAddSaved {
 	}
 
 	show(item: SavedItem): void {
+		if (this._item?.id !== item.id) this.forgetAdditions();
 		this._item = item;
 	}
 
 	/** The card goes: only the new-item reset calls this. */
 	clear(): void {
 		this._item = null;
+		this.baseline = null;
+		this.forgetAdditions();
+	}
+
+	private forgetAdditions(): void {
+		this.photos = [];
+		this.printed = null;
 	}
 
 	/** Change what the card says about item `id`; nothing when that item's card is gone. */
@@ -109,8 +149,86 @@ export class QuickAddSaved {
 		if (run === this.hintsRun) this.update(id, hints);
 	}
 
+	/** Note what the saved item looks like now; from then on the save can be taken back. */
+	async watchChanges(id: string): Promise<void> {
+		try {
+			const stamp = await this.deps.stampOf(id);
+			if (this._item?.id !== id) return;
+			this.baseline = { id, stamp };
+			this.update(id, { undoable: true });
+		} catch {
+			this.noUndo(id);
+		}
+	}
+
+	/** A write of the card's own on the item: it is no change made elsewhere. */
+	async own<T>(id: string, write: () => Promise<T>): Promise<T> {
+		if (this.baseline?.id !== id) return write();
+		const clean = await this.unchanged(id).catch(() => false);
+		const result = await write();
+		if (clean) await this.watchChanges(id);
+		else this.noUndo(id);
+		return result;
+	}
+
+	private async unchanged(id: string): Promise<boolean> {
+		const baseline = this.baseline;
+		return baseline?.id === id && (await this.deps.stampOf(id)) === baseline.stamp;
+	}
+
+	private noUndo(id: string): void {
+		if (this.baseline?.id === id) this.baseline = null;
+		if (this._item?.undoable) this.update(id, { undoable: false });
+	}
+
+	/** Take the save back: delete the item, unless it was changed elsewhere since. */
+	async undo(): Promise<void> {
+		const item = this._item;
+		if (!item?.undoable || item.undoing || item.printing || item.addingPhoto) return;
+		this.update(item.id, { undoing: true });
+		try {
+			if (!(await this.unchanged(item.id))) {
+				this.noUndo(item.id);
+				this.deps.say(
+					`${item.name} was changed since it was saved: open it to delete it`,
+					'warning'
+				);
+				return;
+			}
+			await this.giveBack(item);
+			await this.deps.remove(item.id);
+			if (this._item?.id === item.id) this.deps.removed(this._item, this.additions(this._item));
+		} catch (err) {
+			this.deps.say(`Could not undo: ${errorMessage(err, 'something went wrong')}`, 'error');
+		} finally {
+			this.update(item.id, { undoing: false });
+		}
+	}
+
+	/**
+	 * A moved tag goes back first. The card then holds the item without it, and notes how it looks
+	 * now, so a delete that fails can be tried again.
+	 */
+	private async giveBack({ id, assetId, movedFrom }: SavedItem): Promise<void> {
+		if (!movedFrom || assetId !== movedFrom.assetId) return;
+		await this.deps.giveTagBack(movedFrom.assetId, movedFrom.id);
+		this.update(id, { assetId: null, movedFrom: undefined });
+		if (this._item?.id === id) this.deps.tagChanged(this._item);
+		await this.watchChanges(id);
+	}
+
+	private additions({ id, assetId }: SavedItem): CardAdditions {
+		const tag =
+			this.tagged.has(id) && assetId ? { assetId, printed: assetId === this.printed } : null;
+		return { photos: [...this.photos], tag };
+	}
+
 	/** A scanned code the form can use, scanned while the card shows. */
 	takeScan(code: UsableCode): TaskOutcome | Promise<TaskOutcome> {
+		if (this._item?.undoing) {
+			this.deps.say('Scan again once the item is removed', 'warning');
+			return false;
+		}
 		if (code.kind === 'spare' && this._item && !isTagged(this._item.assetId))
 			return this.scanTag(code.assetId, this._item.name);
 		if (this.deps.failedPhotos() > 0) {
@@ -126,7 +244,10 @@ export class QuickAddSaved {
 
 	private async scanTag(assetId: string, name: string): Promise<boolean> {
 		const done = await this.putTag(assetId);
-		if (done) this.deps.show({ tone: 'ok', text: `Tag ${assetId} set on ${name}` });
+		if (done) {
+			this.deps.show({ tone: 'ok', text: `Tag ${assetId} set on ${name}` });
+			this.deps.tagSet(assetId);
+		}
 		return done;
 	}
 
@@ -141,16 +262,19 @@ export class QuickAddSaved {
 		if (!item || item.addingPhoto) return;
 		let shown = item.photo;
 		this.update(item.id, { addingPhoto: true, photoError: null });
-		const failure = await addItemPhotos(item.id, files, {
-			primaryFirst: !shown,
-			added: (file) => {
-				if (shown) return;
-				shown = file;
-				this.update(item.id, { photo: file });
-				this.fixed(item.id, 'no_photo');
-				void this.refreshHints();
-			},
-		});
+		const failure = await this.own(item.id, () =>
+			addItemPhotos(item.id, files, {
+				primaryFirst: !shown,
+				added: (file) => {
+					if (this._item?.id === item.id) this.photos.push(file);
+					if (shown) return;
+					shown = file;
+					this.update(item.id, { photo: file });
+					this.fixed(item.id, 'no_photo');
+					void this.refreshHints();
+				},
+			})
+		);
 		this.update(item.id, { addingPhoto: false, photoError: failure });
 		if (failure && this._item?.id !== item.id) {
 			this.deps.say(`Could not add the photo to ${item.name}: ${failure}`, 'error');
@@ -192,6 +316,7 @@ export class QuickAddSaved {
 			(reason) => `Printed ${assetId}, but it was not saved to ${name()}: ${reason}`
 		);
 		if (!written) return;
+		if (this._item?.id === item.id) this.printed = assetId;
 		this.deps.notify(
 			printedWithSpare(`Printed ${assetId} for ${name()}`, spare),
 			this.deps.reprintLastAction()
@@ -213,12 +338,15 @@ export class QuickAddSaved {
 		refused?: (reason: string) => string
 	): Promise<boolean> {
 		try {
-			await tagItem(item.id, assetId, {
-				undone: () => {
-					this.tagged.delete(item.id);
-					this.setTag(item.id, item.assetId);
-				},
-			});
+			await this.own(item.id, () =>
+				tagItem(item.id, assetId, {
+					undone: () => {
+						this.tagged.delete(item.id);
+						this.setTag(item.id, item.assetId);
+						if (this.baseline?.id === item.id) void this.watchChanges(item.id);
+					},
+				})
+			);
 		} catch (err) {
 			const fallback = `Could not put ${assetId} on the item`;
 			this.deps.say(

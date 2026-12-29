@@ -5,18 +5,23 @@
  * An entry is one item's change: what the log shows (name, photo, label) and the snapshot the item
  * state service returned. Undo writes that snapshot back through the service with `force`, so it
  * touches only the snapshot's fields and does not check whether anything else changed the item
- * since. Everything is persisted in IndexedDB (`hbc-move`) after every change. Items waiting for a
+ * since (the Move task turns that off for a row of an earlier visit). Everything is persisted in IndexedDB (`hbc-move`) after every change. Items waiting for a
  * destination live elsewhere and are never stored here.
  *
  * Retention: the move log keeps entries 7 days (dropped when the store loads); the last bulk batch
  * stays until the next bulk action replaces it; a location Destination is kept for one hour from
  * when it was set, Lend and Gone are never persisted (the Move task also drops them on leaving).
+ *
+ * The data survives an expired session. It is stored with its owner's email: a deliberate sign-out
+ * and a collection switch `clear` it, somebody else's sign-in is told apart by `ownedByOther`.
  */
 import { errorMessage } from '$lib/utils/errorMessage';
 import { deleteDB, openDB, type IDBPDatabase } from 'idb';
 import { cleanup, type Dismissal } from '$lib/api/cleanup';
 import { items, type StateUndo } from '$lib/api/items';
 import { createLogger } from '$lib/utils/logger';
+import { ApiError } from '$lib/api/client';
+import type { ScannedCode } from '$lib/utils/scanCode';
 import type { Destination } from './destinationWriter';
 import type { BulkActionSpec } from './bulkActions';
 
@@ -59,6 +64,21 @@ export interface UndoEntryInput {
 	reason?: string;
 	/** The Destination a Move row was filed under, so Retry works after a reload. */
 	under?: Destination;
+	/**
+	 * A Move row for a code that could not be looked up (`itemId` is then ''): Retry looks it up
+	 * and files what it finds.
+	 */
+	code?: ScannedCode;
+	/** A failed row failed for want of a connection. */
+	offline?: boolean;
+	/** A failed row the server refused for good: it has no Retry and is not counted. */
+	final?: boolean;
+	/** The Move visit the row was filed in (epoch ms when it began): the log groups by it. */
+	visit?: number;
+	/** A Move row's place in its visit's scans. */
+	scan?: number;
+	/** How many Destinations had been chosen in the visit when a Move row was scanned. */
+	choice?: number;
 }
 
 export interface UndoEntry extends UndoEntryInput {
@@ -105,9 +125,12 @@ export interface BulkBatch {
 	run?: BulkRunRecord;
 }
 
-export type UndoResult = { ok: true } | { ok: false; reason: string };
+/** `changed`: not written because the item changed since (only an unforced Undo). */
+export type UndoResult = { ok: true } | { ok: false; reason: string; changed?: boolean };
 
 interface Persisted {
+	/** The owner's email, lower case; absent on data stored before it was kept. */
+	owner?: string;
 	moveLog: UndoEntry[];
 	bulkBatch: BulkBatch | null;
 	destination: { value: Destination; setAt: number } | null;
@@ -126,6 +149,7 @@ export class UndoStore {
 	destination = $state<Destination | null>(null);
 
 	#destinationSetAt = 0;
+	#owner: string | null = null;
 	#now: () => number;
 	#ready: Promise<void> | null = null;
 	#dbPromise: Promise<IDBPDatabase> | null = null;
@@ -133,6 +157,18 @@ export class UndoStore {
 
 	constructor(options: UndoStoreOptions = {}) {
 		this.#now = options.now ?? Date.now;
+	}
+
+	/** Epoch ms when the Destination was set. */
+	get destinationSetAt(): number {
+		return this.#destinationSetAt;
+	}
+
+	/** Take a row out of the move log: one that wrote nothing and has nothing left to say. */
+	async remove(entryId: string): Promise<void> {
+		await this.load();
+		this.moveLog = this.moveLog.filter((e) => e.id !== entryId);
+		await this.#save();
 	}
 
 	/** Open the database and restore the state. Safe to call again; later calls share the first. */
@@ -177,9 +213,13 @@ export class UndoStore {
 
 	/**
 	 * Write the entry's snapshot back. A failure leaves the entry as it was. A caller that holds an
-	 * entry of a bulk batch replaced since passes the entry itself.
+	 * entry of a bulk batch replaced since passes the entry itself. `force: false` checks first
+	 * that the item is unchanged since, and answers `changed` when it is not.
 	 */
-	async undo(which: string | UndoEntry): Promise<UndoResult> {
+	async undo(
+		which: string | UndoEntry,
+		{ force = true }: { force?: boolean } = {}
+	): Promise<UndoResult> {
 		await this.load();
 		const entry = typeof which === 'string' ? this.#find(which) : which;
 		if (!entry) return { ok: false, reason: 'That entry is gone' };
@@ -187,8 +227,11 @@ export class UndoStore {
 		if (!entry.snapshot && !entry.dismissals) return { ok: false, reason: 'Nothing to undo' };
 		try {
 			if (entry.dismissals) await cleanup.dismissals.remove($state.snapshot(entry.dismissals));
-			else await items.undoState(entry.itemId, $state.snapshot(entry.snapshot!), { force: true });
+			else await items.undoState(entry.itemId, $state.snapshot(entry.snapshot!), { force });
 		} catch (error) {
+			if (!force && error instanceof ApiError && error.status === 409) {
+				return { ok: false, reason: 'Changed since', changed: true };
+			}
 			return { ok: false, reason: errorMessage(error, 'Undo failed') };
 		}
 		entry.undone = true;
@@ -209,6 +252,32 @@ export class UndoStore {
 		await this.load();
 		this.destination = destination;
 		this.#destinationSetAt = this.#now();
+		await this.#save();
+	}
+
+	/** Whether the data is another user's than `email`'s. Data without an owner is nobody else's. */
+	async ownedByOther(email: string): Promise<boolean> {
+		await this.load();
+		return this.#owner !== null && this.#owner !== email.toLowerCase();
+	}
+
+	/** From now on the data is `email`'s. */
+	async claim(email: string): Promise<void> {
+		await this.load();
+		this.#owner = email.toLowerCase();
+		await this.#save();
+	}
+
+	/**
+	 * Forget everything (a collection switch, a sign-out): the log, the last batch and the
+	 * Destination belong to the collection they were made in.
+	 */
+	async clear(): Promise<void> {
+		await this.load();
+		this.moveLog = [];
+		this.bulkBatch = null;
+		this.destination = null;
+		this.#owner = null;
 		await this.#save();
 	}
 
@@ -235,6 +304,7 @@ export class UndoStore {
 			const db = await this.#db();
 			const saved = (await db.get(STORE_NAME, STATE_KEY)) as Persisted | undefined;
 			if (!saved) return;
+			this.#owner = saved.owner ?? null;
 			const now = this.#now();
 			this.moveLog = (saved.moveLog ?? []).filter((e) => now - e.at <= MOVE_LOG_TTL_MS);
 			this.bulkBatch = saved.bulkBatch ?? null;
@@ -268,6 +338,7 @@ export class UndoStore {
 		// JSON round-trip unwraps the $state proxies.
 		const state: Persisted = JSON.parse(
 			JSON.stringify({
+				owner: this.#owner ?? undefined,
 				moveLog: this.moveLog,
 				bulkBatch: this.bulkBatch,
 				destination:

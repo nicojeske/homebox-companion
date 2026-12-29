@@ -8,7 +8,12 @@ const mocks = vi.hoisted(() => ({
 	problems: vi.fn(),
 	goto: vi.fn(),
 	touch: true,
-	printer: { state: { next_tag_number: 2000 } as { next_tag_number: number } | null },
+	printer: {
+		state: { next_tag_number: 2000 } as {
+			next_tag_number: number;
+			ceiling_warning?: boolean;
+		} | null,
+	},
 }));
 vi.mock('$lib/api/items', () => ({
 	items: {
@@ -24,7 +29,11 @@ vi.mock('$lib/api/barcode', () => ({ barcode: { items: vi.fn(), lookup: vi.fn() 
 vi.mock('$lib/api/entities', () => ({ entities: { get: vi.fn(), holdersOf: mocks.holdersOf } }));
 vi.mock('$lib/workflows/printerSettings.svelte', () => ({
 	printerSettings: {
+		get state() {
+			return mocks.printer.state;
+		},
 		readNextTag: async () => mocks.printer.state?.next_tag_number ?? null,
+		ensureLoaded: async () => {},
 	},
 }));
 vi.mock('$lib/stores/ui.svelte', () => ({ showToast: mocks.toast }));
@@ -76,11 +85,72 @@ beforeEach(() => {
 });
 
 describe('Asset tag field (touch)', () => {
-	it('is read-only and asks for a spare tag scan', () => {
+	it('takes a typed tag number, checked like a scan, and Remove tag takes it off', async () => {
+		render(QuickAddView, { add });
+		const input = screen.getByLabelText('Asset tag') as HTMLInputElement;
+		expect(screen.queryByRole('button', { name: 'Remove tag' })).toBeNull();
+
+		await fireEvent.input(input, { target: { value: '1045' } });
+		await fireEvent.blur(input);
+		await vi.waitFor(() => expect(input.value).toBe('001-045'));
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove tag' }));
+		await vi.waitFor(() => expect(input.value).toBe(''));
+		expect(add.form.field('assetTag').value).toBe('');
+	});
+
+	it('makes Save wait for a typed tag that is still being checked', async () => {
+		let answer = () => {};
+		mocks.holdersOf.mockImplementation(
+			(assetId: string) =>
+				new Promise((resolve) => (answer = () => resolve({ assetId, holders: [] })))
+		);
+		render(QuickAddView, { add });
+
+		void add.assetTag.typed('1045');
+		const settled = add.form.whenTagsSettled(1000).then(() => add.form.field('assetTag').value);
+		answer();
+
+		expect(await settled).toBe('001-045');
+	});
+
+	it('Save keeps a typed tag when the tap leaves the field focused (no blur on a phone)', async () => {
+		mocks.quickAdd.mockResolvedValue({ item: { id: 'n1', name: 'Saw', assetId: '001-045' } });
+		mocks.problems.mockResolvedValue({ problems: [] });
+		render(QuickAddView, { add });
+		add.form.type('name', 'Saw');
+		await fireEvent.input(screen.getByLabelText('Asset tag'), { target: { value: '1045' } });
+		await fireEvent.touchEnd(screen.getByRole('button', { name: 'Save' }));
+		await vi.waitFor(() => expect(mocks.quickAdd).toHaveBeenCalled());
+		expect(mocks.quickAdd.mock.calls[0][0]).toMatchObject({ assetId: '001-045' });
+	});
+
+	it('a scan takes the field over from a half-typed number', async () => {
+		const stop = add.startScanning();
+		render(QuickAddView, { add });
+		const input = screen.getByLabelText('Asset tag') as HTMLInputElement;
+		await fireEvent.input(input, { target: { value: '10' } });
+		await scanRouter.submit('001-045');
+		await vi.waitFor(() => expect(input.value).toBe('001-045'));
+		await add.assetTag.commitTyped();
+		expect(add.form.field('assetTag').value).toBe('001-045');
+		stop();
+	});
+
+	it('without the ceiling an automatic number on the Saved card is no tag', async () => {
+		mocks.printer.state = { next_tag_number: 2000, ceiling_warning: true };
+		mocks.quickAdd.mockResolvedValue({ item: { id: 'n1', name: 'Saw', assetId: '000-108' } });
+		mocks.problems.mockResolvedValue({ problems: [] });
+		add.form.type('name', 'Saw');
+		await add.save();
+		expect(add.saved?.assetId).toBeNull();
+	});
+
+	it('asks for a scan or a typed tag', () => {
 		render(QuickAddView, { add });
 		const input = screen.getByLabelText('Asset tag');
-		expect(input).toHaveAttribute('readonly');
-		expect(input).toHaveAttribute('placeholder', 'Scan a spare tag');
+		expect(input).not.toHaveAttribute('readonly');
+		expect(input).toHaveAttribute('placeholder', 'Scan or type a tag');
 	});
 
 	it('a scanned spare tag shows in the field with the Scan chip', async () => {
@@ -168,6 +238,6 @@ describe('Asset tag field (mouse)', () => {
 		await fireEvent.blur(input);
 		expect(await screen.findByRole('alert')).toHaveTextContent('No tag 002-000 has been printed');
 		expect(add.form.field('assetTag').value).toBe('');
-		expect(input).toHaveValue('');
+		await vi.waitFor(() => expect(input).toHaveValue(''));
 	});
 });

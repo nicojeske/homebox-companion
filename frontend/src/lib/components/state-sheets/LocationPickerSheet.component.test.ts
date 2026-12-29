@@ -216,9 +216,9 @@ describe('LocationPickerSheet', () => {
 			expect(screen.getByRole('button', { name: 'New location "Shoe rack"' })).toBeTruthy();
 		});
 
-		it('creates it at the top level by default, reloads the tree, and picks it', async () => {
+		it('creates it at the top level with no place selected, reloads the tree, and picks it', async () => {
 			mocks.create.mockResolvedValue({ id: 'n', name: 'Shoe rack' });
-			mount();
+			mount({ currentId: null });
 			await type('Shoe rack');
 			await fireEvent.click(screen.getByRole('button', { name: 'New location "Shoe rack"' }));
 
@@ -400,5 +400,24 @@ describe('LocationPickerSheet', () => {
 			expect(mocks.toast).toHaveBeenCalledWith(expect.stringMatching(/catch-all/), 'warning');
 			expect(await lastTask().onCode({ kind: 'location', locationId: 'c' }, 'x')).toBe(true);
 		});
+	});
+
+	it('a new location goes inside the selected one unless chosen otherwise (A23)', async () => {
+		mocks.create.mockResolvedValue({ id: 'n' });
+		mount({ herePickable: true });
+		await fireEvent.input(screen.getByLabelText('Move to'), { target: { value: 'Box' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'New location "Box"' }));
+
+		expect(screen.getByRole('button', { name: 'Inside: Garage › Workbench' })).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+		await waitFor(() => expect(mocks.create).toHaveBeenCalledWith({ name: 'Box', parent_id: 'w' }));
+	});
+
+	it('never defaults Inside to a place the picker leaves out', async () => {
+		mount({ excludeId: 'g' });
+		await fireEvent.input(screen.getByLabelText('Move to'), { target: { value: 'Box' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'New location "Box"' }));
+
+		expect(screen.getByRole('button', { name: 'Inside: Top level' })).toBeTruthy();
 	});
 });

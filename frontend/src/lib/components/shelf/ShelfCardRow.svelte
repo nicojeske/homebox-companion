@@ -11,9 +11,9 @@
 	import TilePhoto from './TilePhoto.svelte';
 
 	/**
-	 * One card on Review's list (spec #46): photo, name (or "No name yet"), its Tags or
-	 * description (or its own path with a pin when it is not on the shelf), the tag number large
-	 * on the right (or "no tag"). The row (open the card form), the scan button (mark the card)
+	 * One card on Review's list (spec #46): photo and name (or "No name yet", up to three lines
+	 * over the row's full width, #213), under it its Tags or description (or its own path with a
+	 * pin when it is not on the shelf), the tag number large (or "no tag") and the buttons. The row (open the card form), the scan button (mark the card)
 	 * and × (leave it out) work only when a handler is given. Submit all adds a red border and a name field on a card with no name (`onname`), "Adding…"
 	 * while it is written, "Couldn't add: reason" after a failure, a check once its item exists,
 	 * and "n of m photos didn't upload · Retry" (`onretryphotos`).
@@ -38,8 +38,9 @@
 		onanother?: () => void;
 		/** "+n more": opens the list of candidates. */
 		onmore?: () => void;
-		/** The marked card (#175): a brass outline, a filled scan button, "Next scan goes here". */
+		/** The marked card (#175): a brass outline, a filled scan button, `markNote` under it. */
 		marked?: boolean;
+		markNote?: string;
 		/** Send scans here (the scan button, on every card not yet added). */
 		onmark?: () => void;
 	}
@@ -59,6 +60,7 @@
 		onanother,
 		onmore,
 		marked = false,
+		markNote = 'Next scan goes here',
 		onmark,
 	}: Props = $props();
 
@@ -74,6 +76,8 @@
 	const showName = $derived(!fixed && !!onname && (nameless || typed !== ''));
 
 	const number = $derived(row.number ? splitNumber(row.number) : null);
+	/** Room under the name for the two 44px buttons that lie over the row's foot. */
+	const buttons = $derived(!fixed && onmark && onleaveout ? 'pr-24' : 'pr-0');
 </script>
 
 {#snippet content()}
@@ -87,31 +91,37 @@
 	</span>
 	<span class="min-w-0 flex-1">
 		<span
-			class="line-clamp-2 break-words {row.name
+			class="line-clamp-3 break-words {row.name
 				? 'font-record text-typed-entry text-ink'
 				: 'text-body italic text-ink-faded'}">{row.name ?? 'No name yet'}</span
 		>
-		{#if row.pin}
-			<span class="flex items-center gap-xs text-caption text-ink-faded">
-				<MapPin size={12} class="shrink-0" aria-hidden="true" />
-				<span class="truncate">{row.pin}</span>
+		<!-- The row the buttons sit on (bottom right), so the name above has the full width. -->
+		<span class="flex min-h-touch items-end gap-sm {buttons}">
+			<span class="min-w-0 flex-1">
+				{#if row.pin}
+					<span class="flex items-center gap-xs text-caption text-ink-faded">
+						<MapPin size={12} class="shrink-0" aria-hidden="true" />
+						<span class="truncate">{row.pin}</span>
+					</span>
+				{:else if row.sub}
+					<span class="block truncate text-caption text-ink-faded">{row.sub}</span>
+				{/if}
 			</span>
-		{:else if row.sub}
-			<span class="block truncate text-caption text-ink-faded">{row.sub}</span>
-		{/if}
-	</span>
-	<span class="shrink-0 text-right font-record">
-		{#if number}
-			{#if number.head}<span class="block text-caption text-ink-faded">{number.head}</span>{/if}
-			<span class="block text-call-number-lg text-ink underline">{number.tail}</span>
-		{:else}
-			<span class="text-caption text-ink-pencil">no tag</span>
-		{/if}
+			<span class="shrink-0 text-right font-record">
+				{#if number}
+					{#if number.head}<span class="block text-caption text-ink-faded">{number.head}</span>{/if}
+					<span class="block text-call-number-lg text-ink underline">{number.tail}</span>
+				{:else}
+					<span class="text-caption text-ink-pencil">no tag</span>
+				{/if}
+			</span>
+		</span>
 	</span>
 {/snippet}
 
 <li
-	class="rounded-card bg-card-stock {red
+	data-look={row.id}
+	class="rounded-card bg-card-stock data-[flagged]:ring-2 data-[flagged]:ring-late-red {red
 		? 'border border-late-red'
 		: marked
 			? 'border-2 border-brass-ink'
@@ -119,42 +129,44 @@
 	data-lookalike={lookalike ? lookalike.cardId : undefined}
 	aria-busy={adding}
 >
-	<div class="flex items-stretch">
+	<div class="relative">
 		{#if onopen && !fixed}
 			<button
 				type="button"
-				class="flex min-w-0 flex-1 items-center gap-md p-sm text-left {FOCUS_RING}"
+				class="flex w-full items-start gap-md p-sm text-left {FOCUS_RING}"
 				aria-label="Edit card {row.position}"
 				onclick={onopen}
 			>
 				{@render content()}
 			</button>
 		{:else}
-			<div class="flex min-w-0 flex-1 items-center gap-md p-sm">{@render content()}</div>
+			<div class="flex items-start gap-md p-sm">{@render content()}</div>
 		{/if}
-		{#if onmark && !fixed}
-			<button
-				type="button"
-				class="flex min-h-touch min-w-touch items-center justify-center self-center rounded-control {FOCUS_RING} {marked
-					? 'bg-brass-fill text-on-brass'
-					: 'text-brass-ink'}"
-				aria-label="Send scans to card {row.position}"
-				aria-pressed={marked}
-				onclick={onmark}
-			>
-				<ScanLine size={18} aria-hidden="true" />
-			</button>
-		{/if}
-		{#if onleaveout && !fixed}
-			<button
-				type="button"
-				class="flex min-h-touch min-w-touch items-center justify-center text-ink-faded {FOCUS_RING}"
-				aria-label="Leave out card {row.position}"
-				onclick={onleaveout}
-			>
-				<X size={18} aria-hidden="true" />
-			</button>
-		{/if}
+		<div class="absolute bottom-sm right-0 flex">
+			{#if onmark && !fixed}
+				<button
+					type="button"
+					class="flex min-h-touch min-w-touch items-center justify-center rounded-control {FOCUS_RING} {marked
+						? 'bg-brass-fill text-on-brass'
+						: 'text-brass-ink'}"
+					aria-label="Send scans to card {row.position}"
+					aria-pressed={marked}
+					onclick={onmark}
+				>
+					<ScanLine size={18} aria-hidden="true" />
+				</button>
+			{/if}
+			{#if onleaveout && !fixed}
+				<button
+					type="button"
+					class="flex min-h-touch min-w-touch items-center justify-center text-ink-faded {FOCUS_RING}"
+					aria-label="Leave out card {row.position}"
+					onclick={onleaveout}
+				>
+					<X size={18} aria-hidden="true" />
+				</button>
+			{/if}
+		</div>
 	</div>
 	{#if row.moveFrom && row.number}
 		<p class="border-t border-ruled-line px-sm py-xs text-caption text-ink-faded">
@@ -163,7 +175,7 @@
 	{/if}
 	{#if marked && !fixed}
 		<p class="border-t border-ruled-line px-sm py-xs text-caption text-brass-ink">
-			Next scan goes here
+			{markNote}
 		</p>
 	{/if}
 	{#if showName}

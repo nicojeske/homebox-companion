@@ -8,8 +8,8 @@
  * - A task says more with `show`. It returns an update for an answer that comes later (a product
  *   lookup), which does nothing once another result is on the card.
  * - `tellScan` is for a message that needs saying with or without a camera: the card while there
- *   is one, else a toast. Only toasts with Undo are shown beside the card (above it): an Undo has
- *   to outlast the next read.
+ *   is one, else a toast; a button (Open) goes with either. Only toasts with Undo are shown beside
+ *   the card (above it): an Undo has to outlast the next read.
  *
  * `show` and `start` return null when no camera shows results.
  */
@@ -78,6 +78,12 @@ export const cameraResult = new CameraResult();
 const TONES = { success: 'ok', info: 'info', warning: 'fail', error: 'fail' } as const;
 
 /** Tell the person something about a scan: on the camera's card, or as a toast without one. */
-export function tellScan(message: string, type: keyof typeof TONES): void {
-	if (!cameraResult.show({ tone: TONES[type], text: message })) showToast(message, type);
+export function tellScan(
+	message: string,
+	type: keyof typeof TONES,
+	action?: ScanResult['action']
+): void {
+	if (cameraResult.show({ tone: TONES[type], text: message, action })) return;
+	if (action) showToast(message, type, undefined, { action });
+	else showToast(message, type);
 }

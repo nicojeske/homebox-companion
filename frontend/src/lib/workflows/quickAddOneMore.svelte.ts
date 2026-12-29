@@ -4,7 +4,7 @@
  * location and state stay) and the form is ready for the next item. The draft is dropped, so
  * with a photo or an asset tag on it the question `confirming` comes first.
  */
-import { items, type DuplicateCandidate } from '$lib/api/items';
+import { items, type DuplicateCandidate, type StateChangeResult } from '$lib/api/items';
 import { changeItemState } from '$lib/services/itemStateChange';
 import { showToast } from '$lib/stores/ui.svelte';
 import { errorMessage } from '$lib/utils/errorMessage';
@@ -12,6 +12,13 @@ import { errorMessage } from '$lib/utils/errorMessage';
 /** A barcode match that is still owned. */
 export function offersOneMore(candidate: DuplicateCandidate): boolean {
 	return candidate.reasons.includes('barcode') && candidate.state.status !== 'gone';
+}
+
+/** After the Undo: "Back to 1 of Drill" (the name as the server worded it). */
+function backTo({ message, undo }: StateChangeResult, name: string): string {
+	const before = undo.before?.entity?.quantity;
+	const named = /^Now \S+ of (.*)$/.exec(message)?.[1] ?? name;
+	return before === undefined ? `Undone: ${message}` : `Back to ${before} of ${named}`;
 }
 
 export interface QuickAddOneMoreDeps {
@@ -67,7 +74,8 @@ export class QuickAddOneMore {
 			await changeItemState(
 				candidate.id,
 				(id) => items.addQuantity(id, 1),
-				() => {}
+				() => {},
+				(result) => backTo(result, candidate.name)
 			);
 			if (itemRun === this.deps.itemRun()) this.deps.added();
 		} catch (err) {

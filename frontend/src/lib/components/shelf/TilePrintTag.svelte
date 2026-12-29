@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Printer } from 'lucide-svelte';
 	import Button from '$lib/components/Button.svelte';
+	import CeilingWarning from '$lib/components/CeilingWarning.svelte';
 	import { UNDO_TOAST_MS } from '$lib/services/undoableToast';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import PrinterReason from '$lib/components/PrinterReason.svelte';
@@ -26,16 +27,20 @@
 </script>
 
 {#if printTag.visible(tileId)}
-	<Button
-		variant="text"
-		size="sm"
-		full
-		onclick={() => void printTag.print(tileId)}
-		disabled={reason !== null}
-		loading={printTag.printingTile === tileId}
-	>
-		<Printer size={16} aria-hidden="true" />
-		Print tag
-	</Button>
-	{#if reason}<PrinterReason class="px-sm pb-xs" />{/if}
+	<div class="min-w-0">
+		<Button
+			variant="text"
+			size="sm"
+			full
+			onclick={() => void printTag.print(tileId)}
+			disabled={reason !== null}
+			loading={printTag.printingTile === tileId}
+		>
+			<Printer size={16} aria-hidden="true" />
+			Print tag
+		</Button>
+	</div>
+	<!-- Under both of the row's buttons. -->
+	{#if reason}<PrinterReason class="order-last col-span-2 px-sm pb-xs" />{/if}
+	<CeilingWarning class="order-last col-span-2 px-sm pb-xs" />
 {/if}

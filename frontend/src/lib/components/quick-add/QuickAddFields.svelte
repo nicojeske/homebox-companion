@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { MORE_FIELDS } from '$lib/workflows/quickAddForm.svelte';
+	import { MORE_FIELDS, type FieldName } from '$lib/workflows/quickAddForm.svelte';
 	import { showToast } from '$lib/stores/ui.svelte';
 	import type { FieldsSession } from './fieldsSession';
 	import AiStatus from './AiStatus.svelte';
@@ -31,6 +31,19 @@
 		ontold?: (result: TellResult) => void;
 	} = $props();
 
+	let more = $state<HTMLDetailsElement>();
+
+	/**
+	 * Show the field and put the cursor in it, More opened when it is in there. All at once, so a
+	 * phone opens its keyboard for the tap that asked.
+	 */
+	export function reveal(name: FieldName): void {
+		if (MORE_FIELDS.includes(name) && more) more.open = moreOpen = true;
+		const box = document.getElementById(`qa-${name}`);
+		box?.scrollIntoView?.({ block: 'center' });
+		box?.focus({ preventScroll: true });
+	}
+
 	const form = $derived(session.form);
 
 	/** Tell the AI is done, asked from its box or by Retry: the toast says it wherever you scrolled. */
@@ -47,6 +60,24 @@
 		const result = await session.ai.retry();
 		if (result) told(result);
 	}
+
+	function notThisProduct(): void {
+		// The AI first: it needs the lookup to know which run was about this product.
+		session.ai.dropLookupRead();
+		session.barcode.reject();
+	}
+
+	// A lookup's guess in a hidden field must be seen: the fold opens once for each.
+	let moreOpen = $state(false);
+	let lookedUp: string[] = [];
+	$effect(() => {
+		for (const name of MORE_FIELDS) {
+			const { source, value } = form.field(name);
+			if (source !== 'lookup' || lookedUp.includes(`${name}=${value}`)) continue;
+			lookedUp = [...lookedUp, `${name}=${value}`];
+			moreOpen = true;
+		}
+	});
 
 	const NUMERIC: Partial<Record<(typeof MORE_FIELDS)[number], 'numeric' | 'decimal'>> = {
 		price: 'decimal',
@@ -71,6 +102,7 @@
 				lookup={form.lookup}
 				loading={session.barcode.loading}
 				onagain={() => void session.barcode.again()}
+				onreject={notThisProduct}
 			/>
 		{/if}
 		<div
@@ -79,10 +111,14 @@
 			<QuickField {form} name="name" grow placeholder="What is it?" wide />
 			<LocationField {form} />
 			<AssetTagField add={session} />
-			<QuickField {form} name="quantity" inputmode="numeric" />
+			<QuickField {form} name="quantity" inputmode="numeric" error={form.fieldError('quantity')} />
 			<TagsField {form} />
 			<QuickField {form} name="description" multiline wide />
-			<details class="group border-b border-ruled-line py-xs lg:col-span-2">
+			<details
+				bind:this={more}
+				bind:open={moreOpen}
+				class="group border-b border-ruled-line py-xs lg:col-span-2"
+			>
 				<summary
 					class="flex min-h-touch cursor-pointer list-none items-center text-label font-semibold text-ink-faded"
 					>{form.moreSummary}</summary
@@ -96,7 +132,7 @@
 							multiline={name === 'notes'}
 							wide={name === 'notes'}
 							oncommit={name === 'barcode' ? () => void session.barcode.commit() : undefined}
-							error={name === 'barcode' ? session.barcode.error : null}
+							error={name === 'barcode' ? session.barcode.error : form.fieldError(name)}
 						/>
 					{/each}
 				</div>

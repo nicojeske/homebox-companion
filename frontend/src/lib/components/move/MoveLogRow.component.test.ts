@@ -9,6 +9,7 @@ const base: LogRow = {
 	name: 'Drill',
 	photoId: null,
 	destination: 'Garage',
+	kind: 'location',
 	origin: null,
 	inside: 0,
 	repeat: null,
@@ -16,6 +17,8 @@ const base: LogRow = {
 	label: 'moved',
 	highlight: false,
 	reason: '',
+	retired: false,
+	final: false,
 	undone: false,
 	changedAgain: false,
 	canUndo: true,
@@ -23,7 +26,7 @@ const base: LogRow = {
 };
 
 /** The line under the name, as read. */
-const subLine = () => screen.getByText(/→/).textContent?.replace(/\s+/g, ' ').trim();
+const subLine = () => screen.getByTestId('row-line').textContent?.replace(/\s+/g, ' ').trim();
 
 const renderRow = (row: Partial<LogRow>) => {
 	const onundo = vi.fn();
@@ -45,10 +48,18 @@ describe('MoveLogRow', () => {
 
 	it('shows where the item went and what changed, with Undo', async () => {
 		const { onundo } = renderRow({ label: 'returned from Jonas and moved' });
-		expect(screen.getByText(/→ Garage/)).toBeInTheDocument();
+		expect(subLine()).toContain('to Garage');
 		expect(screen.getByText('returned from Jonas and moved')).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: /Undo/ }));
 		expect(onundo).toHaveBeenCalled();
+	});
+
+	it('opens the item on tap; a code still looked up opens nothing', () => {
+		renderRow({});
+		expect(screen.getByRole('link', { name: /Drill/ })).toHaveAttribute('href', '/items/i1');
+		cleanup();
+		renderRow({ itemId: '', name: '000-022', status: 'looking' });
+		expect(screen.queryByRole('link')).not.toBeInTheDocument();
 	});
 
 	it('gives the name up to two lines', () => {
@@ -61,7 +72,7 @@ describe('MoveLogRow', () => {
 		expect(subLine()).toBe('Shed → Garage · moved');
 		cleanup();
 		renderRow({});
-		expect(subLine()).toBe('→ Garage · moved');
+		expect(subLine()).toBe('to Garage · moved');
 	});
 
 	it('says how many things went along inside, while the move stands', () => {
@@ -69,15 +80,15 @@ describe('MoveLogRow', () => {
 		expect(subLine()).toBe('Shed → Garage · moved with 6 things inside');
 		cleanup();
 		renderRow({ inside: 1 });
-		expect(subLine()).toBe('→ Garage · moved with 1 thing inside');
+		expect(subLine()).toBe('to Garage · moved with 1 thing inside');
 		cleanup();
 		renderRow({ inside: 6, undone: true, canUndo: false });
-		expect(subLine()).toBe('→ Garage · undone');
+		expect(subLine()).toBe('to Garage · undone');
 	});
 
-	it('flashes and says "already here" when its item is scanned again, and flashes each time', async () => {
+	it('flashes and says "scanned twice" when its item is scanned again, and flashes each time', async () => {
 		const { rerender } = renderRow({ repeat: { label: 'already here', times: 1 } });
-		expect(subLine()).toBe('→ Garage · moved · already here');
+		expect(subLine()).toBe('to Garage · moved · scanned twice');
 		expect(screen.getByRole('button', { name: /Undo/ })).toBeInTheDocument();
 		const first = screen.getByTestId('row-flash');
 
@@ -85,19 +96,19 @@ describe('MoveLogRow', () => {
 		expect(screen.getByTestId('row-flash')).not.toBe(first);
 	});
 
-	it('does not say "already here" twice on a grey row, and has no flash before a repeat', () => {
+	it("says where a grey row's item already is, and has no flash before a repeat", () => {
 		const grey = { status: 'noop', label: 'already here', canUndo: false } as const;
 		renderRow(grey);
 		expect(screen.queryByTestId('row-flash')).not.toBeInTheDocument();
 		cleanup();
 		renderRow({ ...grey, repeat: { label: 'already here', times: 1 } });
-		expect(subLine()).toBe('→ Garage · already here');
+		expect(subLine()).toBe('Already in Garage · scanned twice');
 		expect(screen.getByTestId('row-flash')).toBeInTheDocument();
 	});
 
 	it('gives a no-op row no Undo', () => {
 		renderRow({ status: 'noop', label: 'already here', canUndo: false });
-		expect(screen.getByText('already here')).toBeInTheDocument();
+		expect(screen.getByText('Already in Garage')).toBeInTheDocument();
 		expect(screen.queryByRole('button')).not.toBeInTheDocument();
 	});
 
@@ -111,6 +122,19 @@ describe('MoveLogRow', () => {
 		expect(screen.getByText('Homebox is down')).toHaveClass('text-late-red');
 		await fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
 		expect(onretry).toHaveBeenCalled();
+	});
+
+	it('retires a failed row the item was filed again after: no red, no Retry', () => {
+		renderRow({ status: 'failed', reason: 'down', retired: true, canUndo: false });
+		expect(subLine()).toBe('to Garage · not moved, filed again since');
+		expect(screen.getByText('not moved, filed again since')).not.toHaveClass('text-late-red');
+		expect(screen.queryByRole('button')).not.toBeInTheDocument();
+	});
+
+	it('shows the code being looked up', () => {
+		renderRow({ status: 'looking', name: '000-022', canUndo: false });
+		expect(screen.getByText('Looking up 000-022…')).toBeInTheDocument();
+		expect(screen.getByLabelText('Looking up')).toBeInTheDocument();
 	});
 
 	it('strikes an undone row and drops its Undo', () => {

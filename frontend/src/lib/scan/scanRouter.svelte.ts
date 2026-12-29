@@ -12,6 +12,7 @@ import { resolveScannedCode } from '$lib/services/scanResolver';
 import { showToast } from '$lib/stores/ui.svelte';
 import { resolveNavHref } from '$lib/navigation/config';
 import { searchHref } from '$lib/search/params';
+import { moveVisit } from '$lib/workflows/moveVisit.svelte';
 import { cameraResult } from './camera/cameraResult.svelte';
 import { scanFeedback } from './feedback.svelte';
 import { lookupScan } from './lookup';
@@ -58,7 +59,11 @@ export async function openDecision(decision: ScanDecision): Promise<void> {
 export const scanRouter = new ScanRouter({
 	resolve: resolveScannedCode,
 	lookup: lookupScan,
-	open: openDecision,
+	open: (decision, pastTask) => {
+		// The Move visit goes on across this Search, and Search shows the way back (#213 G5).
+		if (pastTask && decision.open === 'search') moveVisit.openingSearch();
+		return openDecision(decision);
+	},
 	feedback: (ok) => scanFeedback.signal(ok),
 	card: cameraResult,
 	settleMs: SCAN_SETTLE_MS,

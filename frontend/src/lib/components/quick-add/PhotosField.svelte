@@ -111,7 +111,7 @@
 		type="button"
 		aria-label="Remove {name(photo, index)}"
 		class="absolute {place} grid size-touch place-items-center {FOCUS_RING}"
-		onclick={() => photos.remove(photo.id)}
+		onclick={() => photos.removeUndoably(photo.id)}
 	>
 		<span class="grid size-6 place-items-center rounded-full border border-card-edge bg-card-stock">
 			<X size={14} aria-hidden="true" />

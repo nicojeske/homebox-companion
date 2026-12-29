@@ -249,7 +249,7 @@ export async function initializeAuth(): Promise<void> {
 		if (authStore.tokenIsExpired()) {
 			// Token expired locally - clear and require re-login
 			log.info('[AUTH INIT] Token is EXPIRED locally, calling logout');
-			authStore.logout();
+			authStore.logout({ expired: true });
 			return;
 		}
 
@@ -261,7 +261,7 @@ export async function initializeAuth(): Promise<void> {
 			if (!refreshed) {
 				// Refresh failed - token might be invalid, clear it
 				log.warn('[AUTH INIT] Refresh failed during init, calling logout');
-				authStore.logout();
+				authStore.logout({ expired: true });
 			}
 			// scheduleRefresh() already called by refreshToken() via setAuthenticatedState
 		} else {

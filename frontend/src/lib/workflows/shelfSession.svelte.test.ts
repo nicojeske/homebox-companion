@@ -69,6 +69,15 @@ describe('ShelfSession', () => {
 		expect(s.location).toBe('loc-1');
 	});
 
+	it('restores a session stored with the retired thumbnail box', async () => {
+		const record = newSessionRecord('loc-1', 'review', 1);
+		const card = { id: 'c1', tileId: 't', form: {}, photoIds: ['p1'], thumbBox: [0, 0, 0.5, 0.5] };
+		store.record = { ...record, cards: [card as never] };
+		const s = make();
+		await s.load();
+		expect(s.record?.cards[0].photoIds).toEqual(['p1']);
+	});
+
 	it('start saves at once', async () => {
 		const s = make();
 		await s.load();

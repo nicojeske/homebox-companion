@@ -4,13 +4,16 @@
 	import BorrowerField from '$lib/components/state-sheets/BorrowerField.svelte';
 	import LocationPickerSheet from '$lib/components/state-sheets/LocationPickerSheet.svelte';
 	import { lendInput } from '$lib/services/destinationWriter';
-	import type { MoveDestination } from '$lib/move/destinationText';
+	import type { MoveDestination, SetDestination } from '$lib/move/destinationText';
 	import { GONE_REASONS } from '$lib/utils/goneForm';
+	import type { SearchHit } from '$lib/types';
+	import ContainerResults from './ContainerResults.svelte';
 
 	/**
 	 * The sheet that changes the Move task's Destination, three tabs around one body: Location
 	 * (the location picker: type-ahead, + New location; it registers its own scan task while open,
-	 * so a location scan in the sheet picks too), Lend to (Borrower with past Borrowers as chips,
+	 * so a location scan in the sheet picks too; typing also finds items, to file things inside one),
+	 * Lend to (Borrower with past Borrowers as chips,
 	 * optional Due back, Lent since today, Set) and Gone (four reason buttons, dated today; buyer,
 	 * price and note are added on the item page later).
 	 */
@@ -21,8 +24,8 @@
 		/** The current Destination: the sheet opens on its tab. */
 		destination?: MoveDestination | null;
 		onpick: (locationId: string) => Promise<boolean>;
-		/** Make Lend to or Gone the Destination; resolves true when it was set. */
-		onset: (destination: Exclude<MoveDestination, { kind: 'location' }>) => Promise<boolean>;
+		/** Make Lend to, Gone or an item the Destination; resolves true when it was set. */
+		onset: (destination: SetDestination) => Promise<boolean>;
 	}
 
 	let { open = $bindable(), currentId, destination = null, onpick, onset }: Props = $props();
@@ -48,6 +51,11 @@
 		}
 		wasOpen = open;
 	});
+
+	async function setContainer({ id, name, path }: SearchHit): Promise<void> {
+		const inside = path.map((segment) => segment.name);
+		if (await onset({ kind: 'location', container: true, id, name, path: inside })) open = false;
+	}
 
 	async function setLend(): Promise<void> {
 		const name = borrower.trim();
@@ -109,6 +117,10 @@
 	</div>
 {/snippet}
 
+{#snippet matches(query: string)}
+	<ContainerResults {query} onpick={(item) => void setContainer(item)} />
+{/snippet}
+
 <LocationPickerSheet
 	bind:open
 	itemName=""
@@ -119,5 +131,6 @@
 	taskLabel="Choosing a destination"
 	{onpick}
 	{tabs}
+	{matches}
 	alternate={tab === 'lend' ? lendForm : tab === 'gone' ? goneForm : undefined}
 />

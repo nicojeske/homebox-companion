@@ -9,6 +9,10 @@
  * - 999-000 and up, or at or above the Next tag number, is refused (`notice` kind `refused`,
  *   Scanning everywhere's wording) and the field stays as it was.
  *
+ * What is typed waits in `typing` until `commitTyped` reads it: on Enter, on leaving the field, and
+ * by whoever writes the form (Save, a shelf card's `finish`). A tapped button leaves the field
+ * focused, so a write must never count on the field's blur (#213 G4).
+ *
  * `check` says which of these a tag is, `take` acts on it. A check still running when another tag
  * is entered or a new item starts (`cancel`) is dropped.
  *
@@ -33,6 +37,8 @@ export interface QuickAddAssetTagDeps {
 	holdersOf(assetId: string): Promise<AssetHolders>;
 	/** The Next tag number, null while unset or unreadable. */
 	nextTag(): Promise<number | null>;
+	/** Another tile or card of the shelf session holds it, as words ("card 4"); null otherwise. */
+	heldInSession?(assetId: string): string | null;
 	/** Tell the person what a scan replaced; `undo` puts the form back as it was. */
 	notify(message: string, undo?: () => void): void;
 }
@@ -41,6 +47,13 @@ export class QuickAddAssetTag {
 	private _notice = $state<AssetTagNotice | null>(null);
 	/** The newest entry: an older one's answer is dropped. */
 	private run = 0;
+	/** A typed entry ended in a notice that no Save has stopped at yet. */
+	private unsaid = false;
+	private _typing = $state<string | null>(null);
+	/** The text `commitTyped` is reading. */
+	private committing: string | null = null;
+	/** The typed number being checked. */
+	private _checking: string | null = null;
 
 	constructor(
 		private readonly form: QuickAddForm,
@@ -52,6 +65,46 @@ export class QuickAddAssetTag {
 		return this._notice;
 	}
 
+	/** What is being typed until it is read; null when the form's value shows. */
+	get typing(): string | null {
+		return this._typing;
+	}
+
+	type(text: string): void {
+		this._typing = text;
+	}
+
+	/** Read what was typed, if anything; `whenTagsSettled` waits for it from here on. */
+	async commitTyped(): Promise<void> {
+		const text = this._typing;
+		if (text === null || text === this.committing) return;
+		this.committing = text;
+		await this.typed(text);
+		if (this.committing === text) this.committing = null;
+		if (this._typing === text) this._typing = null;
+	}
+
+	/** Remove tag, or a tag from elsewhere takes the field: what is typed goes unread. */
+	dropTyped(): void {
+		this._typing = null;
+		this.committing = null;
+	}
+
+	/** The typed number still being checked. */
+	get checking(): string | null {
+		return this._checking;
+	}
+
+	/**
+	 * The notice a typed entry ended in, once: whoever writes the item stops (or says it) instead of
+	 * silently leaving the tag off. Asked again, it is null: the person has seen it.
+	 */
+	takeUnsaid(): AssetTagNotice | null {
+		const notice = this.unsaid ? this._notice : null;
+		this.unsaid = false;
+		return notice;
+	}
+
 	clearNotice(): void {
 		this._notice = null;
 	}
@@ -59,6 +112,7 @@ export class QuickAddAssetTag {
 	/** A new item: the notice goes and a check still running is dropped. */
 	cancel(): void {
 		this.run++;
+		this.dropTyped();
 		this._notice = null;
 	}
 
@@ -68,15 +122,26 @@ export class QuickAddAssetTag {
 		if (!trimmed) {
 			this.run++;
 			this._notice = null;
+			this._checking = null;
 			this.form.set('assetTag', '', null);
 			return true;
 		}
 		const n = assetIdNumber(trimmed);
+		// Save waits for this entry (`whenTagsSettled`), so a tap on it right after typing keeps the tag.
 		if (n <= 0) {
 			this._notice = { kind: 'refused', message: `${trimmed} is not an asset tag number` };
+			this.unsaid = true;
 			return false;
 		}
-		return this.enter(formatAssetId(n));
+		const assetId = formatAssetId(n);
+		this._checking = assetId;
+		return this.form.holdSave(
+			this.enter(assetId).then((taken) => {
+				if (this._checking === assetId) this._checking = null;
+				if (!taken && this._notice) this.unsaid = true;
+				return taken;
+			})
+		);
 	}
 
 	/** A tag number (`NNN-NNN`) from a scan or typing. True when the field now holds it. */
@@ -93,6 +158,8 @@ export class QuickAddAssetTag {
 
 	/** Why the tag cannot go on a new item (held or refused); null for a spare tag. */
 	async check(assetId: string): Promise<AssetTagNotice | null> {
+		const place = this.deps.heldInSession?.(assetId);
+		if (place) return { kind: 'refused', message: `Already on ${place}` };
 		const holder = await this.holder(assetId);
 		if (assetIdNumber(assetId) >= AUTOMATIC_ZONE_START) {
 			return {
@@ -111,6 +178,7 @@ export class QuickAddAssetTag {
 		this.run++;
 		this._notice = notice;
 		if (notice) return false;
+		this.dropTyped();
 		const before = this.form.field('assetTag').value.trim();
 		if (before !== assetId || this.form.moveFrom !== null) this.apply(assetId, null, before);
 		return true;
@@ -120,6 +188,7 @@ export class QuickAddAssetTag {
 	moveHere(): void {
 		const notice = this._notice;
 		if (notice?.kind !== 'held') return;
+		this.dropTyped();
 		this.apply(notice.assetId, notice.holder, this.form.field('assetTag').value.trim());
 		this._notice = null;
 	}

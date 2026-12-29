@@ -289,6 +289,15 @@ describe('ScanRouter with a task registered', () => {
 		expect(opened).toEqual([{ open: 'item', itemId: 'item-001-281' }]);
 	});
 
+	it('says that a decision came from Open on the warning, past the task (#213 G5)', async () => {
+		const open = vi.fn(async () => {});
+		const { router, actions } = makeRouter({ open });
+		router.registerTask(movingTask(vi.fn()));
+		await router.submit('hello shelf');
+		await actions[0].run();
+		expect(open).toHaveBeenCalledWith({ open: 'search', query: 'hello shelf' }, true);
+	});
+
 	it('a turned-down code without words gets the usual warning', async () => {
 		const { router, toasts } = makeRouter();
 		router.registerTask(movingTask(() => ({ notForTask: null })));
@@ -494,5 +503,43 @@ describe('ScanRouter with the camera showing results', () => {
 			text: 'Scan error: Homebox is away',
 		});
 		expect(toasts).toEqual([]);
+	});
+});
+
+describe('a task that signals later', () => {
+	it('gets no signal from the router, which goes on with the next code', async () => {
+		const { router, feedback } = makeRouter();
+		const seen: string[] = [];
+		router.registerTask(
+			movingTask((code) => {
+				seen.push(code.kind);
+				return 'deferred';
+			})
+		);
+
+		await router.submit('a1281');
+		await router.submit('a1282');
+
+		expect(seen).toEqual(['asset', 'asset']);
+		expect(feedback).toEqual([]);
+	});
+});
+
+describe('a task that takes codes while an earlier one is open', () => {
+	it('gets the next code at once', async () => {
+		const { router } = makeRouter();
+		const got: string[] = [];
+		router.registerTask(
+			movingTask(
+				(_code, raw) => {
+					got.push(raw);
+					return new Promise<never>(() => {});
+				},
+				{ overlaps: true }
+			)
+		);
+		await router.submit('a1001');
+		await router.submit('a1002');
+		expect(got).toEqual(['a1001', 'a1002']);
 	});
 });

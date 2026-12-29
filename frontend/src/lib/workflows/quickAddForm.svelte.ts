@@ -106,18 +106,35 @@ export type TagOfferResult = 'added' | 'pick' | 'failed' | 'ignored';
 
 const DEFAULT_QUANTITY = '1';
 
-/** The longest value the server's one-call save takes (`server/schemas/quick_add.py`). */
+/** The longest text Homebox takes per field (`server/schemas/limits.py`). */
 export const FIELD_MAX_LENGTH: Partial<Record<FieldName, number>> = {
 	name: 255,
 	description: 1000,
+	manufacturer: 255,
+	model: 255,
+	serial: 255,
+	purchasedFrom: 255,
+	notes: 1000,
 };
 
 /** The name is one line: a pasted or sent line break becomes a space. */
 const oneLine = (name: FieldName, text: string): string =>
 	name === 'name' ? text.replace(/\r\n|\r|\n/g, ' ') : text;
 
-const clip = (name: FieldName, text: string): string =>
-	oneLine(name, text).slice(0, FIELD_MAX_LENGTH[name]);
+/**
+ * `text` as field `name` can hold it. Homebox counts the UTF-8 bytes of these (an umlaut is two),
+ * except Purchased from, where it counts characters.
+ */
+function clip(name: FieldName, text: string): string {
+	const line = oneLine(name, text);
+	const limit = FIELD_MAX_LENGTH[name];
+	if (limit === undefined) return line;
+	if (name === 'purchasedFrom') return line.slice(0, limit);
+	const bytes = new TextEncoder().encode(line);
+	if (bytes.length <= limit) return line;
+	// A character cut in half decodes to U+FFFD: drop it.
+	return new TextDecoder().decode(bytes.slice(0, limit)).replace(/\uFFFD+$/, '');
+}
 
 /**
  * Everything the form holds, as plain data: what the draft stores (#111). Later pieces of form
@@ -229,8 +246,21 @@ export class QuickAddForm {
 		untrack(() => this.releaseTagWaiters());
 	}
 
+	/** Something on its way onto the form that a Save waits for, like a typed tag being checked. */
+	private _held = 0;
+
+	async holdSave<T>(pending: Promise<T>): Promise<T> {
+		this._held++;
+		try {
+			return await pending;
+		} finally {
+			this._held--;
+			this.releaseTagWaiters();
+		}
+	}
+
 	private get tagsPending(): boolean {
-		return this._tagsEditing || this._creatingTags.length > 0;
+		return this._tagsEditing || this._creatingTags.length > 0 || this._held > 0;
 	}
 
 	private releaseTagWaiters(): void {
@@ -394,6 +424,22 @@ export class QuickAddForm {
 		this._lookup = null;
 	}
 
+	/** Take back a value a source gave (its field or pill), unless the field was edited since. */
+	takeBack(name: FieldName, value: string, source: PillSource): void {
+		const f = this.fields[name];
+		f.pills = f.pills.filter((p) => p.source !== source || p.value !== value);
+		if (f.source !== source || f.value !== value) return;
+		f.value = emptyField(name).value;
+		f.source = null;
+	}
+
+	/** Take back Tags and "+ Tag" offers the AI added; Tags picked by hand stay. */
+	takeBackTags(ids: readonly string[], offers: readonly string[]): void {
+		this._tags = this._tags.filter((t) => !ids.includes(t.id) || !this._aiTagIds.includes(t.id));
+		this._aiTagIds = this._aiTagIds.filter((id) => !ids.includes(id));
+		this._tagOffers = this._tagOffers.filter((o) => !offers.includes(o));
+	}
+
 	/**
 	 * Who holds the Asset tag now and loses it on save (Move tag here, #118); null for a spare
 	 * tag. Nothing is written to that holder before Save.
@@ -411,7 +457,7 @@ export class QuickAddForm {
 	/** The user typing: sets the value and drops the chip. */
 	type(name: FieldName, value: string): void {
 		const f = this.fields[name];
-		f.value = oneLine(name, value);
+		f.value = clip(name, value);
 		f.source = null;
 		if (name === 'assetTag') this._moveFrom = null;
 		if (name === 'quantity') this._quantityTouched = true;
@@ -458,7 +504,7 @@ export class QuickAddForm {
 	/** A scan or a print: always sets the field, with its chip. */
 	set(name: FieldName, value: string, source: FieldSource | null): void {
 		const f = this.fields[name];
-		f.value = oneLine(name, value);
+		f.value = clip(name, value);
 		f.source = source;
 		if (name === 'assetTag') this._moveFrom = null;
 		if (name === 'quantity') this._quantityTouched = true;
@@ -520,6 +566,17 @@ export class QuickAddForm {
 
 	get canSave(): boolean {
 		return this.missing.length === 0;
+	}
+
+	/** Why a typed value can't be saved as it stands (Quantity, Price); null when it can. */
+	fieldError(name: FieldName): string | null {
+		const text = this.fields[name].value.trim();
+		if (!text) return null;
+		if (name === 'quantity' && !(/^\d+$/.test(text) && Number(text) >= 1))
+			return 'Quantity must be a whole number, at least 1';
+		if (name === 'price' && !(Number(text.replace(',', '.')) >= 0 && this.price() !== undefined))
+			return 'Price must be a number, such as 4.50';
+		return null;
 	}
 
 	/** The closed More fold's summary line: "More · Model, Serial". */

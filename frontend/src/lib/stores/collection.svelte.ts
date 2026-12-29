@@ -107,6 +107,9 @@ class CollectionStore {
 				log.info(`Previously selected group ${this._selectedId} no longer valid, resetting`);
 				this._selectedId = fetchedGroups[0]?.id ?? null;
 				this.persistSelection();
+				// A collection switch nobody tapped: the Move data belongs to the old one.
+				const { forgetMoves } = await import('$lib/workflows/moveVisit.svelte');
+				await forgetMoves();
 			}
 
 			// Sync active group to API client for X-Group-Id header injection
@@ -138,11 +141,15 @@ class CollectionStore {
 		return changed;
 	}
 
-	/** Clear all state (called on logout) */
-	clear(): void {
+	/**
+	 * Clear all state (called on logout). `keepSelection`: the session ran out, so the same user
+	 * comes back to the same collection.
+	 */
+	clear({ keepSelection = false }: { keepSelection?: boolean } = {}): void {
 		this._groups = [];
-		this._selectedId = null;
 		setActiveGroupId(null);
+		if (keepSelection) return;
+		this._selectedId = null;
 		if (browser) {
 			localStorage.removeItem(GROUP_ID_KEY);
 		}

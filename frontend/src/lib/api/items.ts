@@ -249,6 +249,14 @@ export interface CardDuplicates {
 	matches: CardMatch[];
 }
 
+/** One item directly inside a container item. */
+export interface ItemContent {
+	id: string;
+	name: string;
+	quantity: number;
+	thumbnailId: string | null;
+}
+
 export const items = {
 	/** `POST /items/likely-duplicates/batch`: every included card in list order, one answer each. */
 	likelyDuplicatesBatch: (cards: DuplicateCardInput[], signal?: AbortSignal) =>
@@ -453,6 +461,10 @@ export const items = {
 	 * @throws {ApiError} When the server returns a non-OK response (e.g., 404 for missing thumbnail)
 	 * @throws {NetworkError} When a network-level error occurs (connection, DNS, timeout)
 	 */
+	/** What is directly inside a container item, by name. */
+	contents: (itemId: string, signal?: AbortSignal) =>
+		request<{ items: ItemContent[]; complete: boolean }>(`/items/${itemId}/contents`, { signal }),
+
 	getThumbnail: (
 		itemId: string,
 		attachmentId: string,

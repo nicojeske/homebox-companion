@@ -647,7 +647,7 @@ async def _check_container(
     """422 unless ``item`` can go into the item ``container``: Homebox itself refuses no cycle."""
     if container.get("id") == item_id:
         raise HTTPException(status_code=422, detail=f"{_name(item)} can't go inside itself")
-    inside = container.get("name") or "That item"
+    inside = short_name(container.get("name") or "That item")
     if container.get("archived"):
         raise HTTPException(status_code=422, detail=f"{inside} is gone, so nothing can go inside it")
     if await _is_inside(client, token, container["id"], item_id):

@@ -17,7 +17,10 @@
 	 * matches, flagged when an existing Tag is close. Create adds a chip only: the new Tags are made
 	 * in Homebox when the picker saves, so Esc leaves nothing behind. Enter picks the top row,
 	 * Backspace in an empty box removes the last chip, Esc cancels (a hint says so on mouse devices). The check, Enter in an empty box
-	 * or a press outside creates the new Tags and calls `onsave` with the exact list of Tag ids.
+	 * or a press outside creates the new Tags and calls `onsave` with the exact list of Tag ids. A name
+	 * still typed in the box is kept: it picks the existing Tag it normalises to, else becomes a new
+	 * chip (filter mode: only the existing Tag). Only Esc and Cancel drop it. In one-Tag mode a press
+	 * outside never takes typed text: it would write a half-typed name to every ticked item.
 	 *
 	 * Offering a suggested Tag name (quick-add, "Suggest from photos" later): pass
 	 * `suggestions` (shown as dashed "+ name" chips), or call the exported `addByName(name)`. A name
@@ -113,7 +116,7 @@
 		}
 		if (initialName) void addByName(initialName);
 		const outside = (event: PointerEvent) => {
-			if (root && event.target instanceof Node && !root.contains(event.target)) void save();
+			if (root && event.target instanceof Node && !root.contains(event.target)) void save(!single);
 		};
 		document.addEventListener('pointerdown', outside, true);
 		return () => document.removeEventListener('pointerdown', outside, true);
@@ -180,11 +183,35 @@
 		return 'typed';
 	}
 
-	async function save(): Promise<void> {
+	/** Turn the name still typed in the box into its chip, before the picker hands over. */
+	async function takeTyped(): Promise<void> {
+		if (!query.trim()) return;
+		if (!tagStore.fetched) await tagStore.fetchTags().catch(() => undefined);
+		const result = resolveTagName(query, [...tagStore.tags, ...chosen.filter(isNew)]);
+		if (result.kind === 'empty' || (filter && result.kind === 'create')) return;
+		const tag =
+			result.kind === 'existing'
+				? result.tag
+				: { id: `${NEW_PREFIX}${result.name}`, name: result.name };
+		if (single) {
+			chosen = [tag];
+			picked = [tag];
+		} else if (!chosenIds.has(tag.id)) {
+			chosen = [...chosen, tag];
+			picked = [...picked.filter((p) => p.id !== tag.id), tag];
+		}
+		query = '';
+	}
+
+	async function save(keepTyped = true): Promise<void> {
 		if (saving || creating) return;
-		if (single && chosen.length === 0) return;
 		creating = true;
 		createError = null;
+		if (keepTyped) await takeTyped();
+		if (single && chosen.length === 0) {
+			creating = false;
+			return;
+		}
 		const made = await createNewTags();
 		creating = false;
 		if (!made) return;

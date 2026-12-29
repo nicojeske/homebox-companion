@@ -54,13 +54,14 @@ class DetectedItem(BaseModel):
         """A box that can't be believed is dropped; it never fails the detection."""
         if not isinstance(value, list) or len(value) != 4:
             return None
-        if not all(isinstance(v, int | float) and 0 <= v <= 1 for v in value):
+        box = [float(v) for v in value if isinstance(v, int | float) and 0 <= v <= 1]
+        if len(box) != 4:
             return None
-        left, top, right, bottom = value
+        left, top, right, bottom = box
         width, height = right - left, bottom - top
         if width < 0.03 or height < 0.03 or width * height > 0.9:
             return None
-        return [float(v) for v in value]
+        return box
 
     def get_extended_fields_payload(self) -> dict[str, str | float] | None:
         """Get extended fields that require an update after item creation.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { doneWords, locationName } from './done';
 
 const done = (n: number, tagged: number, path = 'Garage › Shelf 2') => ({
-	added: Array.from({ length: n }, (_, i) => ({ id: `${i}`, name: `x${i}` })),
+	added: Array.from({ length: n }, (_, i) => ({ id: `${i}`, name: `x${i}`, tagged: i < tagged })),
 	location: { id: 'l', path },
 	tagged,
 });

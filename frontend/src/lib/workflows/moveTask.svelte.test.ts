@@ -6,6 +6,7 @@ import type { StateUndo } from '$lib/api/items';
 import type { WriteOutcome } from '$lib/services/destinationWriter';
 import { UndoStore } from '$lib/services/undoStore.svelte';
 import type { MoveCode } from '$lib/scan/moveCode';
+import { parseScannedCode } from '$lib/utils/scanCode';
 import { MoveTask } from './moveTask.svelte';
 
 const mocks = vi.hoisted(() => ({ undoState: vi.fn() }));
@@ -1396,5 +1397,49 @@ describe('names that do not say which place (M9)', () => {
 			destination: 'Workbench › Shelf A',
 		});
 		delete locations.shelf;
+	});
+});
+
+describe('codes as the scanner parses them', () => {
+	const LOCATION = 'l0a1b2c3d-0000-4000-8000-000000000001';
+
+	it('keeps the log when asset tags and location codes are scanned', async () => {
+		const { task, store } = makeTask();
+		classify.mockImplementation(async (c: ReturnType<typeof parseScannedCode>) =>
+			c.kind === 'location'
+				? { kind: 'location', locationId: 'attic' }
+				: c.kind === 'asset' && c.assetId === '000-022'
+					? { kind: 'item', itemId: 'i2', name: 'Saw', photoId: null }
+					: codes.drill
+		);
+		await task.start();
+		await task.setLocation('garage');
+		outcomes = [done(), done('moved', 'Saw')];
+
+		await task.handleCode(parseScannedCode('000-021'));
+		await task.whenIdle();
+		await task.handleCode(parseScannedCode('000-022'));
+		await task.whenIdle();
+		await task.handleCode(parseScannedCode(LOCATION));
+
+		expect(task.visitRows.map((r) => r.name)).toEqual(['Saw', 'Drill']);
+		expect(store.moveLog).toHaveLength(2);
+	});
+
+	it('a lookup that works drops only the failed row of that very tag', async () => {
+		const { task } = makeTask();
+		await task.start();
+		await task.setLocation('garage');
+		classify.mockRejectedValue(new ApiError(503, 'Homebox is down'));
+		await task.handleCode(parseScannedCode('000-021'));
+		await task.handleCode(parseScannedCode('000-022'));
+		await task.handleCode(parseScannedCode(LOCATION));
+		expect(task.visitRows.filter((r) => r.status === 'failed')).toHaveLength(3);
+		expect(task.visitRows.map((r) => r.name)).not.toContain(undefined);
+
+		classify.mockReset().mockResolvedValue(codes.drill);
+		await task.handleCode(parseScannedCode('000-021'));
+		await task.whenIdle();
+		expect(task.visitRows.filter((r) => r.status === 'failed')).toHaveLength(2);
 	});
 });

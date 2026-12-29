@@ -94,7 +94,7 @@ def test_compress_images_false_returns_every_item_and_no_compressed_copies(monke
 def test_several_things_on_one_photo_keep_their_boxes(monkeypatch: Any) -> None:
     items = [DetectedItem(name="Saw", box=[0.1, 0.2, 0.5, 0.6])]
     client, _ = _app(monkeypatch, items)
-    one_photo = {"files": [("image", ("a.png", PNG, "image/png"))]}
+    one_photo: dict[str, Any] = {"files": [("image", ("a.png", PNG, "image/png"))]}
 
     several = client.post("/api/tools/vision/detect", data={"compress_images": "false"}, **one_photo)
     single = client.post("/api/tools/vision/detect", data={"single_item": "true"}, **one_photo)

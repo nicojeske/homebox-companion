@@ -28,7 +28,7 @@ import type { BarcodeMatch } from '$lib/api/barcode';
 import { ApiError } from '$lib/api/client';
 import { byVisit, moveSummary, recentLocations, type RecentLocation } from '$lib/move/history';
 import { placeName, type Place } from '$lib/move/placeName';
-import type { ScannedCode } from '$lib/utils/scanCode';
+import { codeKey, type ScannedCode } from '$lib/utils/scanCode';
 import { errorMessage, isOffline } from '$lib/utils/errorMessage';
 import { safeReturnTo } from '$lib/navigation/returnTo';
 import type { MoveCode } from '$lib/scan/moveCode';
@@ -158,8 +158,12 @@ export interface EarlierVisit {
 	rows: LogRow[];
 }
 
-/** How a code is named in its row. */
-const codeLabel = (code: ScannedCode): string => (code.kind === 'asset' ? code.assetId : code.raw);
+/** How a code is named in its row; different codes read differently (`thing` counts by it). */
+const codeLabel = (code: ScannedCode): string => {
+	if (code.kind === 'asset') return code.assetId;
+	if (code.kind === 'location') return `Location code ${code.locationId.slice(0, 8)}`;
+	return code.raw;
+};
 
 const HOME = '/';
 
@@ -585,7 +589,7 @@ export class MoveTask {
 		// A scan before Keep or Clear files as if Keep was tapped.
 		void this.keepDestination();
 		// The same barcode again: its list is already up.
-		if (this.#choices && code.kind === 'barcode' && code.raw === this.#choiceCode) return true;
+		if (this.#choices && code.kind === 'barcode' && codeKey(code) === this.#choiceCode) return true;
 		return this.#handle(code);
 	}
 
@@ -649,7 +653,7 @@ export class MoveTask {
 	/** A listed item's tag is the pick; any other code waits for the list to close. */
 	#answerChoice(code: ScannedCode, looked: Looked): TaskOutcome {
 		// The same barcode again: its list is already up.
-		if (code.kind === 'barcode' && code.raw === this.#choiceCode) return true;
+		if (code.kind === 'barcode' && codeKey(code) === this.#choiceCode) return true;
 		const found = 'found' in looked ? looked.found : null;
 		if (found && 'kind' in found && found.kind === 'item') {
 			const { itemId } = found;
@@ -709,14 +713,14 @@ export class MoveTask {
 			for (const later of this.#inLine) {
 				if (later !== row && here) later.under = { ...here };
 			}
-			await this.#discardUnfiled(code.raw);
+			await this.#discardUnfiled(code);
 			return true;
 		}
-		await this.#discardUnfiled(code.raw);
+		await this.#discardUnfiled(code);
 		if (found.kind === 'choose') {
 			this.#drop(row);
 			this.#choices = found.items;
-			this.#choiceCode = code.raw;
+			this.#choiceCode = codeKey(code);
 			return true;
 		}
 		const under = scanned ?? this.destination;
@@ -929,7 +933,7 @@ export class MoveTask {
 		if (found.kind === 'choose') {
 			row.status = 'failed';
 			this.#choices = found.items;
-			this.#choiceCode = code.raw;
+			this.#choiceCode = codeKey(code);
 			this.#choiceRow = row;
 			return {};
 		}
@@ -983,14 +987,17 @@ export class MoveTask {
 		row.reason = errorMessage(error, 'Lookup failed');
 		row.offline = isOffline(error);
 		if (signal) this.#deps.signal('failed');
-		if (!row.entryId) await this.#discardUnfiled(row.code!.raw);
+		if (!row.entryId) await this.#discardUnfiled(row.code!);
 		await this.#settle(row, { status: 'failed', label: '', reason: row.reason });
 		return 'deferred';
 	}
 
 	/** Earlier failed rows of this very code say nothing any more. */
-	async #discardUnfiled(raw: string): Promise<void> {
-		const ids = this.#deps.store.moveLog.filter((e) => e.code?.raw === raw).map((e) => e.id);
+	async #discardUnfiled(code: ScannedCode): Promise<void> {
+		const key = codeKey(code);
+		const ids = this.#deps.store.moveLog
+			.filter((e) => e.code && codeKey(e.code) === key)
+			.map((e) => e.id);
 		for (const id of ids) {
 			this.#session = this.#session.filter((r) => r.entryId !== id);
 			await this.#deps.store.remove(id);

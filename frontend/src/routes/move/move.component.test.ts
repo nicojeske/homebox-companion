@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
 	choices: null as object[] | null,
 	handles: [] as readonly string[],
 	filed: vi.fn(),
+	resumed: null as { name: string; minutesAgo: number } | null,
+	notFiled: { count: 0, offline: false },
 	navigated: (_navigation: unknown): void => {},
 	openedFrom: vi.fn(),
 }));
@@ -82,6 +84,22 @@ vi.mock('$lib/workflows/moveTask.svelte', () => ({
 		location = null;
 		waitingCount = h.waiting;
 		waitingRows = [];
+		notFiled = h.notFiled;
+		resumed = h.resumed;
+		undoQuestion = null;
+		heldCount = 0;
+		pick(item: unknown) {
+			h.filed(item);
+		}
+		async keepDestination() {
+			h.events.push('keep');
+		}
+		async clearDestination() {
+			h.events.push('clear');
+		}
+		async retryAll() {
+			h.events.push('retryAll');
+		}
 		visitRows = [];
 		earlierRows = [];
 		queuedCount = 0;
@@ -116,8 +134,14 @@ vi.mock('$lib/workflows/moveTask.svelte', () => ({
 }));
 
 import MovePage from './+page.svelte';
+import { moveVisit } from '$lib/workflows/moveVisit.svelte';
+
+const leaveFor = (to: string) => moveVisit.navigated({ from: '/move', to, type: 'goto' });
 
 beforeEach(() => {
+	moveVisit.discard();
+	h.resumed = null;
+	h.notFiled = { count: 0, offline: false };
 	h.to = null;
 	h.events = [];
 	h.done = null;
@@ -159,6 +183,7 @@ describe('leaving the Move page', () => {
 		await vi.waitFor(() => expect(h.done).not.toBeNull());
 		h.done!();
 		unmount();
+		await leaveFor('/');
 		expect(h.events).toEqual(['start', 'finish']);
 	});
 
@@ -166,7 +191,40 @@ describe('leaving the Move page', () => {
 		const { unmount } = render(MovePage);
 		await vi.waitFor(() => expect(h.done).not.toBeNull());
 		unmount();
+		await leaveFor('/search');
 		expect(h.events).toEqual(['start', 'leave']);
+	});
+});
+
+describe('a detour', () => {
+	it('keeps the visit: coming back does not start a new one', async () => {
+		const first = render(MovePage);
+		await vi.waitFor(() => expect(h.done).not.toBeNull());
+		first.unmount();
+		await leaveFor('/items/1');
+		h.done = null;
+		render(MovePage);
+		await vi.waitFor(() => expect(h.done).not.toBeNull());
+		expect(h.events).toEqual(['start']);
+	});
+});
+
+describe('what the page offers', () => {
+	it('Keep and Clear on a restored Destination', async () => {
+		h.resumed = { name: 'Attic', minutesAgo: 40 };
+		render(MovePage);
+		expect(screen.getByText('Still moving to Attic (set 40 min ago)')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+		expect(h.events).toEqual(expect.arrayContaining(['keep', 'clear']));
+	});
+
+	it('the offline summary with Retry all failed', async () => {
+		h.notFiled = { count: 4, offline: true };
+		render(MovePage);
+		expect(screen.getByText('No connection · 4 scans not filed')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry all failed' }));
+		expect(h.events).toContain('retryAll');
 	});
 });
 

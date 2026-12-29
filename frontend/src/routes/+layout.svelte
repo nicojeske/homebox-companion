@@ -21,6 +21,7 @@
 	import CollectionSelector from '$lib/components/CollectionSelector.svelte';
 	import AppContainer from '$lib/components/AppContainer.svelte';
 	import FrameFlash from '$lib/components/shell/FrameFlash.svelte';
+	import MoveVisitGuard from '$lib/components/move/MoveVisitGuard.svelte';
 	import TaskStrip from '$lib/components/shell/TaskStrip.svelte';
 	import ScanCamera from '$lib/components/camera/ScanCamera.svelte';
 	import CameraShotReview from '$lib/components/photo-edit/CameraShotReview.svelte';
@@ -448,6 +449,7 @@
 
 	<!-- Scan confirmation: the green or red frame flash -->
 	<FrameFlash />
+	<MoveVisitGuard />
 
 	<!-- Session expired re-auth modal -->
 	<SessionExpiredModal />

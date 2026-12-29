@@ -3,7 +3,8 @@
  * barcode or tag page keeps it (rows, count, Destination, waiting items), and coming back resumes
  * it. It ends with Done, or on leaving for anywhere else. `MoveVisitGuard` (root layout) reports
  * every navigation here and asks before one that would drop waiting or unfiled items.
- * A collection switch and a logout forget it (`forgetMoves`).
+ * A collection switch and a sign-out forget it (`forgetMoves`); an expired session does not, and
+ * `claimMoves` forgets it when somebody else signs in.
  */
 import { undoStore } from '$lib/services/undoStore.svelte';
 import type { MoveTask } from './moveTask.svelte';
@@ -72,7 +73,18 @@ export class MoveVisit {
 export const moveVisit = new MoveVisit();
 
 /**
- * A collection switch or a logout: waiting items, held codes, the log and the Destination of one
+ * `email` is signed in (or its session just ran out): the Move data is theirs from now on. Data of
+ * somebody else is forgotten first. `previous`: who was signed in until now, the owner of data
+ * stored without one.
+ */
+export async function claimMoves(email: string, previous: string | null = null): Promise<void> {
+	if (previous && !(await undoStore.ownedByOther(previous))) await undoStore.claim(previous);
+	if (await undoStore.ownedByOther(email)) await forgetMoves();
+	await undoStore.claim(email);
+}
+
+/**
+ * A collection switch or a sign-out: waiting items, held codes, the log and the Destination of one
  * collection must never be used in another. The task is emptied in place, as the Move screen may
  * be on it.
  */

@@ -185,6 +185,8 @@ class AuthStore {
 	 * This is the canonical way to update auth state.
 	 */
 	setAuthenticatedState(newToken: string, expiresAt: Date, email?: string): void {
+		// A sign-in (a refresh carries no email): the Move data must be this user's.
+		if (email) void this.claimMoveData(email, this._email);
 		const remainingMs = expiresAt.getTime() - Date.now();
 		log.debug(
 			`[AUTH] setAuthenticatedState: expires=${expiresAt.toISOString()}, ` +
@@ -245,8 +247,15 @@ class AuthStore {
 		}
 	}
 
+	private claimMoveData(email: string, previous: string | null = null): Promise<void> {
+		return import('../workflows/moveVisit.svelte.ts')
+			.then(({ claimMoves }) => claimMoves(email, previous))
+			.catch((err) => log.warn('Failed to check the Move task owner:', err));
+	}
+
 	/**
-	 * Logout and clear all auth state.
+	 * Logout and clear all auth state. `expired`: nobody asked to sign out (the session ran out or
+	 * could not be refreshed), so the Move data and the chosen collection stay for the same user.
 	 * Note: Store cleanup uses dynamic imports to avoid circular dependencies.
 	 * Cleanup failures are logged but do not block logout completion.
 	 *
@@ -254,7 +263,7 @@ class AuthStore {
 	 * Callers should not need to await logout completion. Related store cleanup
 	 * happens asynchronously in the background via cleanupRelatedStores().
 	 */
-	logout(): void {
+	logout({ expired = false }: { expired?: boolean } = {}): void {
 		if (this._staticAuth) {
 			// Nothing to log out of in static API-key mode
 			log.debug('[AUTH] logout() called in static API-key mode, ignoring');
@@ -271,6 +280,7 @@ class AuthStore {
 				`caller=${new Error().stack?.split('\n')[2]?.trim() ?? 'unknown'}`
 		);
 		stopRefreshTimer();
+		const email = this._email;
 		this._token = null;
 		this._expiresAt = null;
 		this._email = null;
@@ -285,14 +295,14 @@ class AuthStore {
 
 		// Clear related stores (non-blocking, errors logged)
 		// Uses Promise.allSettled to ensure all cleanup attempts run
-		this.cleanupRelatedStores();
+		this.cleanupRelatedStores(expired, email);
 	}
 
 	/**
 	 * Clear related stores on logout. Non-critical failures are logged.
 	 * Uses Promise.allSettled to run all cleanup in parallel.
 	 */
-	private async cleanupRelatedStores(): Promise<void> {
+	private async cleanupRelatedStores(expired: boolean, email: string | null): Promise<void> {
 		const cleanupTasks = [
 			import('./locations.svelte.ts')
 				.then(({ locationStore }) => locationStore.clear())
@@ -303,11 +313,13 @@ class AuthStore {
 			import('../workflows/shelfSession.svelte.ts')
 				.then(({ shelfSession }) => shelfSession.discard())
 				.catch((err) => log.warn('Failed to clear the shelf session:', err)),
-			import('../workflows/moveVisit.svelte.ts')
-				.then(({ forgetMoves }) => forgetMoves())
-				.catch((err) => log.warn('Failed to clear the Move task:', err)),
+			expired
+				? email && this.claimMoveData(email)
+				: import('../workflows/moveVisit.svelte.ts')
+						.then(({ forgetMoves }) => forgetMoves())
+						.catch((err) => log.warn('Failed to clear the Move task:', err)),
 			import('./collection.svelte.ts')
-				.then(({ collectionStore }) => collectionStore.clear())
+				.then(({ collectionStore }) => collectionStore.clear({ keepSelection: expired }))
 				.catch((err) => log.warn('Failed to clear collection state:', err)),
 			import('../components/items/thumbnails.svelte.ts')
 				.then(({ resetThumbnails }) => resetThumbnails())

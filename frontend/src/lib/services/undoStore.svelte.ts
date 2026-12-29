@@ -11,6 +11,9 @@
  * Retention: the move log keeps entries 7 days (dropped when the store loads); the last bulk batch
  * stays until the next bulk action replaces it; a location Destination is kept for one hour from
  * when it was set, Lend and Gone are never persisted (the Move task also drops them on leaving).
+ *
+ * The data survives an expired session. It is stored with its owner's email: a deliberate sign-out
+ * and a collection switch `clear` it, somebody else's sign-in is told apart by `ownedByOther`.
  */
 import { errorMessage } from '$lib/utils/errorMessage';
 import { deleteDB, openDB, type IDBPDatabase } from 'idb';
@@ -124,6 +127,8 @@ export interface BulkBatch {
 export type UndoResult = { ok: true } | { ok: false; reason: string; changed?: boolean };
 
 interface Persisted {
+	/** The owner's email, lower case; absent on data stored before it was kept. */
+	owner?: string;
 	moveLog: UndoEntry[];
 	bulkBatch: BulkBatch | null;
 	destination: { value: Destination; setAt: number } | null;
@@ -142,6 +147,7 @@ export class UndoStore {
 	destination = $state<Destination | null>(null);
 
 	#destinationSetAt = 0;
+	#owner: string | null = null;
 	#now: () => number;
 	#ready: Promise<void> | null = null;
 	#dbPromise: Promise<IDBPDatabase> | null = null;
@@ -247,8 +253,21 @@ export class UndoStore {
 		await this.#save();
 	}
 
+	/** Whether the data is another user's than `email`'s. Data without an owner is nobody else's. */
+	async ownedByOther(email: string): Promise<boolean> {
+		await this.load();
+		return this.#owner !== null && this.#owner !== email.toLowerCase();
+	}
+
+	/** From now on the data is `email`'s. */
+	async claim(email: string): Promise<void> {
+		await this.load();
+		this.#owner = email.toLowerCase();
+		await this.#save();
+	}
+
 	/**
-	 * Forget everything (a collection switch, a logout): the log, the last batch and the
+	 * Forget everything (a collection switch, a sign-out): the log, the last batch and the
 	 * Destination belong to the collection they were made in.
 	 */
 	async clear(): Promise<void> {
@@ -256,6 +275,7 @@ export class UndoStore {
 		this.moveLog = [];
 		this.bulkBatch = null;
 		this.destination = null;
+		this.#owner = null;
 		await this.#save();
 	}
 
@@ -282,6 +302,7 @@ export class UndoStore {
 			const db = await this.#db();
 			const saved = (await db.get(STORE_NAME, STATE_KEY)) as Persisted | undefined;
 			if (!saved) return;
+			this.#owner = saved.owner ?? null;
 			const now = this.#now();
 			this.moveLog = (saved.moveLog ?? []).filter((e) => now - e.at <= MOVE_LOG_TTL_MS);
 			this.bulkBatch = saved.bulkBatch ?? null;
@@ -315,6 +336,7 @@ export class UndoStore {
 		// JSON round-trip unwraps the $state proxies.
 		const state: Persisted = JSON.parse(
 			JSON.stringify({
+				owner: this.#owner ?? undefined,
 				moveLog: this.moveLog,
 				bulkBatch: this.bulkBatch,
 				destination:
